@@ -56,7 +56,7 @@ test("Project Provenance stays with the explicitly selected project", async ({ p
   const second = await createDataset(request, "Provenance second project", { source: "sklearn", name: "iris" });
   await page.goto(`/project/provenance?project_id=${first.project.id}`);
   await expect(page.locator(".project-value")).toHaveText(first.project.name);
-  const verify = page.getByRole("button", { name: "Verify all", exact: true });
+  const verify = page.getByRole("button", { name: "Recheck evidence", exact: true });
   await expect(verify).toBeVisible();
   await page.locator(".project-dropdown").click();
   await page.getByRole("option", { name: second.project.name }).click();
@@ -165,12 +165,16 @@ test("Inspect opens its exact fitted model under Models without promoting it @sm
   expect(await panels.evaluateAll(elements => new Set(elements.map(element => element.getBoundingClientRect().left)).size)).toBe(1);
   await test.info().attach('inspect-sections.png', { body: await page.screenshot(), contentType: 'image/png' });
   await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+  await nav.getByRole("link", { name: "Steps", exact: true }).click();
+  await expect(page).toHaveURL(/view=steps/);
+  await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(inspect.getByRole('button', { name: 'Validation', exact: true })).toHaveAttribute('aria-expanded', 'false');
   await inspect.getByRole('button', { name: 'Validation', exact: true }).click();
   await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await expect(inspect.getByRole('button', { name: 'Validation', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await inspect.getByRole('button', { name: 'Summary', exact: true }).click();
   await expect(inspect.getByRole('button', { name: 'Summary', exact: true })).toHaveAttribute('aria-expanded', 'true');
-  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   await nav.getByRole("link", { name: "Provenance", exact: true }).click();
   await expect(page.getByRole("region", { name: "Identifiers", exact: true })).toContainText("Workflow SHA-256");
   expect(new URL(page.url()).pathname).toBe(`/runs/${result.run_id}`);

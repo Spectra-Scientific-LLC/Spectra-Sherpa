@@ -587,21 +587,26 @@ async function downloadPopulationMap(nodeId: string) {
 const tabs = ["Summary", "Results", "Validation"];
 const routedRunViews = {
   results: "Results",
-  steps: "Validation",
+  steps: "Results",
   outputs: "Results",
   provenance: "Summary",
   samples: "Results",
   predictions: "Results",
 } as const;
 const navigationScope = "runs.inspect";
+const hasHeldOutEvidence = computed(() =>
+  [...(modelSummary.value?.regression ?? []), ...(modelSummary.value?.classification ?? [])]
+    .some(row => row.role === "held_out_test"),
+);
 const runRole = computed(() => {
   const saved = detail.value;
   if (!saved) return undefined;
   if (saved.prediction_context?.role === "prediction_only" || saved.run.run_kind === "batch_inference") return "Application";
   if (saved.run.source_type === "paired_evaluation") return "Paired evaluation";
-  const measured = [...(modelSummary.value?.regression ?? []), ...(modelSummary.value?.classification ?? [])];
-  if (measured.some(row => row.role === "held_out_test")) return "Held-out evaluation";
+  // A development split uses the same metric role as a frozen evaluation.
+  if (contextualActions.value.some(action => action.retainedRunRole === "held_out_evaluation")) return "Held-out evaluation";
   if (saved.run.run_kind === "training") return "Development";
+  if (hasHeldOutEvidence.value) return "Held-out evaluation";
   return undefined;
 });
 function hasRunSection(): boolean {
@@ -667,13 +672,13 @@ const preferredNode = computed(() => {
 const preferredApplicationNode = computed(() => definition.value?.nodes.find(node =>
   node.node_type === "model.load_apply" && detail.value?.evidence.outputs[node.node_id]?.result?.state === "exact",
 )?.node_id);
-watch([retainedNavigationPath, runRole, hasRunSection, preferredNode, preferredApplicationNode],
-  ([path, role, registered, preferred, applicationNode], _, onCleanup) => {
+watch([retainedNavigationPath, runRole, hasRunSection, preferredNode, preferredApplicationNode, hasHeldOutEvidence],
+  ([path, role, registered, preferred, applicationNode, hasSamples], _, onCleanup) => {
   if (!path || !registered) return;
   const nextViews = [
     ["results", "Results"],
     ...(role === "Application" ? [["predictions", "Predictions"]] : []),
-    ...(role === "Held-out evaluation" ? [["samples", "Samples"]] : []),
+    ...(hasSamples ? [["samples", "Samples"]] : []),
     ["steps", "Steps"], ["outputs", "Outputs"], ["provenance", "Provenance"],
   ];
   onCleanup(navigationRegistry.register("host", { views: nextViews.map(([id, label]) => ({

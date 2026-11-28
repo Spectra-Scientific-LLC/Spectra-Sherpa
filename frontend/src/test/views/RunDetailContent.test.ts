@@ -90,6 +90,32 @@ function installIdentifiedRuns() {
   });
 }
 
+it('recognizes a hosted independent evaluation only for the admitted run', async () => {
+  const source = get.getMockImplementation()!;
+  get.mockImplementation((url: string, ...args: unknown[]) => {
+    if (!url.endsWith('/evidence')) return source(url, ...args);
+    const saved = runEvidence(Number(url.split('/')[2]));
+    return Promise.resolve({ data: { ...saved.data, run: { ...saved.data.run, run_kind: 'training' } } });
+  });
+  const owner = 'frozen-evaluation';
+  registerContextualActions(owner, [{
+    id: 'apply-frozen-model', label: 'Apply frozen model', surfaces: ['run'],
+    retainedRunRole: 'held_out_evaluation',
+    available: context => context.surface === 'run' && context.projectId === 1 && context.runId === 42,
+    execute: () => {},
+  }], () => true);
+  try {
+    const { wrapper, router } = await open('?project=1&view=results&node=pca', true);
+    const role = () => (wrapper.vm as unknown as { retainedHeader?: { role?: string } }).retainedHeader?.role;
+    expect(role()).toBe('Held-out evaluation');
+    await router.push('/runs/43?project=1&view=results&node=pca');
+    await flushPromises();
+    expect(role()).toBe('Development');
+  } finally {
+    removeContextualActions(owner);
+  }
+});
+
 describe('retained run identity context', () => {
   const build = 'a673352c6a4102123547781126c90569129bcd35';
   const identity = (wrapper: VueWrapper) => (wrapper.vm as unknown as {
