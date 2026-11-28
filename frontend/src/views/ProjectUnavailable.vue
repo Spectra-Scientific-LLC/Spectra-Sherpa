@@ -1,7 +1,7 @@
 <template>
   <section class="page-content" aria-label="Project unavailable">
     <WorkspaceHeader title="Project unavailable" />
-    <WorkspaceState kind="unavailable" message="This project isn’t available. It may have been removed, or your account may not have access.">
+    <WorkspaceState kind="unavailable" message="The project may have been removed, or you may lack access.">
       <RouterLink to="/dashboard">Back to Dashboard</RouterLink>
       <Button v-if="retryable" label="Retry project" class="p-button-text" @click="$emit('retry')" />
     </WorkspaceState>

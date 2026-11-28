@@ -14,9 +14,9 @@ import { actionContextRevision, setActionContext, useContextualActions, type Act
 import { useAuthStore } from "@/stores/auth";
 import { useProjectStore } from "@/stores/project";
 
-const props = withDefaults(defineProps<{ context: ActionContext | null; showError?: boolean }>(), { showError: true });
+const props = withDefaults(defineProps<{ context: ActionContext | null; showError?: boolean; publishOnly?: boolean }>(), { showError: true });
 const { actions, error, running, execute } = useContextualActions();
-const visibleActions = computed(() => actions.value.filter(action => !action.placement));
+const visibleActions = computed(() => props.publishOnly ? [] : actions.value.filter(action => !action.placement));
 const auth = useAuthStore();
 const project = useProjectStore();
 const ownerId = auth.user?.id;

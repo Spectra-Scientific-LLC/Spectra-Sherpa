@@ -1,14 +1,9 @@
 <template>
   <section class="page-content deploy-content">
-    <WorkspacePageHeader :title="sectionTitle" :identity="sectionIdentity">
-      <template #primary>
-        <ContextualActions v-if="!isHostedDeployment && activeTab === 'application'" :context="deployActionContext" />
-        <Button
-v-if="!isHostedDeployment && activeTab === 'watches'" label="New watch" icon="pi pi-plus" class="p-button-sm"
-          data-action="create_folder_watch" :disabled="deployStore.loading || deployStore.applicationsLoading"
-          @click="showCreateDialog = true" />
-      </template>
-    </WorkspacePageHeader>
+    <WorkspacePageHeader
+      :title="sectionTitle" :identity="sectionIdentity" :actions="deployHeaderActions"
+      :primary-data-action="activeTab === 'watches' ? 'create_folder_watch' : undefined" />
+    <ContextualActions v-if="!isHostedDeployment && activeTab === 'application'" :context="deployActionContext" publish-only />
 
     <SavedModelsForDeployment v-if="isHostedDeployment" />
 
@@ -47,7 +42,7 @@ v-if="!isHostedDeployment && activeTab === 'watches'" label="New watch" icon="pi
               v-else-if="!applicationList.length"
               kind="empty"
               icon="pi pi-box"
-              message="No fitted applications yet. Save a fitted model or import an application package."
+              message="Save a fitted model or import an application package to get started."
             />
             <div v-else class="application-list" role="list">
               <button
@@ -439,12 +434,12 @@ input-id="instrument-qc-watch" v-model="sectionQcWatchId" :options="deployStore.
               option-label="name" option-value="id" placeholder="Choose a watch" />
             <InstrumentQCPanel
 v-if="sectionQcWatchId !== null && deployStore.watches.some(watch => watch.id === sectionQcWatchId)"
-              :key="sectionQcWatchId" :watch-id="sectionQcWatchId" />
+              ref="sectionQcPanel" :key="sectionQcWatchId" :watch-id="sectionQcWatchId" />
           </div>
         </TabPanel>
         <TabPanel header="Qualification">
           <QualificationPanel
-v-if="selectedApplication" :workflow-id="selectedApplication.workflow_id"
+v-if="selectedApplication" ref="qualificationPanel" :workflow-id="selectedApplication.workflow_id"
             :canonical-artifact-id="selectedApplication.canonical_artifact_id" :project-id="projectStore.currentProjectId" />
           <WorkspaceState v-else kind="empty" message="Choose an application to review its qualification.">
             <Button label="Open applications" text @click="selectDeploySection('application')" />
@@ -665,6 +660,8 @@ import { useToast } from "primevue/usetoast";
 import SavedModelsForDeployment from "./SavedModelsForDeployment.vue";
 import LabelChips from "@/components/LabelChips.vue";
 import ContextualActions from "@/components/ContextualActions.vue";
+import { useContextualActions } from "@/composables/useContextualActions";
+import { useWorkspacePrimary, type WorkspacePrimary } from "@/navigation/useWorkspacePrimary";
 import { useAdvisorStore } from "@/stores/advisor";
 import { useDeployStore } from "@/stores/deploy";
 import { useProjectStore } from "@/stores/project";
@@ -685,6 +682,8 @@ const sectionQcWatchId = ref<number | null>(null);
 const dryRunWatchId = ref<number | null>(null);
 const qcSnapshot = ref<Record<string, unknown> | null>(null);
 const isHostedDeployment = computed(() => appMode?.value === "enterprise");
+const sectionQcPanel = ref<InstanceType<typeof InstrumentQCPanel> | null>(null);
+const qualificationPanel = ref<InstanceType<typeof QualificationPanel> | null>(null);
 
 const tabIds = ["application", "watches", "history", "instrument-qc", "qualification"] as const;
 const activeTab = ref<string>("application");
@@ -831,6 +830,35 @@ const deployActionContext = computed(() => {
     ? { surface: "deploy" as const, projectId, applicationHandle }
     : null;
 });
+const { actions: deployActions, running: deployActionRunning, execute: executeDeployAction } = useContextualActions();
+const deployPrimary = computed<WorkspacePrimary | null>(() => {
+  if (isHostedDeployment.value) return null;
+  if (activeTab.value === "watches") return {
+    section: "watches", label: "New watch", disabled: deployStore.loading || deployStore.applicationsLoading,
+    execute: () => { showCreateDialog.value = true; },
+  };
+  if (activeTab.value === "instrument-qc" && sectionQcPanel.value) return {
+    section: "instrument-qc", label: "Record instrument check", disabled: !sectionQcPanel.value.canRecord(),
+    execute: () => sectionQcPanel.value?.record(),
+  };
+  if (activeTab.value === "qualification" && qualificationPanel.value) return {
+    section: "qualification", label: "Start qualification", disabled: !qualificationPanel.value.canStart(),
+    execute: () => qualificationPanel.value?.start(),
+  };
+  if (activeTab.value !== "application" || !deployActionContext.value) return null;
+  const action = deployActions.value.find(item => !item.placement);
+  return action ? {
+    section: "application", key: action.key, label: action.label, disabled: action.disabled || deployActionRunning.value !== null,
+    available: ({ resource }) => resource?.surface === "deploy" &&
+      resource.applicationHandle === deployActionContext.value?.applicationHandle,
+    execute: () => executeDeployAction(action.key),
+  } : null;
+});
+const deployHeaderActions = computed(() => !isHostedDeployment.value && activeTab.value === "application"
+  ? deployActions.value.filter(action => !action.placement && action.key !== deployPrimary.value?.key).map(action => ({
+    label: action.label, icon: action.icon, disabled: action.disabled || deployActionRunning.value !== null,
+    command: () => { void executeDeployAction(action.key); },
+  })) : []);
 function selectApplication(applicationId: string): void {
   selectedApplicationId.value = applicationId;
   const application = applicationList.value.find((item) => item.application_id === applicationId);
@@ -1351,6 +1379,7 @@ function statusSeverity(status: string): "success" | "danger" | "warning" | "inf
   return "info";
 }
 
+useWorkspacePrimary("deploy", deployPrimary);
 </script>
 
 <style scoped>

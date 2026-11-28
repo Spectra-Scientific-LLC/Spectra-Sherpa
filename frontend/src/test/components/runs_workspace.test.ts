@@ -278,7 +278,7 @@ describe("Runs workspace", () => {
     m.project.currentProject = { id: 2, name: "Iris" };
     await flushPromises();
     expect(m.replace).toHaveBeenCalledWith({
-      path: "/runs", query: { project: "2", tab: "run_history" },
+      path: "/runs", query: { project: "2", section: "run_history" },
     });
     expect(m.runs.fetchProjectRuns).toHaveBeenLastCalledWith(2, 0, "all", undefined, "executed_at", "desc");
     view.unmount();

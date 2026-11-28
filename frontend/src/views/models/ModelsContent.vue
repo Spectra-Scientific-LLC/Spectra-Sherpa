@@ -1,10 +1,6 @@
 <template>
   <section class="models-content">
-    <WorkspacePageHeader :title="runsTitle" :role="inspectedHeader?.role" :identity="runsIdentity" :actions="headerActionItems">
-      <template v-if="activeTab === TAB_INSPECT" #primary>
-        <div ref="inspectPrimaryActionsTarget" />
-      </template>
-    </WorkspacePageHeader>
+    <WorkspacePageHeader :title="runsTitle" :role="inspectedHeader?.role" :identity="runsIdentity" :actions="headerActionItems" />
 
     <WorkspaceState v-if="!projectStore.currentProjectId" kind="empty" variant="page" message="No project selected.">
       <Button
@@ -154,7 +150,7 @@
         </TabPanel>
 
         <TabPanel header="Inspect">
-          <RunDetailContent v-if="activeTab === TAB_INSPECT && route.params?.runId" ref="inspectContent" menu-only :primary-actions-target="inspectPrimaryActionsTarget" @renamed="refreshRuns" />
+          <RunDetailContent v-if="activeTab === TAB_INSPECT && route.params?.runId" ref="inspectContent" menu-only @renamed="refreshRuns" />
           <section v-if="inspectedIdentity && route.query.view === 'provenance'" class="run-identifiers" aria-label="Identifiers">
             <h2>Identifiers</h2>
             <dl>
@@ -500,6 +496,7 @@ import QualificationApplications from "../deploy/QualificationApplications.vue";
 import { regressionMetricPresentation, regressionMetricQualification } from "@/utils/regressionMetricPresentation";
 /* eslint-disable @typescript-eslint/no-explicit-any -- run history payloads contain flexible backend metric snapshots. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useWorkspaceNavigation } from "@/composables/useWorkspaceNavigation";
 import { useRoute, useRouter } from "vue-router";
 import Button from "primevue/button";
 import Column from "primevue/column";
@@ -597,7 +594,6 @@ watch(
   },
   { immediate: true },
 );
-const inspectPrimaryActionsTarget = ref<HTMLElement | null>(null);
 const inspectContent = ref<InstanceType<typeof RunDetailContent> | null>(null);
 const inspectedIdentity = computed(() => {
   const identity = inspectContent.value?.retainedIdentity;
@@ -932,16 +928,9 @@ const modelApplyAction: NavPrimaryAction = {
     && Boolean(selectedModel.value.is_deploy_ready && selectedModel.value.workflow_version_id),
   execute: (_, signal) => openSelectedModelDeploy(signal),
 };
-function runsSectionsReady(): boolean {
-  const page = navigationRegistry.tree().find(({ id }) => id === "host:runs");
-  return [...compareActions, modelApplyAction].every(({ scope }) =>
-    page?.sections.some(({ entry }) => entry.id === scope.sectionId));
+if (useWorkspaceNavigation()) {
+  onBeforeUnmount(navigationRegistry.register("host", { primaryActions: [...compareActions, modelApplyAction] }));
 }
-watch(runsSectionsReady, (ready, _, onCleanup) => {
-  if (ready) onCleanup(navigationRegistry.register("host", {
-    primaryActions: [...compareActions, modelApplyAction],
-  }));
-}, { immediate: true, flush: "post" });
 
 function changeComparedRuns(): void {
   runsStore.comparison = null;
@@ -1114,7 +1103,7 @@ watch(
       if (activeTab.value === TAB_INSPECT) activeTab.value = TAB_RUN_HISTORY;
       await router.replace({
         path: "/runs",
-        query: { project: String(projectId), tab: MODEL_SUBSCOPES[activeTab.value] ?? "run_history" },
+        query: { project: String(projectId), section: MODEL_SUBSCOPES[activeTab.value] ?? "run_history" },
       });
     }
     await Promise.all([loadModels(), refreshRuns()]);

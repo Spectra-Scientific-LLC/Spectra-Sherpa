@@ -74,6 +74,7 @@ import { useRoute, type RouteLocationRaw } from "vue-router";
 import { useAppConfig } from "@/composables/useAppConfig";
 import { useDemoMode } from "@/composables/useDemoMode";
 import { navigationPage, navigationRegistry, routePath, workspaceDestination, workspaceView } from "@/navigation/workspace";
+import { useWorkspaceSectionVisibility } from "@/navigation/sectionVisibility";
 import type { NavSection } from "@/extension-contract/navigation-v1";
 import type { Owned } from "@/navigation/registry";
 import { navigationTab } from "@/router/legacyRoutes";
@@ -117,11 +118,18 @@ function selectLegacySection(id: string): void {
 }
 
 const { isDemoMode } = useDemoMode();
-const { appMode, siteProfile, appConfig } = useAppConfig();
+const { appMode, siteProfile } = useAppConfig();
+const { sectionVisible } = useWorkspaceSectionVisibility();
 const activePageSections = computed(() => {
-  const audit = appConfig?.value?.audit;
-  const showAudit = !["demo", "pro"].includes(siteProfile?.value ?? "") && (audit?.localQuery || audit?.fullPipeline);
-  return activePage.value?.sections.filter(({ id }) => id !== "host:project.audit" || showAudit) ?? [];
+  const page = activePage.value;
+  if (!page) return [];
+  const sections = page.sections.filter(({ id }) => sectionVisible(id));
+  const published = activeSections.value;
+  if (!published) return sections;
+  return published.items.flatMap(item => {
+    const section = sections.find(({ entry }) => entry.id === `${page.entry.id}.${item.id}`);
+    return section ? [section] : [];
+  });
 });
 const secondary = new Set(["logs", "settings", "documentation"]);
 const navigationGroups = computed(() => {

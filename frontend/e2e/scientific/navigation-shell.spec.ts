@@ -55,6 +55,8 @@ test("project and dataset decisions stay usable at all workspace widths", async 
     await page.goto(surface.url);
     const primary = page.locator(".workspace-page-header").getByRole("button", { name: surface.action, exact: true });
     await expect(primary).toBeVisible();
+    await expect(page.getByRole("tablist")).toHaveCount(0);
+    await expect(page.locator(".workspace-page-header .responsive-header-actions__primary button")).toHaveCount(1);
     for (const width of [390, 540, 700, 768, 871, 1027, 1440]) {
       await page.setViewportSize({ width, height: 960 });
       await expect(primary).toBeInViewport();
@@ -109,6 +111,7 @@ test("Workflow views keep the selected sheet and Settings keeps legacy links", a
 
 test("desktop menu routes the active project and restores browser-style navigation on demand", async ({ page, request }) => {
   const fixture = await createDataset(request, "Native menu evidence", { source: "sklearn", name: "iris" });
+  const nextProject = await createDataset(request, "Native menu second project", { source: "sklearn", name: "iris" });
   await page.bringToFront();
   await page.addInitScript(() => {
     Object.defineProperty(window, "spectraDesktop", { value: {
@@ -124,7 +127,9 @@ test("desktop menu routes the active project and restores browser-style navigati
   const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   await expect(nav).toHaveCount(0);
   const snapshot = () => page.evaluate(() => Reflect.get(window, "__nativeNavigation") as {
-    generation: number; menu: boolean; title: string; pages: { id: string; label: string; sections: { label: string }[] }[];
+    generation: number; menu: boolean; title: string;
+    primary: { id: string; revision: number; locationKey: string; label: string; disabled: boolean } | null;
+    pages: { id: string; label: string; sections: { id: string; label: string }[] }[];
   });
   await expect.poll(async () => (await snapshot())?.title).toContain("Native menu evidence");
   await expect.poll(async () => (await snapshot())?.pages.find(item => item.label === "Data")?.sections.map(item => item.label))
@@ -135,6 +140,16 @@ test("desktop menu routes the active project and restores browser-style navigati
   const navigate = (generation: number, id: string) => page.evaluate((detail) => {
     window.dispatchEvent(new CustomEvent("test-native-command", { detail }));
   }, { kind: "navigate", generation, id });
+  for (const [name, sections] of [
+    ["Dashboard", ["Starter", "Projects", "Archive"]],
+    ["Runs", ["History", "Inspect", "Compare", "Models", "Batch"]],
+    ["Deploy", ["Applications", "Watches", "Prediction History", "Instrument QC", "Qualification"]],
+    ["Report", ["Draft", "Exports"]],
+    ["Settings", ["General", "Compute", "Chat", "Integrations", "Storage"]],
+  ] as const) {
+    expect(published.pages.find(item => item.label === name)?.sections.map(item => item.label))
+      .toEqual(expect.arrayContaining([...sections]));
+  }
   await navigate(published.generation - 1, workflow!.id);
   await expect(page).toHaveURL(/\/data\?/);
   // The menu reads the actual visible snapshot at the time of the click.
@@ -147,6 +162,60 @@ test("desktop menu routes the active project and restores browser-style navigati
   await expect(page).toHaveURL(new RegExp(`/workflow\\?project_id=${fixture.project.id}`));
   // Workflow may place focus on node search when that control becomes ready.
   await expect.poll(() => page.locator("main.content").evaluate(main => main.contains(document.activeElement))).toBe(true);
+
+  const workflowMenu = await snapshot();
+  const contents = workflowMenu.pages.find(item => item.label === "Data")!.sections.find(item => item.label === "Contents")!;
+  await navigate(workflowMenu.generation, contents.id);
+  await expect(page).toHaveURL(new RegExp(`/data\\?project=${fixture.project.id}&section=contents`));
+  const loadData = page.locator(".workspace-page-header").getByRole("button", { name: "Load data", exact: true });
+  await expect(loadData).toBeVisible();
+  await expect.poll(async () => (await snapshot()).primary?.label).toBe("Load data");
+  const invokePrimary = (triggeredByAccelerator: boolean) => page.evaluate(accelerator => {
+    const current = Reflect.get(window, "__nativeNavigation");
+    window.dispatchEvent(new CustomEvent("test-native-command", {
+      detail: { ...current.primary, kind: "primary", generation: current.generation, triggeredByAccelerator: accelerator },
+    }));
+  }, triggeredByAccelerator);
+  const project = page.getByRole("combobox", { name: "Select Project", exact: true });
+  await project.focus();
+  await invokePrimary(true);
+  await expect(loadData).toBeVisible();
+  await expect(project).toBeFocused();
+  await invokePrimary(false);
+  await expect(page).toHaveURL(/section=upload/);
+
+  await expect.poll(async () => (await snapshot()).primary?.label).toBe("Choose files");
+  const chooseFiles = page.getByRole("button", { name: "Choose files", exact: true });
+  await page.evaluate(() => Object.defineProperty(navigator, "userActivation", { configurable: true, value: { isActive: false } }));
+  await invokePrimary(false);
+  await expect(chooseFiles).toBeFocused();
+  await page.evaluate(() => Reflect.deleteProperty(navigator, "userActivation"));
+  const chooser = page.waitForEvent("filechooser");
+  await chooseFiles.click();
+  await chooser;
+
+  const dataMenu = await snapshot();
+  const watches = dataMenu.pages.find(item => item.label === "Deploy")!.sections.find(item => item.label === "Watches")!;
+  await navigate(dataMenu.generation, watches.id);
+  await expect(page).toHaveURL(new RegExp(`/deploy\\?project=${fixture.project.id}&section=watches`));
+  const newWatch = page.getByRole("button", { name: "New watch", exact: true });
+  await expect(newWatch).toBeEnabled();
+  await project.click();
+  await page.getByRole("option", { name: nextProject.project.name }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(String(nextProject.project.id));
+  await expect(newWatch).toBeEnabled();
+  await page.reload();
+  await expect(page.locator(".project-value")).toHaveText(nextProject.project.name);
+  await expect.poll(async () => (await snapshot()).primary?.label).toBe("New watch");
+  await page.goto(`/deploy?project=${nextProject.project.id}&artifact=unavailable-artifact&section=watches`);
+  await expect(newWatch).toBeEnabled();
+  await expect.poll(async () => (await snapshot()).primary?.label).toBe("New watch");
+
+  const deployMenu = await snapshot();
+  const exports = deployMenu.pages.find(item => item.label === "Report")!.sections.find(item => item.label === "Exports")!;
+  await navigate(deployMenu.generation, exports.id);
+  await expect(page).toHaveURL(new RegExp(`/report\\?project=${nextProject.project.id}&section=exports`));
+  await expect.poll(async () => (await snapshot()).primary?.label).toBe("Open draft");
 
   await page.goto("/settings?section=general");
   await page.getByRole("radio", { name: "Sidebar" }).check();

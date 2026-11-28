@@ -8,6 +8,7 @@ enableAutoUnmount(afterEach);
 import api from "@/api/client";
 import type { ReferenceDatasetOption } from "@/stores/workflow-types";
 import DataContent from "@/views/data/DataContent.vue";
+import { createWorkspaceNavigation, workspaceNavigationKey } from "@/composables/useWorkspaceNavigation";
 import { retainedDatasetWorkspace } from "@/utils/retainedInspection";
 import {
   dataSelectionReceiptStorageKey,
@@ -16,7 +17,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   pro: false,
-  route: { query: {} as Record<string, string> },
+  route: { path: "/data", query: {} as Record<string, string> },
   routerPush: vi.fn(),
   routerReplace: vi.fn(),
   toastAdd: vi.fn(),
@@ -387,6 +388,7 @@ const RenderedColumnStub = defineComponent({
 function mountDataContent() {
   return mount(DataContent, {
     global: {
+      provide: { [workspaceNavigationKey]: createWorkspaceNavigation() },
       stubs: {
         TabView: TabViewStub,
         TabPanel: TabPanelStub,
@@ -413,6 +415,7 @@ function mountDataContent() {
 function mountDataContentWithRenderedColumns() {
   return mount(DataContent, {
     global: {
+      provide: { [workspaceNavigationKey]: createWorkspaceNavigation() },
       stubs: {
         TabView: TabViewStub,
         TabPanel: TabPanelStub,

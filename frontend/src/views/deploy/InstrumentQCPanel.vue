@@ -17,7 +17,7 @@
         <p>Observed: {{ event.occurred_at }} · Recorded: {{ event.recorded_at }}</p>
         <details><summary>Retained event</summary><pre>{{ JSON.stringify(event, null, 2) }}</pre></details>
       </article>
-      <details>
+      <details ref="entry">
         <summary>Append a control, maintenance or review record</summary>
         <p>Records are immutable. Check the ID, time and values before appending.</p>
         <label>Record type <select v-model="kind"><option value="policy">Declare policy</option><option value="control">Control observation</option><option value="maintenance">Maintenance</option><option value="recovery">Failure recovery acknowledgement</option><option value="revalidation">Post-maintenance revalidation</option></select></label>
@@ -43,6 +43,15 @@ const occurredAt = ref("");
 const payloadText = ref("");
 const error = ref("");
 const busy = ref(false);
+const entry = ref<HTMLDetailsElement | null>(null);
+defineExpose({
+  canRecord: () => !!history.value && !history.value.application_refusal && !busy.value,
+  record: () => {
+    if (!entry.value) return;
+    entry.value.open = true;
+    entry.value.querySelector("select")?.focus();
+  },
+});
 let timer: ReturnType<typeof setInterval> | null = null;
 const syncEvidence = () => { if (!busy.value && !document.hidden) void refresh(); };
 onMounted(() => { window.addEventListener("focus", syncEvidence); timer = setInterval(syncEvidence, 15000); });

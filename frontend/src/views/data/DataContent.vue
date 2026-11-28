@@ -1,20 +1,10 @@
 <template>
   <section class="data-content">
-    <WorkspacePageHeader :title="dataTitle" :identity="dataIdentity" :actions="dataHeaderMenu">
-      <template v-if="showBuildWorkflow || activeTab === TAB_CONTENTS || activeTab === TAB_UPLOAD" #primary>
-        <Button
-v-if="showBuildWorkflow" label="Build workflow" data-action="open_workflow" icon="pi pi-arrow-right"
-          :loading="workflowHandoffBusy" :disabled="workflowHandoffBusy" :title="workflowHandoffTitle" @click="goToWorkflow()" />
-        <Button v-else-if="activeTab === TAB_CONTENTS" label="Load data" icon="pi pi-folder-open" @click="activeTabId = 'upload'" />
-        <Button
-v-else
-          :label="folderSourceSelected ? 'Choose folder' : 'Choose files'"
-          :icon="folderSourceSelected ? 'pi pi-folder-open' : 'pi pi-file-import'"
-          :disabled="dataUploadDisabled"
-          @click="folderSourceSelected ? openUploadFolderPicker() : openUploadFilesPicker()"
-        />
-      </template>
-    </WorkspacePageHeader>
+    <WorkspacePageHeader
+      ref="dataHeader" :title="dataTitle" :identity="dataIdentity" :actions="dataHeaderMenu"
+      :primary-icon="dataPrimary?.icon" :primary-data-action="dataPrimary?.target"
+      :primary-guidance-ready="dataPrimary?.target === 'import_data' ? 'import_data' : undefined"
+      :primary-title="showBuildWorkflow ? workflowHandoffTitle : undefined" />
 
     <section v-if="isLoadSection" class="load-source" aria-label="Source">
       <label v-for="source in loadSources" :key="source.id">
@@ -408,15 +398,6 @@ v-else
                 :placeholder="resolvedImportDatasetName"
                 />
               </div>
-              <Button
-                label="Add to My Dataset"
-                data-guidance-ready="import_data"
-                icon="pi pi-plus"
-                data-action="import_data"
-                class="p-button-sm"
-                :loading="importing"
-                @click="onImportSelectedDatasets"
-              />
             </div>
           </div>
           <KeepAlive>
@@ -451,6 +432,7 @@ v-else
           <SynthesisPanel
             v-if="!qualified && activeTab === TAB_SYNTHESIS"
             ref="synthesisPanelRef"
+            header-action
             @saved="onSynthesisSaved"
           />
         </KeepAlive>
@@ -961,15 +943,6 @@ v-else
                 activeLibraryImportJob.progress_message || "Preparing HITRAN import"
               }}</span>
             </div>
-            <Button
-              :label="libraryImportButtonLabel"
-              icon="pi pi-plus"
-              data-action="import_library"
-              class="p-button-sm"
-              :loading="importingLibrary"
-              :disabled="hitranLibraryImportActive"
-              @click="onImportSelectedLibraryDatasets"
-            />
           </div>
         </section>
       </TabPanel>
@@ -978,6 +951,7 @@ v-else
       <TabPanel header="Multi-well">
         <MultiWellAcquisitionPanel
           ref="multiWellPanelRef"
+          header-action
           :experiment-id="dataStore.activeExperimentId"
           :experiment-name="selectedExperimentName"
           :experiment-options="dataStore.experiments"
@@ -1645,6 +1619,7 @@ import type {
 } from "@/types";
 import type { ReferenceDatasetOption } from "@/stores/workflow";
 import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
+import { useWorkspacePrimary, type WorkspacePrimary } from "@/navigation/useWorkspacePrimary";
 import RowActions from "@/components/RowActions.vue";
 import WorkspaceTabs from "@/components/workspace/WorkspaceTabs.vue";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
@@ -2319,6 +2294,43 @@ const dataHeaderMenu = computed(() => [
 ]);
 const isLoadSection = computed(() => [TAB_IMPORT, TAB_UPLOAD, TAB_LIBRARY, TAB_MULTI_WELL].includes(activeTab.value));
 const showBuildWorkflow = computed(() => [TAB_MY_DATASET, TAB_GUIDE].includes(activeTab.value) && !workflowSelectionContextRequested.value);
+const dataHeader = ref<InstanceType<typeof WorkspacePageHeader> | null>(null);
+const dataPrimary = computed<(WorkspacePrimary & { icon: string; target?: string }) | null>(() => {
+  if (showBuildWorkflow.value) return {
+    section: activeTab.value === TAB_GUIDE ? "guide" : "my-dataset", label: "Build workflow",
+    icon: "pi pi-arrow-right", target: "open_workflow", disabled: workflowHandoffBusy.value, execute: () => goToWorkflow(),
+  };
+  if (activeTab.value === TAB_CONTENTS) return {
+    section: "contents", label: "Load data", icon: "pi pi-folder-open",
+    execute: () => { activeTabId.value = "upload"; },
+  };
+  if (activeTab.value === TAB_UPLOAD) return {
+    section: "load", label: folderSourceSelected.value ? "Choose folder" : "Choose files",
+    icon: folderSourceSelected.value ? "pi pi-folder-open" : "pi pi-file-import", disabled: dataUploadDisabled.value,
+    execute: () => {
+      if (window.spectraDesktop && navigator.userActivation?.isActive === false) {
+        dataHeader.value?.focusPrimary();
+      } else if (folderSourceSelected.value) openUploadFolderPicker();
+      else openUploadFilesPicker();
+    },
+  };
+  if (activeTab.value === TAB_IMPORT && selectedRefDatasets.size) return {
+    section: "load", label: "Add to My Dataset", icon: "pi pi-plus", target: "import_data",
+    key: "reference", disabled: importing.value, execute: async () => { await onImportSelectedDatasets(); },
+  };
+  if (activeTab.value === TAB_LIBRARY && !qualified.value && selectedLibraryMembers.value.length) return {
+    section: "load", label: libraryImportButtonLabel.value, icon: "pi pi-plus", target: "import_library",
+    key: "library", disabled: importingLibrary.value || hitranLibraryImportActive.value,
+    execute: onImportSelectedLibraryDatasets,
+  };
+  if (activeTab.value === TAB_SYNTHESIS && !qualified.value && synthesisPanelRef.value?.primary) return {
+    ...synthesisPanelRef.value.primary, section: "synthesis", icon: "pi pi-plus", target: "synthesis_save_dataset",
+  };
+  if (activeTab.value === TAB_MULTI_WELL && multiWellPanelRef.value?.primary) return {
+    ...multiWellPanelRef.value.primary, section: "load", icon: "pi pi-check",
+  };
+  return null;
+});
 const dataTitle = computed(() => {
   if (isLoadSection.value) return "Load data";
   if (activeTab.value === TAB_CONTENTS) return "Contents";
@@ -2374,15 +2386,11 @@ async function openInventoryFile(file: ExperimentFile): Promise<void> {
 // R3 — Sherpa Advisor scope routing for the Data tab.  The UI now has
 // clearer Data workspace tabs, while the server still owns the stable
 // memory vocabulary (`load`, `explore`, `synthesis`).
-const DATA_SUBSCOPE_KEYS = ["load", "synthesis", "load", "load", "explore", "explore"] as const;
-const DATA_SUBSCOPE_TITLES = [
-  "Import",
-  "Synthesis",
-  "Upload",
-  "Library",
-  "Multi-well",
-  "Contents",
-] as const;
+const dataAdvisorScopes = {
+  import: ["load", "Import"], synthesis: ["synthesis", "Synthetic"], upload: ["load", "Upload"],
+  library: ["load", "Library"], "multi-well": ["explore", "Multi-well"],
+  "my-dataset": ["explore", "My Dataset"], contents: ["explore", "Contents"], guide: ["explore", "Guide"],
+} as const satisfies Record<(typeof DATA_TAB_IDS)[number], readonly [string, string]>;
 
 type LibrarySource = "nist" | "hitran" | "hitran_xsec";
 type LibraryRangeMode = "common" | "widest";
@@ -2515,14 +2523,13 @@ function persistActiveDataTab(): void {
 async function syncAdvisorForDataSubtab(): Promise<void> {
   const projectId = projectStore.currentProjectId;
   if (projectId == null) return;
-  const tabIndex = activeTab.value;
-  const subscopeKey = DATA_SUBSCOPE_KEYS[tabIndex] ?? "load";
+  const [subscopeKey, title] = dataAdvisorScopes[DATA_TAB_IDS[activeTab.value] ?? "import"];
   try {
     await advisorStore.switchScope({
       projectId,
       tabKey: "data",
       subscopeKey,
-      title: DATA_SUBSCOPE_TITLES[tabIndex] ?? "Import",
+      title,
     });
   } catch (err) {
     console.warn("[data] switchScope failed", err);
@@ -7172,6 +7179,7 @@ function formatDatasetFileShape(file: ExperimentFile): string {
 function formatDate(dateStr: string): string {
   return formatTimestamp(dateStr, { seconds: true });
 }
+useWorkspacePrimary("data", dataPrimary);
 </script>
 
 <style scoped>

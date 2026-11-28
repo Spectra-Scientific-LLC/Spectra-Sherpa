@@ -9,7 +9,10 @@
     <ResponsiveHeaderActions :items="actions" :menu-label="menuLabel" :menu-only="!$slots.secondary && actions.length > 0">
       <template v-if="$slots.primary || primary" #primary>
         <slot name="primary">
-          <Button v-if="primary" :label="primary.label" :disabled="primary.disabled" :loading="busy" @click="invoke(primary)" />
+          <Button
+            v-if="primary" ref="primaryButton" :label="primary.label" :icon="primaryIcon"
+            :data-action="primaryDataAction" :data-guidance-ready="primaryGuidanceReady" :title="primaryTitle"
+            :disabled="primary.disabled" :loading="busy" @click="invoke(primary)" />
         </slot>
       </template>
       <slot name="secondary" />
@@ -21,16 +24,30 @@
 
 <script setup lang="ts">
 import Button from "primevue/button";
+import { ref, type ComponentPublicInstance } from "vue";
 import ResponsiveHeaderActions, { type HeaderActionMenuItem } from "@/components/ResponsiveHeaderActions.vue";
 import { useNavigationActionContext } from "@/navigation/actionContext";
 
-withDefaults(defineProps<{ title: string; role?: string; identity?: string; actions?: HeaderActionMenuItem[]; menuLabel?: string }>(), {
+withDefaults(defineProps<{
+  title: string; role?: string; identity?: string; actions?: HeaderActionMenuItem[]; menuLabel?: string;
+  primaryIcon?: string; primaryDataAction?: string; primaryTitle?: string;
+  primaryGuidanceReady?: string;
+}>(), {
   role: "",
   identity: "",
   actions: () => [],
   menuLabel: "Actions",
+  primaryIcon: undefined,
+  primaryDataAction: undefined,
+  primaryTitle: undefined,
+  primaryGuidanceReady: undefined,
 });
 const { primary, invoke, busy, error } = useNavigationActionContext();
+const primaryButton = ref<ComponentPublicInstance | null>(null);
+defineExpose({ focusPrimary: () => {
+  const element = primaryButton.value?.$el;
+  if (element instanceof HTMLElement) element.focus();
+} });
 </script>
 
 <style scoped>

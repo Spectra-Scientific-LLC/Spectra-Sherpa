@@ -411,7 +411,7 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     projectStore.selectProject.mockImplementationOnce(async () => undefined);
     const wrapper = await mountBuilder();
     await flushPromises();
-    expect(wrapper.get('[aria-label="Project unavailable"]').text()).toContain('This project isn’t available');
+    expect(wrapper.get('[aria-label="Project unavailable"]').text()).toContain('The project may have been removed, or you may lack access.');
     expect(wrapper.text()).toContain('Back to Dashboard');
     expect(wrapper.find('.canvas-container').exists()).toBe(false);
     expect(workbookStore.loadSheets).not.toHaveBeenCalled();

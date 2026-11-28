@@ -380,7 +380,7 @@
       </section>
     </div>
     <Button
-      v-if="canAuthor && dirty"
+      v-if="!headerAction && canAuthor && dirty"
       label="Save acquisition plan"
       icon="pi pi-check"
       class="p-button-sm plan-save"
@@ -438,6 +438,7 @@ const props = defineProps<{
   experimentOptions: ExperimentOption[];
   sourceFileId?: number | null;
   syncRefreshRevision?: number;
+  headerAction?: boolean;
 }>();
 const emit = defineEmits<{
   selectExperiment: [experimentId: number];
@@ -588,7 +589,12 @@ const planStatus = computed(() =>
         ? "Plan unavailable"
       : `${draft.value.wells.length} ${draft.value.wells.length === 1 ? "well" : "wells"} configured${dirty.value ? " · Unsaved changes" : ""}`,
 );
-defineExpose({ summary: planStatus });
+const primary = computed(() => canAuthor.value && dirty.value ? {
+  label: "Save acquisition plan",
+  disabled: saving.value || !planLoaded.value || loading.value || Boolean(planFormatError.value),
+  execute: savePlan,
+} : null);
+defineExpose({ summary: planStatus, primary });
 
 function clonePlan(data: AcquisitionPlan) {
   return JSON.parse(

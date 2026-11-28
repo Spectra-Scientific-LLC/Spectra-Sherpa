@@ -432,15 +432,18 @@ const onProjectChange = async () => {
     const location = router.currentRoute.value;
     await projectStore.selectProject(projectId);
     if (router.currentRoute.value.fullPath !== location.fullPath || projectStore.currentProjectId !== projectId) return;
-    // Project views admit their URL hint when opened. Keep that hint in sync
-    // after an explicit switch, while leaving resource-specific routes to
-    // their own project-change handlers.
-    if (!["/project", "/project/memory-map", "/project/provenance"].includes(location.path)) return;
-    if (location.query.project == null && location.query.project_id == null) return;
-    const query = { ...location.query };
+    // Keep section navigation on the new project. Report and Deploy links can
+    // also name objects from the previous project, which must not survive.
+    const resourcePage = ["/report", "/deploy"].includes(location.path);
+    const projectPage = ["/project", "/project/memory-map", "/project/provenance"].includes(location.path);
+    if (!resourcePage && !projectPage) return;
+    if (projectPage && location.query.project == null && location.query.project_id == null) return;
+    const query = resourcePage
+      ? { section: location.query.section, tab: location.query.tab, project_id: undefined, project: String(projectId) }
+      : { ...location.query };
     delete query.project_id;
     query.project = String(projectId);
-    await router.replace({ path: location.path, query, hash: location.hash });
+    await router.replace({ path: location.path, query, hash: resourcePage ? "" : location.hash });
   }
 };
 </script>

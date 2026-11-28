@@ -118,6 +118,7 @@
 
       <div class="actions">
         <Button
+          v-if="!primarySection"
           label="Save"
           icon="pi pi-save"
           :loading="savingByo"
@@ -371,7 +372,7 @@
 
       <div class="actions">
         <Button
-          v-if="!isDemoMode"
+          v-if="!isDemoMode && !primarySection"
           label="Save"
           icon="pi pi-save"
           :loading="savingLlm"
@@ -453,8 +454,9 @@ import Tag from "primevue/tag";
 import api from "@/api/client";
 import { readStoredApiKey, writeStoredApiKey } from "@/utils/authStorage";
 import { useAppConfig } from "@/composables/useAppConfig";
+import { useWorkspacePrimary, type WorkspacePrimary } from "@/navigation/useWorkspacePrimary";
 
-const props = defineProps<{ hitranOnly?: boolean }>();
+const props = defineProps<{ hitranOnly?: boolean; primarySection?: "chat" | "api-keys" }>();
 
 // Capability gate: only show the LLM-config surface when the server has
 // announced sherpaAdvisor support. Per /llm-config and /llm/*
@@ -953,6 +955,17 @@ onMounted(async () => {
     await loadByoChatConfig();
   }
 });
+useWorkspacePrimary("settings", computed<WorkspacePrimary | null>(() => {
+  if (props.primarySection === "chat" && appMode.value === "local") return {
+    section: "chat", label: "Save", key: byoProvider.value,
+    disabled: byoNeedsKey.value || savingByo.value || testingByo.value, execute: saveByoChatConfig,
+  };
+  if (props.primarySection === "api-keys" && canConfigureLlm.value) return {
+    section: "api-keys", label: "Save", key: llmProvider.value,
+    disabled: (!llmApiKey.value.trim() && !isCurrentProviderKeySaved.value) || savingLlm.value, execute: saveLlmKey,
+  };
+  return null;
+}));
 </script>
 
 <style scoped>

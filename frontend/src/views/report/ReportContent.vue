@@ -5,21 +5,11 @@
       :identity="draftIdentity"
       :actions="reportHeaderActionItems"
       :menu-label="reportStore.isReady && activeTab !== 'exports' ? 'Other formats' : 'Actions'"
-    >
-      <template v-if="activeTab === 'exports' || activeTab === 'setup' || reportStore.isReady" #primary>
-        <Button
-v-if="activeTab === 'exports'" label="Open draft" icon="pi pi-arrow-left"
-          @click="selectReportSection(reportStore.isReady ? 'preview' : 'setup')" />
-        <Button
-v-else-if="activeTab === 'setup'" label="Generate report" icon="pi pi-file"
-          :loading="reportStore.loading" :disabled="!reportStore.selectedWorkflowId" @click="generateReport" />
-        <Button v-else-if="desktopReport" label="Export HTML" icon="pi pi-code" @click="exportHtml" />
-        <Button v-else label="Export PDF" icon="pi pi-file-pdf" @click="exportPdf" />
-      </template>
-    </WorkspacePageHeader>
+      :primary-icon="reportPrimary?.icon"
+    />
     <div v-if="reportStore.error" class="error-banner" role="alert">{{ reportStore.error }}</div>
-    <p v-if="desktopReport && reportStore.isReady && activeTab !== 'setup'">
-      To save a PDF, open the exported HTML report in a browser and print to PDF.
+    <p v-if="desktopReport && reportStore.isReady && activeTab !== 'setup'" data-workspace-note>
+      Open the HTML report in a browser and print to PDF.
     </p>
     <WorkspaceTabs :model-value="activeTab" :tab-ids="tabIds" :sections="reportNavigationSections" @update:model-value="selectReportSection">
       <TabPanel header="Setup">
@@ -241,6 +231,7 @@ import MemoryAttribution from "@/components/MemoryAttribution.vue";
 import ReportPreviewFrame from "@/components/ReportPreviewFrame.vue";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
 import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
+import { useWorkspacePrimary, type WorkspacePrimary } from "@/navigation/useWorkspacePrimary";
 import WorkspaceTabs from "@/components/workspace/WorkspaceTabs.vue";
 import TabPanel from "primevue/tabpanel";
 import { focusSection } from "@/lib/sherpaAttention";
@@ -509,6 +500,21 @@ function getExportFilename(ext: string): string {
 }
 
 const desktopReport = !!window.spectraDesktop;
+const reportPrimary = computed<(WorkspacePrimary & { icon: string }) | null>(() => {
+  if (activeTab.value === "exports") return {
+    section: "exports", label: "Open draft", icon: "pi pi-arrow-left",
+    execute: () => selectReportSection(reportStore.isReady ? "preview" : "setup"),
+  };
+  if (activeTab.value === "setup") return {
+    section: "draft", label: "Generate report", icon: "pi pi-file",
+    disabled: !reportStore.selectedWorkflowId || reportStore.loading, execute: generateReport,
+  };
+  if (!reportStore.isReady) return null;
+  return desktopReport
+    ? { section: "draft", label: "Export HTML", icon: "pi pi-code", execute: exportHtml }
+    : { section: "draft", label: "Export PDF", icon: "pi pi-file-pdf", execute: exportPdf };
+});
+useWorkspacePrimary("report", reportPrimary);
 
 function exportHtml(): void {
   const html = previewHtml.value;

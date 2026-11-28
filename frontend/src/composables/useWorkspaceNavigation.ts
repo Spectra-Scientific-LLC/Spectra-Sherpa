@@ -24,17 +24,19 @@ export function createWorkspaceNavigation() {
     publish(key: symbol, next: WorkspaceNavigationEntry) {
       // Publishing after render must not schedule another render indefinitely.
       if (owner === key && JSON.stringify(entry.value) === JSON.stringify(next)) return;
-      const page = navigationPage(next.path);
       const previousItems = entry.value?.items.map(({ id, label }) => [id, label]);
       const nextItems = next.items.map(({ id, label }) => [id, label]);
       if (entry.value?.path !== next.path || JSON.stringify(previousItems) !== JSON.stringify(nextItems)) {
         dispose?.();
-        dispose = page && navigationRegistry.register(page.contributor, {
-          sections: next.items.map((item) => ({
+        const page = navigationPage(next.path);
+        const registered = new Set(page?.sections.map(({ entry }) => entry.id));
+        const missing = page ? next.items.filter(item => !registered.has(`${page.entry.id}.${item.id}`)) : [];
+        dispose = page && missing.length ? navigationRegistry.register(page.contributor, {
+          sections: missing.map((item) => ({
             id: `${page.entry.id}.${item.id}`, pageId: page.entry.id, label: item.label,
             route: { path: next.path, query: { section: item.id } },
           })),
-        });
+        }) : undefined;
       }
       owner = key;
       entry.value = next;

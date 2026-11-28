@@ -23,10 +23,9 @@
           </select>
           <Button :label="action.label" :icon="action.icon" :title="action.title" :aria-label="action.ariaLabel || action.label" class="p-button-text p-button-sm" :disabled="action.disabled" @click="action.command?.()" />
         </template>
-        <Teleport :to="primaryActionsTarget || 'body'" :disabled="!primaryActionsTarget">
-          <ContextualActions :show-error="false" :context="!loading && !error && detail && detail.run.project_id === project.currentProjectId && project.currentProjectId != null
+        <ContextualActions
+          :show-error="false" :publish-only="menuOnly" :context="!loading && !error && detail && detail.run.project_id === project.currentProjectId && project.currentProjectId != null
             ? { surface: 'run', projectId: project.currentProjectId, runId: detail.run.id } : null" />
-        </Teleport>
       </div>
     </Teleport>
     <p v-if="contextualError" role="alert">{{ contextualError }}</p>
@@ -316,6 +315,8 @@ import { columnDecimals, formatMeasurement } from '@/utils/scientificDisplay';
 import { downloadCsv, downloadJson } from '@/utils/download';
 import { applicationTrustView, retainedNodeTrustView, type ApplicationTrustView } from '@/utils/applicationTrust';
 import ContextualActions from '@/components/ContextualActions.vue';
+import { useWorkspacePrimary, type WorkspacePrimary } from '@/navigation/useWorkspacePrimary';
+import type { NavActionContext } from '@/extension-contract/navigation-v1';
 import { useContextualActions } from '@/composables/useContextualActions';
 import ValidationLedger from '@/components/ValidationLedger.vue';
 import ModelSummaryCard from '@/components/ModelSummaryCard.vue';
@@ -384,7 +385,7 @@ const applicationAdvisorAvailable = computed(() => appMode.value !== 'local' &&
   appConfig.value?.advisorContextPolicy !== 'receipt' &&
   (isFeatureEnabled('sherpaAdvisor') || appConfig.value?.siteProfile === 'pro'));
 const emit = defineEmits<{ (event: 'renamed'): void }>();
-const props = defineProps<{ actionsTarget?: HTMLElement | null; primaryActionsTarget?: HTMLElement | null; menuOnly?: boolean }>();
+const props = defineProps<{ actionsTarget?: HTMLElement | null; menuOnly?: boolean }>();
 const detail = ref<Detail | null>(null);
 const retainedSummaryAnchor = ref<InstanceType<typeof RetainedPopulationSummary> | null>(null);
 const producedArtifactUid = ref('');
@@ -411,12 +412,27 @@ const headerActions = computed<RunAction[]>(() => {
   return actions;
 });
 const { actions: contextualActions, running: contextualRunning, error: contextualError, execute: executeContextualAction } = useContextualActions();
-const headerMenuActions = computed(() => [...headerActions.value.map(action => {
+const inspectPrimary = computed<WorkspacePrimary | null>(() => {
+  const run = detail.value?.run;
+  if (!props.menuOnly || !run || loading.value || error.value || run.project_id !== project.currentProjectId) return null;
+  const available = ({ resource }: Readonly<NavActionContext>) =>
+    resource?.surface === 'run' && resource.runId === run.id;
+  const action = contextualActions.value.find(item => !item.placement);
+  if (action) return {
+    section: 'inspect', key: action.key, label: action.label, available,
+    disabled: contextualRunning.value !== null || action.disabled,
+    execute: () => executeContextualAction(action.key),
+  };
+  return run.workflow_id ? { section: 'inspect', key: 'report', label: 'Add to report', available, execute: openReport } : null;
+});
+const headerMenuActions = computed(() => [...headerActions.value.filter(
+  action => inspectPrimary.value?.key !== 'report' || action.label !== 'Report',
+).map(action => {
   if (!action.items) return action;
   // Opening a submenu is navigation between choices, not an artifact choice.
   const { command: _command, ...submenu } = action;
   return { ...submenu, disabled: !detail.value?.run.project_id };
-}), ...(props.primaryActionsTarget ? [] : contextualActions.value).map(action => ({
+}), ...contextualActions.value.filter(action => !action.placement && action.key !== inspectPrimary.value?.key).map(action => ({
   label: action.label, icon: action.icon, disabled: contextualRunning.value !== null,
   loading: contextualRunning.value === action.key,
   command: () => { void executeContextualAction(action.key); },
@@ -1156,6 +1172,7 @@ watch([() => route.hash, retainedSummaryAnchor, () => detail.value?.run.id, load
   if (target instanceof HTMLElement) target.scrollIntoView({ block: 'start' });
 }, { flush: 'post' });
 onBeforeUnmount(() => { runRequests.dispose(); nodeRequests.dispose(); nameRequests.dispose(); cache.clear(); });
+useWorkspacePrimary('runs', inspectPrimary);
 </script>
 
 <style scoped>

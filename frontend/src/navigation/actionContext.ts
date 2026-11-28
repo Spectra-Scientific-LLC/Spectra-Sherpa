@@ -8,7 +8,7 @@ import { navigationTab } from "@/router/legacyRoutes";
 import { useAuthStore } from "@/stores/auth";
 import { activeProjectScope } from "@/stores/projectScopeRegistry";
 import type { NavigationSnapshot } from "./registry";
-import { navigationPage, navigationRegistry, routePath, workspaceView } from "./workspace";
+import { accountPages, navigationPage, navigationRegistry, routePath, workspaceView } from "./workspace";
 
 function positiveId(value: unknown): number | undefined {
   if (typeof value !== "string" && typeof value !== "number") return;
@@ -30,13 +30,14 @@ export function useNavigationActionContext(workspace?: WorkspaceNavigation) {
     const projectId = activeProjectScope.value;
     const query = route.query ?? {};
     const projects = [query.project, query.project_id].filter((value) => value != null);
-    if (!page || projects.some((value) => positiveId(value) !== projectId)) return null;
+    if (!page || (!(page.contributor === "host" && accountPages.has(page.entry.id))
+      && projects.some((value) => positiveId(value) !== projectId))) return null;
 
     const activeLegacy = legacy?.entry.value?.path === route.path ? legacy.entry.value.selected : undefined;
-    const selectedSection = activeLegacy ?? navigationTab(query);
+    const selectedSection = activeLegacy ?? (page.id === "host:runs" && route.params?.runId ? "inspect" : navigationTab(query));
     const section = page.sections.find(({ entry }) => {
       const target = entry.route;
-      if (routePath(target) !== route.path) return false;
+      if (routePath(target) !== route.path && !(entry.id === "runs.inspect" && route.params?.runId)) return false;
       if (typeof target === "string" || !("query" in target)) return selectedSection == null;
       return target.query?.section === selectedSection;
     });
@@ -51,7 +52,7 @@ export function useNavigationActionContext(workspace?: WorkspaceNavigation) {
     if (run != null && (!expectedRun || expectedRun !== runId)) return null;
     const artifact = query.artifact;
     const artifactUid = resource?.surface === "model" ? resource.artifactUid : undefined;
-    if (artifact != null && artifact !== artifactUid) return null;
+    if (page.id === "host:runs" && artifact != null && artifact !== artifactUid) return null;
 
     const context: NavActionContext = {
       pageId: page.entry.id, sectionId: section?.entry.id, viewId: view?.entry.id, projectId, runId, artifactUid, resource,

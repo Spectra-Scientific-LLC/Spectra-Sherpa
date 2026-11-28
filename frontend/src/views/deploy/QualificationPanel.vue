@@ -32,7 +32,7 @@
       <button type="button" class="p-button p-button-sm p-button-outlined" :disabled="busy || !reason.trim()" @click="decide('rejected')">Reject</button>
       <button type="button" class="p-button p-button-sm p-button-outlined" :disabled="busy || !reason.trim()" @click="decide('pending')">Record pending review</button>
     </fieldset>
-    <details v-if="canonicalArtifactId">
+    <details v-if="canonicalArtifactId" ref="entry">
       <summary>Assess an independent validation cohort</summary>
 
       <label>Dataset <select v-model="experimentId" @change="loadFiles"><option :value="null">Select dataset</option><option v-for="experiment in experiments" :key="experiment.id" :value="experiment.id">{{ experiment.name }}</option></select></label>
@@ -68,6 +68,15 @@ const acceptContext = ref(false);
 const reason = ref("");
 const error = ref("");
 const busy = ref(false);
+const entry = ref<HTMLDetailsElement | null>(null);
+defineExpose({
+  canStart: () => !!props.canonicalArtifactId && !busy.value,
+  start: () => {
+    if (!entry.value) return;
+    entry.value.open = true;
+    entry.value.querySelector("select")?.focus();
+  },
+});
 const experiments = ref<ExperimentSummary[]>([]);
 const files = ref<ExperimentFile[]>([]);
 const experimentId = ref<number | null>(null);

@@ -64,7 +64,7 @@ name="navigation-mode" type="radio" :checked="navigationMode === 'sidebar'"
         </dl>
       </TabPanel>
       <TabPanel v-if="!isManaged" :header="appMode === 'local' ? 'Chat' : 'API Keys'">
-        <ApiKeysTab />
+        <ApiKeysTab :primary-section="activeTab === 'chat' || activeTab === 'api-keys' ? activeTab : undefined" />
         <div v-if="appMode === 'local'" id="settings-chat-privacy" />
       </TabPanel>
       <TabPanel v-if="!isManaged" header="Integrations">
@@ -94,6 +94,7 @@ import { navigationTab } from "@/router/legacyRoutes";
 import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
 import CustomNodesSettingsSection from "./CustomNodesSettingsSection.vue";
 import { hasNativeNavigation, navigationMode, setNavigationMode } from "@/navigation/mode";
+import { useWorkspaceSectionVisibility } from "@/navigation/sectionVisibility";
 import { useJobStore } from "@/stores/job";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -112,13 +113,10 @@ const route = useRoute();
 const router = useRouter();
 const activeTab = ref("general");
 const { isDemoMode } = useDemoMode();
-const { appMode, siteProfile, isFeatureEnabled, appConfig } = useAppConfig();
+const { appMode, siteProfile } = useAppConfig();
 const isHostedPro = computed(() => appMode.value === "enterprise" && siteProfile?.value === "pro");
 const isManaged = computed(() => isHostedPro.value || isDemoMode.value);
-const showGuidanceSettings = computed(
-  () => appMode.value !== "local" && isFeatureEnabled("sherpaGuidance"),
-);
-const canEditCustomNodes = computed(() => !isManaged.value && appMode.value === "local" && !appConfig?.value?.desktop);
+const { settingsSectionIds: settingsTabIds, customNodes: canEditCustomNodes, guidance: showGuidanceSettings } = useWorkspaceSectionVisibility();
 const jobStore = useJobStore();
 const runningJobs = computed(() => (jobStore.jobs ?? []).filter(job => job.status === "running").length);
 const queuedJobs = computed(() => (jobStore.jobs ?? []).filter(job => job.status === "pending").length);
@@ -127,11 +125,6 @@ const settingsTitles: Record<string, string> = {
   integrations: "Integrations", "custom-nodes": "Custom nodes", guidance: "Guidance", storage: "Storage",
 };
 const settingsIdentity = computed(() => activeTab.value === "chat" ? "Used by chat and Data Story" : undefined);
-const settingsTabIds = computed(() => isManaged.value ? ["general", "storage"] : [
-  "general", "compute", appMode.value === "local" ? "chat" : "api-keys", "integrations",
-  ...(canEditCustomNodes.value ? ["custom-nodes"] : []),
-  ...(showGuidanceSettings.value ? ["guidance"] : []), "storage",
-]);
 watch([() => navigationTab(route.query), () => route.hash, settingsTabIds], () => {
   const tab = navigationTab(route.query);
   const requested = typeof tab === "string" ? tab : route.hash?.slice(1);

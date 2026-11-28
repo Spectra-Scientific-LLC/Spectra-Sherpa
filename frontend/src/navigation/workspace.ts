@@ -19,6 +19,15 @@ const pages = [
   ["documentation", "Documentation", "pi pi-book", "/documentation"],
 ] as const;
 
+const pageSections = {
+  data: [["my-dataset", "My Dataset"], ["load", "Load"], ["contents", "Contents"], ["synthesis", "Synthetic"], ["guide", "Guide"]],
+  runs: [["run_history", "History"], ["inspect", "Inspect"], ["compare", "Compare"], ["models", "Models"], ["batch", "Batch"]],
+  deploy: [["application", "Applications"], ["watches", "Watches"], ["history", "Prediction History"], ["instrument-qc", "Instrument QC"], ["qualification", "Qualification"]],
+  report: [["draft", "Draft"], ["exports", "Exports"]],
+  settings: [["general", "General"], ["compute", "Compute"], ["chat", "Chat"], ["api-keys", "API Keys"], ["integrations", "Integrations"], ["custom-nodes", "Custom nodes"], ["guidance", "Guidance"], ["storage", "Storage"]],
+} as const;
+export const accountPages = new Set(["dashboard", "settings", "logs", "documentation"]);
+
 navigationRegistry.register("host", {
   pages: pages.map(([id, label, icon, route]) => ({ id, label, icon, route })),
   sections: [
@@ -27,6 +36,15 @@ navigationRegistry.register("host", {
     { id: "project.provenance", pageId: "project", label: "Provenance", route: "/project/provenance" },
     { id: "workflow.builder", pageId: "workflow", label: "Builder", route: { path: "/workflow", query: { view: "canvas" } } },
     { id: "project.audit", pageId: "project", label: "Audit", route: "/audit" },
+    ...(["Starter", "Projects", "Archive"] as const).map(label => ({
+      id: `dashboard.${label.toLowerCase()}`, pageId: "dashboard", label,
+      route: { path: "/dashboard", hash: label === "Projects" ? "" : `#${label.toLowerCase()}` },
+    })),
+    ...Object.entries(pageSections).flatMap(([pageId, sections]) =>
+      sections.map(([id, label]) => ({
+        id: `${pageId}.${id}`, pageId, label, route: { path: `/${pageId}`, query: { section: id } },
+      })),
+    ),
   ],
   views: [
     { id: "workflow.builder.canvas", sectionId: "workflow.builder", label: "Canvas", route: { path: "/workflow", query: { view: "canvas" } } },
@@ -62,7 +80,7 @@ export function workspaceDestination(target: RouteLocationRaw, current: RouteLoc
     : target;
   if (!route) return target;
   const query: LocationQueryRaw = path === current.path ? { ...current.query } : {};
-  if (path !== current.path && project != null) {
+  if (path !== current.path && project != null && !accountPages.has(path?.slice(1) ?? "")) {
     if (path === "/workflow") query.project_id = project;
     else if (path === "/audit") {
       query.scope_type = "Project";

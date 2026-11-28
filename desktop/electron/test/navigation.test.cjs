@@ -23,9 +23,11 @@ test('the native menu leads with the current primary and sends opaque commands',
   assert.equal(run.accelerator, 'CmdOrCtrl+Enter');
   assert.equal(separator.type, 'separator');
   run.click();
+  run.click(null, null, { triggeredByAccelerator: true });
   builder.submenu.at(-1).click();
   assert.deepEqual(sent, [
-    { kind: 'primary', id: 'run', revision: 9, locationKey: '6', generation: 3 },
+    { kind: 'primary', id: 'run', revision: 9, locationKey: '6', generation: 3, triggeredByAccelerator: false },
+    { kind: 'primary', id: 'run', revision: 9, locationKey: '6', generation: 3, triggeredByAccelerator: true },
     { kind: 'navigate', id: 'sheet', generation: 3 },
   ]);
   assert.deepEqual(navigationMenu({ ...snapshot, menu: false }, () => {}), []);

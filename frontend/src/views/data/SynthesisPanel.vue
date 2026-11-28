@@ -533,7 +533,8 @@
           @click="addCurrentToBundle"
         />
         <Button
-          :label="synthesisBundle.length ? 'Add Bundle to My Dataset' : 'Add to My Dataset'"
+          v-if="!headerAction"
+          :label="synthesisSaveLabel"
           icon="pi pi-plus"
           class="p-button-sm"
           data-action="synthesis_save_dataset"
@@ -608,6 +609,7 @@ import { useProjectStore } from "@/stores/project";
 import SynthesisSettingsSection from "./sections/SynthesisSettingsSection.vue";
 
 const emit = defineEmits<{ saved: [] }>();
+defineProps<{ headerAction?: boolean }>();
 
 const toast = useToast();
 const synthesisStore = useSynthesisStore();
@@ -2221,7 +2223,11 @@ async function reopenRecipe(recipe: SavedRecipeRecord, title?: string | null): P
 const resolvedDatasetName = computed(() => datasetName.value || (
   synthesisBundle.value.length ? `Synthetic bundle (${synthesisBundle.value.length})` : defaultDatasetName()
 ));
-defineExpose({ reopenRecipe, datasetName: resolvedDatasetName });
+const synthesisSaveLabel = computed(() => synthesisBundle.value.length ? "Add Bundle to My Dataset" : "Add to My Dataset");
+const primary = computed(() => ({
+  label: synthesisSaveLabel.value, disabled: saving.value || !canPreview.value, execute: saveSynthesis,
+}));
+defineExpose({ reopenRecipe, datasetName: resolvedDatasetName, primary });
 
 function isSelected(componentId: string) {
   return selectedComponents.value.some((component) => component.id === componentId);

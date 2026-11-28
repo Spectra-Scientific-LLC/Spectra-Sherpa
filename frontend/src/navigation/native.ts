@@ -7,13 +7,15 @@ import { useProjectStore } from "@/stores/project";
 import { useAppConfig } from "@/composables/useAppConfig";
 import { useNavigationActionContext } from "./actionContext";
 import { hasNativeNavigation, menuNavigation } from "./mode";
+import { navigationTab } from "@/router/legacyRoutes";
+import { useWorkspaceSectionVisibility } from "./sectionVisibility";
 import { navigationPage, navigationRegistry, routePath, workspaceDestination, workspaceView } from "./workspace";
 
 export type NativeMenuCommand = {
   generation: number;
 } & (
   { kind: "navigate"; id: string }
-  | { kind: "primary"; id: string; revision: number; locationKey: string }
+  | { kind: "primary"; id: string; revision: number; locationKey: string; triggeredByAccelerator?: boolean }
 );
 
 function focusWorkspace() {
@@ -21,6 +23,12 @@ function focusWorkspace() {
   if ([...modal].some(dialog => dialog.getClientRects().length)) return;
   const workspace = document.querySelector<HTMLElement>("main.content");
   if (workspace && !workspace.contains(document.activeElement)) workspace.focus({ preventScroll: true });
+}
+
+function editingText(): boolean {
+  const focused = document.activeElement;
+  return focused instanceof HTMLElement && (focused.isContentEditable ||
+    focused.matches("input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]), textarea, select, [role=textbox], [role=combobox]"));
 }
 
 export function useNativeNavigation(legacy: WorkspaceNavigation): void {
@@ -32,18 +40,17 @@ export function useNativeNavigation(legacy: WorkspaceNavigation): void {
   const route = useRoute();
   const project = useProjectStore();
   const auth = useAuthStore();
-  const { appConfig, appMode, siteProfile } = useAppConfig();
+  const { appMode, siteProfile } = useAppConfig();
+  const { sectionVisible } = useWorkspaceSectionVisibility();
   const action = useNavigationActionContext(legacy);
   let generation = 0;
   let last = "";
 
   const visiblePages = computed(() => {
-    const audit = appConfig.value?.audit;
-    const showAudit = !["demo", "pro"].includes(siteProfile.value ?? "") && (audit?.localQuery || audit?.fullPipeline);
     const showLogs = !(appMode.value === "enterprise" && (siteProfile.value === "pro" ||
       (siteProfile.value === "demo" && (!auth.user?.capabilities?.admin || auth.user?.is_active === false))));
     return navigationRegistry.tree().filter(page => page.id !== "host:logs" || showLogs).map(page => ({
-      ...page, sections: page.sections.filter(section => section.id !== "host:project.audit" || showAudit),
+      ...page, sections: page.sections.filter(section => sectionVisible(section.id)),
     }));
   });
 
@@ -55,9 +62,11 @@ export function useNativeNavigation(legacy: WorkspaceNavigation): void {
         views: section.views.map(view => ({ id: view.id, label: view.entry.label })),
       })),
     }));
-    const selected = legacy.entry.value?.path === route.path ? legacy.entry.value.selected : undefined;
-    const section = active?.sections.find(item => item.entry.id === `${active.entry.id}.${selected}`)
-      ?? active?.sections.find(item => routePath(item.entry.route) === route.path);
+    const selected = (legacy.entry.value?.path === route.path ? legacy.entry.value.selected : undefined)
+      ?? (route.params?.runId ? "inspect" : navigationTab(route.query));
+    const sections = active?.sections.filter(item => sectionVisible(item.id));
+    const section = sections?.find(item => item.entry.id === `${active?.entry.id}.${selected}`)
+      ?? sections?.find(item => routePath(item.entry.route) === route.path);
     const selectedView = route.query.view ?? (section && workspaceView(section.entry.route));
     const view = section?.views.find(item => selectedView != null && workspaceView(item.entry.route) === selectedView);
     const location = [active?.entry.label, section?.entry.label, view?.entry.label].filter(Boolean).join(" › ");
@@ -76,6 +85,8 @@ export function useNativeNavigation(legacy: WorkspaceNavigation): void {
   const detach = bridge.onNavigationCommand(async (command) => {
     if (!menuNavigation.value || command?.generation !== generation || route.meta.public || route.meta.standalone) return;
     if (command.kind === "primary") {
+      // Older shells did not distinguish clicks from accelerators.
+      if (command.triggeredByAccelerator !== false && editingText()) return;
       const current = action.primary.value;
       if (!current || current.id !== command.id || current.revision !== command.revision || current.locationKey !== command.locationKey) return;
       await action.invoke(current);

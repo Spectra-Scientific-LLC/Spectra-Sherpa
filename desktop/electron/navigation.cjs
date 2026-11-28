@@ -43,8 +43,9 @@ function navigationMenu(snapshot, send) {
     const primary = page.id === snapshot.pageId ? snapshot.primary : null;
     if (primary) {
       submenu.push({ label: primary.label, enabled: !primary.disabled, accelerator: primary.accelerator,
-        click: () => send({ kind: 'primary', id: primary.id, revision: primary.revision,
-          locationKey: primary.locationKey, generation: snapshot.generation }) });
+        click: (_item, _window, event) => send({ kind: 'primary', id: primary.id, revision: primary.revision,
+          locationKey: primary.locationKey, generation: snapshot.generation,
+          triggeredByAccelerator: event?.triggeredByAccelerator === true }) });
       submenu.push({ type: 'separator' });
     }
     if (!page.sections.length) submenu.push({ label: `Open ${page.label}`, click: click(page.id) });
