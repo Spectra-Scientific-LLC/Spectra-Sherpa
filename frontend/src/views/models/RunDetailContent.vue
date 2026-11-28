@@ -587,21 +587,32 @@ async function downloadPopulationMap(nodeId: string) {
 const tabs = ["Summary", "Results", "Validation"];
 const routedRunViews = {
   results: "Results",
-  steps: "Validation",
+  steps: "Results",
   outputs: "Results",
   provenance: "Summary",
   samples: "Results",
   predictions: "Results",
 } as const;
 const navigationScope = "runs.inspect";
+const heldOutEvidence = computed(() =>
+  [...(modelSummary.value?.regression ?? []), ...(modelSummary.value?.classification ?? [])]
+    .filter(row => row.role === "held_out_test"),
+);
+const hasHeldOutEvidence = computed(() => heldOutEvidence.value.length > 0);
+const evaluationNodeType = /^diagnostics\.(labeled_)?(regression|classification)_evaluator(?:_v2)?$/;
+const heldOutSampleNode = computed(() => {
+  const sources = new Set(heldOutEvidence.value.map(row => row.source.split("/", 1)[0]));
+  return definition.value?.nodes.find(node => sources.has(node.node_id) && evaluationNodeType.test(node.node_type))?.node_id;
+});
 const runRole = computed(() => {
   const saved = detail.value;
   if (!saved) return undefined;
   if (saved.prediction_context?.role === "prediction_only" || saved.run.run_kind === "batch_inference") return "Application";
   if (saved.run.source_type === "paired_evaluation") return "Paired evaluation";
-  const measured = [...(modelSummary.value?.regression ?? []), ...(modelSummary.value?.classification ?? [])];
-  if (measured.some(row => row.role === "held_out_test")) return "Held-out evaluation";
+  // A development split uses the same metric role as a frozen evaluation.
+  if (contextualActions.value.some(action => action.retainedRunRole === "held_out_evaluation")) return "Held-out evaluation";
   if (saved.run.run_kind === "training") return "Development";
+  if (hasHeldOutEvidence.value) return "Held-out evaluation";
   return undefined;
 });
 function hasRunSection(): boolean {
@@ -660,20 +671,20 @@ const preferredNode = computed(() => {
   const retained = (id: string) => Object.values(detail.value?.evidence.outputs[id] ?? {}).some(
     evidence => evidence.state === 'exact',
   ) || detail.value?.evidence.outputs.__diagnostics__?.[id]?.state === 'exact';
-  const evaluation = saved.find(node => /^diagnostics\.(labeled_)?(regression|classification)_evaluator(?:_v2)?$/.test(node.node_type) && retained(node.node_id));
+  const evaluation = saved.find(node => evaluationNodeType.test(node.node_type) && retained(node.node_id));
   const model = saved.find(node => /^(model|classification)\./.test(node.node_type) && retained(node.node_id));
   return evaluation?.node_id ?? model?.node_id ?? nodes.value[0]?.id;
 });
 const preferredApplicationNode = computed(() => definition.value?.nodes.find(node =>
   node.node_type === "model.load_apply" && detail.value?.evidence.outputs[node.node_id]?.result?.state === "exact",
 )?.node_id);
-watch([retainedNavigationPath, runRole, hasRunSection, preferredNode, preferredApplicationNode],
-  ([path, role, registered, preferred, applicationNode], _, onCleanup) => {
+watch([retainedNavigationPath, runRole, hasRunSection, heldOutSampleNode, preferredApplicationNode],
+  ([path, role, registered, sampleNode, applicationNode], _, onCleanup) => {
   if (!path || !registered) return;
   const nextViews = [
     ["results", "Results"],
     ...(role === "Application" ? [["predictions", "Predictions"]] : []),
-    ...(role === "Held-out evaluation" ? [["samples", "Samples"]] : []),
+    ...(sampleNode ? [["samples", "Samples"]] : []),
     ["steps", "Steps"], ["outputs", "Outputs"], ["provenance", "Provenance"],
   ];
   onCleanup(navigationRegistry.register("host", { views: nextViews.map(([id, label]) => ({
@@ -681,7 +692,7 @@ watch([retainedNavigationPath, runRole, hasRunSection, preferredNode, preferredA
     route: { path, query: {
       section: "inspect", view: id,
       ...(id === "samples" || id === "predictions"
-        ? { node: id === "predictions" ? applicationNode : preferred, presentation: undefined, output: undefined }
+        ? { node: id === "predictions" ? applicationNode : sampleNode, presentation: undefined, output: undefined }
         : {}),
     } },
   })) }));

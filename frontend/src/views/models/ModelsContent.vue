@@ -75,7 +75,7 @@
               <Column field="name" header="Run" sortable style="min-width: 220px">
                 <template #body="{ data }">
                   <div class="run-name-cell">
-                    <Button :label="data.display_name || data.name" class="p-button-link p-button-sm" @click="inspectRun(data.id)" />
+                    <Button :label="runIdentityLabel(data)" class="p-button-link p-button-sm" @click="inspectRun(data.id)" />
                     <RetainedRunMapLink :run-id="data.id" :project-id="projectStore.currentProjectId" />
                   </div>
                 </template>
@@ -140,7 +140,7 @@
               <Column header="More" style="width: 60px">
                 <template #body="{ data }">
                   <RowActions
-:subject="data.display_name || data.name" :actions="[
+:subject="runIdentityLabel(data)" :actions="[
                     { label: 'Delete run', icon: 'pi pi-trash', danger: true, command: () => confirmDelete(data) },
                   ]" />
                 </template>
@@ -190,8 +190,8 @@ label="Copy run identity" icon="pi pi-copy" outlined
               <ul>
                 <li v-for="run in runsStore.compareCandidates" :key="run.id">
                   <label>
-                    <input type="checkbox" :checked="runsStore.selectedRunIds.has(run.id)" @change="runsStore.toggleRunSelection(run.id)" />
-                    <span>{{ run.display_name || run.name || "Saved run" }}</span>
+                    <input type="checkbox" :aria-label="`Select ${runIdentityLabel(run)}`" :checked="runsStore.selectedRunIds.has(run.id)" @change="runsStore.toggleRunSelection(run.id)" />
+                    <span>{{ runIdentityLabel(run) }}</span>
                     <small>{{ formatRunKind(run.run_kind) }} · <RelativeTime :value="run.executed_at" /></small>
                   </label>
                 </li>
@@ -841,10 +841,14 @@ function persistActiveRunsTab(): void {
 
 const activeProjectName = computed(() => projectStore.currentProject?.name ?? "—");
 
+function runIdentityLabel(run: RunListItem): string {
+  return `${run.display_name || run.name || "Saved run"} · Run #${run.id}`;
+}
+
 function runSelectionAccessibility(options: { parent?: { props?: { value?: RunListItem } } }) {
   const run = options.parent?.props?.value;
   return { input: { "aria-label": run
-    ? `Select ${run.display_name || run.name}`
+    ? `Select ${runIdentityLabel(run)}`
     : "Select run" } };
 }
 
@@ -1452,7 +1456,7 @@ async function confirmDelete(run: RunListItem): Promise<void> {
   const owner = runDeletionScope.capture();
   const accepted = await confirmAction({
     title: "Delete run",
-    message: `Delete “${run.display_name || run.name}”? Unreferenced outputs can be reclaimed after 24 hours.`,
+    message: `Delete “${runIdentityLabel(run)}”? Unreferenced outputs can be reclaimed after 24 hours.`,
     acceptLabel: "Delete",
     destructive: true,
   }, { signal: owner.signal });

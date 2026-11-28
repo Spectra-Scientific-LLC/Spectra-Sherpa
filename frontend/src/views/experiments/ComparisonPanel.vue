@@ -29,7 +29,7 @@
         <ul>
           <li v-for="{ run, evaluator, evaluation } in classifierRuns" :key="run.id">
             <RouterLink :to="{ path: `/runs/${run.id}`, query: { project: run.project_id, tab: 'inspect', node: evaluator?.node_id, presentation: evaluator ? 'confusion' : undefined } }">
-              {{ run.name }} — {{ evaluator ? 'inspect saved classifier evaluation' : 'inspect saved run' }}
+              {{ retainedRunLabel(run) }} — {{ evaluator ? 'inspect saved classifier evaluation' : 'inspect saved run' }}
             </RouterLink>
             <span v-if="evaluation"> · {{ evaluation.n_samples }} evaluated samples · Observed classes: {{ evaluation.observed_labels.join(', ') }}</span>
           </li>
@@ -39,7 +39,7 @@
         <template #[evaluationSlot]>
           <ScientificBasisHelp v-if="!scientificComparison" />
           <ComparisonEvaluationControls v-if="showPairedEvaluation" :runs="runs">
-            <label v-for="run in runs" :key="run.id">{{ run.name }}
+            <label v-for="run in runs" :key="run.id">{{ retainedRunLabel(run) }}
               <select v-model="selectedModels[run.id]">
                 <option value="">Choose a PLS output</option>
                 <option v-for="node in modelNodes(run.id)" :key="node.node_id" :value="node.node_id">{{ scientificNodeLabel(node) }}</option>
@@ -65,7 +65,7 @@
           <thead>
             <tr>
               <th scope="col">Measure</th>
-              <th v-for="(run, index) in runs" :key="run.id" scope="col">{{ comparisonLabel(run.name, index) }}</th>
+              <th v-for="(run, index) in runs" :key="run.id" scope="col">{{ comparisonLabel(retainedRunLabel(run), index) }}</th>
               <th v-if="runs.length === 2" scope="col" title="Second run minus first run">{{ comparisonDeltaLabel() }}</th>
             </tr>
           </thead>
@@ -100,8 +100,8 @@
       </Panel>
       <Panel header="Recorded node measures" toggleable :collapsed="true">
         <p class="qualification-note">Recorded measures for each run.</p>
-        <Panel v-for="(run, index) in runs" :key="run.id" :header="comparisonLabel(run.name, index)" toggleable>
-          <table class="comparison-matrix" :aria-label="`Recorded measures for ${run.name}`">
+        <Panel v-for="(run, index) in runs" :key="run.id" :header="comparisonLabel(retainedRunLabel(run), index)" toggleable>
+          <table class="comparison-matrix" :aria-label="`Recorded measures for ${retainedRunLabel(run)}`">
             <thead><tr><th scope="col">Measure</th><th scope="col">Value</th></tr></thead>
             <tbody><tr v-for="row in recordedMeasures(run.id)" :key="row.key">
               <th scope="row">{{ formatMetricName(row.key) }}</th><td>{{ formatValue(row.value) }}</td>
@@ -128,6 +128,10 @@ import ScientificComparison from "@/components/ScientificComparison.vue";
 import ScientificBasisHelp from "@/components/ScientificBasisHelp.vue";
 import type { EvidenceComparison } from "@/types/scientificComparison";
 import type { ExecutionRunDetail } from "@/types";
+
+function retainedRunLabel(run: { name: string; id: number }): string {
+  return `${run.name} · Run #${run.id}`;
+}
 
 const props = withDefaults(defineProps<{
   showToolbar?: boolean;

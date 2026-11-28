@@ -9,7 +9,7 @@ test("the workspace shell keeps one decision in view across supported widths @sm
   await page.getByRole("link", { name: "Project", exact: true }).click();
   await page.goto(`/project/provenance?project=${fixture.project.id}`);
   const heading = page.getByRole("heading", { name: "Provenance", exact: true });
-  const primary = page.getByRole("button", { name: "Verify all", exact: true });
+  const primary = page.getByRole("button", { name: "Recheck evidence", exact: true });
   await expect(heading).toBeVisible();
   for (const width of [390, 540, 700, 768, 871, 1027, 1440]) {
     await page.setViewportSize({ width, height: 960 });
@@ -19,6 +19,17 @@ test("the workspace shell keeps one decision in view across supported widths @sm
     await expect(page.getByRole("tablist")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
   }
+  const [verification] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === "GET"
+        && url.pathname === `/api/v1/projects/${fixture.project.id}/provenance`
+        && !url.searchParams.has("summary");
+    }),
+    primary.click(),
+  ]);
+  expect(verification.ok()).toBeTruthy();
+  await expect(page.getByText(/Basic availability/)).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("provenance-shell.png") });
 });
 

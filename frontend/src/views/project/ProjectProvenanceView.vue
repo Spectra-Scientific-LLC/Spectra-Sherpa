@@ -127,7 +127,7 @@ async function refresh(): Promise<void> {
 
 const releasePrimary = navigationRegistry.register("host", { primaryActions: [{
   id: "project.verify", scope: { pageId: "project", sectionId: "project.provenance" },
-  label: "Verify all", accelerator: "CmdOrCtrl+Enter",
+  label: "Recheck evidence", accelerator: "CmdOrCtrl+Enter",
   available: ({ projectId }) => !projectAdmissionError.value && projectId != null && projectId === projectStore.currentProjectId,
   disabled: () => store.loading,
   execute: refresh,
