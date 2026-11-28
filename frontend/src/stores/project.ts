@@ -250,12 +250,15 @@ export const useProjectStore = defineStore("project", () => {
 
   // ── CRUD ───────────────────────────────────────────────────────
 
-  async function fetchProjects(): Promise<void> {
+  async function fetchProjects(includeTargetProgress = false): Promise<void> {
     const request = projectListRead.begin();
     beginLoading(request);
     error.value = null;
     try {
-      const { data } = await api.get<components["schemas"]["ProjectSummary"][]>("/projects", { signal: request.signal });
+      const { data } = await api.get<components["schemas"]["ProjectSummary"][]>("/projects", {
+        signal: request.signal,
+        params: includeTargetProgress ? { include_target_progress: true } : undefined,
+      });
       if (!request.isCurrent()) return;
       projects.value = data.map(projectSummary);
     } catch (e) {

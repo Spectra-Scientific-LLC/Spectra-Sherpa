@@ -82,6 +82,11 @@ test("History compares explicit retained runs and can return to the same pair", 
     expect(renamed.ok(), await renamed.text()).toBeTruthy();
   }
   const runLabel = (id: number) => `${sharedName} · Run #${id}`;
+  await page.goto(`/project?project=${dataset.project.id}`);
+  const recent = page.locator(".project-recent");
+  for (const runId of [first, second]) {
+    await expect(recent.getByRole("link", { name: runLabel(runId), exact: true })).toBeVisible();
+  }
   await page.goto(`/runs?project=${dataset.project.id}&section=run_history`);
   const header = page.locator(".workspace-page-header");
   const compare = header.getByRole("button", { name: "Compare runs", exact: true });

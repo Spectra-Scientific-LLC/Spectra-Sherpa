@@ -2736,6 +2736,163 @@
         "title": "CompatibilityPreviewRequest",
         "type": "object"
       },
+      "ComputeState": {
+        "properties": {
+          "memory_mib": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Mib"
+          },
+          "parallel_pls_cv": {
+            "title": "Parallel Pls Cv",
+            "type": "boolean"
+          },
+          "workers": {
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workers",
+          "memory_mib",
+          "parallel_pls_cv"
+        ],
+        "title": "ComputeState",
+        "type": "object"
+      },
+      "ComputeStatus": {
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComputeState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "busy_workers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Busy Workers"
+          },
+          "configured": {
+            "$ref": "#/components/schemas/ComputeState"
+          },
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "logical_cpus": {
+            "title": "Logical Cpus",
+            "type": "integer"
+          },
+          "max_configurable_workers": {
+            "title": "Max Configurable Workers",
+            "type": "integer"
+          },
+          "min_worker_memory_mib": {
+            "title": "Min Worker Memory Mib",
+            "type": "integer"
+          },
+          "physical_memory_mib": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Physical Memory Mib"
+          },
+          "queued_jobs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queued Jobs"
+          },
+          "restart_required": {
+            "title": "Restart Required",
+            "type": "boolean"
+          },
+          "worker_memory_mib": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker Memory Mib"
+          }
+        },
+        "required": [
+          "logical_cpus",
+          "physical_memory_mib",
+          "min_worker_memory_mib",
+          "worker_memory_mib",
+          "max_configurable_workers",
+          "configured",
+          "active",
+          "busy_workers",
+          "queued_jobs",
+          "editable",
+          "restart_required"
+        ],
+        "title": "ComputeStatus",
+        "type": "object"
+      },
+      "ComputeUpdate": {
+        "properties": {
+          "memory_mib": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Mib"
+          },
+          "parallel_pls_cv": {
+            "default": false,
+            "title": "Parallel Pls Cv",
+            "type": "boolean"
+          },
+          "workers": {
+            "minimum": 1.0,
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workers"
+        ],
+        "title": "ComputeUpdate",
+        "type": "object"
+      },
       "CreateInspectionClient": {
         "additionalProperties": false,
         "properties": {
@@ -3922,6 +4079,39 @@
           "reason"
         ],
         "title": "DecideQualificationRequest",
+        "type": "object"
+      },
+      "DevelopmentLeader": {
+        "properties": {
+          "compared_runs": {
+            "title": "Compared Runs",
+            "type": "integer"
+          },
+          "rmsecv": {
+            "title": "Rmsecv",
+            "type": "number"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "units": {
+            "title": "Units",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "target",
+          "units",
+          "rmsecv",
+          "compared_runs"
+        ],
+        "title": "DevelopmentLeader",
         "type": "object"
       },
       "EgressSettingsSummary": {
@@ -9597,6 +9787,13 @@
             "title": "Scripts",
             "type": "array"
           },
+          "target_progress": {
+            "items": {
+              "$ref": "#/components/schemas/TargetProgress"
+            },
+            "title": "Target Progress",
+            "type": "array"
+          },
           "technique": {
             "anyOf": [
               {
@@ -10005,6 +10202,13 @@
             "default": 0,
             "title": "Script Count",
             "type": "integer"
+          },
+          "target_progress": {
+            "items": {
+              "$ref": "#/components/schemas/TargetProgress"
+            },
+            "title": "Target Progress",
+            "type": "array"
           },
           "technique": {
             "anyOf": [
@@ -10677,6 +10881,99 @@
         "title": "ReorderSheetsRequest",
         "type": "object"
       },
+      "ReportExportEntry": {
+        "properties": {
+          "format": {
+            "enum": [
+              "html",
+              "pdf",
+              "markdown",
+              "json",
+              "python",
+              "notebook"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "prepared_at": {
+            "title": "Prepared At",
+            "type": "string"
+          },
+          "run_ids": {
+            "items": {
+              "exclusiveMinimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "title": "Run Ids",
+            "type": "array"
+          },
+          "workflow_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
+          },
+          "workflow_name": {
+            "title": "Workflow Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_id",
+          "format",
+          "id",
+          "workflow_name",
+          "prepared_at"
+        ],
+        "title": "ReportExportEntry",
+        "type": "object"
+      },
+      "ReportExportInput": {
+        "properties": {
+          "format": {
+            "enum": [
+              "html",
+              "pdf",
+              "markdown",
+              "json",
+              "python",
+              "notebook"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "run_ids": {
+            "items": {
+              "exclusiveMinimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "title": "Run Ids",
+            "type": "array"
+          },
+          "workflow_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Workflow Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workflow_id",
+          "format"
+        ],
+        "title": "ReportExportInput",
+        "type": "object"
+      },
       "ResponseIdentity": {
         "additionalProperties": false,
         "description": "Response names and units in prediction-column order.",
@@ -11016,6 +11313,47 @@
         "title": "RunEvidence",
         "type": "object"
       },
+      "RunLineage": {
+        "description": "Retained links established by the run and model records.",
+        "properties": {
+          "application_of_run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Of Run Id"
+          },
+          "development_run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Development Run Id"
+          },
+          "held_out_run_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Held Out Run Ids",
+            "type": "array"
+          },
+          "is_held_out_evaluation": {
+            "default": false,
+            "title": "Is Held Out Evaluation",
+            "type": "boolean"
+          }
+        },
+        "title": "RunLineage",
+        "type": "object"
+      },
       "RunListItem": {
         "description": "Navigation metadata only; scientific evidence is fetched on demand.",
         "properties": {
@@ -11210,9 +11548,23 @@
       },
       "RunPage": {
         "properties": {
+          "development_leaders": {
+            "items": {
+              "$ref": "#/components/schemas/DevelopmentLeader"
+            },
+            "title": "Development Leaders",
+            "type": "array"
+          },
           "limit": {
             "title": "Limit",
             "type": "integer"
+          },
+          "lineage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RunLineage"
+            },
+            "title": "Lineage",
+            "type": "object"
           },
           "offset": {
             "title": "Offset",
@@ -13374,6 +13726,50 @@
           "source_digest"
         ],
         "title": "TargetAuthority",
+        "type": "object"
+      },
+      "TargetProgress": {
+        "properties": {
+          "applied": {
+            "default": false,
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "development": {
+            "default": false,
+            "title": "Development",
+            "type": "boolean"
+          },
+          "held_out": {
+            "default": false,
+            "title": "Held Out",
+            "type": "boolean"
+          },
+          "reported": {
+            "default": false,
+            "title": "Reported",
+            "type": "boolean"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "title": "TargetProgress",
         "type": "object"
       },
       "TrialEdgeDefinition": {
@@ -18760,6 +19156,84 @@
           }
         ],
         "summary": "Test Byo Chat Config",
+        "tags": [
+          "config",
+          "config"
+        ]
+      }
+    },
+    "/api/v1/config/compute": {
+      "get": {
+        "operationId": "get_compute_status_api_v1_config_compute_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputeStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Get Compute Status",
+        "tags": [
+          "config",
+          "config"
+        ]
+      },
+      "put": {
+        "operationId": "update_compute_limit_api_v1_config_compute_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputeStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Update Compute Limit",
         "tags": [
           "config",
           "config"
@@ -25059,6 +25533,16 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_target_progress",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Target Progress",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -27098,6 +27582,120 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/report-exports": {
+      "get": {
+        "description": "Show the current scientist's most recent prepared reports.",
+        "operationId": "list_report_exports_api_v1_projects__project_id__report_exports_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportExportEntry"
+                  },
+                  "title": "Response List Report Exports Api V1 Projects  Project Id  Report Exports Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "List Report Exports",
+        "tags": [
+          "workflow-export"
+        ]
+      },
+      "post": {
+        "description": "Retain the source of a prepared file. The browser controls final saving.",
+        "operationId": "record_report_export_api_v1_projects__project_id__report_exports_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportExportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportExportEntry"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Record Report Export",
+        "tags": [
+          "workflow-export"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/reproduce-campaign": {
       "post": {
         "description": "Independently reproduce an imported campaign with analyst-supplied reference bytes.",
@@ -27890,7 +28488,7 @@
             }
           },
           {
-            "description": "Optional run_kind filter",
+            "description": "Optional execution kind or scientific run role filter",
             "in": "query",
             "name": "kind",
             "required": false,
@@ -27906,10 +28504,17 @@
                   "type": "string"
                 },
                 {
+                  "enum": [
+                    "development",
+                    "held_out_evaluation"
+                  ],
+                  "type": "string"
+                },
+                {
                   "type": "null"
                 }
               ],
-              "description": "Optional run_kind filter",
+              "description": "Optional execution kind or scientific run role filter",
               "title": "Kind"
             }
           },
@@ -27982,6 +28587,16 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_development_leaders",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Development Leaders",
+              "type": "boolean"
             }
           }
         ],

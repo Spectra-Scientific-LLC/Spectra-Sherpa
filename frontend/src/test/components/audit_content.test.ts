@@ -1,7 +1,8 @@
-import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import AuditContent from "@/views/audit/AuditContent.vue";
+enableAutoUnmount(afterEach);
 
 const mocks = vi.hoisted(() => ({
   appConfig: {
@@ -82,6 +83,7 @@ function mountAuditContent() {
   return mount(AuditContent, {
     global: {
       stubs: {
+        WorkspacePageHeader: true,
         i: true,
       },
     },

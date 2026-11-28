@@ -62,6 +62,7 @@ function mountView() {
   return mount(MemoryMapView, {
     global: {
       stubs: {
+        WorkspacePageHeader: { template: "<header><slot name='secondary' /></header>" },
         Button: ButtonStub,
         ProgressSpinner: ProgressSpinnerStub,
       },

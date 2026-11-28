@@ -375,12 +375,19 @@ def _make_lifespan(
                 await hook()
 
             # Phase 5: bounded, individually cancellable scientific workers.
+            from spectra_sherpa.app.services.compute_settings import configured_limits, worker_rss_mib
             from spectra_sherpa.app.services.dag.executor_pool import IsolatedWorkerPool, set_default_pool
 
-            pool_size = settings.dag_worker_pool_size
-            _dag_pool = IsolatedWorkerPool(max_workers=pool_size, initializer=worker_initializer)
+            compute = configured_limits()
+            _dag_pool = IsolatedWorkerPool(
+                max_workers=compute.workers,
+                initializer=worker_initializer,
+                memory_mib=compute.memory_mib,
+                worker_rss_mib=worker_rss_mib,
+                parallel_pls_cv=compute.parallel_pls_cv,
+            )
             set_default_pool(_dag_pool)
-            logger.info("DAG worker capacity: %d isolated spawned processes", pool_size)
+            logger.info("DAG worker capacity: %d isolated spawned processes", compute.workers)
 
             logger.info("Application startup complete")
         except Exception:

@@ -1533,6 +1533,9 @@ async def _finalize_file_info(
     session: AsyncSession,
     binding: DatasetAnalysisBinding | None = None,
 ) -> dict[str, Any]:
+    from spectra_sherpa.app.services.dataset_target_statistics import target_correlations
+
+    result["target_correlations"] = await asyncio.to_thread(target_correlations, dataset)
     # The UI must not key inclusion edits by display labels or by the original
     # receipt order: canonical row selection/reordering owns this projection.
     result.setdefault("metadata", {}).pop("curation_sample_ids", None)

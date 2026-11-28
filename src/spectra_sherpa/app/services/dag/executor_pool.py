@@ -71,7 +71,9 @@ def _initialize_worker(initializer, expected_packs, expected_digest=None) -> Non
         raise RuntimeError("Scientific worker node/tool bindings differ from its host")
 
 
-def _workflow_call(directory: str, control, initializer=None, expected_packs=(), expected_digest=None) -> None:
+def _workflow_call(
+    directory: str, control, initializer=None, expected_packs=(), expected_digest=None, parallel_pls_cv=False
+) -> None:
     """Serve sequential nodes for exactly one execution, then be discarded.
 
     Control carries only readiness notifications. Pickles are private files
@@ -79,6 +81,10 @@ def _workflow_call(directory: str, control, initializer=None, expected_packs=(),
     Each node still creates its own instance, runtime binding and event loop.
     """
     _watch_parent()
+    if parallel_pls_cv:
+        from .nodes.modeling.pls_component_curve import enable_parallel_component_cv
+
+        enable_parallel_component_cv()
     transport_directory = Path(directory)
     try:
         _initialize_worker(initializer, expected_packs, expected_digest)
@@ -121,7 +127,7 @@ class _WorkflowWorker:
         self._busy = False
 
     async def _start(self):
-        await self._pool._slots.acquire()
+        await self._pool.acquire_slot()
         self._owns_slot = True
         if self._closed or self._pool._closed:
             raise RuntimeError("Workflow worker is shut down")
@@ -135,6 +141,7 @@ class _WorkflowWorker:
                 self._pool._initializer,
                 self._pool._expected_packs,
                 self._pool._expected_digest,
+                self._pool.parallel_pls_cv,
             ),
         )
         try:
@@ -163,7 +170,19 @@ class _WorkflowWorker:
                     # A dead peer can surface at send, poll (Windows named
                     # pipes), or recv. Keep one failure boundary for all three.
                     self._control.send(True)
+                    next_check = 0.0
                     while True:
+                        if (
+                            self._pool.memory_mib is not None
+                            and self._pool.worker_rss_mib is not None
+                            and perf_counter() >= next_check
+                        ):
+                            used = self._pool.worker_rss_mib(self._process.pid)
+                            if used is not None and used > self._pool.memory_mib:
+                                raise MemoryError(
+                                    f"Scientific worker exceeded the {self._pool.memory_mib} MiB memory threshold"
+                                )
+                            next_check = perf_counter() + 0.25
                         if self._closed or self._pool._closed:
                             raise RuntimeError("Workflow worker is shut down")
                         if self._control.poll():
@@ -223,7 +242,15 @@ class IsolatedWorkerPool:
     executes a user task or inherits the API process's sessions/data.
     """
 
-    def __init__(self, max_workers: int, *, initializer: Callable[[], None] | None = None):
+    def __init__(
+        self,
+        max_workers: int,
+        *,
+        initializer: Callable[[], None] | None = None,
+        memory_mib: int | None = None,
+        worker_rss_mib: Callable[[int], float | None] | None = None,
+        parallel_pls_cv: bool = False,
+    ):
         if max_workers < 1:
             raise ValueError("max_workers must be positive")
 
@@ -232,7 +259,14 @@ class IsolatedWorkerPool:
         if (self._expected_packs or node_registry.custom_sources) and initializer is None:
             raise ValueError("Installed packs require an explicit trusted worker initializer")
         self._initializer = initializer
+        self.max_workers = max_workers
+        if memory_mib is not None and worker_rss_mib is None:
+            raise ValueError("A worker memory threshold requires a process memory reader")
+        self.memory_mib = memory_mib
+        self.worker_rss_mib = worker_rss_mib
+        self.parallel_pls_cv = parallel_pls_cv
         self._slots = asyncio.Semaphore(max_workers)
+        self._waiting = 0
         method = "spawn"
         if initializer is None and sys.platform == "linux" and not getattr(sys, "frozen", False):
             # Fork only the dedicated clean loader, never the threaded API.
@@ -245,6 +279,22 @@ class IsolatedWorkerPool:
         self._process_lock = threading.RLock()
         self._closed = False
         self._workflow: ContextVar[_WorkflowWorker | None] = ContextVar("scientific_workflow_worker", default=None)
+
+    async def acquire_slot(self) -> None:
+        self._waiting += 1
+        try:
+            await self._slots.acquire()
+        finally:
+            self._waiting -= 1
+
+    def capacity_status(self) -> tuple[int, int]:
+        """Return owned worker processes and jobs waiting for a slot."""
+        with self._process_lock:
+            return len(self._active), self._waiting
+
+    def worker_pids(self) -> tuple[int, ...]:
+        with self._process_lock:
+            return tuple(process.pid for process in self._active if process.pid is not None)
 
     @asynccontextmanager
     async def workflow(self):

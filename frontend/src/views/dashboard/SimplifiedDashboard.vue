@@ -71,6 +71,20 @@
                   ><strong>{{ project.model_count }}</strong> {{ project.model_count === 1 ? "model" : "models" }}</span
                 >
               </div>
+              <section v-if="project.target_progress?.length" class="target-progress" aria-label="Recent target activity">
+                <div v-for="target in project.target_progress" :key="JSON.stringify([target.target, target.units])">
+                  <strong>{{ target.target }} <span v-if="target.units">({{ target.units }})</span></strong>
+                  <ul aria-label="Recorded milestones">
+                    <li
+v-for="milestone in targetMilestones" :key="milestone.label"
+                      :class="{ complete: milestone.key === 'selected' || target[milestone.key] }">
+                      <span class="target-progress__segment" aria-hidden="true" />
+                      <span>{{ milestone.label }}</span>
+                      <span class="sr-only">{{ milestone.key === 'selected' || target[milestone.key] ? ' recorded' : ' pending' }}</span>
+                    </li>
+                  </ul>
+                </div>
+              </section>
             </article>
           </div>
 
@@ -365,6 +379,14 @@ const sortedProjects = computed<ProjectSummary[]>(() => {
   });
 });
 
+const targetMilestones = [
+  { key: "selected", label: "Target" },
+  { key: "development", label: "Fitted" },
+  { key: "held_out", label: "Held-out" },
+  { key: "applied", label: "Applied" },
+  { key: "reported", label: "Report" },
+] as const;
+
 const filteredProjects = computed<ProjectSummary[]>(() => {
   const needle = projectFilter.value.trim().toLowerCase();
   if (!needle) return sortedProjects.value;
@@ -380,8 +402,7 @@ onMounted(async () => {
   // we have a fresh project list + templates for the "Start New Analysis"
   // flow. Parallel; failures of one don't block the others.
   await Promise.allSettled([
-    projectStore.ensureProjectForBrowserTab(),
-    projectStore.fetchProjects(),
+    projectStore.ensureProjectForBrowserTab().then(() => projectStore.fetchProjects(true)),
     projectStore.fetchArchivedProjects(),
     workflowStore.fetchTemplates(undefined, true),
     workflowStore.fetchCompatibilityMatrix(),
@@ -705,6 +726,13 @@ function absoluteTimestamp(dateStr: string): string {
 </script>
 
 <style scoped>
+.target-progress { display: grid; gap: .75rem; overflow-wrap: anywhere; border-top: 1px solid var(--surface-border); padding-top: .75rem; }
+.target-progress strong span { font-weight: normal; }
+.target-progress ul { margin: .35rem 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; font-size: .7rem; }
+.target-progress li { color: var(--text-color-secondary); }
+.target-progress__segment { display: block; min-height: .25rem; background: var(--surface-border); margin-bottom: .3rem; border-radius: .25rem; }
+.target-progress .complete .target-progress__segment { background: var(--primary-color); }
+
 /*
   Zen pass: restrained ornament, generous whitespace, one accent used only
   for active state + focus rings + the single primary CTA. Type scale and

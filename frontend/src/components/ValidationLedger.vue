@@ -1,8 +1,8 @@
 <template>
-  <section class="validation-ledger" aria-label="Validation ledger">
+  <section class="validation-ledger" :aria-label="heading || 'Validation ledger'">
     <header class="validation-ledger__header">
       <div>
-        <h3>Sample predictions</h3>
+        <h3>{{ heading || "Sample predictions" }}</h3>
         <small>{{ roleSummary }}<template v-if="singleTarget"> · {{ singleTarget }}</template></small>
       </div>
       <Button label="Download CSV" icon="pi pi-download" class="p-button-sm p-button-text" @click="download" />
@@ -23,7 +23,7 @@
             <td>{{ row.sample }}</td><td v-if="hasTarget">{{ row.target }}</td>
             <td class="num" :title="fullPrecisionTitle(row.reference)">{{ cell(row, row.reference) }}</td>
             <td class="num" :title="fullPrecisionTitle(row.predicted)">{{ cell(row, row.predicted) }}</td>
-            <td v-if="hasResidual" class="num" :title="fullPrecisionTitle(row.residual)">{{ cell(row, row.residual) }}</td>
+            <td v-if="hasResidual" class="num" :title="fullPrecisionTitle(row.residual)">{{ cell(row, row.residual, 1) }}</td>
             <td v-if="hasCorrect">{{ row.correct == null ? "Not evaluated" : row.correct ? "Yes" : "No" }}</td>
             <td v-if="hasRole" :title="row.role">{{ row.role ? evaluationRoleLabel(row.role) : "" }}</td>
           </tr>
@@ -43,7 +43,7 @@ import { downloadText } from "@/utils/download";
 import { validationLedgerCsv, type ValidationLedgerRow } from "@/utils/validationLedger";
 import { columnDecimals, evaluationRoleLabel, formatMeasurement, fullPrecisionTitle } from "@/utils/scientificDisplay";
 
-const props = defineProps<{ rows: ValidationLedgerRow[]; title?: string }>();
+const props = defineProps<{ rows: ValidationLedgerRow[]; title?: string; heading?: string }>();
 const visibleRows = computed(() => props.rows.slice(0, 200));
 const targets = computed(() => [...new Set(props.rows.map((row) => row.target ?? null))]);
 const singleTarget = computed(() => targets.value.length === 1 ? targets.value[0] : null);
@@ -54,8 +54,8 @@ const roles = computed(() => [...new Set(props.rows.map((row) => row.role ?? nul
 const hasRole = computed(() => roles.value.length > 1 && roles.value.some((role) => role != null));
 const calibrationOnly = computed(() => props.rows.length > 0 && props.rows.every((row) => row.role === "calibration"));
 
-// One precision per target: reference, prediction and residual share the
-// response's scale, so they read in the same units and decimals.
+// Use the same scale for reference and prediction within each response.
+// Residuals receive one extra decimal on that scale.
 const decimalsByTarget = computed(() => {
   const groups = new Map<string, unknown[]>();
   for (const row of props.rows) {
@@ -66,8 +66,8 @@ const decimalsByTarget = computed(() => {
   }
   return new Map([...groups].map(([key, values]) => [key, columnDecimals(values)]));
 });
-const cell = (row: ValidationLedgerRow, value: unknown): string =>
-  formatMeasurement(value, decimalsByTarget.value.get(row.target ?? "") ?? 0);
+const cell = (row: ValidationLedgerRow, value: unknown, extraDecimals = 0): string =>
+  formatMeasurement(value, (decimalsByTarget.value.get(row.target ?? "") ?? 0) + extraDecimals);
 
 const roleSummary = computed(() => {
   const counts = new Map<string, number>();

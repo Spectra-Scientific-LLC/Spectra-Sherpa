@@ -37,6 +37,43 @@ class FittedStateCustodyCapability:
 
 _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingProxyType(
     {
+        # Named response units do not change the closed fitted-state arrays.
+        (
+            "spectrasherpa.model.fitted_pcr/1",
+            "726c718b118f5593093bb9e19da6ab887084804b5ee573e5172f5901772d812e",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_pcr/1",
+            contract_digest="726c718b118f5593093bb9e19da6ab887084804b5ee573e5172f5901772d812e",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="The closed fitted-state format retains its preceding calibration-row custody.",
+        ),
+        (
+            "spectrasherpa.model.fitted_svr/1",
+            "74bfaec11cadf191036d6287160d3e261141f579073effeac5444e922629e463",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_svr/1",
+            contract_digest="74bfaec11cadf191036d6287160d3e261141f579073effeac5444e922629e463",
+            custody_class=RETAINS_TRAINING_ROWS,
+            rationale="The closed fitted-state format retains its preceding calibration-row custody.",
+        ),
+        (
+            "spectrasherpa.model.fitted_linear_regression/1",
+            "669035bcdbf69953698afc3839f0448a817e983a79b1810346d12d9b8bf394e9",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_linear_regression/1",
+            contract_digest="669035bcdbf69953698afc3839f0448a817e983a79b1810346d12d9b8bf394e9",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="The closed fitted-state format retains its preceding calibration-row custody.",
+        ),
+        (
+            "spectra.sherpa-simpls-regression-json/9",
+            "a29433b819b4ea3255b0ee735eeecc5e1be430b729132a0f31be9ec1a9aa45e2",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.sherpa-simpls-regression-json/9",
+            contract_digest="a29433b819b4ea3255b0ee735eeecc5e1be430b729132a0f31be9ec1a9aa45e2",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="The closed fitted-state format retains its preceding calibration-row custody.",
+        ),
         # Pack-retention producers; all previous classifications remain intact.
         (
             "spectrasherpa.model.fitted_pcr/1",

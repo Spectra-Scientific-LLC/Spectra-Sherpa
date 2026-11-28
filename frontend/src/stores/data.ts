@@ -66,6 +66,7 @@ const writeLastActiveExperimentId = (id: number | null): void => {
 
 export interface DataStoryPropertyStat {
   name: string;
+  units?: string | null;
   min?: number | null;
   max?: number | null;
   mean?: number | null;

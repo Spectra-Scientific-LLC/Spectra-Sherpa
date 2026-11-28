@@ -7,6 +7,7 @@ import ReportContent from "@/views/report/ReportContent.vue";
 import DeployContent from "@/views/deploy/DeployContent.vue";
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
+  post: vi.fn(),
   download: vi.fn(),
   predictions: vi.fn(),
   toast: vi.fn(),
@@ -14,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   profile: null as string | null,
 }));
 let report: any, project: any, deploy: any, workbook: any;
-vi.mock("@/api/client", () => ({ default: { get: mocks.get } }));
+vi.mock("@/api/client", () => ({ default: { get: mocks.get, post: mocks.post } }));
 vi.mock("@/utils/download", () => ({
   downloadText: mocks.download,
   downloadJson: vi.fn(),
@@ -78,6 +79,9 @@ beforeEach(() => {
   mocks.audit = {};
   mocks.profile = null;
   mocks.get.mockResolvedValue({ data: [] });
+  mocks.post.mockImplementation(async (_url: string, data: Record<string, unknown>) => ({
+    data: { ...data, id: 1, workflow_name: "Current sheet", prepared_at: "2026-11-28T20:00:00Z" },
+  }));
   mocks.predictions.mockReset();
   project = reactive({
     currentProjectId: 1,
@@ -528,7 +532,7 @@ describe('Deploy subtab pages', () => {
     expect(wrapper.find('saved-models-for-deployment-stub').exists()).toBe(true);
     expect(wrapper.text()).not.toContain('New watch');
     vm.activeTab = 'watches'; await flushPromises();
-    expect(vm.$route.query.tab).toBe('watches');
+    expect(vm.$route.query.section).toBe('watches');
     expect((wrapper.get('saved-models-for-deployment-stub').element.closest('[role="tabpanel"]') as HTMLElement).style.display).toBe('none');
     expect(wrapper.text()).toContain('New watch');
     expect(wrapper.get(".workspace-page-header h1").text()).toBe("Watches");

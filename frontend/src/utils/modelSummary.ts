@@ -253,7 +253,7 @@ function pcaComponentSelectionFromRecord(value: unknown): PcaComponentSelectionS
     rows };
 }
 
-function componentSelectionFromRecord(value: unknown, source: string): ComponentSelectionSummary | null {
+export function componentSelectionFromRecord(value: unknown, source: string): ComponentSelectionSummary | null {
   if (!isRecord(value) || value.schema_version !== "spectrasherpa-pls-component-curve/1"
     || !Array.isArray(value.calibration) || !isRecord(value.cross_validation)
     || !Array.isArray(value.response_names) || !Array.isArray(value.response_units)) return null;

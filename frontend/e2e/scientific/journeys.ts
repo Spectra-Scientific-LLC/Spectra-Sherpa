@@ -9,9 +9,10 @@ export async function createDataset(
   request: APIRequestContext,
   name: string,
   source?: { source: string; name: string },
+  projectLabel: string = name,
 ) {
   const created = await request.post("/api/v1/projects", {
-    data: { name: `Acceptance — ${name}` },
+    data: { name: `Acceptance — ${projectLabel}` },
   });
   expect(created.ok(), await created.text()).toBeTruthy();
   const project = await created.json();

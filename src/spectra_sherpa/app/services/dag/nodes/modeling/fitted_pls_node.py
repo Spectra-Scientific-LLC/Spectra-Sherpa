@@ -110,7 +110,20 @@ def _response_identity(source: Any, *, targets: int, bound_names: list[str], emb
     if names and bound_names and names != bound_names:
         raise ValueError("fitted PLS target metadata conflicts with its bound target identity")
     names = names or bound_names or None
-    return _admit_response_identity({"names": names, "units": [unit] * targets}, targets=targets)
+    by_name = getattr(context, "target_units_by_name", None) or {}
+    units = [unit] * targets
+    if names and by_name:
+        selected = getattr(context, "selected_target", None)
+        shared_signal_unit = None if embedded else getattr(source, "units", None)
+        for index, name in enumerate(names):
+            declared = by_name.get(name)
+            common = unit if not selected or selected == name else None
+            if declared is not None and any(
+                value and value.strip() != declared.strip() for value in (common, shared_signal_unit)
+            ):
+                raise ValueError("per-response units conflict with the units of the fitted targets")
+            units[index] = declared or shared_signal_unit or common
+    return _admit_response_identity({"names": names, "units": units}, targets=targets)
 
 
 def _finite_matrix(

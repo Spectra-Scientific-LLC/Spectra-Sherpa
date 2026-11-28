@@ -161,7 +161,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("vue-router", () => ({
   useRoute: () => mocks.route,
   useRouter: () => ({
-    push: (location) => typeof location === "object" && location.path === (mocks.route as { path?: string }).path && location.query?.tab
+    push: (location) => typeof location === "object" && location.path === (mocks.route as { path?: string }).path && (location.query?.section || location.query?.tab)
       ? mocks.routerReplace(location)
       : mocks.routerPush(location),
     replace: mocks.routerReplace.mockImplementation(async ({ query }) => {
@@ -1966,7 +1966,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(mocks.routerReplace).toHaveBeenCalledTimes(1);
     expect(mocks.routerReplace).toHaveBeenCalledWith({
       path: "/data",
-      query: { tab: "my-dataset", experiment: "12" },
+      query: { section: "my-dataset", experiment: "12" },
     });
   });
 
@@ -1997,7 +1997,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       // The reload/shared-link identity is the committed dataset; the tab is the user's newer choice.
       expect(mocks.routerReplace).toHaveBeenLastCalledWith({
         path: "/data",
-        query: { tab: "synthesis", experiment: "12" },
+        query: { section: "synthesis", experiment: "12" },
       });
       expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("1");
     } finally {
@@ -2914,7 +2914,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(mocks.routerReplace).toHaveBeenCalledWith({
       path: "/data",
       query: {
-        tab: "my-dataset",
+        section: "my-dataset",
         experiment: "11",
         fileId: "22",
       },
@@ -3448,7 +3448,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       await flushPromises();
       wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 1);
       await flushPromises();
-      expect(mocks.route.query.tab).toBe("synthesis");
+      expect(mocks.route.query.section).toBe("synthesis");
       expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("1");
     } finally { wrapper.unmount(); mocks.route = previous; }
   });
@@ -3680,7 +3680,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     const text = wrapper.text();
     expect(text).toContain("Lavender Essential Oil FTIR Corpus v1");
     expect(text).not.toContain("Spectra Scientific synthetic benchmarks");
-    expect(text).not.toContain("User-acquired Eigenvector datasets");
+    expect(text).not.toContain("From the provider · you download");
     expect(text).not.toContain("scikit-learn datasets");
   });
 
@@ -3707,7 +3707,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     const builtInIndex = text.indexOf("Built-in reference data");
     const syntheticIndex = text.indexOf("Spectra Scientific synthetic benchmarks");
     const sklearnIndex = text.indexOf("scikit-learn datasets");
-    const acquiredIndex = text.indexOf("User-acquired Eigenvector datasets");
+    const acquiredIndex = text.indexOf("From the provider · you download");
     const additionalIndex = text.indexOf("Additional scientific source catalog");
     expect(builtInIndex).toBeGreaterThanOrEqual(0);
     expect(syntheticIndex).toBeGreaterThan(builtInIndex);
@@ -4797,7 +4797,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     await flushPromises();
     expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("1");
     // The committed dataset is recorded for reload, but the URL stays on Synthesis.
-    for (const [call] of mocks.routerReplace.mock.calls) expect(call.query.tab).toBe("synthesis");
+    for (const [call] of mocks.routerReplace.mock.calls) expect(call.query.section).toBe("synthesis");
     expect(mocks.routerReplace.mock.calls.at(-1)?.[0].query.experiment).toBe(String(mocks.dataStore.experiments[0].id));
     wrapper.unmount();
   });
@@ -4824,7 +4824,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       const heldNavigation = new Promise<void>(resolve => { releaseNavigation = resolve; });
       let firstTabNavigation = true;
       const removeGuard = router.beforeEach(to => {
-        if (to.query.tab === "synthesis" && (firstTabNavigation || returnToOriginal)) {
+        if (to.query.section === "synthesis" && (firstTabNavigation || returnToOriginal)) {
           firstTabNavigation = false;
           return heldNavigation;
         }
@@ -4848,13 +4848,13 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
           : vm.onInspectFile(mocks.dataStore.experimentFiles[0]);
       try {
         await flushPromises();
-        const settledTab = router.currentRoute.value.query.tab;
+        const settledTab = router.currentRoute.value.query.section ?? router.currentRoute.value.query.tab;
         wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 1);
         await flushPromises();
         // Vue Router has not committed Synthesis yet. A late selection must
         // not copy the old route's tab into its replacement.
         expect(settledTab).not.toBe("synthesis");
-        expect(router.currentRoute.value.query.tab).toBe(settledTab);
+        expect(router.currentRoute.value.query.section ?? router.currentRoute.value.query.tab).toBe(settledTab);
         finish();
         if (returnToOriginal) {
           await flushPromises();
@@ -4865,7 +4865,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
         releaseNavigation();
         await selecting;
         await flushPromises();
-        expect(router.currentRoute.value.query.tab).toBe(returnToOriginal ? settledTab : "synthesis");
+        expect(router.currentRoute.value.query.section ?? router.currentRoute.value.query.tab).toBe(returnToOriginal ? settledTab : "synthesis");
         expect(router.currentRoute.value.query.experiment).toBe("11");
         if (selection === "file") expect(router.currentRoute.value.query.fileId).toBe("22");
         expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe(
@@ -4922,7 +4922,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       release();
       await selecting;
       await flushPromises();
-      expect(router.currentRoute.value.query).toMatchObject({ tab: "synthesis", experiment: "10" });
+      expect(router.currentRoute.value.query).toMatchObject({ section: "synthesis", experiment: "10" });
       expect(router.currentRoute.value.query.fileId).toBeUndefined();
     } finally {
       release();
@@ -4980,7 +4980,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       await vm.onExperimentSelect(mocks.dataStore.experiments[1]);
       await flushPromises();
       expect(mocks.routerReplace).toHaveBeenLastCalledWith({
-        path: "/data", query: { tab: "my-dataset", experiment: "12" },
+        path: "/data", query: { section: "my-dataset", experiment: "12" },
       });
       mocks.dataStore.selectExperiment.mockClear();
       finish({ n_samples: 178, n_features: 13, data: [] });

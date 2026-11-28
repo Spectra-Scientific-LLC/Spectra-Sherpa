@@ -38,6 +38,13 @@
         <strong>{{ detail.run.status === 'partial' ? 'Incomplete saved run:' : 'Run issue:' }}</strong>
         {{ detail.error }}
       </p>
+      <nav v-if="lineageLinks.length" class="retained-run-lineage" aria-label="Run lineage">
+        <RouterLink
+v-for="link in lineageLinks" :key="link.id"
+          :to="{ path: `/runs/${link.id}`, query: { project: detail.run.project_id, section: 'inspect' } }">
+          {{ link.role }} · Run #{{ link.id }}
+        </RouterLink>
+      </nav>
       <SavedPairedEvaluation v-if="detail.run.source_type === 'paired_evaluation'" :run-id="detail.run.id" />
       <template v-else>
       <p v-if="summaryError" role="status" class="summary-error">{{ summaryError }}</p>
@@ -47,9 +54,11 @@
       <div v-if="detail.prediction_context" role="note" aria-label="Prediction scope">
         <p v-for="line in predictionScopeLines(detail.prediction_context)" :key="line">{{ line }}</p>
       </div>
-      <ModelSummaryCard :summary="modelSummary" compact display="context"
+      <ModelSummaryCard
+:summary="modelSummary" compact display="context"
         :can-edit-selection="Boolean(detail.run.workflow_id && detail.run.project_id)" @edit-selection="openWorkflow" />
-      <RetainedPopulationSummary ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.run.id"
+      <RetainedPopulationSummary
+ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.run.id"
         :labels="nodeLabels" @inspect="inspectPopulationSource" @download="downloadPopulationMap" />
       <p v-if="populationDownloadError" role="status">{{ populationDownloadError }}</p>
       <section class="inspection">
@@ -61,6 +70,10 @@
         <div class="result">
       <Panel header="Summary" toggleable :collapsed="!expandedSections.includes('Summary')" @update:collapsed="setSectionCollapsed('Summary', $event)">
       <section v-if="expandedSections.includes('Summary')" class="summary">
+        <RetainedRegressionFigures
+v-if="summaryRegression && (!menuOnly || route.query.view !== 'provenance')"
+          :value="summaryRegression.value" :role="summaryRegression.role" :statistics="modelSummary?.regression ?? []"
+          :component-curve="summaryCvBaseline" />
         <ModelSummaryCard :summary="modelSummary" display="details" :can-edit-selection="Boolean(detail.run.workflow_id && detail.run.project_id)" @edit-selection="openWorkflow" />
         <dl>
           <dt>Executed</dt><dd :title="detail.run.executed_at">{{ formatTimestamp(detail.run.executed_at) }}</dd>
@@ -126,6 +139,7 @@
             />
             <p>Saved workflow version: {{ applicationVersion(view.artifactUid) ?? 'Unavailable' }}</p>
             <p>{{ view.claimScope }}</p>
+            <ApplicabilityPlot :view="view" />
             <p>Method: {{ view.method || 'Unavailable' }} · Fitted reference: {{ view.referenceCount ?? 'Unavailable' }} samples · T² limit: {{ view.t2Limit ?? 'Unavailable' }} · Q limit: {{ view.qLimit ?? 'Unavailable' }}</p>
             <p v-if="view.rows.length > 200">Showing the first 200 of {{ view.rows.length }} rows. Download the complete table.</p>
             <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(view)" />
@@ -175,13 +189,15 @@
             <h2>{{ selectedDefinition?.label || selectedNode }}</h2>
             <p v-if="nodeFailure" role="alert">{{ nodeFailure }}</p>
             <p v-for="message in outputMessages" :key="message" role="status">{{ message }}</p>
-              <RetainedPopulationMap v-if="route.query.output === 'exclusions'"
+              <RetainedPopulationMap
+v-if="route.query.output === 'exclusions'"
                 :key="`${detail.run.id}:${selectedNode}`" :value="values.exclusions" :node-id="selectedNode"
                 :node-label="selectedDefinition?.label || selectedNode" />
               <section v-if="nodeTrust" class="application-trust" aria-label="Retained prediction trust">
                 <h3>Per-file prediction trust</h3>
                 <p>Fitted model: {{ values.model_id }}</p>
                 <p>Applied workflow version: {{ detail.run.workflow_version_id ?? 'Unavailable' }}</p>
+                <ApplicabilityPlot :view="nodeTrust" :sample-ids="trustSampleIds" />
                 <p>{{ nodeTrust.claimScope }} Method: {{ nodeTrust.method || 'Unavailable' }} · Fitted reference: {{ nodeTrust.referenceCount ?? 'Unavailable' }} samples · T² limit: {{ nodeTrust.t2Limit ?? 'Unavailable' }} · Q limit: {{ nodeTrust.qLimit ?? 'Unavailable' }}</p>
                 <p v-if="nodeTrust.rows.length > 200">Showing the first 200 of {{ nodeTrust.rows.length }} rows. Download the complete table.</p>
                 <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(nodeTrust, trustSampleIds)" />
@@ -197,7 +213,8 @@
               <p v-else-if="detail.run.run_kind === 'batch_inference' && selectedDefinition?.node_type === 'model.load_apply'" role="status">
                 Applicability unavailable: no matching, exact fitted row-level screen was retained for this applied model.
               </p>
-              <Dropdown v-if="presentationOptions.length" :model-value="selectedPresentation?.presentation.presentation_id" :options="presentationOptions"
+              <Dropdown
+v-if="presentationOptions.length" :model-value="selectedPresentation?.presentation.presentation_id" :options="presentationOptions"
                 option-label="label" option-value="value" aria-label="Scientific result" @update:model-value="selectPresentation" />
               <p v-if="presentationError" role="status">{{ presentationError }}</p>
               <p v-if="presentationAvailabilityNotice" role="status">{{ presentationAvailabilityNotice }}</p>
@@ -232,7 +249,8 @@
                 </section>
               </section>
               <SavedValue v-else-if="!validationRows.length && nodeOutput && selectedPresentation && !selectedPresentation.presentation.modes.includes('plot') && selectedPresentation.presentation.kind !== 'numeric_matrix'" :value="nodeOutput.presentation_value" scientific />
-              <QuickPlotModal v-else-if="nodeOutput && selectedDefinition && (!validationRows.length || selectedPresentation?.presentation.modes.includes('plot'))" :key="selectedNode" embedded :model-value="true"
+              <QuickPlotModal
+v-else-if="nodeOutput && selectedDefinition && (!validationRows.length || selectedPresentation?.presentation.modes.includes('plot'))" :key="selectedNode" embedded :model-value="true"
                 :table-only="!!selectedPresentation && !selectedPresentation.presentation.modes.includes('plot')"
                 :node-output="nodeOutput" :node-type="selectedDefinition.node_type" :node-label="selectedDefinition.label || selectedNode"
                 :node-input="nodeInput" :node-inputs="nodeInputs" />
@@ -319,13 +337,16 @@ import { useWorkspacePrimary, type WorkspacePrimary } from '@/navigation/useWork
 import type { NavActionContext } from '@/extension-contract/navigation-v1';
 import { useContextualActions } from '@/composables/useContextualActions';
 import ValidationLedger from '@/components/ValidationLedger.vue';
+import ApplicabilityPlot from '@/components/ApplicabilityPlot.vue';
+import RetainedRegressionFigures from '@/components/RetainedRegressionFigures.vue';
 import ModelSummaryCard from '@/components/ModelSummaryCard.vue';
-import { buildModelSummary, primaryModelNode, summarySources, type ModelSummary, type PresentationContracts } from '@/utils/modelSummary';
+import { buildModelSummary, primaryModelNode, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
 import { extractValidationLedgerRows, validationLedgerUnavailableReason, type ValidationLedgerRow } from '@/utils/validationLedger';
 import { evidenceScopeLabel, visibleEvidenceGapLabel, type EvidenceGap } from '@/utils/runEvidence';
 import { formatTimestamp } from '@/utils/format';
 import { useScopedRequest, type ScopedRequestTicket } from '@/composables/useScopedRequest';
 import { registerProjectScopeReset } from '@/stores/projectScopeRegistry';
+import type { RunLineage } from '@/types';
 import { predictionScopeLines, type PredictionContext } from '@/utils/predictionScope';
 
 interface Evidence {
@@ -344,6 +365,7 @@ interface Definition {
   edges: Array<{ from_node_id: string; to_node_id: string; from_output: string; to_input: string }>;
 }
 interface Detail {
+  lineage?: RunLineage | null;
   population_summary?: unknown;
   prediction_context?: PredictionContext | null;
   batch?: { batch_id: string; batch_index: number; batch_size: number; execution_mode: string;
@@ -395,7 +417,7 @@ function openProducedModel() {
   const artifacts = run?.produced_artifact_uids || [];
   const uid = artifacts.length === 1 ? artifacts[0] : producedArtifactUid.value;
   if (!run?.project_id || !artifacts.includes(uid)) return;
-  void router.push({ path: '/runs', query: { tab: 'models', project: run.project_id, artifact: uid } });
+  void router.push({ path: '/runs', query: { section: 'models', project: run.project_id, artifact: uid } });
 }
 type RunAction = { label: string; icon?: string; title?: string; ariaLabel?: string; disabled?: boolean; command: () => void; items?: RunAction[] };
 const headerActions = computed<RunAction[]>(() => {
@@ -565,6 +587,7 @@ const applicationError = ref('');
 const rawOpen = ref<Record<string, boolean>>({});
 const outputMessages = ref<string[]>([]);
 const modelSummary = shallowRef<ModelSummary | null>(null);
+const regressionRecords = shallowRef<Array<{ source: SummarySource; value: unknown }>>([]);
 const summaryError = ref('');
 const populationDownloadError = ref('');
 function inspectPopulationSource(nodeId: string) {
@@ -586,6 +609,7 @@ async function downloadPopulationMap(nodeId: string) {
 }
 const tabs = ["Summary", "Results", "Validation"];
 const routedRunViews = {
+  summary: "Summary",
   results: "Results",
   steps: "Results",
   outputs: "Results",
@@ -598,6 +622,15 @@ const heldOutEvidence = computed(() =>
   [...(modelSummary.value?.regression ?? []), ...(modelSummary.value?.classification ?? [])]
     .filter(row => row.role === "held_out_test"),
 );
+const lineageLinks = computed(() => {
+  const lineage = detail.value?.lineage;
+  if (!lineage) return [];
+  return [
+    ...(lineage.development_run_id != null ? [{ id: lineage.development_run_id, role: "Development" }] : []),
+    ...(lineage.held_out_run_ids ?? []).map(id => ({ id, role: "Held-out evaluation" })),
+    ...(lineage.application_of_run_id != null ? [{ id: lineage.application_of_run_id, role: "Fitted" }] : []),
+  ];
+});
 const hasHeldOutEvidence = computed(() => heldOutEvidence.value.length > 0);
 const evaluationNodeType = /^diagnostics\.(labeled_)?(regression|classification)_evaluator(?:_v2)?$/;
 const heldOutSampleNode = computed(() => {
@@ -610,10 +643,33 @@ const runRole = computed(() => {
   if (saved.prediction_context?.role === "prediction_only" || saved.run.run_kind === "batch_inference") return "Application";
   if (saved.run.source_type === "paired_evaluation") return "Paired evaluation";
   // A development split uses the same metric role as a frozen evaluation.
-  if (contextualActions.value.some(action => action.retainedRunRole === "held_out_evaluation")) return "Held-out evaluation";
+  if (saved.lineage?.is_held_out_evaluation
+    || contextualActions.value.some(action => action.retainedRunRole === "held_out_evaluation")) return "Held-out evaluation";
   if (saved.run.run_kind === "training") return "Development";
   if (hasHeldOutEvidence.value) return "Held-out evaluation";
   return undefined;
+});
+const summaryRegression = computed(() => {
+  const roles: SummaryRole[] = runRole.value === "Held-out evaluation"
+    ? ["held_out_test"] : runRole.value === "Development" ? ["cross_validation", "held_out_test"] : [];
+  for (const role of roles) {
+    const statistics = modelSummary.value?.regression.filter(item => item.role === role);
+    const record = regressionRecords.value.find(({ source, value }) =>
+      statistics?.some(item => item.source === `${source.nodeId}/${source.port}`)
+      && extractValidationLedgerRows(value).some(row => row.role === role),
+    );
+    if (record) return { value: record.value, role, nodeId: record.source.nodeId };
+  }
+  return null;
+});
+const summaryCvBaseline = computed(() => {
+  const record = summaryRegression.value;
+  const modelNode = modelSummary.value?.model?.nodeId;
+  const curve = modelSummary.value?.componentSelection;
+  if (record?.role !== "held_out_test" || !modelNode || curve?.cvStatus !== "available") return null;
+  return definition.value?.edges.some(edge => edge.from_node_id === modelNode && edge.to_node_id === record.nodeId
+    && ["default", "y_pred"].includes(edge.to_input))
+    ? curve : null;
 });
 function hasRunSection(): boolean {
   return navigationRegistry.tree().some(({ id, sections }) => id === "host:runs"
@@ -682,6 +738,7 @@ watch([retainedNavigationPath, runRole, hasRunSection, heldOutSampleNode, prefer
   ([path, role, registered, sampleNode, applicationNode], _, onCleanup) => {
   if (!path || !registered) return;
   const nextViews = [
+    ["summary", "Summary"],
     ["results", "Results"],
     ...(role === "Application" ? [["predictions", "Predictions"]] : []),
     ...(sampleNode ? [["samples", "Samples"]] : []),
@@ -779,7 +836,7 @@ function clearRunEvidence() {
   cache = new Map();
   detail.value = null; definition.value = null; error.value = ''; definitionError.value = '';
   application.value = null; applicationOutputs.value = []; applicationIdentity.value = null; applicationError.value = '';
-  modelSummary.value = null; summaryError.value = ''; loading.value = false;
+  modelSummary.value = null; regressionRecords.value = []; summaryError.value = ''; loading.value = false;
   baselineWarnings.value = [];
   runNameDraft.value = '';
 }
@@ -820,7 +877,8 @@ function selectPresentation(id: string) { void router.replace({ query: { ...rout
 function backToRuns() {
   const query = { ...route.query };
   delete query.node; delete query.view; delete query.presentation;
-  query.tab = 'run_history';
+  delete query.tab;
+  query.section = 'run_history';
   void router.push({ path: '/runs', query });
 }
 function openWorkflow() {
@@ -1072,7 +1130,7 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       ? await read('__diagnostics__', '_scientific_presentations') : null;
     if (!request.isCurrent()) return;
     const model = primaryModelNode(definition.value);
-    const records: Array<{ source: any; value: unknown }> = [];
+    const records: Array<{ source: SummarySource; value: unknown }> = [];
     const missing: string[] = [];
     let curveMissing: string | null = null;
     for (const source of summarySources(definition.value, contracts, model?.node_id ?? null)) {
@@ -1107,6 +1165,7 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       if (!request.isCurrent()) return;
     }
     modelSummary.value = summary;
+    regressionRecords.value = records.filter(record => record.source.kind === "regression_comparison");
     // The model record restores only the count; the curve's RMSEC/RMSECV, Q², CV design and
     // selection rule are still missing, so the limitation stays, stated precisely.
     if (curveMissing) {
@@ -1204,6 +1263,7 @@ dl { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); g
 dd { margin: 0; overflow-wrap: anywhere; }
 .inspection { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
 aside { border-right: 1px solid var(--surface-border); }
+.retained-run-lineage { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .75rem; }
 aside button { display: flex; flex-direction: column; width: 100%; text-align: left; border: 0; background: transparent; padding: .65rem; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
 aside button[aria-current] { background: var(--highlight-bg); color: var(--highlight-text-color); }
 small { opacity: .7; }

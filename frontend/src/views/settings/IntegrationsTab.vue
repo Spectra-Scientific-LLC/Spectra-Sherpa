@@ -11,7 +11,7 @@
         {{ privacyLoadError }}
       </div>
 
-      <div class="panel" v-if="!privacyLoadError">
+      <div class="panel" :class="{ 'integration-cards': privacyScope === 'services' }" v-if="!privacyLoadError">
         <div v-if="privacyLoading" class="loading-row">
           <i class="pi pi-spin pi-spinner" /> Loading privacy settings...
         </div>
@@ -219,6 +219,10 @@ onMounted(async () => {
   max-width: 920px;
   padding: 0;
 }
+
+.integration-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .75rem; }
+.integration-cards .toggle-row { padding: 1rem; border: 1px solid var(--surface-border); border-radius: .6rem; }
+.integration-cards > :not(.toggle-row) { grid-column: 1 / -1; }
 
 .info-callout {
   display: flex;

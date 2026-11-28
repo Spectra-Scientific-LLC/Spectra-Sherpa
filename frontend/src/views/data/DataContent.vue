@@ -258,7 +258,7 @@
                 <template #header>
                   <span class="ref-panel-header">
                     <i class="pi pi-verified"></i>
-                    User-acquired Eigenvector datasets
+                    From the provider · you download
                     <Tag
                       :value="String(userAcquiredReferenceDatasets.length)"
                       severity="info"
@@ -782,6 +782,8 @@
               Settings > API Keys.</span
             >
           </div>
+          <div class="library-catalog-layout">
+          <div class="library-results">
           <DataTable
             :value="filteredLibrary"
             :rows="10"
@@ -895,8 +897,9 @@
             </div>
             <PlotlyChart :data="libraryPreviewPlotData" :layout="libraryPreviewPlotLayout" />
           </div>
-          <div class="ref-action-bar library-basket-bar" v-if="selectedLibraryKeys.size > 0">
-            <span class="ref-selection-count">{{ selectedLibraryKeys.size }} in basket</span>
+          </div>
+          <aside class="ref-action-bar library-basket-bar" v-if="selectedLibraryKeys.size > 0" aria-label="Library basket">
+            <h2>Basket <small>{{ selectedLibraryKeys.size }}</small></h2>
             <div class="selected-member-rows">
               <div
                 v-for="member in selectedLibraryMembers"
@@ -943,6 +946,7 @@
                 activeLibraryImportJob.progress_message || "Preparing HITRAN import"
               }}</span>
             </div>
+          </aside>
           </div>
         </section>
       </TabPanel>
@@ -965,14 +969,18 @@
       <!-- Persistent dataset collection; all source tabs feed this view. -->
       <TabPanel header="My Dataset" :headerStyle="{ marginLeft: 'auto' }">
         <div class="my-dataset-section">
+          <RouterLink v-if="focusedDatasetDetail" :to="{ path: '/data', query: { ...route.query, focus: undefined } }">
+            Back to My Dataset
+          </RouterLink>
           <DataStoryCard
+            v-show="!focusedDatasetDetail"
             :source-key="dataStorySourceKey"
             :ready="Boolean(dataStoryInspectedSource) && !dataStore.fileInfoLoading && !dataStore.experimentFilesLoading && !plotDatasetsLoading && storyContentsReadyFor === dataStore.fileInfo"
             :inspected-source="dataStoryInspectedSource"
             :unavailable-reason="dataStoryUnavailableReason"
           />
 
-          <div class="load-panels">
+          <div v-show="!focusedDatasetDetail" class="load-panels">
             <!-- Dataset list (left) -->
             <div class="experiment-list-panel">
               <div class="panel-heading">
@@ -1219,7 +1227,7 @@
               </div>
             </div>
           </div>
-          <div class="dataset-preview-shell">
+          <div v-show="!focusedDatasetDetail" class="dataset-preview-shell">
             <SelectedSpectraPlotPanel
               :target-name="analysisChoice.target || null"
               :plot-datasets="plotDatasetSources"
@@ -1240,10 +1248,12 @@
             <RouterLink
               v-for="item in datasetDetails"
               :key="item.id"
-              :to="{ path: '/data', query: { ...route.query, focus: item.id } }"
+                :to="{ path: '/data', query: { ...route.query, focus: item.id } }"
+                :aria-current="focusedDatasetDetail === item.id ? 'page' : undefined"
             >{{ item.label }}</RouterLink>
           </nav>
           <DataContentsPanel
+            show-overview
             :focus-evidence="route.query.focus === 'samples' || route.query.focus === 'metadata' ? route.query.focus : undefined"
             :focus-target="route.query.focus === 'target'"
             :scope-key="JSON.stringify(dataScopeIdentity())"
@@ -1457,9 +1467,11 @@
         <section class="data-overview-card" aria-label="Modelling checks">
           <h2>Modelling checks <MethodHelp topic="previewSelection" label="Modelling checks" /></h2>
           <ul class="data-inventory">
-            <li><strong>Input data</strong><span>{{ dataStore.fileInfo || dataStore.catalogDatasetInfo ? inspectedDatasetShape : 'Choose a dataset' }}</span></li>
-            <li><strong>Reference values</strong><span>{{ analysisChoice.target || 'Choose a response' }}</span></li>
-            <li v-if="analysisChoice.group"><strong>Independent groups</strong><span>{{ analysisChoice.group }}</span></li>
+            <li><strong>Spectra loaded</strong><span>{{ dataStore.fileInfo || dataStore.catalogDatasetInfo ? inspectedDatasetShape : 'Choose a dataset' }}</span></li>
+            <li><strong>Reference values matched</strong><span>{{ guideReferenceStatus }}</span></li>
+            <li><strong>Samples held back</strong><span>Check the workflow split.</span></li>
+            <li><strong>Outliers reviewed</strong><span>Check retained diagnostics in Runs.</span></li>
+            <li><strong>Reference method recorded</strong><span>{{ guideReference?.method?.method_id || 'Not recorded' }}</span></li>
           </ul>
         </section>
       </TabPanel>
@@ -1781,6 +1793,17 @@ const {
   hydrated: analysisSelectionHydrated, requested: requestedAnalysisSelection,
   status: analysisSelectionStatus,
 } = readinessSelection;
+const guideReference = computed(() => {
+  const evidence = dataStore.fileInfo?.target_context?.reference_value_evidence;
+  return evidence?.target_name === analysisChoice.value.target ? evidence : null;
+});
+const guideReferenceStatus = computed(() => {
+  if (!analysisChoice.value.target) return "Choose a response";
+  const evidence = guideReference.value;
+  if (!evidence) return "Matching evidence unavailable";
+  const missing = evidence.missing_included_count;
+  return missing ? `${evidence.target_name} · ${missing} missing` : `${evidence.target_name} · None missing`;
+});
 function scientificRouteScope(): string {
   const { tab: _tab, section: _section, ...source } = route.query;
   return JSON.stringify(source);
@@ -2261,6 +2284,7 @@ const datasetDetails = [
   { id: "samples", label: "Samples" },
   { id: "metadata", label: "Metadata" },
 ] as const;
+const focusedDatasetDetail = computed(() => datasetDetails.find(item => item.id === route.query.focus)?.id);
 const dataNavigationSections = [
   { id: "my-dataset", label: "My Dataset", tabs: ["my-dataset"] },
   { id: "load", label: "Load", tabs: ["upload", "import", "library", "multi-well"] },
@@ -5006,11 +5030,11 @@ function activateDataTab(tab: number, tabChoiceCurrent: () => boolean): void {
 
 // A dataset or file the store has committed must reach the URL, so reload and
 // shared links reopen it. A newer subtab choice keeps only the tab parameter.
-function routeTabFor(tab: string, tabChoiceCurrent: () => boolean): { tab?: string } {
-  if (tabChoiceCurrent()) return { tab };
+function routeTabFor(tab: string, tabChoiceCurrent: () => boolean): { section: string } {
+  if (tabChoiceCurrent()) return { section: tab };
   // The visible selection changes immediately; Vue Router may still be
   // awaiting a guard. Copying the settled route would undo the newer choice.
-  return { tab: activeTabId.value };
+  return { section: activeTabId.value };
 }
 
 // Keep only an in-flight URL write, not another dataset selection. A tab click
@@ -5852,7 +5876,8 @@ function onDataTabSelected(tabIndex: number) {
   // Even choosing the committed tab must cancel a conflicting pending move.
   const query = pendingDataRoute?.isCurrent() ? pendingDataRoute.query : route.query;
   if (tab) {
-    const destination: LocationQuery = { ...query, tab };
+    const destination: LocationQuery = { ...query, section: tab };
+    delete destination.tab;
     if (tab !== "my-dataset") delete destination.focus;
     void replaceDataRoute({ path: route.path, query: destination }, true);
   }
@@ -7557,6 +7582,12 @@ useWorkspacePrimary("data", dataPrimary);
   border-radius: 0;
   padding: 0;
 }
+
+.library-catalog-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; }
+.library-results { flex: 1 1 32rem; min-width: 0; max-width: 100%; }
+.library-basket-bar { flex: 1 1 17rem; min-width: 0; align-items: stretch; }
+.library-basket-bar h2 { margin: 0; font-size: 1rem; }
+.library-basket-bar h2 small { margin-left: .5rem; color: var(--text-color-secondary); }
 
 .library-title {
   display: flex;

@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -451,6 +451,94 @@ def _normalized_byo_endpoint(url: str) -> str:
     """
     parsed = urlsplit(url.strip())
     return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path.rstrip("/"), parsed.query, ""))
+
+
+class ComputeState(BaseModel):
+    workers: int
+    memory_mib: int | None
+    parallel_pls_cv: bool
+
+
+class ComputeStatus(BaseModel):
+    logical_cpus: int
+    physical_memory_mib: int | None
+    min_worker_memory_mib: int
+    worker_memory_mib: int | None
+    max_configurable_workers: int
+    configured: ComputeState
+    active: ComputeState | None
+    busy_workers: int | None
+    queued_jobs: int | None
+    editable: bool
+    restart_required: bool
+
+
+class ComputeUpdate(BaseModel):
+    workers: int = Field(strict=True, ge=1)
+    memory_mib: int | None = Field(default=None, strict=True, ge=1)
+    parallel_pls_cv: bool = Field(default=False, strict=True)
+
+
+def _local_compute_access(request: Request) -> None:
+    from spectra_sherpa.app.core.mode_policy import is_local
+
+    if not is_local() or not _can_manage_byo_chat(request):
+        raise HTTPException(status_code=404, detail="Not found.")
+
+
+@router.get("/compute", response_model=ComputeStatus, dependencies=[Depends(_local_compute_access)])
+async def get_compute_status(user=Depends(get_current_user)) -> ComputeStatus:
+    from asyncio import to_thread
+    from dataclasses import asdict
+
+    from spectra_sherpa.app.services import compute_settings
+    from spectra_sherpa.app.services.dag.executor_pool import IsolatedWorkerPool, get_default_pool
+
+    pool = get_default_pool()
+    limits = compute_settings.configured_limits()
+    active = None
+    worker_memory = None
+    busy, queued = None, None
+    memory = compute_settings.physical_memory_mib()
+    if isinstance(pool, IsolatedWorkerPool):
+        active = compute_settings.ComputeLimits(pool.max_workers, pool.memory_mib, pool.parallel_pls_cv)
+        busy, queued = pool.capacity_status()
+        if memory is not None:
+            pids = pool.worker_pids()
+            usage = await to_thread(lambda: [compute_settings.worker_rss_mib(pid) for pid in pids])
+            if all(value is not None for value in usage):
+                worker_memory = round(sum(value for value in usage if value is not None))
+    return ComputeStatus(
+        logical_cpus=compute_settings.logical_cpus(),
+        physical_memory_mib=memory,
+        min_worker_memory_mib=compute_settings.MIN_WORKER_MIB,
+        worker_memory_mib=worker_memory,
+        max_configurable_workers=compute_settings.worker_selection_maximum(),
+        configured=ComputeState(**asdict(limits)),
+        active=ComputeState(**asdict(active)) if active is not None else None,
+        busy_workers=busy,
+        queued_jobs=queued,
+        editable=compute_settings.user_controls_workers(),
+        restart_required=active is not None and active != limits,
+    )
+
+
+@router.put("/compute", response_model=ComputeStatus, dependencies=[Depends(_local_compute_access)])
+async def update_compute_limit(request: ComputeUpdate, user=Depends(get_current_user)) -> ComputeStatus:
+    from asyncio import to_thread
+
+    from spectra_sherpa.app.services import compute_settings
+
+    try:
+        await to_thread(
+            compute_settings.save_compute_limits,
+            compute_settings.ComputeLimits(request.workers, request.memory_mib, request.parallel_pls_cv),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError:
+        raise HTTPException(status_code=503, detail="The compute settings could not be saved.") from None
+    return await get_compute_status(user)
 
 
 class CustomNodesConfigRequest(BaseModel):

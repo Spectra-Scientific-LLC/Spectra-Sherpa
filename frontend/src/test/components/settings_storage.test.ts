@@ -66,7 +66,7 @@ describe("Settings Storage", () => {
     expect(wrapper.text()).toContain("Removed 1 unreferenced files");
     await tabs[0].trigger("click");
     await flushPromises();
-    expect(router.currentRoute.value.query.tab).toBe(
+    expect(router.currentRoute.value.query.section).toBe(
       "general",
     );
     wrapper.unmount();

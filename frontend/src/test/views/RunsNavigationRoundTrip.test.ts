@@ -85,7 +85,7 @@ describe("Runs → retained exclusions → Back", () => {
     const { router, view } = await mountAt("/runs?tab=models");
     await router.push("/runs?tab=inspect");
     await flushPromises();
-    expect(router.currentRoute.value.fullPath).toBe("/runs/43?tab=inspect");
+    expect(router.currentRoute.value.fullPath).toBe("/runs/43?section=inspect");
     expect(selectedTab(view)).toBe("Inspect");
     expect(m.get).toHaveBeenCalledWith("/runs", expect.objectContaining({
       params: expect.objectContaining({ project_id: 1, limit: 1 }),

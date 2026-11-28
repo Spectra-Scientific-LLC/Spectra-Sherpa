@@ -124,11 +124,30 @@ class RunListItem(BaseModel):
     )
 
 
+class RunLineage(BaseModel):
+    """Retained links established by the run and model records."""
+
+    development_run_id: int | None = None
+    held_out_run_ids: list[int] = Field(default_factory=list)
+    application_of_run_id: int | None = None
+    is_held_out_evaluation: bool = False
+
+
+class DevelopmentLeader(BaseModel):
+    run_id: int
+    target: str
+    units: str
+    rmsecv: float
+    compared_runs: int
+
+
 class RunPage(BaseModel):
     runs: list[RunListItem]
     total: int
     limit: int
     offset: int
+    lineage: dict[int, RunLineage] = Field(default_factory=dict)
+    development_leaders: list[DevelopmentLeader] = Field(default_factory=list)
 
 
 class EvaluationSelection(BaseModel):

@@ -48,6 +48,15 @@ class ProjectUpdate(BaseModel):
         return normalize_goal(value) or None if value is not None else None
 
 
+class TargetProgress(BaseModel):
+    target: str
+    units: str | None = None
+    development: bool = False
+    held_out: bool = False
+    applied: bool = False
+    reported: bool = False
+
+
 class ProjectSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -68,6 +77,7 @@ class ProjectSummary(BaseModel):
     created_at: datetime
     updated_at: datetime
     archived_at: datetime | None = None
+    target_progress: list[TargetProgress] = Field(default_factory=list)
 
 
 class ExperimentBrief(BaseModel):

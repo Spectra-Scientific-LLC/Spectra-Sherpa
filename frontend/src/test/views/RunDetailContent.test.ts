@@ -590,7 +590,7 @@ describe("Persistent run inspection", () => {
     await button.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.path).toBe('/runs');
-    expect(router.currentRoute.value.query).toEqual({ tab: 'models', project: '1', artifact: uids.at(-1) });
+    expect(router.currentRoute.value.query).toEqual({ section: 'models', project: '1', artifact: uids.at(-1) });
     expect(wrapper.text()).not.toContain('Review for promotion');
     expect(patch).not.toHaveBeenCalled();
     wrapper.unmount();
@@ -1262,7 +1262,7 @@ describe("Persistent run inspection", () => {
     expect(router.currentRoute.value.query.offset).toBe('50');
     expect(router.currentRoute.value.query.project).toBe('1');
     expect(router.currentRoute.value.query.node).toBeUndefined();
-    expect(router.currentRoute.value.query.tab).toBe('run_history');
+    expect(router.currentRoute.value.query.section).toBe('run_history');
     wrapper.unmount();
   });
 });

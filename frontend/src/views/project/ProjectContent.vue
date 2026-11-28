@@ -242,7 +242,7 @@
       <section class="object-section" data-testid="project-runs">
         <div class="object-section__head">
           <div class="object-section__title"><h2>Runs</h2><span class="object-section__count">{{ runTotal ?? "—" }}</span></div>
-          <Button label="Runs" icon="pi pi-arrow-right" iconPos="right" class="p-button-text p-button-sm" @click="router.push('/runs?tab=run_history')" />
+          <Button label="Runs" icon="pi pi-arrow-right" iconPos="right" class="p-button-text p-button-sm" @click="router.push('/runs?section=run_history')" />
         </div>
         <div v-for="run in runs" :key="run.id" class="object-row" role="button" tabindex="0"
           @click="openRun(run.id)" @keydown.enter.prevent="openRun(run.id)" @keydown.space.prevent="openRun(run.id)">
@@ -301,7 +301,7 @@
         <ul v-if="runs.length" class="project-recent">
           <li v-for="run in runs.slice(0, 4)" :key="run.id">
             <RelativeTime :value="run.executed_at" />
-            <RouterLink :to="{ path: `/runs/${run.id}`, query: { project: activeProject.id } }">{{ run.name || 'Saved run' }}</RouterLink>
+            <RouterLink :to="{ path: `/runs/${run.id}`, query: { project: activeProject.id } }">{{ runIdentityLabel(run) }}</RouterLink>
           </li>
         </ul>
         <p v-else class="object-empty">{{ objectsLoading ? "Loading…" : "No recent runs." }}</p>
@@ -329,6 +329,7 @@
 
 <script setup lang="ts">
 import RelativeTime from "@/components/RelativeTime.vue";
+import { runIdentityLabel } from "@/utils/runIdentityLabel";
 import { formatMetricValue, formatTimestamp } from "@/utils/format";
 import { regressionMetricPresentation, regressionMetricQualification } from "@/utils/regressionMetricPresentation";
 import { computed, onMounted, onScopeDispose, onUnmounted, ref, watch } from "vue";

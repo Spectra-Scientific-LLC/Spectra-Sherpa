@@ -1022,3 +1022,19 @@ async def test_queued_dispatch_rechecks_authority_before_sending_work(tmp_path):
             waiting.cancel()
         await asyncio.gather(*(item for item in (task, waiting) if item is not None), return_exceptions=True)
         pool.shutdown(wait=True)
+
+
+@pytest.mark.asyncio
+async def test_local_memory_threshold_reaps_the_exceeding_worker():
+    from spectra_sherpa.app.services.dag.executor_pool import IsolatedWorkerPool
+
+    measured_rss = 1025
+    pool = IsolatedWorkerPool(1, memory_mib=1024, worker_rss_mib=lambda _pid: measured_rss)
+    try:
+        with pytest.raises(MemoryError, match="1024 MiB"):
+            await pool.run(_worker_local_state, timeout=30)
+        assert pool.capacity_status() == (0, 0)
+        measured_rss = 500
+        assert (await pool.run(_worker_local_state, timeout=30))[1] is None
+    finally:
+        pool.shutdown()

@@ -1,6 +1,7 @@
 <template>
   <section class="models-content">
     <WorkspacePageHeader :title="runsTitle" :role="inspectedHeader?.role" :identity="runsIdentity" :actions="headerActionItems" />
+    <WorkspaceState v-if="compareError" kind="error" :message="compareError" />
 
     <WorkspaceState v-if="!projectStore.currentProjectId" kind="empty" variant="page" message="No project selected.">
       <Button
@@ -51,7 +52,7 @@
 
             <DataTable
               v-model:selection="selectedRows"
-              :value="filteredRuns"
+              :value="historyRows"
               dataKey="id"
               stripedRows
               size="small"
@@ -74,9 +75,17 @@
 
               <Column field="name" header="Run" sortable style="min-width: 220px">
                 <template #body="{ data }">
-                  <div class="run-name-cell">
+                  <div class="run-name-cell" :class="{ 'lineage-child': useHistoryLineage && visibleHistoryParents.has(data.id) }">
                     <Button :label="runIdentityLabel(data)" class="p-button-link p-button-sm" @click="inspectRun(data.id)" />
                     <RetainedRunMapLink :run-id="data.id" :project-id="projectStore.currentProjectId" />
+                    <Tag
+v-if="data.developmentLeader" severity="info"
+                      :value="`Lowest RMSECV · ${data.developmentLeader.target}`"
+                      :title="`RMSECV ${data.developmentLeader.rmsecv.toFixed(3)} ${data.developmentLeader.units} across ${data.developmentLeader.compared_runs} comparable runs`" />
+                    <small v-if="historyParent(data) != null">
+                      {{ data.lineage?.is_held_out_evaluation ? 'Development' : 'Fitted' }}
+                      · <button type="button" class="lineage-link" @click="inspectRun(historyParent(data)!)">Run #{{ historyParent(data) }}</button>
+                    </small>
                   </div>
                 </template>
               </Column>
@@ -94,7 +103,7 @@
               <Column field="run_kind" header="Role" sortable style="width: 140px">
                 <template #body="{ data }">
                   <Tag
-                    :value="formatRunKind(data.run_kind)"
+                    :value="formatRunKind(data.run_kind, data.lineage)"
                     severity="secondary"
                     class="kind-tag"
                   />
@@ -192,7 +201,7 @@ label="Copy run identity" icon="pi pi-copy" outlined
                   <label>
                     <input type="checkbox" :aria-label="`Select ${runIdentityLabel(run)}`" :checked="runsStore.selectedRunIds.has(run.id)" @change="runsStore.toggleRunSelection(run.id)" />
                     <span>{{ runIdentityLabel(run) }}</span>
-                    <small>{{ formatRunKind(run.run_kind) }} · <RelativeTime :value="run.executed_at" /></small>
+                    <small>{{ formatRunKind(run.run_kind, run.lineage) }} · <RelativeTime :value="run.executed_at" /></small>
                   </label>
                 </li>
               </ul>
@@ -311,24 +320,6 @@ v-if="runsStore.compareCandidates.length < runsStore.compareCandidatesTotal"
                 <dd>{{ selectedModel.n_components ?? "—" }}</dd>
               </div>
               <div>
-                <dt>Produced by</dt>
-                <dd>
-                  <Button
-                    v-if="selectedModel.source_run_id != null"
-                    class="p-button-link p-button-sm"
-                    label="Open source run"
-                    @click="inspectRun(selectedModel.source_run_id)"
-                  />
-                  <span v-else>Source run not recorded</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Used by</dt>
-                <dd>
-                  <Button label="Application runs" class="p-button-link p-button-sm" @click="showModelApplications(selectedModel.artifact_uid)" />
-                </dd>
-              </div>
-              <div>
                 <dt>Created</dt>
                 <dd><RelativeTime :value="selectedModel.created_at" /></dd>
               </div>
@@ -337,6 +328,38 @@ v-if="runsStore.compareCandidates.length < runsStore.compareCandidatesTotal"
                 <dd><RelativeTime :value="selectedModel.updated_at" /></dd>
               </div>
             </dl>
+            <section class="model-lineage" aria-label="Model lineage">
+              <h3>Lineage</h3>
+              <dl class="detail-grid">
+                <div>
+                  <dt>Fitted</dt>
+                  <dd>
+                    <Button
+v-if="selectedModel.source_run_id != null" class="p-button-link p-button-sm" label="Open source run"
+                      @click="inspectRun(selectedModel.source_run_id)" />
+                    <span v-else>Source run not recorded</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Held-out</dt>
+                  <dd v-if="artifactRunLineage?.is_held_out_evaluation">
+                    <Button
+class="p-button-link p-button-sm" :label="`Run #${selectedModel.source_run_id}`"
+                      @click="inspectRun(selectedModel.source_run_id!)" />
+                  </dd>
+                  <dd v-else-if="artifactRunLineage?.held_out_run_ids?.length">
+                    <Button
+v-for="id in artifactRunLineage.held_out_run_ids" :key="id" class="p-button-link p-button-sm"
+                      :label="`Run #${id}`" @click="inspectRun(id)" />
+                  </dd>
+                  <dd v-else>—</dd>
+                </div>
+                <div>
+                  <dt>Applied</dt>
+                  <dd><Button label="Application runs" class="p-button-link p-button-sm" @click="showModelApplications(selectedModel.artifact_uid)" /></dd>
+                </div>
+              </dl>
+            </section>
 
             <details class="run-identifiers">
               <summary>Provenance</summary>
@@ -371,7 +394,8 @@ v-if="runsStore.compareCandidates.length < runsStore.compareCandidatesTotal"
               :unavailable-reason="selectedReferenceError"
             />
             <section v-if="artifactComponentSummary" aria-label="Saved model component evidence">
-              <ModelSummaryCard :summary="artifactComponentSummary" :can-edit-selection="Boolean(selectedModel.workflow_id)" evidence-subset
+              <ModelSummaryCard
+:summary="artifactComponentSummary" :can-edit-selection="Boolean(selectedModel.workflow_id)" evidence-subset
                 @edit-selection="openSelectedModelWorkflow" />
               <p class="detail-note">Component evidence comes from the source run.</p>
             </section>
@@ -396,6 +420,7 @@ v-if="runsStore.compareCandidates.length < runsStore.compareCandidatesTotal"
 
             <SavedModelQualification
               v-if="projectStore.currentProjectId && selectedModel.model_type === 'pls'"
+              show-validity
               :key="selectedModel.artifact_uid"
               :artifact-uid="selectedModel.artifact_uid"
               :project-id="projectStore.currentProjectId"
@@ -426,6 +451,7 @@ v-if="runsStore.compareCandidates.length < runsStore.compareCandidatesTotal"
           <BatchRunTab
             :artifacts="models"
             @completed="handleBatchCompleted"
+            @compare="compareBatchRuns"
           />
         </TabPanel>
       </WorkspaceTabs>
@@ -541,7 +567,8 @@ import { buildModelSummary, type ModelSummary as ScientificModelSummary } from "
 import { readReferenceEvidence } from "@/utils/referenceQuality";
 import EvidenceComparisonView from "@/components/EvidenceComparisonView.vue";
 import ComparisonPanel from "@/views/experiments/ComparisonPanel.vue";
-import type { ExecutionRunSummary, ReferenceValueEvidence, RunListItem } from "@/types";
+import type { ExecutionRunSummary, ReferenceValueEvidence, RunLineage, RunListItem } from "@/types";
+import { runIdentityLabel } from "@/utils/runIdentityLabel";
 import { useAuthStore } from "@/stores/auth";
 import { useDemoMode } from "@/composables/useDemoMode";
 import { useAppConfig } from "@/composables/useAppConfig";
@@ -574,6 +601,7 @@ const toast = useToast();
 const authStore = useAuthStore();
 const projectStore = useProjectStore();
 const runsStore = useRunsStore();
+const compareError = ref("");
 const workflowStore = useWorkflowStore();
 const advisorStore = useAdvisorStore();
 const { isDemoMode } = useDemoMode();
@@ -674,6 +702,7 @@ watch(
   },
   { immediate: true },
 );
+const artifactRunLineage = ref<RunLineage | null>(null);
 const artifactComponentSummary = ref<ScientificModelSummary | null>(null);
 const artifactComponentMessage = ref("");
 let artifactEvidenceRequest = 0;
@@ -682,16 +711,18 @@ watch(
     projectStore.currentProjectId] as const,
   async () => {
     const request = ++artifactEvidenceRequest;
+    artifactRunLineage.value = null;
     artifactComponentSummary.value = null;
     artifactComponentMessage.value = "";
     const model = selectedModel.value;
     const projectId = projectStore.currentProjectId;
     if (!model || !projectId || !model.source_run_id || !model.node_id) return;
     try {
-      const run = await api.get<{ evidence: { outputs: Record<string, Record<string, { state?: string; storage?: string }>> } }>(
+      const run = await api.get<{ lineage?: RunLineage | null; evidence: { outputs: Record<string, Record<string, { state?: string; storage?: string }>> } }>(
         `/runs/${model.source_run_id}/evidence`, { params: { project_id: projectId } },
       );
       if (request !== artifactEvidenceRequest) return;
+      artifactRunLineage.value = run.data.lineage ?? null;
       const entry = run.data.evidence.outputs[model.node_id]?.component_curve;
       if (entry?.state !== "exact" || !entry.storage) {
         artifactComponentMessage.value = "This model predates retained component-selection evidence; inspect or rerun its source workflow.";
@@ -797,7 +828,8 @@ const activeTabId = computed({
     if (index < 0) return;
     activeTab.value = index;
     const query = { ...route.query };
-    query.tab = id;
+    delete query.tab;
+    query.section = id;
     delete query.run;
     delete query.node;
     delete query.view;
@@ -841,10 +873,6 @@ function persistActiveRunsTab(): void {
 
 const activeProjectName = computed(() => projectStore.currentProject?.name ?? "—");
 
-function runIdentityLabel(run: RunListItem): string {
-  return `${run.display_name || run.name || "Saved run"} · Run #${run.id}`;
-}
-
 function runSelectionAccessibility(options: { parent?: { props?: { value?: RunListItem } } }) {
   const run = options.parent?.props?.value;
   return { input: { "aria-label": run
@@ -877,7 +905,8 @@ const applicationActions = useScopedRequest(
 
 const runKindOptions = [
   { label: "All", value: "all" },
-  { label: "Development", value: "training" },
+  { label: "Development", value: "development" },
+  { label: "Held-out evaluation", value: "held_out_evaluation" },
   { label: "Batch inference", value: "batch_inference" },
   { label: "Data", value: "data" },
   { label: "Other", value: "other" },
@@ -885,7 +914,40 @@ const runKindOptions = [
 
 const filteredRuns = computed(() => {
   if (runKindFilter.value === "all") return runsStore.runs;
-  return runsStore.runs.filter((run) => run.run_kind === runKindFilter.value);
+  return runsStore.runs.filter(run => {
+    if (runKindFilter.value === "development") return run.run_kind === "training" && !run.lineage?.is_held_out_evaluation;
+    if (runKindFilter.value === "held_out_evaluation") return run.lineage?.is_held_out_evaluation;
+    return run.run_kind === runKindFilter.value;
+  });
+});
+const useHistoryLineage = computed(() => runSortField.value === "executed_at" && runSortOrder.value === "desc");
+function historyParent(run: RunListItem): number | null {
+  return run.lineage?.development_run_id ?? run.lineage?.application_of_run_id ?? null;
+}
+
+const visibleHistoryParents = computed(() => {
+  const visibleIds = new Set(filteredRuns.value.map(run => run.id));
+  const parents = new Map<number, number>();
+  for (const run of filteredRuns.value) {
+    const parent = historyParent(run);
+    if (parent != null && parent < run.id && visibleIds.has(parent)) parents.set(run.id, parent);
+  }
+  return parents;
+});
+const historyRows = computed(() => {
+  const rows = filteredRuns.value;
+  const parents = visibleHistoryParents.value;
+  if (!useHistoryLineage.value || !parents.size) return rows;
+
+  const children = new Map<number, RunListItem[]>();
+  for (const run of rows) {
+    const parent = parents.get(run.id);
+    if (parent != null) children.set(parent, [...(children.get(parent) ?? []), run]);
+  }
+  function withChildren(run: RunListItem): RunListItem[] {
+    return [run, ...(children.get(run.id) ?? []).flatMap(withChildren)];
+  }
+  return rows.filter(run => !parents.has(run.id)).flatMap(withChildren);
 });
 
 const filteredModels = computed(() => {
@@ -904,6 +966,10 @@ const runsIdentity = computed(() => {
   if (activeTab.value === TAB_INSPECT) return inspectedHeader.value?.identity;
   if (activeTab.value === TAB_RUN_HISTORY && !runsStore.runsLoading) {
     const total = runsStore.total;
+    const projectTotal = runsStore.projectTotal;
+    if ((runKindFilter.value !== "all" || usedModelFilter.value) && projectTotal != null) {
+      return `${total} of ${projectTotal} runs`;
+    }
     return `${total} saved run${total === 1 ? "" : "s"}`;
   }
   if (activeTab.value === TAB_COMPARE && runsStore.comparison) {
@@ -974,7 +1040,7 @@ const latestInspectionScope = useScopedRequest(
   () => { latestInspectionLoading.value = false; latestInspectionError.value = null; },
 );
 async function openLatestInspection(
-  query: typeof route.query = { ...route.query, tab: "inspect" },
+  query: typeof route.query = { ...route.query, section: "inspect" },
   replace = false,
 ): Promise<void> {
   const projectId = projectStore.currentProjectId;
@@ -991,7 +1057,7 @@ async function openLatestInspection(
     const id = data.runs[0]?.id;
     if (id == null && replace) return;
     if (id != null) inspectedRunId.value = String(id);
-    const destination = { path: id == null ? "/runs" : `/runs/${id}`, query };
+    const destination = { path: id == null ? "/runs" : `/runs/${id}`, query: { ...query, tab: undefined, section: "inspect" } };
     await (replace ? router.replace(destination) : router.push(destination));
   } catch {
     if (request.isCurrent()) latestInspectionError.value = "The latest run could not be loaded. Open History to retry.";
@@ -1061,7 +1127,7 @@ onMounted(async () => {
   if (navigationTab(route.query) === "compare") activeTab.value = TAB_COMPARE;
   if (navigationTab(route.query) === "batch") activeTab.value = TAB_BATCH;
   if (navigationTab(route.query) === "run_history") activeTab.value = TAB_RUN_HISTORY;
-  const kind = String(route.query.kind || "all");
+  const kind = route.query.kind === "training" ? "development" : String(route.query.kind || "all");
   if (runKindOptions.some(option => option.value === kind)) runKindFilter.value = kind;
   const offset = Number(route.query.offset);
   if (Number.isSafeInteger(offset) && offset >= 0) runOffset.value = offset;
@@ -1303,8 +1369,9 @@ async function inspectRun(id: number): Promise<void> {
     kind: runKindFilter.value,
     sort_by: runSortField.value,
     sort_order: runSortOrder.value,
-    tab: "inspect",
+    section: "inspect",
   });
+  delete query.tab;
   delete query.run;
   delete query.node;
   delete query.view;
@@ -1415,9 +1482,11 @@ async function downloadProjectWithRuns(): Promise<void> {
 async function handleCompareRuns(signal?: AbortSignal): Promise<void> {
   const projectId = projectStore.currentProjectId;
   if (projectId == null || runsStore.selectedCount < 2 || runsStore.selectedCount > 10 || signal?.aborted) return;
+  compareError.value = "";
+  const origin = route.fullPath;
   try {
     await runsStore.compareProjectRuns(projectId, [...runsStore.selectedRunIds]);
-    if (!signal?.aborted && projectStore.currentProjectId === projectId && runsStore.comparison) {
+    if (!signal?.aborted && projectStore.currentProjectId === projectId && route.fullPath === origin && runsStore.comparison) {
       const query = { ...route.query };
       query.section = 'compare';
       delete query.tab;
@@ -1425,16 +1494,12 @@ async function handleCompareRuns(signal?: AbortSignal): Promise<void> {
       await router.push({ path: "/runs", query });
       activeTab.value = TAB_COMPARE;
     }
-  } catch (err: any) {
-    if (signal?.aborted) return;
-    toast.add({
-      severity: "error",
-      summary: "Compare failed",
-      detail: err?.message || "Could not compare runs.",
-      life: 5000,
-    });
+  } catch (err: unknown) {
+    if (signal?.aborted || projectStore.currentProjectId !== projectId || route.fullPath !== origin) return;
+    compareError.value = getErrorMessage(err, "Could not compare runs.");
   }
 }
+watch([() => route.fullPath, () => projectStore.currentProjectId], () => { compareError.value = ""; });
 
 
 async function handleUpdateLabels(runId: number, labels: string[]): Promise<void> {
@@ -1546,6 +1611,11 @@ async function handleBatchCompleted(run: ExecutionRunSummary): Promise<void> {
   runOffset.value = 0;
   await refreshRuns();
   await inspectRun(run.id);
+}
+
+async function compareBatchRuns(runIds: number[]): Promise<void> {
+  runsStore.selectedRunIds = new Set(runIds);
+  await handleCompareRuns();
 }
 
 async function patchModel(uid: string, payload: Record<string, unknown>): Promise<ModelSummary | null> {
@@ -2136,7 +2206,8 @@ function statusSeverity(status: string): "success" | "danger" | "warning" | "inf
   return "info";
 }
 
-function formatRunKind(kind: string | null | undefined): string {
+function formatRunKind(kind: string | null | undefined, lineage?: RunLineage): string {
+  if (lineage?.is_held_out_evaluation) return "Held-out evaluation";
   switch (kind) {
     case "training":
       return "Development";
@@ -2518,6 +2589,8 @@ function safeFilename(value: string): string {
   align-items: flex-start;
   gap: 0.4rem;
 }
+.lineage-link { border: 0; background: transparent; color: var(--primary-color); cursor: pointer; padding: 0; text-decoration: underline; }
+.run-name-cell.lineage-child { padding-inline-start: 1rem; border-inline-start: 2px solid var(--surface-border); }
 
 .run-name-cell small {
   color: var(--text-color-secondary);

@@ -249,6 +249,22 @@ v-if="selectedApplication" label="Open qualification" icon="pi pi-check-circle" 
               </template>
             </Column>
           </DataTable>
+          <section v-if="recentWatchPredictions.length" class="watch-recent" aria-label="Recent watch predictions">
+            <h2>Recent predictions</h2>
+            <DataTable :value="recentWatchPredictions" data-key="id" size="small">
+              <Column field="watchName" header="Watch" />
+              <Column header="Run">
+                <template #body="{ data }">
+                  <RouterLink :to="{ path: `/runs/${data.id}`, query: { project: data.project_id, section: 'inspect' } }">
+                    {{ runIdentityLabel(data) }}
+                  </RouterLink>
+                </template>
+              </Column>
+              <Column field="status" header="Status" />
+              <Column header="Files"><template #body="{ data }">{{ getBatchFileCount(data) }}</template></Column>
+              <Column header="When"><template #body="{ data }"><RelativeTime :value="data.executed_at" /></template></Column>
+            </DataTable>
+          </section>
         </TabPanel>
 
         <!-- ======================== PREDICTION HISTORY TAB ======================== -->
@@ -637,6 +653,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, reactive } from "vue"
 import { useRoute, useRouter } from "vue-router";
 import PredictionUncertaintyEditor from "./PredictionUncertaintyEditor.vue";
 import InstrumentQCPanel from "./InstrumentQCPanel.vue";
+import { runIdentityLabel } from "@/utils/runIdentityLabel";
 import WatchDryRun from "./WatchDryRun.vue";
 import QualificationPanel from "./QualificationPanel.vue";
 import SavedValue from "@/views/models/SavedValue.vue";
@@ -683,6 +700,14 @@ const dryRunWatchId = ref<number | null>(null);
 const qcSnapshot = ref<Record<string, unknown> | null>(null);
 const isHostedDeployment = computed(() => appMode?.value === "enterprise");
 const sectionQcPanel = ref<InstanceType<typeof InstrumentQCPanel> | null>(null);
+const recentWatchPredictions = computed(() => {
+  const watches = new Map(deployStore.watches.map(watch => [watch.id, watch.folder_path]));
+  return deployStore.deployRuns.flatMap(run => {
+    const watchId = run.source_metadata?.watch_id;
+    const watchName = typeof watchId === "number" ? watches.get(watchId) : undefined;
+    return run.source_type === "folder_watch" && watchName ? [{ ...run, watchName }] : [];
+  }).sort((a, b) => Date.parse(b.executed_at) - Date.parse(a.executed_at)).slice(0, 5);
+});
 const qualificationPanel = ref<InstanceType<typeof QualificationPanel> | null>(null);
 
 const tabIds = ["application", "watches", "history", "instrument-qc", "qualification"] as const;
@@ -814,11 +839,11 @@ function deployTab(value: unknown): string {
 watch(() => navigationTab(route.query), value => { activeTab.value = deployTab(value); }, { immediate: true });
 function selectDeploySection(section: string): void {
   if (isHostedDeployment.value) return;
-  void router.push({ query: { ...route.query, tab: section } });
+  void router.push({ query: { ...route.query, tab: undefined, section } });
 }
 watch(activeTab, value => {
   if (!isHostedDeployment.value && deployTab(navigationTab(route.query)) !== value) {
-    void router.replace({ query: { ...route.query, tab: value } });
+    void router.replace({ query: { ...route.query, tab: undefined, section: value } });
   }
 });
 
@@ -873,7 +898,7 @@ function openQualifiedRuns() {
     path: "/runs",
     query: {
       ...(projectStore.currentProjectId ? { project: projectStore.currentProjectId } : {}),
-      tab: "run_history",
+      section: "run_history",
     },
   });
 }

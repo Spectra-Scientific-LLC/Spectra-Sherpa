@@ -83,8 +83,11 @@ def resolve_run_evidence(run: Any, selection: EvaluationSelection | None = None)
         regression, retained_population = (), PopulationSummary(limitations=[str(exc)])
     except (ValueError, TypeError, KeyError, AttributeError, OSError) as exc:
         logger.warning("RETAINED_COMPARISON_UNAVAILABLE run_id=%s error_type=%s", run.id, type(exc).__name__)
-        regression, retained_population = (), PopulationSummary(
-            limitations=["Retained population evidence could not be verified; inspect individual run outputs."]
+        regression, retained_population = (
+            (),
+            PopulationSummary(
+                limitations=["Retained population evidence could not be verified; inspect individual run outputs."]
+            ),
         )
     try:
         evaluation = _evaluation(run, selection)
@@ -117,7 +120,13 @@ def resolve_run_evidence(run: Any, selection: EvaluationSelection | None = None)
         partition_digest=evaluation.split,
         source_receipt=receipts["X"],
         verification="partial",
-        limitations=["Response units and source/held-out population counts are not established by this CV receipt."],
+        response=evaluation.response,
+        units=evaluation.units,
+        limitations=[
+            "Source/held-out population counts are not established by this CV receipt."
+            if evaluation.units
+            else "Response units and source/held-out population counts are not established by this CV receipt."
+        ],
     )
     record = EvaluationEvidence(
         role="training_cv",
@@ -126,6 +135,8 @@ def resolve_run_evidence(run: Any, selection: EvaluationSelection | None = None)
         predictions=evaluation.predictions,
         feature_receipt=receipts["X"],
         response_identity=receipts["y"],
+        response=evaluation.response,
+        units=evaluation.units,
         split_plan=evaluation.split_plan,
         population=population,
     )
@@ -316,10 +327,13 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                         and la.units == ra.units
                     ):
                         if la.aggregate_protocol == ra.aggregate_protocol:
-                            state, reason = "comparable", (
-                                "Verified aggregate training CV on the same development examination "
-                                "and paired partitions. "
-                                "Row-level predictions are not retained; sample plots are unavailable."
+                            state, reason = (
+                                "comparable",
+                                (
+                                    "Verified aggregate training CV on the same development examination "
+                                    "and paired partitions. "
+                                    "Row-level predictions are not retained; sample plots are unavailable."
+                                ),
                             )
                         else:
                             state, reason = "reevaluation_needed", "Aggregate training CV partition receipts differ."

@@ -103,7 +103,7 @@ const choiceError = ref<string | null>(null);
 let choiceGeneration = 0;
 
 function datasetLink(experimentId: number, viewId?: number) {
-  return { path: "/data", query: { tab: "my-dataset", experiment: String(experimentId), viewId: viewId == null ? "default" : String(viewId) } };
+  return { path: "/data", query: { section: "my-dataset", experiment: String(experimentId), viewId: viewId == null ? "default" : String(viewId) } };
 }
 
 function workflowLink(workflowId: number) {

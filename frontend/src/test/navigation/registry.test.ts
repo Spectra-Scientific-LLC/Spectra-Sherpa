@@ -142,4 +142,8 @@ describe("legacy navigation", () => {
       .toEqual({ path: "/settings", query: { section: "data" }, hash: "" });
     expect(legacyNavigationRedirect({ path: "/runs/7", query: { section: "inspect" }, hash: "#anchor" })).toBeUndefined();
   });
+  it("keeps the current section when a legacy tab is also present", () => {
+    expect(legacyNavigationRedirect({ path: "/runs/7", query: { tab: "models", section: "inspect" }, hash: "#anchor" }))
+      .toEqual({ path: "/runs/7", query: { section: "inspect" }, hash: "#anchor" });
+  });
 });

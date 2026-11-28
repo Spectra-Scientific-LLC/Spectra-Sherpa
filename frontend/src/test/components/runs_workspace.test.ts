@@ -308,9 +308,9 @@ describe("Runs workspace", () => {
     expect(view.findAll('[role="tab"]')[1].attributes("aria-selected")).toBe("true");
     expect(view.findComponent({ name: "RunDetailContent" }).exists()).toBe(true);
     await view.findAll('[role="tab"]')[0].trigger("click");
-    expect(m.push).toHaveBeenCalledWith({ path: "/runs", query: { tab: "run_history" } });
+    expect(m.push).toHaveBeenCalledWith({ path: "/runs", query: { section: "run_history" } });
     await view.findAll('[role="tab"]')[1].trigger("click");
-    expect(m.push).toHaveBeenCalledWith({ path: "/runs/42", query: { tab: "inspect" } });
+    expect(m.push).toHaveBeenCalledWith({ path: "/runs/42", query: { section: "inspect" } });
     view.unmount();
   });
   it("offers History when Inspect has no selected run", async () => {

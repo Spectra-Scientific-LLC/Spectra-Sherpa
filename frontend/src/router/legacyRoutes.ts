@@ -21,7 +21,7 @@ export function legacyNavigationRedirect(to: { path: string; query: LocationQuer
   const tab = typeof to.query.tab === "string" ? to.query.tab : undefined;
   const oldSettingsHash = page === "settings" && settingsSections.has(to.hash.slice(1)) ? to.hash.slice(1) : undefined;
   if (!tab && !oldSettingsHash) return;
-  const requested = tab ?? (typeof to.query.section === "string" ? to.query.section : oldSettingsHash);
+  const requested = typeof to.query.section === "string" ? to.query.section : (tab ?? oldSettingsHash);
   if (!requested) return;
   const query: LocationQueryRaw = { ...to.query, section: aliases[page]?.[requested] ?? requested };
   delete query.tab;

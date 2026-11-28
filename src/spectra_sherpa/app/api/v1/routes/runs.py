@@ -45,6 +45,7 @@ from spectra_sherpa.app.services.deployment_binding import resolve_deployment_bi
 from spectra_sherpa.app.services.job_manager import job_manager
 from spectra_sherpa.app.services.model_application import apply_model_to_dataset, load_project_dataset
 from spectra_sherpa.app.services.run_artifact_roles import attempted_artifact_fields
+from spectra_sherpa.app.services.run_lineage import held_out_evaluation_ids, project_run_lineage
 from spectra_sherpa.app.services.run_metrics import comparison_response
 from spectra_sherpa.app.services.run_navigation import (
     navigation_columns as _navigation_columns,
@@ -676,7 +677,9 @@ def _run_belongs_to_project_clause(user_id: int, project_id: int):
 @router.get("", response_model=RunPage)
 async def list_project_runs(
     project_id: int = Query(..., description="Project whose runs should be listed"),
-    kind: RunKind | None = Query(None, description="Optional run_kind filter"),
+    kind: RunKind | Literal["development", "held_out_evaluation"] | None = Query(
+        None, description="Optional execution kind or scientific run role filter"
+    ),
     artifact_uid: str | None = Query(None, description="Optional applied artifact filter"),
     sort_by: Annotated[Literal["name", "status", "run_kind", "executed_at"], Query()] = "executed_at",
     sort_order: Annotated[Literal["asc", "desc"], Query()] = "desc",
@@ -684,10 +687,17 @@ async def list_project_runs(
     current_user: User = Depends(get_current_user),
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    include_development_leaders: bool = False,
 ) -> RunPage:
     """Page navigation metadata without loading matrices, graphs or diagnostics."""
     query = select(ExecutionRun).where(*_run_belongs_to_project_clause(current_user.id, project_id))
-    if kind:
+    if kind in ("development", "held_out_evaluation"):
+        held_out = held_out_evaluation_ids(current_user.id, project_id)
+        if kind == "development":
+            query = query.where(ExecutionRun.run_kind == "training", ExecutionRun.id.not_in(held_out))
+        else:
+            query = query.where(ExecutionRun.id.in_(held_out))
+    elif kind:
         query = query.where(ExecutionRun.run_kind == kind)
     if artifact_uid:
         json_items = func.json_each if session.get_bind().dialect.name == "sqlite" else func.json_array_elements_text
@@ -724,8 +734,35 @@ async def list_project_runs(
         .limit(limit)
         .offset(offset)
     )
+    rows = result.all()
+    leaders = []
+    if include_development_leaders and rows and kind in (None, "training", "development"):
+        from spectra_sherpa.app.services.development_leaders import MAX_DEVELOPMENT_RUNS, development_leaders
+
+        candidates = list(
+            (
+                await session.scalars(
+                    select(ExecutionRun)
+                    .where(
+                        *_run_belongs_to_project_clause(current_user.id, project_id),
+                        ExecutionRun.run_kind == "training",
+                        ExecutionRun.status == "completed",
+                    )
+                    .order_by(ExecutionRun.id.desc())
+                    .limit(MAX_DEVELOPMENT_RUNS + 1)
+                )
+            ).all()
+        )
+        if 2 <= len(candidates) <= MAX_DEVELOPMENT_RUNS:
+            phases = await project_run_lineage(session, current_user.id, project_id, candidates)
+            development = [
+                run for run in candidates if not (phases.get(run.id) and phases[run.id].is_held_out_evaluation)
+            ]
+            leaders = await to_thread(development_leaders, development)
     return RunPage(
-        runs=[_run_navigation(run, workflow_name) for run, workflow_name in result.all()],
+        development_leaders=leaders,
+        runs=[_run_navigation(run, workflow_name) for run, workflow_name in rows],
+        lineage=await project_run_lineage(session, current_user.id, project_id, [run for run, _ in rows]),
         total=total or 0,
         limit=limit,
         offset=offset,
@@ -960,7 +997,9 @@ async def inspect_run_evidence(
     from spectra_sherpa.app.schemas.prediction_context import retained_prediction_context
 
     prediction_context = retained_prediction_context(source)
+    lineage = await project_run_lineage(session, current_user.id, project_id, [run])
     response = {
+        "lineage": lineage.get(run.id),
         "prediction_context": prediction_context,
         "run": _run_navigation(run, workflow_name).model_dump(mode="json"),
         "evidence": evidence.model_dump(),
