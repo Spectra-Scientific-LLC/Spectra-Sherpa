@@ -2,6 +2,7 @@
   <header class="topbar">
     <div class="topbar-left">
       <button
+v-if="!nativeNavigation"
         type="button"
         class="nav-collapse-toggle"
         :aria-label="props.navCollapsed ? 'Expand navigation' : 'Collapse navigation'"
@@ -40,7 +41,7 @@
       </div>
     </div>
 
-    <nav v-if="projectStore.currentProjectId != null" class="topbar-center" aria-label="Workflow progress">
+    <nav v-if="!nativeNavigation && projectStore.currentProjectId != null" class="topbar-center" aria-label="Workflow progress">
       <RouterLink
         v-for="stage in workflowStages" :key="stage.kind" :to="stage.to"
         class="workflow-stage" :title="stage.detail" :aria-label="`${stage.label}: ${stage.detail}`">
@@ -50,7 +51,8 @@
     </nav>
 
     <div class="topbar-right">
-      <details class="connection-status">
+      <Teleport defer :to="nativeNavigation ? '#desktop-status' : 'body'" :disabled="!nativeNavigation">
+      <details class="connection-status" :class="{ 'connection-status--desktop': nativeNavigation }">
         <summary>{{ connectionLabel }}</summary>
         <div class="connection-details">
       <!-- Basic availability; detailed provenance is shown separately. -->
@@ -103,6 +105,7 @@
       </div>
         </div>
       </details>
+      </Teleport>
       <Button
         v-if="showChatToggle !== false"
         icon="pi pi-comments"
@@ -177,6 +180,7 @@ const props = defineProps<{
   navCollapsed: boolean;
   chatCollapsed: boolean;
   showChatToggle?: boolean;
+  nativeNavigation?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -424,16 +428,22 @@ const onProjectChange = async () => {
         return;
       }
     }
-    await projectStore.selectProject(selectedProjectId.value);
-    const project = projectStore.currentProject;
-    if (project) {
-      toast.add({
-        severity: "info",
-        summary: "Project Loaded",
-        detail: `Switched to "${project.name}"`,
-        life: 2000,
-      });
-    }
+    const projectId = selectedProjectId.value;
+    const location = router.currentRoute.value;
+    await projectStore.selectProject(projectId);
+    if (router.currentRoute.value.fullPath !== location.fullPath || projectStore.currentProjectId !== projectId) return;
+    // Keep section navigation on the new project. Report and Deploy links can
+    // also name objects from the previous project, which must not survive.
+    const resourcePage = ["/report", "/deploy"].includes(location.path);
+    const projectPage = ["/project", "/project/memory-map", "/project/provenance"].includes(location.path);
+    if (!resourcePage && !projectPage) return;
+    if (projectPage && location.query.project == null && location.query.project_id == null) return;
+    const query = resourcePage
+      ? { section: location.query.section, tab: location.query.tab, project_id: undefined, project: String(projectId) }
+      : { ...location.query };
+    delete query.project_id;
+    query.project = String(projectId);
+    await router.replace({ path: location.path, query, hash: resourcePage ? "" : location.hash });
   }
 };
 </script>
@@ -786,4 +796,5 @@ const onProjectChange = async () => {
     display: none;
   }
 }
+.connection-status--desktop .connection-details { top: auto; bottom: calc(100% + .4rem); }
 </style>

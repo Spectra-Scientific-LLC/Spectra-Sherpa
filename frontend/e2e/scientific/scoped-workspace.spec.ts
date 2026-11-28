@@ -49,7 +49,7 @@ test("editing a synthesis draft keeps its accepted save single-flight and acknow
     await expect(savePanel).toHaveAttribute("aria-expanded", "false");
     await savePanel.click();
     await expect(panel.getByLabel("Dataset name", { exact: true })).toBeVisible();
-    const save = panel.locator('[data-action="synthesis_save_dataset"]');
+    const save = page.locator('.workspace-page-header [data-action="synthesis_save_dataset"]');
     await expect(save).toBeEnabled();
     await panel.getByLabel("Dataset name", { exact: true }).fill("Captured synthesis");
     await save.click();
@@ -111,10 +111,10 @@ test("choosing Synthesis during Data bootstrap preserves My Dataset restoration 
   try {
     await page.goto(`/data?project=${dataset.project.id}&tab=my-dataset`);
     await intercepted;
-    await page.getByRole("button", { name: "Synthesis", exact: true }).click();
+    await page.getByRole("button", { name: "Synthetic", exact: true }).click();
     release();
-    await expect(page.getByRole("button", { name: "Synthesis", exact: true })).toHaveAttribute("aria-current", "true");
-    await page.locator(".workspace-header").getByRole("button", { name: "My Dataset", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Synthetic", exact: true })).toHaveAttribute("aria-current", "true");
+    await page.getByRole("button", { name: "My Dataset", exact: true }).click();
     const heading = page.locator(".focused-dataset-details > summary");
     await expect(heading).toContainText(dataset.experiment.name);
     await heading.click();
