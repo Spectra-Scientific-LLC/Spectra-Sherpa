@@ -153,8 +153,10 @@ test("Inspect opens its exact fitted model under Models without promoting it @sm
   await expect(inspect.getByRole("button", { name: "Open model", exact: true })).toHaveCount(0);
   await expect(header.getByRole('heading', { name: run.display_name || run.name, exact: true })).toBeVisible();
   await expect(header.getByText('Development', { exact: true })).toBeVisible();
+  await expect(header.getByRole('button', { name: 'Add to report', exact: true })).toBeEnabled();
   await header.getByRole('button', { name: 'Actions', exact: true }).click();
-  for (const action of ['History', 'Workflow', 'Report', 'Open Deploy', 'Open model']) {
+  await expect(page.getByRole('menuitem', { name: 'Report', exact: true })).toHaveCount(0);
+  for (const action of ['History', 'Workflow', 'Open Deploy', 'Open model']) {
     await expect(page.getByRole('menuitem', { name: action, exact: true })).toBeVisible();
   }
   await page.keyboard.press('Escape');

@@ -49,7 +49,7 @@ test("editing a synthesis draft keeps its accepted save single-flight and acknow
     await expect(savePanel).toHaveAttribute("aria-expanded", "false");
     await savePanel.click();
     await expect(panel.getByLabel("Dataset name", { exact: true })).toBeVisible();
-    const save = panel.locator('[data-action="synthesis_save_dataset"]');
+    const save = page.locator('.workspace-page-header [data-action="synthesis_save_dataset"]');
     await expect(save).toBeEnabled();
     await panel.getByLabel("Dataset name", { exact: true }).fill("Captured synthesis");
     await save.click();
