@@ -1831,87 +1831,87 @@ _BOARD_STATELESS_APPLICATION_PREDECESSORS = (
     (
         "baseline.rubberband",
         "e95b6d6912f9e120ced468d610b5bd9adc7a41ee105e54e6ef1aefcc40864ed2",
-        "00ef58d72c9db78dd1823b86794ab9192f1674d109a7c175aa2aa37e80365b8d",
+        "f051f087c2f95d67b43e8f9546f941cfe8b0a79598edfb66b1d3357ea1dc967d",
     ),
     (
         "custom.golden_grid_align",
         "4fc4c2f1713aff5225fa543686ca122907fc74fff0e7a30af08aaad0b9676913",
-        "621a8e43d8e50771522f103ee51cc92fd69291b53c60c8804b275b64fa656547",
+        "bb13a3087482979546f9a92dc4387dd60be24635e3231f563a2d8061ecd06811",
     ),
     (
         "custom.hybrid_selector",
         "71029bebe889a50c865a85c9594fac68ba08059eaf876873d1a0c07a9cedcf91",
-        "4a3a1d51d441a1c543b1110f423f49d83386ac10ba5d858b976f78cdf0a1023a",
+        "c5bb151232e6f4d5511733320007e232798ebf9a1e451980cc304a0518f2d8cb",
     ),
     (
         "custom.linear_calibration",
         "2548b9fa106d27864482d0b4042b70e4e4dbf5f22ed452c4ef914742f0ae4332",
-        "9976ffe725d589af40caf0dc7cf7a439966707343a7d1d9970c3c9995a42fdf2",
+        "b20feec5f052b90bab7bc188fd07d91f4117ded1ae5bf4719b61b5700ed185b7",
     ),
     (
         "custom.noise_injection",
         "72933054d9e3f7990d6cbf2654aea7dc202ba165b138ee13b62db14a85d7b3d8",
-        "e576937f2ead875612dd16711699b5d5d452310ee936b892c961cd70655b424e",
+        "2467807bab7b5eb98f8a667c02aedb252e5a909d27631836d86ea60c67935bd8",
     ),
     (
         "custom.saturation_model",
         "b8b82f83727ca8ea6f7d5adbfa2156501edac4995a96395f3db76dde8eddcc18",
-        "75df7a0031453190d7302beb92c77df2840f26f7549e7ba60cbdd1b95f506d48",
+        "8e375da3cab0910b5c79a41dbc823f906cb7f243a077c0a52937c6eecd6e315b",
     ),
     (
         "custom.system_saturation",
         "881e7c203dd4f056d30269f1d06f19d42a2da6214350dcd1562da4a7cd8ac4fa",
-        "1f4ce6d7dcb1a03a0c926d792b2932ad042ecaeeee47bd738f7b9e2bc85b1e34",
+        "501c77d6249c86800680419801d55712bc3749d5d2a37affd89bcebbc3feab2e",
     ),
     (
         "preprocess.clip_floor",
         "0923a1774db6f5854c54841742684f3f69cb346c6ca30f8eebbdfc143453417d",
-        "22225975194bf20892c7ea943a643afb99f738a78da73482f2fbda05f0c9034b",
+        "2afb75711862056b71ec8854c74454966ffad81f659be0ea83297fdeb67998a5",
     ),
     (
         "preprocess.clip_range",
         "07f9b5b8ee9a0b3992138e6dc86986cfbb7a6b91ed0f8653b5f174f563e8bd38",
-        "49962a1c58c0863f4adf74b89ffa38df30f037dcf10f2e1f015a685fc3e3e170",
+        "a6468bcfab9509ae9c9b9ecc90ec8158a3c41327ceaf3fb08c68793e8b617829",
     ),
     (
         "preprocess.cosmic_ray",
         "0d06637cca6092a38af01ae56247cd210312d5419aecf18856a24082cd6010a9",
-        "4a245699dd4f1564d1ec73895224c86016e29c58648d5c7c4a360def377f2c08",
+        "f7e026d96de8883ac71ceb4f983ee24abb63de7b94a9286db740b5b850fa60ce",
     ),
     (
         "preprocess.wavenumber_align",
         "d398d1996248635dc5453103168c102bf1ccdc4b7aec75c6417089f5f32a0239",
-        "ed503fd79d08ec1a49ff552b1abe7e4fb8fa9f80a8f944aca24e5018978c496e",
+        "6ef67ed0bd19d4bee6912b5e9c4b3714199b261a95ab530b995bc23fade569ef",
     ),
     (
         "synthesis.blend",
         "faaabc3a15a20b19d1f75fbc37db11c6356c240c70211b24f4f70c81e4b1383f",
-        "92ed09e5da03da1e18311012d9747cdb10af640838ec874d0eee2cf023a8febd",
+        "05f1e0a4dcf2b155ef480f59c82d2ace8a2ed983502b6a0db2766a514a49229e",
     ),
     (
         "synthesis.hitran_response",
         "fe133fb0150603badb199dfde8b8ad010e7682dd1caeab45fc8b2cc8999a1cee",
-        "f9feff3355e033d99da4c5875cdf3c11132bc4a8485d7404b287392e56e3e39f",
+        "4181a35a43ace95edcf1990c2c3da63a8501ba181456318737e64c0e28afd888",
     ),
     (
         "synthesis.merge",
         "eb3e0a596a880f563c79bb558f1ec7c7a0a51ef513da651be4c401219649a424",
-        "081dd2b5973c0169d77ec5d2dc9a31229c30f4c89e72f1bcb66b0112e2260b96",
+        "3b6f6c8f93391e5840a823d3bce0e401ae2de3a2f5e35d90d5ed8bf0849419db",
     ),
     (
         "synthesis.nist_quant_ir_response",
         "25d2f9668b94d6a437c915d2b9459f2114554b3c4811ff4cebac371b8fac7751",
-        "2fb4a5ecc1f5f4ff7801ff4cdf6dbedf77cc161ddbf4ba379d00ed67d462c8e4",
+        "3dd0a610d93b639cac2bc1f645d4c7d36bd3f8501611967e1d1f3a8b0ebb6be9",
     ),
     (
         "synthesis.ppm_fraction",
         "b0b7bf7bc4a90871871ef63dc257248243d9c810876d08eb575d02f54bcb75de",
-        "14e6ca5ebc042961327a1cde5ef561e6636d1aa139a02a8f2f2826dae15b6b39",
+        "0d825396d4f9d78da0d197b4c798ee8ca8fa12b7681bc1c798f7f1d362f52a98",
     ),
     (
         "synthesis.species",
         "82791da8613576d1159ff12421787e95f34b4142e127096f49c44c94d2e214a3",
-        "b048e6228b0c41ca6f4fd313b9288e60946c8a9aa613f358143c6a70acc21ef7",
+        "d16f8d838277f0ac56339230ccea3a13a400b409223bbaba3c10e1e40ad27e6e",
     ),
 )
 
@@ -1929,7 +1929,7 @@ def stateless_application_predecessor_is_compatible(operation: str, predecessor:
 @lru_cache(maxsize=1)
 def _board_reader_bindings() -> dict:
     raw = files("spectra_sherpa.core").joinpath("contract_readers_workbench.json").read_bytes()
-    if hashlib.sha256(raw).hexdigest() != "1d43da16bf0e0d227e6ba4b8f835d22024b1c501525e2ab4bfa31d22f19f20dc":
+    if hashlib.sha256(raw).hexdigest() != "6970dac4590b5b6571f5ba19584d74e3a64319fcc12ef36ccee8c5345b50613f":
         raise ValueError("trusted workbench inspection reader bindings mismatch")
     return json.loads(raw)
 

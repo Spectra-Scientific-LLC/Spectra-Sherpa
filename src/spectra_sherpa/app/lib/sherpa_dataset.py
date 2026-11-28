@@ -204,9 +204,7 @@ class TargetContext(BaseModel):
                 common_declaration = (
                     [self.target_units_by_name[self.selected_target]]
                     if self.selected_target in self.target_units_by_name
-                    else []
-                    if self.selected_target
-                    else list(self.target_units_by_name.values())
+                    else [] if self.selected_target else list(self.target_units_by_name.values())
                 )
                 if any(unit.strip() != self.target_units.strip() for unit in common_declaration):
                     raise ValueError("per-response units conflict with the declared target units")

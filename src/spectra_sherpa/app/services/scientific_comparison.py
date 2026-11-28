@@ -123,9 +123,11 @@ def resolve_run_evidence(run: Any, selection: EvaluationSelection | None = None)
         response=evaluation.response,
         units=evaluation.units,
         limitations=[
-            "Source/held-out population counts are not established by this CV receipt."
-            if evaluation.units
-            else "Response units and source/held-out population counts are not established by this CV receipt."
+            (
+                "Source/held-out population counts are not established by this CV receipt."
+                if evaluation.units
+                else "Response units and source/held-out population counts are not established by this CV receipt."
+            )
         ],
     )
     record = EvaluationEvidence(
