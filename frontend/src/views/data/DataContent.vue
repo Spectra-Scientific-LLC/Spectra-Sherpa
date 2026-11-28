@@ -5181,6 +5181,8 @@ async function applyRouteDataState(tabChoiceCurrent = navigation.captureTabChoic
     activateDataTab(requestedTab, tabChoiceCurrent);
     if (requestedTab === TAB_MY_DATASET) {
       await applyRouteExploreState(ticket, tabChoiceCurrent, query);
+    } else if (requestedTab === TAB_GUIDE && explicitSelection) {
+      await applyRouteExploreState(ticket, () => false, query);
     } else if (requestedTab === TAB_MULTI_WELL) {
       const experimentId = queryNumber(route.query.experimentId ?? route.query.experiment);
       if (

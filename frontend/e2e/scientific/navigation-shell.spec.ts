@@ -48,6 +48,9 @@ test("Data sections restore the original scoped dataset when navigating back @sm
   expect(params.get("fileId")).toBe(String(fixture.files[0].id));
   await page.goForward();
   await expect(page).toHaveURL(/section=upload/);
+  await page.goto(`/data?project=${fixture.project.id}&experiment=${fixture.experiment.id}&fileId=${fixture.files[0].id}&section=guide`);
+  await expect(page.getByRole("region", { name: "Modelling checks" })).toContainText("150 source samples");
+  await expect(nav.getByRole("button", { name: "Guide", exact: true })).toHaveAttribute("aria-current", "true");
 });
 
 test("project and dataset decisions stay usable at all workspace widths", async ({ page, request }) => {

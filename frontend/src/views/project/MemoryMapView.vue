@@ -58,8 +58,8 @@
 
     <div v-else-if="isLocalUnavailable" class="empty-state">
       <i class="pi pi-sitemap"></i>
-      <h3>Memory Map unavailable</h3>
-      <p>Memory Map is not available in this deployment. Project chat remains available.</p>
+      <h3>Advisor memory unavailable</h3>
+      <p>Project chat remains available.</p>
     </div>
 
     <div v-else-if="error" class="error-banner">
