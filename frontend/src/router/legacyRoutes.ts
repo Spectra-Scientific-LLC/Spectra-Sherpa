@@ -14,9 +14,10 @@ export function navigationTab(query: LocationQuery): LocationQuery["section"] | 
 }
 
 /** Translate the former tab address; keep scientific and ownership references intact. */
-export function legacyNavigationRedirect(to: { path: string; query: LocationQuery; hash: string }, contributed = false): RouteLocationRaw | undefined {
+export function legacyNavigationRedirect(to: { path: string; query: LocationQuery; hash: string }): RouteLocationRaw | undefined {
   const page = to.path.split("/")[1];
-  if (!sectionPages.has(page) && !contributed) return;
+  const hostRoute = sectionPages.has(page) && to.path.split("/").filter(Boolean).length === 1;
+  if (!hostRoute && !/^\/runs\/\d+\/?$/.test(to.path)) return;
   const tab = typeof to.query.tab === "string" ? to.query.tab : undefined;
   const oldSettingsHash = page === "settings" && settingsSections.has(to.hash.slice(1)) ? to.hash.slice(1) : undefined;
   if (!tab && !oldSettingsHash) return;

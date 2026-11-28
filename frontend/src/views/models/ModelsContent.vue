@@ -946,7 +946,6 @@ watch(runsSectionsReady, (ready, _, onCleanup) => {
 function changeComparedRuns(): void {
   runsStore.comparison = null;
   clearRouteQueryParam("evidence");
-  loadCompareCandidates();
 }
 
 // Surface every numeric metric we got from the backend in the detail panel —
@@ -1642,12 +1641,12 @@ function loadCompareCandidates(more = false): void {
   const projectId = projectStore.currentProjectId;
   if (projectId != null) void runsStore.fetchCompareCandidates(projectId, more);
 }
-// The picker loads its own run list the first time Compare opens without a comparison.
+// Refresh saved runs each time the picker opens or changes projects.
 watch(
-  () => [activeTab.value === TAB_COMPARE && !runsStore.comparison && typeof route.query.evidence !== "string",
-    projectStore.currentProjectId] as const,
+  [() => activeTab.value === TAB_COMPARE && !runsStore.comparison && typeof route.query.evidence !== "string",
+    () => projectStore.currentProjectId],
   ([picking]) => {
-    if (picking && runsStore.compareCandidatesTotal === null && !runsStore.compareCandidatesLoading) loadCompareCandidates();
+    if (picking) loadCompareCandidates();
   },
   { immediate: true },
 );

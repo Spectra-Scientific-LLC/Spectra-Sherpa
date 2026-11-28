@@ -13,10 +13,14 @@ v-if="activeTab === 'exports'" label="Open draft" icon="pi pi-arrow-left"
         <Button
 v-else-if="activeTab === 'setup'" label="Generate report" icon="pi pi-file"
           :loading="reportStore.loading" :disabled="!reportStore.selectedWorkflowId" @click="generateReport" />
+        <Button v-else-if="desktopReport" label="Export HTML" icon="pi pi-code" @click="exportHtml" />
         <Button v-else label="Export PDF" icon="pi pi-file-pdf" @click="exportPdf" />
       </template>
     </WorkspacePageHeader>
     <div v-if="reportStore.error" class="error-banner" role="alert">{{ reportStore.error }}</div>
+    <p v-if="desktopReport && reportStore.isReady && activeTab !== 'setup'">
+      To save a PDF, open the exported HTML report in a browser and print to PDF.
+    </p>
     <WorkspaceTabs :model-value="activeTab" :tab-ids="tabIds" :sections="reportNavigationSections" @update:model-value="selectReportSection">
       <TabPanel header="Setup">
         <p v-if="reportStore.workflowsError" role="alert">
@@ -211,7 +215,7 @@ v-else-if="activeTab === 'setup'" label="Generate report" icon="pi pi-file"
       <TabPanel header="Exports">
         <WorkspaceState v-if="!reportStore.isReady" kind="empty" variant="page" message="Generate a draft to export it." />
         <section v-else class="report-formats" aria-label="Available formats">
-          <Button label="Export PDF" icon="pi pi-file-pdf" outlined @click="exportPdf" />
+          <Button v-if="!desktopReport" label="Export PDF" icon="pi pi-file-pdf" outlined @click="exportPdf" />
           <Button
 v-for="item in availableReportFormats" :key="item.label" :label="item.label"
             :icon="item.icon" :disabled="item.disabled" outlined @click="item.command?.()" />
@@ -504,6 +508,20 @@ function getExportFilename(ext: string): string {
   return `${safe}_report.${ext}`;
 }
 
+const desktopReport = !!window.spectraDesktop;
+
+function exportHtml(): void {
+  const html = previewHtml.value;
+  if (!html) return;
+  downloadBlob(new Blob([html], { type: "text/html" }), getExportFilename("html"));
+  toast.add({
+    severity: "success",
+    summary: "Exported",
+    detail: "HTML report downloaded",
+    life: 3000,
+  });
+}
+
 function exportPdf(): void {
   const html = previewHtml.value;
   if (!html) {
@@ -532,17 +550,7 @@ const exportMenuItems = computed(() => [
   {
     label: "HTML Report",
     icon: "pi pi-code",
-    command: () => {
-      const html = previewHtml.value;
-      if (!html) return;
-      downloadBlob(new Blob([html], { type: "text/html" }), getExportFilename("html"));
-      toast.add({
-        severity: "success",
-        summary: "Exported",
-        detail: "HTML report downloaded",
-        life: 3000,
-      });
-    },
+    command: exportHtml,
   },
   {
     label: "Markdown",
@@ -654,7 +662,9 @@ const reportHeaderActionItems = computed(() => [
   ...(linkedRunId.value ? [{ label: "Open source run", icon: "pi pi-arrow-left", command: openLinkedRun }] : []),
   ...(canQueryAudit.value && auditWorkflowId.value
     ? [{ label: "Audit", icon: "pi pi-shield", command: openWorkflowAudit }] : []),
-  ...(reportStore.isReady && activeTab.value !== "exports" ? exportMenuItems.value : []),
+  ...(reportStore.isReady && activeTab.value !== "exports"
+    ? exportMenuItems.value.filter(item => !(desktopReport && activeTab.value === "preview" && item.command === exportHtml))
+    : []),
 ]);
 
 const authStore = useAuthStore();

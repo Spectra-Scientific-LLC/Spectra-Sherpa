@@ -50,6 +50,15 @@ test("executed PCA results keep the title clear of tools and export the retained
   await expect(page.getByRole("region", { name: "Available formats" }).getByRole("button", { name: "HTML Report" })).toBeVisible();
   await page.getByRole("button", { name: "Open draft", exact: true }).click();
   await expect(page.locator('iframe[title="Report preview"]')).toHaveAttribute("srcdoc", preview!);
+
+  await page.addInitScript(() => Object.defineProperty(window, "spectraDesktop", { value: {} }));
+  await page.reload();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export HTML", exact: true }).click();
+  expect(await readFile((await (await download).path())!, "utf8")).toBe(
+    await page.locator('iframe[title="Report preview"]').getAttribute("srcdoc"),
+  );
+  await expect(page.getByRole("button", { name: "Export PDF", exact: true })).toHaveCount(0);
 });
 
 test("History compares explicit retained runs and can return to the same pair", async ({ page, request }) => {
@@ -87,6 +96,12 @@ test("History compares explicit retained runs and can return to the same pair", 
   await page.getByRole("menuitem", { name: "Change runs", exact: true }).click();
   await expect(panel.getByRole("checkbox", { checked: true })).toHaveCount(2);
   await expect(compare).toBeEnabled();
+  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+  await nav.getByRole("button", { name: "History", exact: true }).click();
+  await expect(page).toHaveURL(/section=run_history/);
+  await id();
+  await nav.getByRole("button", { name: "Compare", exact: true }).click();
+  await expect(panel.getByRole("checkbox")).toHaveCount(3);
 });
 
 test("PLS-DA reopens the held-out specimen ledger and its actual classes", async ({ page, request }) => {

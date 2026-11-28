@@ -126,11 +126,15 @@ describe("legacy navigation", () => {
     ["/runs/7", "inspect", "inspect"], ["/runs", "compare", "compare"],
     ["/deploy", "integrations", "watches"], ["/deploy", "jobs", "history"],
     ["/report", "preview", "preview"], ["/workflow", "canvas", "canvas"],
-    ["/settings", "api-keys", "api-keys"], ["/extension", "overview", "overview"],
+    ["/settings", "api-keys", "api-keys"],
   ])("normalizes %s tab %s", (path, tab, section) => {
     const query = { project: "1", run: "7", node: "eval", artifact: "model-a", evidence: "saved", view: "Summary" };
-    expect(legacyNavigationRedirect({ path, query: { ...query, tab }, hash: "#anchor" }, path === "/extension"))
+    expect(legacyNavigationRedirect({ path, query: { ...query, tab }, hash: "#anchor" }))
       .toEqual({ path, query: { ...query, section }, hash: "#anchor" });
+  });
+
+  it.each(["/extension", "/data/extension"])("leaves a contributed tab at %s alone", path => {
+    expect(legacyNavigationRedirect({ path, query: { tab: "overview" }, hash: "#anchor" })).toBeUndefined();
   });
 
   it("opens old Settings hash links and leaves canonical addresses alone", () => {

@@ -428,7 +428,19 @@ const onProjectChange = async () => {
         return;
       }
     }
-    await projectStore.selectProject(selectedProjectId.value);
+    const projectId = selectedProjectId.value;
+    const location = router.currentRoute.value;
+    await projectStore.selectProject(projectId);
+    if (router.currentRoute.value.fullPath !== location.fullPath || projectStore.currentProjectId !== projectId) return;
+    // Project views admit their URL hint when opened. Keep that hint in sync
+    // after an explicit switch, while leaving resource-specific routes to
+    // their own project-change handlers.
+    if (!["/project", "/project/memory-map", "/project/provenance"].includes(location.path)) return;
+    if (location.query.project == null && location.query.project_id == null) return;
+    const query = { ...location.query };
+    delete query.project_id;
+    query.project = String(projectId);
+    await router.replace({ path: location.path, query, hash: location.hash });
   }
 };
 </script>

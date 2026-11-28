@@ -56,7 +56,7 @@ export function workspaceView(target: RouteLocationRaw) {
 /** Links within a page retain its location; crossing pages retains the project only. */
 export function workspaceDestination(target: RouteLocationRaw, current: RouteLocationNormalizedLoaded): RouteLocationRaw {
   const path = routePath(target);
-  const project = current.query?.project ?? current.query?.project_id ?? activeProjectScope.value;
+  const project = activeProjectScope.value ?? current.query?.project ?? current.query?.project_id;
   const route = typeof target === "string"
     ? (target === path ? { path: target } : null)
     : target;

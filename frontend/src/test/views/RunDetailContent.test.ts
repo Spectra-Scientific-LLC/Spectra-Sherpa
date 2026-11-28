@@ -592,12 +592,12 @@ describe("Persistent run inspection", () => {
         ], edges: [{ from_node_id: 'file_0::input', from_output: 'default', to_node_id: 'file_0::model', to_input: 'X_new' }],
       } } };
       if (url.endsWith('/file_0%3A%3Amodel/result') || url.endsWith('/file_0%3A%3Amodel/y_pred')) {
-        return { data: { value: [[8.61], [withGap ? null : 8.9], [9.25]] } };
+        return { data: { value: [[8.61], [withGap ? null : 8.9], [-9.25]] } };
       }
       // The input saved with the run declares its rows' sample IDs.
       if (url.endsWith('/file_0%3A%3Ainput/default')) return { data: { value: {
         type: 'SherpaDataset', data: [[0.1], [0.2], [0.3]],
-        y_axis: { labels: ['a', 'b', 'c'], sample_table: { sample_id: ['corn-mp5-001', 'corn-mp5-002', 'corn-mp5-003'] } },
+        y_axis: { labels: ['a', 'b', 'c'], sample_table: { sample_id: ['corn-mp5-001', 'corn-mp5-002', '=sample-003'] } },
       } } };
       if (url.endsWith('/file_0%3A%3Amodel/model_id')) return { data: { value: 'saved-pls' } };
       if (url.endsWith('/file_0%3A%3Amodel/labels')) return { data: { value: ['Pass', 'Pass', 'Fail'] } };
@@ -610,10 +610,10 @@ describe("Persistent run inspection", () => {
     });
     const plain = await open('?project=1&view=Results&node=file_0%3A%3Amodel');
     const table = plain.wrapper.get('[aria-label="Predictions by sample"]');
-    expect(table.findAll('tbody tr').map(row => row.text())).toEqual(['corn-mp5-0018.610', 'corn-mp5-0028.900', 'corn-mp5-0039.250']);
+    expect(table.findAll('tbody tr').map(row => row.text())).toEqual(['corn-mp5-0018.610', 'corn-mp5-0028.900', '=sample-003-9.250']);
     await table.get('button').trigger('click');
     expect(downloadCsv).toHaveBeenCalledWith(
-      [['Sample', 'Predicted'], ['corn-mp5-001', 8.61], ['corn-mp5-002', 8.9], ['corn-mp5-003', 9.25]], expect.any(String));
+      [['Sample', 'Predicted'], ['corn-mp5-001', 8.61], ['corn-mp5-002', 8.9], ["'=sample-003", -9.25]], expect.any(String));
     // The predictions plot still comes first; the table follows it.
     const plot = plain.wrapper.findComponent({ name: 'QuickPlotModal' });
     expect(plot.exists()).toBe(true);
@@ -627,14 +627,18 @@ describe("Persistent run inspection", () => {
     expect(gapTable.findAll('tbody tr')[1].text()).toBe('corn-mp5-002—');
     await gapTable.get('button').trigger('click');
     expect(downloadCsv).toHaveBeenLastCalledWith(
-      [['Sample', 'Predicted'], ['corn-mp5-001', 8.61], ['corn-mp5-002', ''], ['corn-mp5-003', 9.25]], expect.any(String));
+      [['Sample', 'Predicted'], ['corn-mp5-001', 8.61], ['corn-mp5-002', ''], ["'=sample-003", -9.25]], expect.any(String));
     gap.wrapper.unmount();
     withGap = false;
     withTrust = true;
-    const trusted = await open('?project=1&view=Results&node=file_0%3A%3Amodel');
+    const trusted = await open('?project=1&view=predictions');
     const trust = trusted.wrapper.get('[aria-label="Retained prediction trust"]');
     expect(trust.get('thead').text()).toContain('Sample');
     expect(trust.text()).toContain('corn-mp5-002');
+    await trust.get('button').trigger('click');
+    const exportedRows = vi.mocked(downloadCsv).mock.calls.at(-1)?.[0];
+    expect(exportedRows?.[0].at(-1)).toBe('sample_id');
+    expect(exportedRows?.[3].at(-1)).toBe("'=sample-003");
     // The trust table lists the predictions; no second list repeats them.
     expect(trusted.wrapper.find('[aria-label="Predictions by sample"]').exists()).toBe(false);
     trusted.wrapper.unmount();
@@ -662,7 +666,7 @@ describe("Persistent run inspection", () => {
       } } };
       return original(url);
     });
-    const { wrapper } = await open('?project=1&view=Summary');
+    const { wrapper } = await open('?project=1&view=predictions');
     expect(wrapper.get('[aria-label="Prediction trust for model-1"]').text()).toContain('Outside global screen');
     expect(wrapper.get('[aria-label="Prediction trust for model-1"]').text()).toContain('Within global screen; unqualified');
     await wrapper.get('[aria-label="Prediction trust for model-1"] button').trigger('click');

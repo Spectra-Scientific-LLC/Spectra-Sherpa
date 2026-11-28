@@ -185,7 +185,7 @@
                 <p>Applied workflow version: {{ detail.run.workflow_version_id ?? 'Unavailable' }}</p>
                 <p>{{ nodeTrust.claimScope }} Method: {{ nodeTrust.method || 'Unavailable' }} · Fitted reference: {{ nodeTrust.referenceCount ?? 'Unavailable' }} samples · T² limit: {{ nodeTrust.t2Limit ?? 'Unavailable' }} · Q limit: {{ nodeTrust.qLimit ?? 'Unavailable' }}</p>
                 <p v-if="nodeTrust.rows.length > 200">Showing the first 200 of {{ nodeTrust.rows.length }} rows. Download the complete table.</p>
-                <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(nodeTrust)" />
+                <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(nodeTrust, trustSampleIds)" />
                 <div class="application-trust__scroll"><table>
                   <thead><tr><th>{{ trustSampleIds ? 'Sample ID' : 'File dataset position' }}</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th>Advisor</th></tr></thead>
                   <tbody><tr v-for="row in nodeTrust.rows.slice(0, 200)" :key="row.sampleIndex">
@@ -506,7 +506,8 @@ function formatAppliedCell(cell: AppliedCell, decimals: number | null): string {
 function downloadSamplePredictions() {
   const table = samplePredictions.value;
   if (!table) return;
-  downloadCsv([['Sample', ...table.columns], ...table.rows.map((row) => [row.sample, ...row.cells.map((cell) => cell ?? '')])],
+  const rows = [['Sample', ...table.columns], ...table.rows.map((row) => [row.sample, ...row.cells])];
+  downloadCsv(rows.map(row => row.map(cell => safeCsvCell(cell ?? ''))),
     `${detail.value?.run.name || 'run'}-${table.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`);
 }
 const applicationTrust = computed(() => applicationOutputs.value.map(applicationTrustView).filter((value): value is ApplicationTrustView => value !== null));
@@ -604,6 +605,8 @@ function setSectionCollapsed(section: string, collapsed: boolean) {
 }
 const routedView = computed(() => {
   const view = route.query.view;
+  if (view === "predictions" && !preferredApplicationNode.value &&
+      detail.value?.evidence.outputs.__application__?.selection?.state === "exact") return "Summary";
   if (typeof view === "string" && Object.prototype.hasOwnProperty.call(routedRunViews, view)) {
     return routedRunViews[view as keyof typeof routedRunViews];
   }
@@ -645,7 +648,11 @@ const preferredNode = computed(() => {
   const model = saved.find(node => /^(model|classification)\./.test(node.node_type) && retained(node.node_id));
   return evaluation?.node_id ?? model?.node_id ?? nodes.value[0]?.id;
 });
-watch([retainedNavigationPath, runRole, hasRunSection, preferredNode], ([path, role, registered, preferred], _, onCleanup) => {
+const preferredApplicationNode = computed(() => definition.value?.nodes.find(node =>
+  node.node_type === "model.load_apply" && detail.value?.evidence.outputs[node.node_id]?.result?.state === "exact",
+)?.node_id);
+watch([retainedNavigationPath, runRole, hasRunSection, preferredNode, preferredApplicationNode],
+  ([path, role, registered, preferred, applicationNode], _, onCleanup) => {
   if (!path || !registered) return;
   const nextViews = [
     ["results", "Results"],
@@ -657,7 +664,9 @@ watch([retainedNavigationPath, runRole, hasRunSection, preferredNode], ([path, r
     id: `${navigationScope}.${id}`, sectionId: navigationScope, label,
     route: { path, query: {
       section: "inspect", view: id,
-      ...(id === "samples" || id === "predictions" ? { node: preferred, presentation: undefined, output: undefined } : {}),
+      ...(id === "samples" || id === "predictions"
+        ? { node: id === "predictions" ? applicationNode : preferred, presentation: undefined, output: undefined }
+        : {}),
     } },
   })) }));
 }, { flush: "post" });
@@ -942,7 +951,8 @@ async function loadRun(allowProjectSelection = true) {
     }
     void loadBaselineWarnings(request);
     void loadModelSummary(request);
-    if (!selectedNode.value && preferredNode.value) selectDefaultNode(preferredNode.value);
+    const defaultNode = route.query.view === 'predictions' ? preferredApplicationNode.value : preferredNode.value;
+    if (!selectedNode.value && defaultNode) selectDefaultNode(defaultNode);
     else await loadNode();
   } catch (err) { if (request.isCurrent()) error.value = failure(err); }
   finally { if (request.isCurrent()) loading.value = false; }
@@ -1000,10 +1010,14 @@ function safeCsvCell(value: string | number | null): string | number | null {
   }
   return '=+-@'.includes(value[index] ?? '') && index < value.length ? `'${value}` : value;
 }
-function exportApplicationTrust(view: ApplicationTrustView): void {
+function exportApplicationTrust(view: ApplicationTrustView, sampleIds: string[] | null = null): void {
   downloadCsv([
-    ['artifact_uid', 'workflow_version_id', 'model_type', 'dataset_position', 'prediction', 'global_screen', 't2', 'q', 't2_limit', 'q_limit', 'reference_count', 'method', 'reason'],
-    ...view.rows.map(row => [view.artifactUid, applicationVersion(view.artifactUid), view.modelType, row.sampleIndex + 1, formatPrediction(row.prediction), trustLabel(row.status), row.t2, row.q, view.t2Limit, view.qLimit, view.referenceCount, view.method, row.reason].map(value => safeCsvCell(value))),
+    ['artifact_uid', 'workflow_version_id', 'model_type', 'dataset_position', 'prediction', 'global_screen', 't2', 'q', 't2_limit', 'q_limit', 'reference_count', 'method', 'reason', ...(sampleIds ? ['sample_id'] : [])],
+    ...view.rows.map(row => [
+      view.artifactUid, applicationVersion(view.artifactUid), view.modelType, row.sampleIndex + 1,
+      formatPrediction(row.prediction), trustLabel(row.status), row.t2, row.q, view.t2Limit, view.qLimit,
+      view.referenceCount, view.method, row.reason, ...(sampleIds ? [sampleIds[row.sampleIndex] ?? null] : []),
+    ].map(value => safeCsvCell(value))),
   ], `prediction-trust-${view.artifactUid.replace(/[^A-Za-z0-9._-]/g, '_')}.csv`);
 }
 // Separate from the model card so a failed presentation read cannot hide a warning.

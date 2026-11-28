@@ -51,6 +51,25 @@ for (const alias of ["project", "project_id"]) {
   });
 }
 
+test("Project Provenance stays with the explicitly selected project", async ({ page, request }) => {
+  const first = await createDataset(request, "Provenance first project", { source: "sklearn", name: "iris" });
+  const second = await createDataset(request, "Provenance second project", { source: "sklearn", name: "iris" });
+  await page.goto(`/project/provenance?project_id=${first.project.id}`);
+  await expect(page.locator(".project-value")).toHaveText(first.project.name);
+  const verify = page.getByRole("button", { name: "Verify all", exact: true });
+  await expect(verify).toBeVisible();
+  await page.locator(".project-dropdown").click();
+  await page.getByRole("option", { name: second.project.name }).click();
+  await expect(page.locator(".project-value")).toHaveText(second.project.name);
+  await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(String(second.project.id));
+  await expect(verify).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".project-value")).toHaveText(second.project.name);
+  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Runs", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(String(second.project.id));
+  await expect(page.locator(".project-value")).toHaveText(second.project.name);
+});
+
 test("workspace sections keep actions and context without duplicate introductions", async ({ page, request }, testInfo) => {
   const { project } = await createDataset(request, "Copy layout", { source: "sklearn", name: "iris" });
   for (const [tab, removed] of [

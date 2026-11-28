@@ -3,7 +3,6 @@ import { createRouter, createWebHistory, type RouteLocation } from "vue-router";
 
 import { useAppConfig } from "@/composables/useAppConfig";
 import { useAuthStore } from "@/stores/auth";
-import { navigationPage } from "@/navigation/workspace";
 import { legacyNavigationRedirect } from "./legacyRoutes";
 import { legacyStorageRedirect } from "./storageRedirect";
 
@@ -119,10 +118,7 @@ const router = createRouter({
   routes,
 });
 
-router.beforeEach((to) => {
-  const page = navigationPage(to.path);
-  return legacyNavigationRedirect(to, !!page && page.contributor !== "host");
-});
+router.beforeEach(legacyNavigationRedirect);
 
 router.beforeEach(async (to, from, next) => {
   const authStore = useAuthStore();
