@@ -140,7 +140,7 @@
               <Column header="More" style="width: 60px">
                 <template #body="{ data }">
                   <RowActions
-:subject="data.display_name || data.name" :actions="[
+:subject="runIdentityLabel(data)" :actions="[
                     { label: 'Delete run', icon: 'pi pi-trash', danger: true, command: () => confirmDelete(data) },
                   ]" />
                 </template>
@@ -1456,7 +1456,7 @@ async function confirmDelete(run: RunListItem): Promise<void> {
   const owner = runDeletionScope.capture();
   const accepted = await confirmAction({
     title: "Delete run",
-    message: `Delete “${run.display_name || run.name}”? Unreferenced outputs can be reclaimed after 24 hours.`,
+    message: `Delete “${runIdentityLabel(run)}”? Unreferenced outputs can be reclaimed after 24 hours.`,
     acceptLabel: "Delete",
     destructive: true,
   }, { signal: owner.signal });

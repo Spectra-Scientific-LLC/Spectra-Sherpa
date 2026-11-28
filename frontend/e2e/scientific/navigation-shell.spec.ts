@@ -20,8 +20,12 @@ test("the workspace shell keeps one decision in view across supported widths @sm
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
   }
   const [verification] = await Promise.all([
-    page.waitForResponse(response => response.request().method() === "GET"
-      && new URL(response.url()).pathname === `/api/v1/projects/${fixture.project.id}/provenance`),
+    page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return response.request().method() === "GET"
+        && url.pathname === `/api/v1/projects/${fixture.project.id}/provenance`
+        && !url.searchParams.has("summary");
+    }),
     primary.click(),
   ]);
   expect(verification.ok()).toBeTruthy();

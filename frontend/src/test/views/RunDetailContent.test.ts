@@ -10,6 +10,7 @@ import { useDisplayPreferences } from '@/composables/useDisplayPreferences';
 import { retainedPeakFixture, retainedPeakScaleFixture, retainedPeakPrimaryFixture } from '@/test/fixtures/retainedPeakTable';
 import RunDetailContent from '@/views/models/RunDetailContent.vue';
 import { registerContextualActions, removeContextualActions } from '@/composables/useContextualActions';
+import { navigationRegistry } from '@/navigation/workspace';
 import { runProjectScopeResets } from '@/stores/projectScopeRegistry';
 
 const { get, patch, switchScope, downloadJson, downloadCsv } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), switchScope: vi.fn().mockResolvedValue(null), downloadJson: vi.fn(), downloadCsv: vi.fn() }));
@@ -89,6 +90,52 @@ function installIdentifiedRuns() {
     return original(url, config);
   });
 }
+
+it('routes Samples to the retained test evaluator when calibration appears first', async () => {
+  const normal = get.getMockImplementation()!;
+  const calibration = 'calibration_eval';
+  const heldOut = 'test_eval';
+  const comparison = { state: 'exact', storage: 'file' };
+  get.mockImplementation((url: string) => {
+    if (url.endsWith('/evidence')) {
+      const saved = runEvidence(42);
+      return Promise.resolve({ data: {
+        ...saved.data,
+        run: { ...saved.data.run, run_kind: 'training' },
+        evidence: { outputs: {
+          __workflow__: { definition: comparison },
+          __diagnostics__: { _scientific_presentations: comparison },
+          [calibration]: { comparison },
+          [heldOut]: { comparison },
+        } },
+      } });
+    }
+    if (url.endsWith('/__workflow__/definition')) {
+      return Promise.resolve({ data: { value: { schema_version: 1, nodes: [calibration, heldOut].map(node_id => ({
+        node_id, node_type: 'diagnostics.regression_evaluator', parameters: {},
+      })), edges: [] } } });
+    }
+    if (url.endsWith('/__diagnostics__/_scientific_presentations')) {
+      const contract = { presentations: [{ kind: 'regression_comparison', source_ports: ['comparison'] }] };
+      return Promise.resolve({ data: { value: { [calibration]: { contract }, [heldOut]: { contract } } } });
+    }
+    if (url.endsWith('/comparison')) {
+      const role = url.endsWith(`/${heldOut}/comparison`) ? 'held_out_test' : 'calibration';
+      return Promise.resolve({ data: { value: {
+        schema_version: 'spectrasherpa-regression-comparison/1',
+        metadata: { role },
+        statistics: { targets: [{ target: 'Moisture', metrics: { n_samples: 4, rmse: 0.5 } }] },
+      } } });
+    }
+    return normal(url);
+  });
+  await open('?project=1&view=Summary&node=calibration_eval');
+  const views = navigationRegistry.tree().find(page => page.entry.id === 'runs')
+    ?.sections.find(section => section.entry.id === 'runs.inspect')?.views;
+  expect(views?.find(view => view.entry.label === 'Samples')?.entry.route).toEqual(
+    expect.objectContaining({ query: expect.objectContaining({ node: heldOut, view: 'samples' }) }),
+  );
+});
 
 it('recognizes a hosted independent evaluation only for the admitted run', async () => {
   const source = get.getMockImplementation()!;

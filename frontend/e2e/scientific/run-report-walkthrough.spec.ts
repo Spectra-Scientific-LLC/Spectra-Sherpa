@@ -90,6 +90,7 @@ test("History compares explicit retained runs and can return to the same pair", 
   await expect(rows).toHaveCount(2);
   for (const runId of [first, second]) {
     await expect(rows.getByRole("button", { name: runLabel(runId), exact: true })).toBeVisible();
+    await expect(rows.getByRole("button", { name: `More actions for ${runLabel(runId)}`, exact: true })).toBeVisible();
   }
   await rows.getByRole("checkbox", { name: `Select ${runLabel(first)}`, exact: true }).check();
   await expect(compare).toBeDisabled();
