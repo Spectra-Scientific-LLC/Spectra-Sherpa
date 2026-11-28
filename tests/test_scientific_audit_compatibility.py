@@ -70,7 +70,7 @@ def test_exact_historical_inspection_consumers_preserve_both_packaged_profiles(o
     context = historical_contracts.HistoricalReconstructionContext(profile_digest)
     catalog = authority.inspection_predecessor_catalog(profile_digest)
     current = node_registry.get_metadata(operation).resolved_execution_contract()
-    assert current.digest == _READ_ONLY_CONSUMERS[operation]
+    assert authority.previous_board_inspection_reader(current).digest == _READ_ONLY_CONSUMERS[operation]
     archived = catalog["contracts"].get(operation) or catalog.get("profile_contracts", {}).get(operation)
     if archived is None and operation == "diagnostics.regression_evaluator":
         # The first pinned profile omitted this payload; the second contains
@@ -151,11 +151,15 @@ def test_scientific_audit_preserves_exact_prior_application_not_execution(operat
     latest.update(
         {entry.operation_id: entry.consumer_digest for entry in authority._PACK_RETENTION_APPLICATION_PREDECESSORS}
     )
+    latest.update({entry.operation_id: entry.consumer_digest for entry in authority._BOARD_RESPONSE_UNIT_PREDECESSORS})
     assert contract.digest == latest.get(operation, current)
     serializer = contract.payload["fitted_state_serializer"]
     previous = list(authority.saved_state_compatibilities())
     for name, entries in vars(authority).items():
-        if name.endswith("_PREDECESSORS") and name != "_SCIENTIFIC_AUDIT_PREDECESSORS":
+        if name.endswith("_PREDECESSORS") and name not in {
+            "_SCIENTIFIC_AUDIT_PREDECESSORS",
+            "_BOARD_STATELESS_APPLICATION_PREDECESSORS",
+        }:
             previous.extend(entries)
     expected = {before} | {
         entry.predecessor_digest

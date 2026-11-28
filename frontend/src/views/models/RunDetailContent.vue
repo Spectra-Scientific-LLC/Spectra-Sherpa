@@ -56,6 +56,7 @@ v-for="link in lineageLinks" :key="link.id"
       </div>
       <ModelSummaryCard
 :summary="modelSummary" compact display="context"
+        :development-run="runRole === 'Development'"
         :can-edit-selection="Boolean(detail.run.workflow_id && detail.run.project_id)" @edit-selection="openWorkflow" />
       <RetainedPopulationSummary
 ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.run.id"

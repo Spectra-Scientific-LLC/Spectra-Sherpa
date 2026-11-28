@@ -82,6 +82,9 @@ test("Synthetic moisture: PLS preserves held-out identity and response units @sm
   expect(result.results.eval_1.default.r2).toBeCloseTo(1, 8);
   await page.goto(`/runs/${result.run_id}?project=${dataset.project.id}&section=inspect&view=summary`);
   await expect(page.locator(".workspace-page-role")).toHaveText("Development");
+  const summary = page.getByRole("region", { name: "Model summary" }).first();
+  await expect(summary).toContainText(`Development test split: ${heldOut.length} test samples with retained evaluation.`);
+  await expect(summary).not.toContainText("Held-out evaluation:");
   const figures = page.getByRole("region", { name: "Moisture retained predictions" });
   await expect(figures.getByRole("figure", { name: "Predicted versus reference" })).toBeVisible();
   await expect(figures.getByRole("figure", { name: "Residuals by sample" })).toBeVisible();

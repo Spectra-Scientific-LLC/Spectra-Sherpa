@@ -37,8 +37,9 @@ v-for="line in (display === 'context' ? headline : [])" :key="line.target" class
     </p>
     <p v-if="summary.componentSelection || summary.plsdaComponentSelection || heldOutCount != null"
       class="model-summary__design" role="note">
-      Held-out evaluation:
-      <template v-if="heldOutCount != null">{{ heldOutCount }} held-out samples with retained evaluation.</template>
+      {{ developmentRun ? 'Development test split:' : 'Held-out evaluation:' }}
+      <template v-if="developmentRun && heldOutCount != null">{{ heldOutCount }} test samples with retained evaluation.</template>
+      <template v-else-if="heldOutCount != null">{{ heldOutCount }} held-out samples with retained evaluation.</template>
       <template v-else-if="evidenceSubset">Open the source run for any retained independent test evaluation.</template>
       <template v-else>Evidence is not saved with this run.</template>
     </p>
@@ -224,7 +225,7 @@ import { computed } from "vue";
 import { evaluationRoleLabel, scientificScalar, scientificErrorMetricLabel, scientificProtocolLabel } from "@/utils/scientificDisplay";
 import { r2Name, rmseName, SUMMARY_ROLES, type ClassificationStatistics, type ComponentSelectionResponse, type ModelSummary, type RegressionStatistics, type SummaryRole } from "@/utils/modelSummary";
 
-const props = withDefaults(defineProps<{ summary: ModelSummary | null; canEditSelection?: boolean; evidenceSubset?: boolean; compact?: boolean; display?: 'full' | 'context' | 'details' }>(), { display: 'full' });
+const props = withDefaults(defineProps<{ summary: ModelSummary | null; canEditSelection?: boolean; evidenceSubset?: boolean; compact?: boolean; developmentRun?: boolean; display?: 'full' | 'context' | 'details' }>(), { display: 'full' });
 const emit = defineEmits<{ 'edit-selection': [] }>();
 
 const compactWarnings = computed(() => {
@@ -325,7 +326,7 @@ const headline = computed(() => regressionTables.value.map((table) => {
       role: column.role,
       rmseName: rmseName(column.role),
       rmse: show(column.rmse),
-      r2Name: column.role === "cross_validation" ? "Q²" : "R²",
+      r2Name: column.role === "cross_validation" ? "Q²" : r2Name(column.role),
       r2: column.r2 == null ? null : column.r2.toFixed(4),
     })),
   };
