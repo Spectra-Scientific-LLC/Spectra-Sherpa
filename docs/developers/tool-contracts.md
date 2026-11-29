@@ -273,9 +273,11 @@ the limits above. Normal startup messages do not enter protocol stdout.
 A handshake's client name grants no authority. Tool listing checks the live
 Workbench credential; each call repeats admission in Workbench. Existing
 connections survive Workbench restart, while revocation remains effective after
-restart. The adapter advertises no prompts, resources, supplied skills or write
-tools. No workflow creation or execution instructions are supplied by this
-interface.
+restart. The adapter advertises two generic guidance prompts,
+`sherpa_calibration_journey` and `sherpa_reading_run_evidence`, which explain
+how to use the read operations soundly and grant no authority. It advertises no
+resources, licensed skills or write tools, and supplies no workflow creation or
+execution instructions.
 
 Compatibility must be reported by executed client/version and artifact. The
 qualification harness `scripts/qualify_mcp_install.py` exercises the MCP Python
