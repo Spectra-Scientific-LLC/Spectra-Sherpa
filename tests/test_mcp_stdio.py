@@ -180,7 +180,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                         },
                     )
                     assert not validation.is_error
-                    assert validation.structured_content["definition_checks"] == "passed"
+                    assert validation.structured_content["definition_checks"] == "partial"
                     assert validation.structured_content["data_admission"] == "not_assessed"
                     dataset = await client.call_tool("describe_dataset", {"dataset_id": handle})
                     assert not dataset.is_error and dataset.structured_content["structured"]["shape"] == [3, 4]

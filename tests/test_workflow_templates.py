@@ -308,11 +308,14 @@ async def test_pls_starter_instantiates_with_csv_training_validation_assignment(
     test_session.add(UserEgressDefaults(user_id=test_user.id, allow_llm_context=True))
     await test_session.commit()
     checked = await validate_template_request(sessions, validation_identity, validation_args)
-    assert checked["definition_checks"] == "passed"
+    assert checked["definition_checks"] == ("partial" if training_rows == 4 else "passed")
     assert checked["data_admission"] == ("refused" if training_rows == 4 else "passed")
-    assert not (
-        await test_session.scalars(select(Workflow).where(Workflow.project_id == project.id))
-    ).all()
+    if selection_scope == "file_ids" and training_rows == 10:
+        stale_binding = validation_args.data_bindings["data_1"].model_copy(update={"source_manifest_sha256": "0" * 64})
+        stale_request = validation_args.model_copy(update={"data_bindings": {"data_1": stale_binding}})
+        refused = await validate_template_request(sessions, validation_identity, stale_request)
+        assert refused["data_admission"] == "refused"
+    assert not (await test_session.scalars(select(Workflow).where(Workflow.project_id == project.id))).all()
     preview_response = await auth_client.post(
         "/api/v1/workflow-templates/binding-compatibility-preview",
         json={

@@ -1297,6 +1297,12 @@ async def _require_starter_validation(nodes, edges, sources, bindings, *, valida
                 raise HTTPException(status_code=409, detail=f"Analysis source is not ready: {exc}") from exc
 
 
+def _require_preview_shape(dataset: Any) -> None:
+    matrix = dataset.X
+    if matrix.ndim != 2 or matrix.shape[0] > 512 or matrix.size > 250_000:
+        raise ValueError("Dataset exceeds the template preview work limit")
+
+
 async def _validate_binding(
     session: AsyncSession,
     user_id: int,
@@ -1309,6 +1315,7 @@ async def _validate_binding(
     validation_goal: str = "unseen_specimens",
     held_out_groups: list[str] | None = None,
     validated_datasets: list[Any] | None = None,
+    bounded_preview: bool = False,
 ) -> tuple["DataBindingSpec", dict[str, Any]]:
     await require_experiment_access(session, binding.experiment_id, user_id, project_id)
     saved_selection = None
@@ -1337,8 +1344,19 @@ async def _validate_binding(
                 stage=cast(Literal["raw", "preprocessed", "synthetic"], binding.stage),
                 file_ids=binding.file_ids,
                 asset_id=binding.asset_id,
+                strict_prepared_data=bounded_preview,
             )
             dataset = loaded.dataset
+            if bounded_preview:
+                _require_preview_shape(dataset)
+                for field in (
+                    "source_manifest_sha256",
+                    "collection_definition_sha256",
+                    "scientific_collection_sha256",
+                ):
+                    expected = getattr(binding, field)
+                    if expected is not None and expected != getattr(loaded, field):
+                        raise ValueError("Selected collection identity has changed")
             if binding.dataset_view_id is not None:
                 # Resolve the saved definition through the same admission path
                 # as workflow Data selections, before profiling the cohort.
@@ -1406,7 +1424,9 @@ async def _validate_binding(
             ) from exc
         target_binding = None
         if binding.target_binding is not None:
-            target_binding, _ = await _validate_binding(session, user_id, binding.target_binding, project_id)
+            target_binding, _ = await _validate_binding(
+                session, user_id, binding.target_binding, project_id, bounded_preview=bounded_preview
+            )
         if validated_datasets is not None:
             validated_datasets.append(dataset)
         return (
@@ -1478,6 +1498,8 @@ async def _validate_binding(
         else:
             result = await asyncio.to_thread(ingest, source_path)
             dataset = select_asset(result, asset_id=binding.asset_id).dataset
+        if bounded_preview:
+            _require_preview_shape(dataset)
         prepared = await asyncio.to_thread(
             load_prepared_data_overrides_strict,
             file_path=str(source_path),
@@ -1531,6 +1553,7 @@ async def _validate_binding(
             user_id,
             binding.target_binding,
             project_id,
+            bounded_preview=bounded_preview,
         )
 
     if validated_datasets is not None:
@@ -2753,6 +2776,8 @@ async def _prepare_template_bindings(
     bindings_to_apply: dict[str, DataBindingSpec],
     required_source_bindings: set[str],
     required_separate_targets: set[str],
+    *,
+    bounded_preview: bool = False,
 ) -> PreparedTemplateBindings:
     """Resolve bindings and preflight the graph before any workflow is saved."""
     nodes_by_id = {str(node["node_id"]): node for node in nodes_data if isinstance(node, dict) and node.get("node_id")}
@@ -2774,6 +2799,7 @@ async def _prepare_template_bindings(
             payload.project_id,
             require_target_variation=_binding_consumes_target(template, node_id),
             validated_datasets=admitted_datasets,
+            bounded_preview=bounded_preview,
             validation_goal=payload.validation_goal,
             held_out_groups=payload.held_out_groups,
         )

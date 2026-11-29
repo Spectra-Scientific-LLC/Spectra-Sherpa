@@ -6,6 +6,7 @@ Unknown upstream transformations are explicitly not checked, never simulated.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import numpy as np
@@ -191,7 +192,8 @@ async def preview_starter_validation(
             require_independent_classification_groups(
                 ds, groups, context, split_method=p["split_method"], validation_goal=p["validation_goal"]
             )
-            plan = plan_train_test_split(
+            plan = await asyncio.to_thread(
+                plan_train_test_split,
                 matrix,
                 labels,
                 method=p["split_method"],

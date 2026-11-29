@@ -44,12 +44,21 @@ class ValidateTemplateArguments(GetTemplateArguments):
                     continue
                 if part.all_files or part.dataset_view_id is not None or len(part.file_ids or []) > MAX_SOURCE_FILES:
                     raise ValueError("Use explicitly selected files within the validation budget")
+                if part.file_id is not None and any(
+                    getattr(part, field) is not None
+                    for field in (
+                        "source_manifest_sha256",
+                        "collection_definition_sha256",
+                        "scientific_collection_sha256",
+                    )
+                ):
+                    raise ValueError("Collection identities require an explicit collection binding")
             if binding.target_binding is not None and binding.target_binding.target_binding is not None:
                 raise ValueError("A separate target may not itself carry a separate target")
         return self
 
 
-Status = Literal["passed", "refused", "not_assessed"]
+Status = Literal["passed", "partial", "refused", "not_assessed"]
 
 
 class ValidationIssue(BaseModel):
@@ -163,7 +172,7 @@ async def validate_template_request(sessions, identity, args: ValidateTemplateAr
             result.definition_checks = "refused"
             result.issues.append(ValidationIssue(code="template_definition_refused"))
             return result.model_dump()
-        result.definition_checks = "passed"
+        result.definition_checks = "partial"
         if not args.data_bindings:
             result.not_assessed.extend(["bound_graph_preflight", "data_admission", "creation_admission"])
             return result.model_dump()
@@ -175,13 +184,22 @@ async def validate_template_request(sessions, identity, args: ValidateTemplateAr
                 return result.model_dump()
             required = authority._required_template_bindings(template.template_data.get("data_roles", {}))
             await authority._prepare_template_bindings(
-                session, identity.actor_id, template, request, nodes, edges, args.data_bindings, *required
+                session,
+                identity.actor_id,
+                template,
+                request,
+                nodes,
+                edges,
+                args.data_bindings,
+                *required,
+                bounded_preview=True,
             )
         except (HTTPException, OSError, ValueError):
             result.data_admission = "refused"
             result.issues.append(ValidationIssue(code="template_binding_refused"))
             return result.model_dump()
 
+        result.definition_checks = "passed"
         result.data_admission = "passed"
         try:
             await require_scientific_access(session, identity.actor_id, identity.project_id, "write")
