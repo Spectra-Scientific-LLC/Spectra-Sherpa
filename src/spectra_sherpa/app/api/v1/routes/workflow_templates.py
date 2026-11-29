@@ -107,9 +107,9 @@ if TYPE_CHECKING:
     from spectra_sherpa.app.services.inspection_template_validation import ValidateTemplateArguments
 
 TemplateCommitHook = Callable[[AsyncSession, int], Awaitable[None]]
-TemplateEdgeProjector = Callable[
+TemplateGraphProjector = Callable[
     [WorkflowTemplate, list[dict[str, Any]], list[dict[str, Any]]],
-    list[dict[str, Any]],
+    tuple[list[dict[str, Any]], list[dict[str, Any]]],
 ]
 
 
@@ -2956,7 +2956,7 @@ async def instantiate_template_revision(
     arguments: ValidateTemplateArguments,
     *,
     before_commit: TemplateCommitHook,
-    project_edges: TemplateEdgeProjector | None = None,
+    project_graph: TemplateGraphProjector | None = None,
 ) -> WorkflowDetail:
     """Instantiate one locked template revision and atomically bind caller custody.
 
@@ -2989,7 +2989,7 @@ async def instantiate_template_revision(
         payload,
         graph=(nodes, edges),
         before_commit=before_commit,
-        project_edges=project_edges,
+        project_graph=project_graph,
     )
 
 
@@ -3001,7 +3001,7 @@ async def _instantiate_template(
     *,
     graph: tuple[list[dict[str, Any]], list[dict[str, Any]]] | None = None,
     before_commit: TemplateCommitHook | None = None,
-    project_edges: TemplateEdgeProjector | None = None,
+    project_graph: TemplateGraphProjector | None = None,
 ) -> WorkflowDetail:
     user_id = current_user.id
 
@@ -3092,8 +3092,8 @@ async def _instantiate_template(
         )
         nodes_data = prepared.nodes
         edges_data = prepared.edges
-        if project_edges is not None:
-            edges_data = project_edges(template, nodes_data, edges_data)
+        if project_graph is not None:
+            nodes_data, edges_data = project_graph(template, nodes_data, edges_data)
             _preflight_analysis_graph(template=template, nodes=nodes_data, edges=edges_data)
         applied_bindings = prepared.bindings
         bound_profiles = prepared.profiles
