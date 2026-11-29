@@ -8,10 +8,11 @@ import asyncio
 import copy
 import hashlib
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 import pandas as pd
@@ -102,6 +103,12 @@ from spectra_sherpa.core.target_authority import TargetAuthority
 from spectra_sherpa.io.types import ParserLimits
 
 router = APIRouter(prefix="/workflow-templates")
+if TYPE_CHECKING:
+    from spectra_sherpa.app.services.inspection_template_validation import ValidateTemplateArguments
+
+TemplateCommitHook = Callable[[AsyncSession, int], Awaitable[None]]
+
+
 logger = logging.getLogger(__name__)
 
 TargetType = Literal["continuous", "categorical"]
@@ -2932,15 +2939,59 @@ async def instantiate_template(
     The template definition remains canonical. User-supplied bindings rewrite only
     the source-node parameters required to point the workflow at project data.
     """
-    user_id = current_user.id
-
-    await require_scientific_access(session, user_id, payload.project_id, "write")
-
-    template_query = (
-        select(WorkflowTemplate).where(WorkflowTemplate.id == template_id).where(WorkflowTemplate.is_active.is_(True))
+    await require_scientific_access(session, current_user.id, payload.project_id, "write")
+    template = await session.scalar(
+        select(WorkflowTemplate).where(WorkflowTemplate.id == template_id, WorkflowTemplate.is_active.is_(True))
     )
-    template_result = await session.execute(template_query)
-    template = template_result.scalar_one_or_none()
+    return await _instantiate_template(session, current_user, template, payload)
+
+
+async def instantiate_template_revision(
+    session: AsyncSession,
+    actor: User,
+    arguments: ValidateTemplateArguments,
+    *,
+    before_commit: TemplateCommitHook,
+) -> WorkflowDetail:
+    """Instantiate one locked template revision and atomically bind caller custody.
+
+    This entry point is for authenticated application adapters that admit the
+    project, action and exact bindings before invocation. The regular template
+    checks and trusted host launch remain the authorities for persistence.
+    """
+    from spectra_sherpa.app.services.inspection_template_validation import _prepare_definition
+    from spectra_sherpa.app.services.template_availability import active_templates, template_visible
+    from spectra_sherpa.app.services.template_identity import template_digest
+
+    await require_scientific_access(session, actor.id, arguments.project_id, "write")
+    template = await session.scalar(
+        active_templates()
+        .where(WorkflowTemplate.slug == arguments.slug)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if template is None or not template_visible(template):
+        raise HTTPException(404, "Template not found")
+    if template_digest(template.slug, template.template_data) != arguments.template_digest:
+        raise HTTPException(409, "Template revision changed")
+    if not arguments.data_bindings:
+        raise HTTPException(422, "Exact project data bindings are required")
+    payload, nodes, edges = _prepare_definition(template, arguments)
+    return await _instantiate_template(
+        session, actor, template, payload, graph=(nodes, edges), before_commit=before_commit
+    )
+
+
+async def _instantiate_template(
+    session: AsyncSession,
+    current_user: User,
+    template: WorkflowTemplate | None,
+    payload: InstantiateTemplateRequest,
+    *,
+    graph: tuple[list[dict[str, Any]], list[dict[str, Any]]] | None = None,
+    before_commit: TemplateCommitHook | None = None,
+) -> WorkflowDetail:
+    user_id = current_user.id
 
     if template is None or not template_admitted_in_profile(template):
         raise HTTPException(status_code=404, detail="Template not found or unavailable in this deployment profile")
@@ -2963,8 +3014,11 @@ async def instantiate_template(
         canonical_project=canonical_project,
     )
 
-    nodes_data = copy.deepcopy(template_data.get("nodes", []))
-    edges_data = copy.deepcopy(template_data.get("edges", []))
+    nodes_data, edges_data = (
+        graph
+        if graph is not None
+        else (copy.deepcopy(template_data.get("nodes", [])), copy.deepcopy(template_data.get("edges", [])))
+    )
     required_source_bindings, required_separate_targets = _required_template_bindings(data_roles)
 
     created_example_experiment_ids: list[int] = []
@@ -3042,6 +3096,8 @@ async def instantiate_template(
                 workflow_description=payload.workflow_description,
             )
             if hosted is not None:
+                if before_commit is not None:
+                    await before_commit(session, hosted.id)
                 await session.commit()
                 committed = True
                 return hosted
@@ -3100,6 +3156,8 @@ async def instantiate_template(
                 sheet_order=first_sheet_order + 1,
             )
 
+        if before_commit is not None:
+            await before_commit(session, workflow.id)
         await session.commit()
         committed = True
         await session.refresh(workflow)
