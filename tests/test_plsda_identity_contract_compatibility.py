@@ -92,7 +92,7 @@ def test_pairs_are_directional_exact_and_serializer_scoped(entry):
 
 def test_current_contract_and_state_custody_are_exact_with_reviewed_later_consumers():
     current = node_registry.get_metadata("classification.plsda").resolved_execution_contract()
-    assert current.digest == "db78db8a74493ee6fcdc3725b3683796a8fe4d941054ce29fb5314c7976e1629"
+    assert current.digest == "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42"
     assert current.payload["fitted_state_serializer"] == SERIALIZER
     for digest in (
         OLD,

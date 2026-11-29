@@ -132,8 +132,8 @@ def test_exact_application_predecessor_only(operation: str, serializer: str, pre
     workflow_consumers.update(
         {
             "model.pca": "9ac5149d88be2fc19b2ec55af63c27f78ad6bf21f597d38217b224d48997f15d",
-            "classification.plsda": "db78db8a74493ee6fcdc3725b3683796a8fe4d941054ce29fb5314c7976e1629",
-            "model.fitted_pls": "036cb59fd9ac851ad0ce7d372b39b105f6b1d155c379d923e5ad009b2e5ad8c7",
+            "classification.plsda": "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",
+            "model.fitted_pls": "379270579f0fb54374bf6029fd672ee1f710dcdca3de32ba2ec80855ff73471e",
         }
     )
     consumer = workflow_consumers.get(operation, current)

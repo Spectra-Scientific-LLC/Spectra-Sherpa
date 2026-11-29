@@ -64,7 +64,7 @@ def test_join_reorders_by_exact_source_identity_without_mutation_or_predictor_le
     assert source.target is None
     artifact = build_export_artifact(result, filename="prepared.json", format="json")
     path = tmp_path / "prepared.json"
-    path.write_text(artifact["content"])
+    path.write_text(artifact["content"], encoding="utf-8", newline="\n")
     restored = load_canonical_file_as_sherpa(path)
     assert restored.scientific_digest == result.scientific_digest
     assert restored.target_context == result.target_context
@@ -195,7 +195,11 @@ def test_csv_preserves_lexical_identity_and_refuses_duplicate_headers(tmp_path):
 def test_cli_prepares_portable_dataset_and_never_overwrites_inputs(tmp_path, capsys):
     source, measurements, references = inputs()
     source_path = tmp_path / "spectra.json"
-    source_path.write_text(build_export_artifact(source, filename="spectra.json", format="json")["content"])
+    source_path.write_text(
+        build_export_artifact(source, filename="spectra.json", format="json")["content"],
+        encoding="utf-8",
+        newline="\n",
+    )
     for name, rows in (("measurements", measurements[::-1]), ("references", references[::-1])):
         with (tmp_path / f"{name}.csv").open("w", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
@@ -236,6 +240,7 @@ def test_cli_prepares_portable_dataset_and_never_overwrites_inputs(tmp_path, cap
         "references_file_sha256": hashlib.sha256((tmp_path / "references.csv").read_bytes()).hexdigest(),
     }
     original = output.read_bytes()
+    assert b"\r\n" not in original
     with pytest.raises(SystemExit, match="Measurement import refused"):
         main(args)
     assert output.read_bytes() == original

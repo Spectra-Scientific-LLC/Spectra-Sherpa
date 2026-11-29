@@ -1573,19 +1573,19 @@ _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingP
         # v0.7.5 exact producers; every historical classification remains intact.
         (
             "spectrasherpa.sherpa-plsda-state/5",
-            "db78db8a74493ee6fcdc3725b3683796a8fe4d941054ce29fb5314c7976e1629",
+            "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",
         ): FittedStateCustodyCapability(
             serializer="spectrasherpa.sherpa-plsda-state/5",
-            contract_digest="db78db8a74493ee6fcdc3725b3683796a8fe4d941054ce29fb5314c7976e1629",
+            contract_digest="cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",
             custody_class="data_free_application_state",
             rationale="Exact measurement-import and grouping admission preserves fitted arrays and row custody.",
         ),
         (
             "spectra.sherpa-simpls-regression-json/9",
-            "036cb59fd9ac851ad0ce7d372b39b105f6b1d155c379d923e5ad009b2e5ad8c7",
+            "379270579f0fb54374bf6029fd672ee1f710dcdca3de32ba2ec80855ff73471e",
         ): FittedStateCustodyCapability(
             serializer="spectra.sherpa-simpls-regression-json/9",
-            contract_digest="036cb59fd9ac851ad0ce7d372b39b105f6b1d155c379d923e5ad009b2e5ad8c7",
+            contract_digest="379270579f0fb54374bf6029fd672ee1f710dcdca3de32ba2ec80855ff73471e",
             custody_class="data_free_application_state",
             rationale="Exact measurement-import and grouping admission preserves fitted arrays and row custody.",
         ),

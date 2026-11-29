@@ -46,7 +46,9 @@ def prepared_source(tmp_path, label="multi-wafer", specimen_column="wafer_id", h
         annotation_columns=["lot_id", "wafer_id", "site_id", "metrology_tool"],
     )
     path = tmp_path / f"{label}-prepared.json"
-    path.write_text(build_export_artifact(prepared, filename=path.name, format="json")["content"], encoding="utf-8")
+    path.write_text(
+        build_export_artifact(prepared, filename=path.name, format="json")["content"], encoding="utf-8", newline="\n"
+    )
     loaded = load_canonical_file_as_sherpa(path)
     admitted = assemble_collection(
         [CollectionMember(loaded, path.name, path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest())],

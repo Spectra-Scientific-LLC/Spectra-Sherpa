@@ -1934,7 +1934,7 @@ def stateless_application_predecessor_is_compatible(operation: str, predecessor:
 def _v075_import_bindings() -> dict:
     """Exact reviewed readers and directional application pairs; no execution alias."""
     raw = files("spectra_sherpa.core").joinpath("contract_readers_v075.json").read_bytes()
-    if hashlib.sha256(raw).hexdigest() != "fb82fd402bb248b9dbff04c316d1cea48f7266389b95cf0c8faf4f0489c3f33c":
+    if hashlib.sha256(raw).hexdigest() != "3fd106800d791b624399270fafb68a0023ec3997305783eec0c69500dc9a52e4":
         raise ValueError("trusted v0.7.5 import compatibility bindings mismatch")
     return json.loads(raw)
 

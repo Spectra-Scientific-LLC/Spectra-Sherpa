@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   imports into the Workbench; this preparation does not qualify a measurement
   method or establish independent predictive performance.
 
+### Fixed
+
+- Saved PLS screening limits tolerate only platform floating-point roundoff
+  during replay. Retained limits and predictions stay unchanged; materially
+  inconsistent diagnostic state still refuses application.
+
 ## [0.7.1] - Unreleased
 
 ### Changed
