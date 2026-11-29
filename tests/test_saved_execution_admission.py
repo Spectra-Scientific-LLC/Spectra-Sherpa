@@ -218,6 +218,49 @@ async def test_live_input_run_retains_an_explicitly_partial_receipt(test_session
     assert [item.name for item in snapshot.input_identities] == ["request/execution_scope"]
 
 
+async def test_legacy_opaque_values_do_not_block_a_targeted_run(test_session, test_user, saved, source):  # noqa: F811
+    if test_session.bind.dialect.name != "sqlite":
+        pytest.skip("PostgreSQL JSON rejects legacy nonfinite literals")
+    workflow_id, _ = saved
+    node, _ = source
+    test_session.add(
+        WorkflowNode(
+            workflow_id=workflow_id,
+            node_id="unrelated",
+            node_type="data.file_load",
+            parameters={**node.parameters, "legacy": {"unused": float("nan")}},
+            position_x=0,
+            position_y=0,
+        )
+    )
+    await test_session.commit()
+    request = WorkflowExecuteRequest(node_id="source")
+    session_factory = async_sessionmaker(test_session.bind, expire_on_commit=False)
+    async with session_factory() as session:
+        response = await execute_workflow(workflow_id, request, session, test_user, "legacy_target_receipt")
+    assert response.results["source"]["default"]["data"] == [[1, 2, 3], [4, 5, 6]]
+    async with session_factory() as session:
+        receipt = await session.get(ExecutionRunSnapshot, response.run_id)
+        assert ExecutionSnapshot.model_validate(receipt.snapshot).digest() == receipt.snapshot_digest
+
+
+def test_batch_scope_uses_pair_identity_and_ignores_invocation_position():
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.api.v1.routes.workflows.execute import _saved_request_scope
+
+    payload = WorkflowExecuteRequest()
+    first = SimpleNamespace(
+        metadata={"preflight_receipt": "pair", "batch_id": "request-a", "batch_index": 1, "batch_size": 2}
+    )
+    retry = SimpleNamespace(
+        metadata={"preflight_receipt": "pair", "batch_id": "request-b", "batch_index": 2, "batch_size": 3}
+    )
+    assert _saved_request_scope(payload, first) == _saved_request_scope(payload, retry)
+    retry.metadata["preflight_receipt"] = "different-pair"
+    assert _saved_request_scope(payload, first) != _saved_request_scope(payload, retry)
+
+
 async def test_unkeyed_cancellation_does_not_leave_a_run(test_session, test_user, saved, monkeypatch):
     from spectra_sherpa.app.services.dag import DAGExecutor
 

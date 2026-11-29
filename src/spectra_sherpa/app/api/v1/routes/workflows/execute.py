@@ -100,7 +100,6 @@ from ._helpers import (
     _compact_results_for_run_history,
     _raise_execution_persistence_error,
     _reserve_run,
-    _sanitize_json,
     _validate_edge_refs,
     contains_run_history_truncation,
     finalize_orphan_reservation_if_running,
@@ -733,6 +732,19 @@ async def _verify_saved_admission(admission, session):
         raise ScientificAccessDenied(403, "Execution authority is no longer available") from exc
 
 
+def _saved_request_scope(payload: WorkflowExecuteRequest, batch_binding) -> dict[str, Any]:
+    scope: dict[str, Any] = {}
+    if payload.node_id is not None:
+        scope["target_node"] = payload.node_id
+    if payload.initial_data:
+        scope["overrides"] = payload.initial_data
+    if batch_binding is not None:
+        # Grouping and order identify the Batch invocation. Only the stable
+        # verified pair receipt belongs to the scientific identity.
+        scope["batch_verification"] = batch_binding.metadata.get("preflight_receipt")
+    return scope
+
+
 async def execute_saved_workflow(
     workflow_id: int,
     payload: WorkflowExecuteRequest,
@@ -1359,13 +1371,7 @@ async def _execute_saved_workflow(
                 workflow.edges,
                 canonical_artifact_read_grant.application_integrity_hash,
             )
-        request_scope: dict[str, Any] = {}
-        if payload.node_id is not None:
-            request_scope["target_node"] = payload.node_id
-        if payload.initial_data:
-            request_scope["overrides"] = _sanitize_json(payload.initial_data)
-        if batch_binding is not None:
-            request_scope["batch"] = _sanitize_json(batch_binding.metadata)
+        request_scope = _saved_request_scope(payload, batch_binding)
         if (
             admission is None
             and batch_binding is None
@@ -1394,23 +1400,19 @@ async def _execute_saved_workflow(
                 # or use live sidecar recovery. Preserve those runs without an
                 # exact receipt until those authorities support capture.
                 logger.debug("Exact execution sources unavailable for workflow %s", workflow_id, exc_info=True)
-            else:
+        if admission is None:
+            # Keep legacy execution available if an in-process caller supplies
+            # request objects outside the JSON receipt contract.
+            try:
                 execution_snapshot = captured_workflow_receipt(
-                    captured_execution(frozen_sources),
+                    captured_execution(frozen_sources or FrozenWorkflowSources({}, {}, {})),
                     workflow_version_id=wf_version_id,
                     started_via=started_via,
                     request_scope=request_scope,
+                    uncaptured_inputs=() if frozen_sources is not None else ("live_input",),
                 )
-        if admission is None and execution_snapshot is None:
-            # Persist the graph and request identity for existing live-input
-            # paths. Their receipt explicitly records the missing authority.
-            execution_snapshot = captured_workflow_receipt(
-                captured_execution(FrozenWorkflowSources({}, {}, {})),
-                workflow_version_id=wf_version_id,
-                started_via=started_via,
-                request_scope=request_scope,
-                uncaptured_inputs=("live_input",),
-            )
+            except (TypeError, ValueError):
+                logger.debug("Execution receipt unavailable for workflow %s", workflow_id, exc_info=True)
         # ISO 17025 audit (Phase 1d): record workflow.run.started in its own
         # transaction so the started event survives even if the execution
         # session rolls back. No-op when audit_enabled is False. Failure of

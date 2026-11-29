@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
@@ -66,6 +67,16 @@ class RunSnapshotReceipt(BaseModel):
     started_via: RunStartChannel
 
 
+def _authority_digest(value: Any) -> str:
+    try:
+        return content_digest(value)
+    except ValueError:
+        # SQLite can retain nonfinite numbers inside older opaque parameter
+        # objects. Encode those distinct values in the hash input only.
+        encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=True).encode()
+        return hashlib.sha256(encoded).hexdigest()
+
+
 def build_execution_snapshot(
     *,
     actor_id: int,
@@ -86,10 +97,10 @@ def build_execution_snapshot(
         project_id=project_id,
         workflow_id=workflow_id,
         workflow_version_id=workflow_version_id,
-        definition_digest=content_digest(dict(definition)),
-        parameters_digest=content_digest(dict(parameters)),
-        selection_revisions_digest=content_digest(selection_revisions),
-        review_provenance_digest=content_digest(dict(review_provenance)),
+        definition_digest=_authority_digest(dict(definition)),
+        parameters_digest=_authority_digest(dict(parameters)),
+        selection_revisions_digest=_authority_digest(selection_revisions),
+        review_provenance_digest=_authority_digest(dict(review_provenance)),
         uncaptured_inputs=uncaptured_inputs,
         input_identities=tuple(
             ExecutionInputIdentity(name=name, digest=digest) for name, digest in sorted(input_digests.items())
@@ -146,7 +157,7 @@ def captured_workflow_receipt(
 ) -> RunSnapshotReceipt:
     input_digests = captured.sources.execution_input_digests()
     if request_scope:
-        input_digests["request/execution_scope"] = content_digest(dict(request_scope))
+        input_digests["request/execution_scope"] = _authority_digest(dict(request_scope))
     if models is not None:
         for model in models.artifacts:
             input_digests[f"model/{model.artifact_uid}"] = content_digest(
