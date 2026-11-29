@@ -2,7 +2,7 @@
 
 Every completed run with a train/test split records which specimen tokens it
 used for development and which it held out. Before recording, the run is
-labelled from earlier runs in the same project by the same actor:
+labelled from earlier runs in the same project, by any collaborator:
 
 * ``recycled``: held-out specimens were used for development in an earlier run,
   so held-out metrics are optimistic;
@@ -21,7 +21,7 @@ from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spectra_sherpa.app.services.heldout_members import specimen_tokens
@@ -77,36 +77,49 @@ def split_populations(
     return (development, held_out) if found else None
 
 
-async def _rows(session: AsyncSession, model, actor_id: int, project_id: int | None, tokens: Iterable[Token]):
+async def prior_use(
+    session: AsyncSession,
+    *,
+    tokens: Iterable[Token],
+    actor_id: int | None = None,
+    project_id: int | None = None,
+) -> list[Any]:
+    """Recorded rows for ``tokens`` used by ``actor_id`` anywhere or by anyone in ``project_id``.
+
+    The Workbench label passes only the project, so collaborators' use counts.
+    Governed channels pass both: an actor's own use elsewhere counts too.
+    """
+    from spectra_sherpa.app.models.heldout_member_use import HeldoutMemberUse as Use
+
+    scopes = []
+    if actor_id is not None:
+        scopes.append(Use.actor_id == actor_id)
+    if project_id is not None:
+        scopes.append(Use.project_id == project_id)
+    if not scopes:
+        raise ValueError("Held-out history lookup requires an actor or a project")
     wanted = sorted(tokens)
     rows = []
     for offset in range(0, len(wanted), _BATCH):
-        query = select(model).where(
-            model.actor_id == actor_id,
-            tuple_(model.domain, model.field, model.digest).in_(wanted[offset : offset + _BATCH]),
+        query = select(Use).where(
+            or_(*scopes),
+            tuple_(Use.domain, Use.field, Use.digest).in_(wanted[offset : offset + _BATCH]),
         )
-        if project_id is not None:
-            query = query.where(model.project_id == project_id)
         rows.extend((await session.scalars(query)).all())
     return rows
 
 
-async def prior_use(
-    session: AsyncSession, *, actor_id: int, tokens: Iterable[Token], project_id: int | None = None
-) -> list[Any]:
-    """Recorded rows for ``tokens``; actor-wide when ``project_id`` is ``None``."""
-    from spectra_sherpa.app.models.heldout_member_use import HeldoutMemberUse
-
-    return await _rows(session, HeldoutMemberUse, actor_id, project_id, tokens)
-
-
 def assess(held_out: set[Token], development: set[Token], rows: Iterable[Any]) -> dict[str, Any]:
     """Label the current run from earlier rows, before it is recorded."""
+    rows = list(rows)
     developed = {(row.domain, row.field, row.digest) for row in rows if row.role == "development"}
-    assessed = [row for row in rows if row.role == "held_out"]
-    assessed_tokens = {(row.domain, row.field, row.digest) for row in assessed}
+    assessments: dict[Token, int] = {}
+    for row in rows:
+        if row.role == "held_out":
+            token = (row.domain, row.field, row.digest)
+            assessments[token] = assessments.get(token, 0) + row.run_count
     recycled = len(held_out & developed)
-    repeated = len(held_out & assessed_tokens)
+    repeated = len(held_out & set(assessments))
     status = "recycled" if recycled else "previously_assessed" if repeated else "no_prior_recorded_use"
     return {
         "schema": SCHEMA,
@@ -114,10 +127,8 @@ def assess(held_out: set[Token], development: set[Token], rows: Iterable[Any]) -
         "held_out_specimens": len(held_out),
         "held_out_previously_developed": recycled,
         "held_out_previously_assessed": repeated,
-        "prior_assessments": max(
-            (row.run_count for row in assessed if (row.domain, row.field, row.digest) in held_out), default=0
-        ),
-        "development_previously_held_out": len(development & assessed_tokens),
+        "prior_assessments": max((assessments.get(token, 0) for token in held_out), default=0),
+        "development_previously_held_out": len(development & set(assessments)),
         "prior_history": "recorded_runs_only",
     }
 
@@ -129,6 +140,63 @@ async def _channel(session: AsyncSession, run_id: int) -> str:
     return snapshot.started_via if snapshot is not None else "unrecorded"
 
 
+def _upsert(session: AsyncSession):
+    dialect = session.bind.dialect.name
+    if dialect == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    elif dialect == "sqlite":
+        from sqlalchemy.dialects.sqlite import insert
+    else:
+        raise ValueError(f"Held-out history does not support {dialect}")
+    return insert
+
+
+def _run_key(run: Any) -> str:
+    executed = getattr(run, "executed_at", None)
+    return f"{run.id}:{executed.isoformat() if executed is not None else ''}"[:64]
+
+
+async def _record(session: AsyncSession, run: Any, channel: str, uses: list[tuple[str, Token]]) -> None:
+    """Count each (role, token) once per run, atomically under concurrent runs."""
+    from spectra_sherpa.app.models.heldout_member_use import HeldoutMemberUse as Use
+
+    insert = _upsert(session)
+    now = datetime.now(timezone.utc)
+    values = [
+        {
+            "actor_id": run.user_id,
+            "project_id": run.project_id,
+            "domain": domain,
+            "field": field,
+            "digest": digest,
+            "role": role,
+            "channel": channel,
+            "first_run_id": run.id,
+            "last_run_id": run.id,
+            "last_run_key": _run_key(run),
+            "run_count": 1,
+            "created_at": now,
+            "updated_at": now,
+        }
+        for role, (domain, field, digest) in uses
+    ]
+    for offset in range(0, len(values), _BATCH):
+        statement = insert(Use).values(values[offset : offset + _BATCH])
+        excluded = statement.excluded
+        statement = statement.on_conflict_do_update(
+            index_elements=["actor_id", "project_id", "domain", "field", "digest", "role", "channel"],
+            set_={
+                "run_count": Use.run_count + 1,
+                "last_run_id": excluded.last_run_id,
+                "last_run_key": excluded.last_run_key,
+                "updated_at": excluded.updated_at,
+            },
+            # Re-recording the same run is a no-op, so a retry never double counts.
+            where=Use.last_run_key != excluded.last_run_key,
+        )
+        await session.execute(statement)
+
+
 async def record_run_heldout_history(
     session: AsyncSession,
     run: Any,
@@ -137,11 +205,14 @@ async def record_run_heldout_history(
 ) -> dict[str, Any] | None:
     """Label and record one run in the caller's transaction; ``None`` if it has no split.
 
-    Runs dispatched over MCP and runs on the Demo site are governed by their own
-    held-out ledgers, which refuse reuse; they are not recorded here twice.
+    The label counts everyone's earlier use in the project, so a collaborator's
+    development or assessment of the same specimens is visible. Two runs that
+    finish at the same moment may each be labelled without seeing the other,
+    but both are always recorded. Runs dispatched over MCP and runs on the Demo
+    site are governed by their own ledgers, which refuse reuse; they are not
+    recorded here twice.
     """
     from spectra_sherpa.app.core.config import app_config
-    from spectra_sherpa.app.models.heldout_member_use import HeldoutMemberUse
 
     if app_config.site_profile == "demo" or (run.id is not None and await _channel(session, run.id) == "mcp"):
         return None
@@ -154,37 +225,13 @@ async def record_run_heldout_history(
     development, held_out = populations
     if run.project_id is None or run.id is None:
         return {"schema": SCHEMA, "status": "not_recorded", "reason": "run_scope_unavailable"}
-    rows = await _rows(session, HeldoutMemberUse, run.user_id, run.project_id, development | held_out)
-    history = assess(held_out, development, rows)
+    rows = await prior_use(session, tokens=development | held_out, project_id=run.project_id)
+    key = _run_key(run)
+    history = assess(held_out, development, (row for row in rows if row.last_run_key != key))
     channel = await _channel(session, run.id)
-    now = datetime.now(timezone.utc)
-    existing = {(row.domain, row.field, row.digest, row.role): row for row in rows}
-    for role, tokens in (("development", development), ("held_out", held_out)):
-        for domain, field, digest in sorted(tokens):
-            row = existing.get((domain, field, digest, role))
-            if row is None:
-                session.add(
-                    HeldoutMemberUse(
-                        actor_id=run.user_id,
-                        project_id=run.project_id,
-                        domain=domain,
-                        field=field,
-                        digest=digest,
-                        role=role,
-                        first_run_id=run.id,
-                        last_run_id=run.id,
-                        run_count=1,
-                        channels=[channel],
-                        created_at=now,
-                        updated_at=now,
-                    )
-                )
-            elif row.last_run_id != run.id:
-                row.last_run_id = run.id
-                row.run_count += 1
-                if channel not in row.channels:
-                    row.channels = [*row.channels, channel]
-                row.updated_at = now
-    await session.flush()
+    uses = [("development", token) for token in sorted(development)] + [
+        ("held_out", token) for token in sorted(held_out)
+    ]
+    await _record(session, run, channel, uses)
     history["channel"] = channel
     return history

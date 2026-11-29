@@ -181,3 +181,55 @@ async def test_governed_channels_keep_their_own_ledger(test_session, test_user, 
     monkeypatch.setattr(app_config, "site_profile", "demo")
     other = await run_row(test_session, test_user, project_id)
     assert await record_run_heldout_history(test_session, other, split(["A"], ["B"])) is None
+
+
+async def test_collaborator_use_in_the_project_is_visible(test_session, test_user, project_id):
+    from spectra_sherpa.app.models.user import User
+
+    collaborator = User(username="collaborator")
+    test_session.add(collaborator)
+    await test_session.flush()
+    await record_run_heldout_history(
+        test_session, await run_row(test_session, collaborator, project_id), split(["A", "B"], ["C"])
+    )
+    mine = await record_run_heldout_history(
+        test_session, await run_row(test_session, test_user, project_id), split(["A", "B"], ["C"])
+    )
+    assert mine["status"] == "previously_assessed" and mine["prior_assessments"] == 1
+
+
+async def test_recording_the_same_run_twice_counts_once(test_session, test_user, project_id):
+    from sqlalchemy import select
+
+    from spectra_sherpa.app.models.heldout_member_use import HeldoutMemberUse
+
+    row = await run_row(test_session, test_user, project_id)
+    await record_run_heldout_history(test_session, row, split(["A"], ["B"]))
+    await record_run_heldout_history(test_session, row, split(["A"], ["B"]))
+    uses = (await test_session.scalars(select(HeldoutMemberUse))).all()
+    assert sorted((use.role, use.run_count) for use in uses) == [("development", 1), ("held_out", 1)]
+
+
+async def test_governed_lookup_covers_actor_anywhere_and_anyone_in_project(test_session, test_user, project_id):
+    from spectra_sherpa.app.models.project import Project
+    from spectra_sherpa.app.models.user import User
+    from spectra_sherpa.app.services.heldout_history import prior_use
+
+    collaborator = User(username="collaborator")
+    elsewhere = Project(user_id=test_user.id, name="Elsewhere", description="")
+    test_session.add_all([collaborator, elsewhere])
+    await test_session.flush()
+    await record_run_heldout_history(
+        test_session, await run_row(test_session, collaborator, project_id), split(["A"], ["B"])
+    )
+    await record_run_heldout_history(
+        test_session, await run_row(test_session, test_user, elsewhere.id), split(["C"], ["D"])
+    )
+    tokens = {token for value in "ABCD" for token in specimen_tokens(dataset([value]))}
+    found = await prior_use(test_session, tokens=tokens, actor_id=test_user.id, project_id=project_id)
+    assert {(row.actor_id, row.project_id) for row in found} == {
+        (collaborator.id, project_id),
+        (test_user.id, elsewhere.id),
+    }
+    with pytest.raises(ValueError):
+        await prior_use(test_session, tokens=tokens)

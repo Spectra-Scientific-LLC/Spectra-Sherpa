@@ -20,6 +20,10 @@ if TYPE_CHECKING:
     from spectra_sherpa.core.captured_model_artifacts import CapturedModelArtifacts
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+# Where a run was started. "mcp" and "scheduler" are set only by server-side
+# dispatchers and can be relied on. "ui" is reported by the caller through the
+# X-Spectra-Run-Channel header: it is a provenance hint, not proof that a run
+# came from the Workbench, and nothing may grant or refuse authority on it.
 RunStartChannel = Literal["ui", "api", "mcp", "scheduler"]
 UncapturedInput = Literal["live_input", "model_artifact"]
 
@@ -34,10 +38,12 @@ def mark_api_key_request(value: bool) -> None:
 
 
 def http_run_start_channel(value: str | None) -> RunStartChannel:
-    """Workbench or API provenance for an HTTP run.
+    """Workbench or API provenance hint for an HTTP run.
 
     ``mcp`` and ``scheduler`` are set only by server-side dispatchers and can
-    never be claimed by a header; ``ui`` is refused for API-key requests.
+    never be claimed by a header. ``ui`` is refused for API-key requests, but
+    any other authenticated client can still send the header, so ``ui`` is
+    caller-reported provenance, not attestation.
     """
     return "ui" if value == "ui" and not _api_key_request.get() else "api"
 

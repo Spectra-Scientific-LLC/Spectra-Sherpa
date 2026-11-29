@@ -21,14 +21,15 @@ def upgrade():
         sa.Column("field", sa.String(128), nullable=False),
         sa.Column("digest", sa.String(64), nullable=False),
         sa.Column("role", sa.String(16), nullable=False),
+        sa.Column("channel", sa.String(16), nullable=False),
         sa.Column("first_run_id", sa.Integer(), nullable=False),
         sa.Column("last_run_id", sa.Integer(), nullable=False),
+        sa.Column("last_run_key", sa.String(64), nullable=False),
         sa.Column("run_count", sa.Integer(), nullable=False),
-        sa.Column("channels", sa.JSON(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint(
-            "actor_id", "project_id", "domain", "field", "digest", "role", name="uq_heldout_member_use"
+            "actor_id", "project_id", "domain", "field", "digest", "role", "channel", name="uq_heldout_member_use"
         ),
         sa.CheckConstraint("role IN ('development', 'held_out')", name="ck_heldout_member_use_role"),
         sa.CheckConstraint("length(digest) = 64", name="ck_heldout_member_use_digest"),
@@ -37,9 +38,13 @@ def upgrade():
     op.create_index(
         "ix_heldout_member_use_actor_digest", "heldout_member_use", ["actor_id", "domain", "field", "digest"]
     )
+    op.create_index(
+        "ix_heldout_member_use_project_digest", "heldout_member_use", ["project_id", "domain", "field", "digest"]
+    )
 
 
 def downgrade():
     if sa.inspect(op.get_bind()).has_table("heldout_member_use"):
+        op.drop_index("ix_heldout_member_use_project_digest", table_name="heldout_member_use")
         op.drop_index("ix_heldout_member_use_actor_digest", table_name="heldout_member_use")
         op.drop_table("heldout_member_use")
