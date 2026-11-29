@@ -5,6 +5,17 @@ All notable changes to SpectraSherpa will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.5] - Unreleased
+
+### Added
+
+- Prepare a single measurement step with separate reference values using
+  `spectra-sherpa prepare-measurements`. Exact measurement-ID joins preserve
+  response units and explicitly map the chosen experimental unit to
+  `specimen_id` for the existing grouped-validation guards. The portable dataset
+  imports into the Workbench; this preparation does not qualify a measurement
+  method or establish independent predictive performance.
+
 ## [0.7.1] - Unreleased
 
 ### Changed
