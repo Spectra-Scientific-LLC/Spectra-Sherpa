@@ -44,6 +44,27 @@ describe("retained application trust", () => {
     expect(view?.rows[0].reason).toContain("No fitted");
   });
 
+  it("reads the fitted PLS regression rows retained by model application", () => {
+    const rows = [
+      { row_index: 0, screening_status: "within_global_screen", t2: 2, q: 0.3 },
+      { row_index: 1, screening_status: "outside_global_screen", t2: 5, q: 0.4 },
+    ];
+    const result = {
+      artifact_uid: "model-5", model_type: "pls", sample_indices: [2, 5], predictions: [[1.2], [1.4]],
+      applicability: {
+        method: "prediction_f_and_residual_spectrum_0.95_strict_greater",
+        claim_scope: "provisional_calibration_screening", t2_limit: 4, q_limit: 1, rows,
+      },
+    };
+    expect(applicationTrustView(result)?.rows.map(row => [row.sampleIndex, row.t2, row.q, row.status])).toEqual([
+      [2, 2, 0.3, "within_global_screen"], [5, 5, 0.4, "outside_global_screen"],
+    ]);
+    rows[1].row_index = 0;
+    expect(applicationTrustView(result)?.rows.map(row => [row.t2, row.q, row.status])).toEqual([
+      [null, null, "unavailable"], [null, null, "unavailable"],
+    ]);
+  });
+
   it("does not turn a legacy PLS applicability gap into a pass", () => {
     const view = applicationTrustView({
       artifact_uid: "model-3", model_type: "pls", sample_indices: [7], predictions: [[1.2]],
