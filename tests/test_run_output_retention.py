@@ -487,6 +487,73 @@ async def test_metadata_and_independent_retrieval_are_project_authorized(test_se
 
 
 @pytest.mark.asyncio
+async def test_inspect_serializes_retained_evaluation_and_application_lineage(
+    auth_client, test_session, test_user, monkeypatch
+):
+    from spectra_sherpa.app.models.execution_run import ExecutionRun
+    from spectra_sherpa.app.models.model_artifact import ModelArtifact
+    from spectra_sherpa.app.models.project import Project
+    from spectra_sherpa.app.services import run_lineage
+
+    project = Project(user_id=test_user.id, name="Corn lineage")
+    test_session.add(project)
+    await test_session.flush()
+    run_fields = {
+        "user_id": test_user.id,
+        "project_id": project.id,
+        "status": "completed",
+        "executed_at": datetime.now(timezone.utc),
+        "params_snapshot": {},
+        "results_summary": {},
+    }
+    development = ExecutionRun(name="Development", run_kind="training", **run_fields)
+    evaluation = ExecutionRun(name="Held-out", run_kind="training", **run_fields)
+    test_session.add_all([development, evaluation])
+    await test_session.flush()
+    artifact = ModelArtifact(
+        artifact_uid="corn-m5-model",
+        user_id=test_user.id,
+        project_id=project.id,
+        source_run_id=evaluation.id,
+        node_id="fit",
+        model_type="pls",
+        name="Corn M5 model",
+        artifact_dir="corn-m5-model",
+        integrity_hash="a" * 64,
+        n_features=2,
+    )
+    application = ExecutionRun(
+        name="MP5 predictions",
+        run_kind="batch_inference",
+        succeeded_artifact_uids=[artifact.artifact_uid],
+        **run_fields,
+    )
+    test_session.add_all([artifact, application])
+    await test_session.commit()
+
+    async def hosted_links(_session, actor_id, project_id, run_ids):
+        assert (actor_id, project_id) == (test_user.id, project.id)
+        if evaluation.id in run_ids:
+            return [(development.id, evaluation.id)]
+        return []
+
+    monkeypatch.setattr(run_lineage, "_hosted_links", hosted_links)
+    for run, expected in (
+        (evaluation, {"development_run_id": development.id, "is_held_out_evaluation": True}),
+        (application, {"application_of_run_id": evaluation.id}),
+    ):
+        response = await auth_client.get(f"/api/v1/runs/{run.id}/evidence", params={"project_id": project.id})
+        assert response.status_code == 200, response.text
+        assert response.json()["lineage"] == {
+            "development_run_id": None,
+            "held_out_run_ids": [],
+            "application_of_run_id": None,
+            "is_held_out_evaluation": False,
+            **expected,
+        }
+
+
+@pytest.mark.asyncio
 async def test_historical_results_are_explicitly_unverified(test_session, test_user):
     from spectra_sherpa.app.api.v1.routes.runs import inspect_run_evidence
     from spectra_sherpa.app.models.execution_run import ExecutionRun
@@ -503,6 +570,7 @@ async def test_historical_results_are_explicitly_unverified(test_session, test_u
     test_session.add(row)
     await test_session.commit()
     metadata = await inspect_run_evidence(row.id, project_id=None, session=test_session, current_user=test_user)
+    assert metadata["lineage"] is None
     assert metadata["evidence"]["qualification"] == "unverified"
     assert metadata["evidence"]["outputs"]["pca"]["scores"]["state"] == "unverified"
 
