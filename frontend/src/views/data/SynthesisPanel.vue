@@ -545,7 +545,7 @@
           class="p-button-sm"
           data-action="synthesis_save_dataset"
           :loading="saving"
-          :disabled="saving || !canPreview"
+          :disabled="saving || !canSave"
           @click="saveSynthesis"
         />
       </div>
@@ -1093,6 +1093,8 @@ const canPreview = computed(
     !previewWavenumberRangeOutsideGrid.value &&
     !outputSizeEstimate.value?.overLimit,
 );
+
+const canSave = computed(() => synthesisBundle.value.length > 0 || canPreview.value);
 
 const sourceStatusText = computed(() => {
   if (settings.source === "nist_quant_ir") {
@@ -1827,7 +1829,7 @@ async function previewSynthesis() {
 }
 
 async function saveSynthesis() {
-  if (saving.value) return;
+  if (saving.value || !canSave.value) return;
   const bundle = synthesisBundle.value;
   const bundleName = resolvedDatasetName.value;
   const projectId = projectStore.currentProjectId;
@@ -2229,9 +2231,9 @@ async function reopenRecipe(recipe: SavedRecipeRecord, title?: string | null): P
 const resolvedDatasetName = computed(() => datasetName.value || (
   synthesisBundle.value.length ? `Synthetic bundle (${synthesisBundle.value.length})` : defaultDatasetName()
 ));
-const synthesisSaveLabel = computed(() => synthesisBundle.value.length ? "Add Bundle to My Dataset" : "Add to My Dataset");
+const synthesisSaveLabel = "Add to My Dataset";
 const primary = computed(() => ({
-  label: synthesisSaveLabel.value, disabled: saving.value || !canPreview.value, execute: saveSynthesis,
+  label: synthesisSaveLabel, disabled: saving.value || !canSave.value, execute: saveSynthesis,
 }));
 defineExpose({ reopenRecipe, datasetName: resolvedDatasetName, primary });
 

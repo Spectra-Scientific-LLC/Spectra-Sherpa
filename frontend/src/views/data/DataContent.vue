@@ -4686,6 +4686,9 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
   importingLibrary.value = true;
   try {
     const name = resolvedLibraryDatasetName.value;
+    const source = librarySource.value;
+    const rangeMode = libraryRangeMode.value;
+    const providerOnly = isDemoMode.value && (source === "hitran" || source === "hitran_xsec");
     const libraryDraft = dataDraftSnapshot().library;
     const created = await dataStore.createExperiment(
       name,
@@ -4700,7 +4703,7 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
         },
       },
     );
-    await dataStore.selectExperiment(created.id);
+    if (!providerOnly) await dataStore.selectExperiment(created.id);
 
     const hitranRows = selectedRows.filter(
       (entry) => isHitranLibrarySource(entry.source) && entry.component_id,
@@ -4725,43 +4728,50 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
           frozen.pressure_atm ?? (entry.source === "hitran" ? libraryPressureAtm.value : null),
       };
     });
-    const loadedSpectra = hitranRows
-      .map((entry) => librarySpectra[entry.key])
-      .filter((spectrum): spectrum is SpectrumPayload => Boolean(spectrum))
-      .map((spectrum) => ({
-        component_id: spectrum.component_id,
-        name: spectrum.name,
-        source: spectrum.source,
-        wavenumber: spectrum.wavenumber,
-        intensity: spectrum.intensity,
-        y_quantity: spectrum.y_quantity,
-        y_units: spectrum.y_units,
-        resolution_cm1: spectrum.resolution_cm1 ?? null,
-        apodization: spectrum.apodization ?? null,
-      }));
-    const result = await dataStore.importLibraryDatasets(created.id, {
-      source: librarySource.value,
-      library_ids: selectedRows
-        .filter((entry) => entry.source === "nist" && entry.id != null)
-        .map((entry) => Number(entry.id)),
-      component_ids: hitranRows.map((entry) =>
-        entry.source === "hitran_xsec"
-          ? `${String(entry.component_id)}#${entry.selected_xsec_option ?? 0}`
-          : String(entry.component_id),
-      ),
-      component_specs: componentSpecs,
-      spectra: loadedSpectra,
-      range_mode: libraryRangeMode.value,
-      resolution_cm1: librarySource.value === "hitran_xsec" ? null : libraryResolutionCm1.value,
-      wavenumber_min: librarySource.value === "hitran_xsec" ? null : libraryWavenumberMin.value,
-      wavenumber_max: librarySource.value === "hitran_xsec" ? null : libraryWavenumberMax.value,
-      ...(librarySource.value === "hitran"
-        ? {
-            temperature_k: libraryTemperatureK.value,
-            pressure_atm: libraryPressureAtm.value,
-          }
-        : {}),
-    });
+    const result = providerOnly
+      ? await dataStore.importTrialHitranLibrary(created.id, {
+          source, range_mode: rangeMode, component_specs: componentSpecs,
+        })
+      : await importStandardLibrary();
+    async function importStandardLibrary() {
+      const loadedSpectra = hitranRows
+        .map((entry) => librarySpectra[entry.key])
+        .filter((spectrum): spectrum is SpectrumPayload => Boolean(spectrum))
+        .map((spectrum) => ({
+          component_id: spectrum.component_id,
+          name: spectrum.name,
+          source: spectrum.source,
+          wavenumber: spectrum.wavenumber,
+          intensity: spectrum.intensity,
+          y_quantity: spectrum.y_quantity,
+          y_units: spectrum.y_units,
+          resolution_cm1: spectrum.resolution_cm1 ?? null,
+          apodization: spectrum.apodization ?? null,
+        }));
+      return dataStore.importLibraryDatasets(created.id, {
+        source,
+        library_ids: selectedRows
+          .filter((entry) => entry.source === "nist" && entry.id != null)
+          .map((entry) => Number(entry.id)),
+        component_ids: hitranRows.map((entry) =>
+          entry.source === "hitran_xsec"
+            ? `${String(entry.component_id)}#${entry.selected_xsec_option ?? 0}`
+            : String(entry.component_id),
+        ),
+        component_specs: componentSpecs,
+        spectra: loadedSpectra,
+        range_mode: rangeMode,
+        resolution_cm1: librarySource.value === "hitran_xsec" ? null : libraryResolutionCm1.value,
+        wavenumber_min: librarySource.value === "hitran_xsec" ? null : libraryWavenumberMin.value,
+        wavenumber_max: librarySource.value === "hitran_xsec" ? null : libraryWavenumberMax.value,
+        ...(librarySource.value === "hitran"
+          ? {
+              temperature_k: libraryTemperatureK.value,
+              pressure_atm: libraryPressureAtm.value,
+            }
+          : {}),
+      });
+    }
     if (result?.queued && result?.job_id) {
       activeLibraryImportJob.value = {
         id: result.job_id,

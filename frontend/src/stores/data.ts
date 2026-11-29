@@ -1110,6 +1110,29 @@ export const useDataStore = defineStore("data", () => {
     };
   };
 
+  const importTrialHitranLibrary = async (
+    experimentId: number,
+    payload: {
+      source: "hitran" | "hitran_xsec";
+      range_mode: "common" | "widest";
+      component_specs: Array<{
+        component_id: string;
+        resolution_cm1: number | null;
+        wavenumber_min: number | null;
+        wavenumber_max: number | null;
+        temperature_k: number | null;
+        pressure_atm: number | null;
+      }>;
+    },
+  ) => {
+    const request = captureMutationScope();
+    const account = accountMutation.capture();
+    const response = await api.post("/trial/hitran-library/import", { experiment_id: experimentId, ...payload });
+    await refreshWrittenInventories(account);
+    if (request.isCurrent()) await selectExperiment(experimentId);
+    return response.data;
+  };
+
   const importLibraryDatasets = async (
     experimentId: number,
     payload:
@@ -1442,6 +1465,7 @@ export const useDataStore = defineStore("data", () => {
     importRegisteredReference,
     importReferenceDatasets,
     importLibraryDatasets,
+    importTrialHitranLibrary,
     exploreCatalogDataset,
     generateDataStory,
     clearCatalogExploration,
