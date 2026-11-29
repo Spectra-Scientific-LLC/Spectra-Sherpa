@@ -68,9 +68,9 @@ class FrozenWorkflowSources:
             identities[f"experiment/{experiment_id}/{stage}/collection"] = content_digest(
                 {
                     "file_ids": [file.file_id for file in collection.files],
-                    "collection_definition_sha256": hashlib.sha256(definition).hexdigest()
-                    if definition is not None
-                    else None,
+                    "collection_definition_sha256": (
+                        hashlib.sha256(definition).hexdigest() if definition is not None else None
+                    ),
                 }
             )
         for (experiment_id, selection_id, selection_sha256), selection in self._views.items():
