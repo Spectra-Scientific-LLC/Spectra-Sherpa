@@ -82,6 +82,7 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
         _AUTOMATIC_PLS_APPLICATION_PREDECESSORS,
         _BASELINE_CV_APPLICATION_PREDECESSORS,
         _BOARD_RESPONSE_UNIT_PREDECESSORS,
+        _CV_LEDGER_APPLICATION_PREDECESSORS,
         _DIAGNOSTIC_REFUSAL_PREDECESSORS,
         _FEATURE_PRESENTATION_PREDECESSORS,
         _HANDOFF_PRESENTATION_PREDECESSORS,
@@ -143,6 +144,10 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
     current_entries = tuple(
         e for e in _BOARD_RESPONSE_UNIT_PREDECESSORS if e.operation_id in custody_operations
     ) + tuple(entry for entry in current_entries if entry.operation_id not in current_operations)
+    cv_operations = {entry.operation_id for entry in _CV_LEDGER_APPLICATION_PREDECESSORS}
+    current_entries = tuple(
+        entry for entry in _CV_LEDGER_APPLICATION_PREDECESSORS if entry.operation_id in custody_operations
+    ) + tuple(entry for entry in current_entries if entry.operation_id not in cv_operations)
     for entry in current_entries:
         current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()
         assert current.digest == entry.consumer_digest

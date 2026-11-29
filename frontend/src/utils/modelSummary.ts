@@ -304,6 +304,17 @@ export function componentSelectionFromRecord(value: unknown, source: string): Co
   };
 }
 
+/** Read only rows retained for the LV that the model actually fitted. */
+export function selectedPlsCvComparison(value: unknown): unknown {
+  if (!isRecord(value) || value.schema_version !== "spectrasherpa-pls-component-curve/1"
+    || !isRecord(value.cross_validation) || value.cross_validation.status !== "available") return null;
+  const selected = value.cross_validation.selected_comparison;
+  if (!isRecord(selected) || selected.components !== value.selected_components) return null;
+  const comparison = selected.comparison;
+  return isRecord(comparison) && isRecord(comparison.metadata)
+    && comparison.metadata.role === "cross_validation" ? comparison : null;
+}
+
 function regressionFromComparison(value: unknown, source: string): RegressionStatistics[] {
   if (!isRecord(value) || value.schema_version !== "spectrasherpa-regression-comparison/1") return [];
   const role = normalizeRole(isRecord(value.metadata) ? value.metadata.role : null);
@@ -388,7 +399,7 @@ export function buildModelSummary(
   let plsdaComponentSelection: PlsdaComponentSelectionSummary | null = null;
   for (const { source, value } of records) {
     const key = `${source.nodeId}/${source.port}`;
-    if (source.port === "component_curve" && source.nodeId === node?.node_id) {
+    if (source.kind === "component_selection" && source.nodeId === node?.node_id) {
       componentSelection = componentSelectionFromRecord(value, key);
       pcaComponentSelection = pcaComponentSelectionFromRecord(value);
       plsdaComponentSelection = plsdaComponentSelectionFromRecord(value);

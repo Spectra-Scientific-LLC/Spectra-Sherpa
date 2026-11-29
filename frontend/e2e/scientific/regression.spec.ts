@@ -119,3 +119,42 @@ test("Synthetic moisture: PLS preserves held-out identity and response units @sm
   await page.reload();
   await expect(recentExports).toContainText(`Run #${result.run_id}`);
 });
+
+test("Development PLS summary plots only saved training-fold predictions", async ({ request, page }) => {
+  const dataset = await createDataset(request, "moisture-nir", undefined, "Development PLS");
+  const selection = await request.put(`/api/v1/experiments/${dataset.experiment.id}/analysis-selection`, {
+    data: { selected_target: "Moisture", target_type: "continuous" },
+  });
+  expect(selection.ok(), await selection.text()).toBeTruthy();
+
+  const workflow = await instantiate(request, dataset, "pls_calibration");
+  const response = await request.get(`/api/v1/workflows/${workflow.id}`);
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const graph = await response.json();
+  const trainingPorts: Record<string, string> = { X_test: "X_train", y_test: "y_train" };
+  const saved = await request.put(`/api/v1/workflows/${workflow.id}`, {
+    data: {
+      nodes: graph.nodes,
+      edges: graph.edges.map((edge: { from_node_id: string; from_output: string }) => edge.from_node_id === "partition_1"
+        ? { ...edge, from_output: trainingPorts[edge.from_output] ?? edge.from_output }
+        : edge),
+    },
+  });
+  expect(saved.ok(), await saved.text()).toBeTruthy();
+
+  const result = await runWorkflow(page, workflow, dataset.project);
+  const train = result.results.partition_1.X_train.y_axis.labels;
+  const comparison = result.results.model_1.component_curve.cross_validation.selected_comparison.comparison;
+  assertIdentity(comparison.data.map((row: { sample: string }) => row.sample), train);
+  expect(comparison.metadata.role).toBe("cross_validation");
+  expect(result.results.eval_1.default.population_authority.role).toBe("calibration");
+
+  await page.goto(`/runs/${result.run_id}?project=${dataset.project.id}&section=inspect&view=summary`);
+  const figures = page.getByRole("region", { name: "Moisture retained predictions" });
+  await expect(figures.getByRole("figure", { name: "Predicted versus reference" })).toBeVisible();
+  await expect(figures.getByRole("figure", { name: "Error versus latent variables" })).toBeVisible();
+  await expect(figures.getByRole("region", { name: "Method chain" })).toBeVisible();
+  await expect(figures.getByRole("region", { name: "Largest CV residuals" }).locator("tbody tr")).toHaveCount(4);
+  await page.reload();
+  await expect(figures.getByRole("figure", { name: "Predicted versus reference" })).toBeVisible();
+});

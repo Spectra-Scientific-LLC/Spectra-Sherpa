@@ -65,6 +65,8 @@ def test_source_only_registrations_preserve_all_previously_supported_producers()
             "_BASELINE_CV_APPLICATION_PREDECESSORS",
             "_PACK_RETENTION_APPLICATION_PREDECESSORS",
             "_BOARD_RESPONSE_UNIT_PREDECESSORS",
+            "_CV_LEDGER_APPLICATION_PREDECESSORS",
+
             "_BOARD_STATELESS_APPLICATION_PREDECESSORS",
         }:
             previous.extend(entries)

@@ -446,6 +446,45 @@ describe('Retained run request scope', () => {
 });
 
 describe("Persistent run inspection", () => {
+  it.each([true, false])('renders CV plots only for the fitted component (%s)', async (matches) => {
+    const cvRows = [
+      { sample: 'specimen-1', target: 'Moisture', reference: 2, predicted: 2.1, residual: -0.1, role: 'cross_validation' },
+      { sample: 'specimen-2', target: 'Moisture', reference: 3, predicted: 2.8, residual: 0.2, role: 'cross_validation' },
+    ];
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/evidence')) return { data: { ...structuredClone(fixture),
+        run: { ...fixture.run, id: 42, run_kind: 'training' },
+        evidence: { qualification: 'qualified', outputs: {
+          __workflow__: { definition: { state: 'exact', storage: 'file' } },
+          fit: { component_curve: { state: 'exact', storage: 'file' } },
+        } },
+      } };
+      if (url.endsWith('/__workflow__/definition')) return { data: { value: { schema_version: 1, nodes: [
+        { node_id: 'fit', node_type: 'model.fitted_pls', label: 'Train PLS', parameters: {} },
+      ], edges: [] } } };
+      if (url.endsWith('/fit/component_curve')) return { data: { value: {
+        schema_version: 'spectrasherpa-pls-component-curve/1',
+        selected_components: 1, requested_components: 1, selected_in_curve: true,
+        component_fit_mode: 'one_standard_error', response_names: ['Moisture'], response_units: ['%'],
+        n_calibration: 2, calibration: [{ components: 1, rmsec: [0.01] }],
+        cross_validation: {
+          status: 'available', rows: [{ components: 1, rmsecv: [0.16] }], n_folds: 2,
+          selected_comparison: { components: matches ? 1 : 2, comparison: {
+            schema_version: 'spectrasherpa-regression-comparison/1',
+            data: cvRows, shape: [2, 6], metadata: { role: 'cross_validation' },
+            statistics: { targets: [{ target: 'Moisture', metrics: { n_samples: 2, rmse: 0.16, r2: 0.9 } }] },
+          } },
+        },
+      } } };
+      throw new Error(`Unexpected request ${url}`);
+    });
+    const { wrapper } = await open('?project=1&view=summary');
+    expect(wrapper.find('[aria-label="Predicted versus reference"]').exists()).toBe(matches);
+    expect(wrapper.find('[aria-label="Error versus latent variables"]').exists()).toBe(matches);
+    expect(wrapper.text().includes('Largest CV residuals')).toBe(matches);
+    expect(wrapper.text().includes('Sample-level cross-validation predictions were not retained')).toBe(!matches);
+  });
+
   it('does not let a model lookup that fails after the user opens another run write into that run', async () => {
     const lookup = deferred<{ data: unknown }>();
     get.mockImplementation(async (url: string) => {

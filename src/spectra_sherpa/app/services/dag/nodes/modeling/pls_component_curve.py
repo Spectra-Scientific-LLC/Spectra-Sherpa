@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from spectra_sherpa.app.services.dag.regression_comparison import build_regression_comparison
 from spectra_sherpa.sdk.validate import make_split_plan
 
 from .component_validation import automatic_curve_workload_reason
@@ -81,6 +82,8 @@ def build_pls_component_curve(  # noqa: C901 - bounds, rank and fold-local refus
     cv_folds: int = 5,
     cv_unavailable_reason: str | None = None,
     selection_rule: str = "manual_parameter",
+    sample_dataset: object | None = None,
+    automatic_selection: bool = False,
 ) -> dict[str, object]:
     """Fit one calibration path and one common out-of-fold path per CV fold.
 
@@ -331,4 +334,20 @@ def build_pls_component_curve(  # noqa: C901 - bounds, rank and fold-local refus
                 ),
                 "caution": "This CV curve is component-tuning evidence, not unbiased external evaluation.",
             }
+            # Retain just the selected LV's out-of-fold observations. The curve
+            # already computed them, so inspection requires no additional fitting.
+            comparison_components = (
+                suggestions[0]["one_standard_error"]
+                if automatic_selection and target.shape[1] == 1
+                else selected_components
+            )
+            if sample_dataset is not None and comparison_components <= fold_limit and target.size <= 10_000:
+                comparison = build_regression_comparison(
+                    target,
+                    predictions[comparison_components - 1],
+                    role="cross_validation",
+                    target_names=response_names,
+                    sample_dataset=sample_dataset,
+                )
+                cv["selected_comparison"] = {"components": comparison_components, "comparison": comparison}
     return result(cv)

@@ -2117,7 +2117,7 @@
     }
   },
   "model.apply_fitted_linear_regression": {
-    "consumer_digest": "1d3ade0d52d2045515119d04dfe5005e8ce4b7e39d960b22a246eaff074c2639",
+    "consumer_digest": "3b93136e49afdc6a778852c19ca067ce610c7e1fc57dd9355c02026bf645804e",
     "previous": {
       "digest": "68c62ab73f3c5becfe36744a7ff5a538c5d0a82c6dcd9ce4a805cb498c5f3f56",
       "payload": {
@@ -2243,7 +2243,7 @@
     }
   },
   "model.apply_fitted_pcr": {
-    "consumer_digest": "aaa6d3797159261eeb7f1929490ea98e1c32e271e7318489f58cdc153d9c7d85",
+    "consumer_digest": "f693ede50f059cd7e54e5966662c5d89d6795ffd02b3bb5de686629a8b8e4f48",
     "previous": {
       "digest": "dee5dd3ffcf96da7cf0c380017142de516490732c9c44e666a32b4cbfed7918f",
       "payload": {
@@ -2369,7 +2369,7 @@
     }
   },
   "model.apply_fitted_pls": {
-    "consumer_digest": "4c775085577e03557a2c4feb02b3c444afb417782ba12266a9591fb2695ef7ea",
+    "consumer_digest": "16c9676474d35f12b8da55c2b1466da05b97d0ad502ee297533c2bd6ca3adaea",
     "previous": {
       "digest": "9ba6d66aa05e6b8388c246233961b37a75bd6e3a4f5627b2e16fd46ee73b8575",
       "payload": {
@@ -2498,7 +2498,7 @@
     }
   },
   "model.apply_fitted_svr": {
-    "consumer_digest": "377ea39c519d8049fc77e9cd10abf96f84d22ba1882d6e1a13c4068966965eb5",
+    "consumer_digest": "c24a14580454f8e0d2fd4534da9c4e5f6ed6d161e302a795d03e0c36209ae351",
     "previous": {
       "digest": "ad9502a76af85fff45d28e0377350c56e0fb694edddb4d6feceaabf3144f837d",
       "payload": {
@@ -2627,7 +2627,7 @@
     }
   },
   "model.fitted_linear_regression": {
-    "consumer_digest": "669035bcdbf69953698afc3839f0448a817e983a79b1810346d12d9b8bf394e9",
+    "consumer_digest": "5f9070de8c50b67314a999ef4b6a4957b1b5e5a05a1e16e19fd14ed6f2cea6c1",
     "previous": {
       "digest": "a4a5fd5ff397ef611f71068c585590acb82c59d9a2d4a13c68d332d49594f717",
       "payload": {
@@ -2764,7 +2764,7 @@
     }
   },
   "model.fitted_pcr": {
-    "consumer_digest": "726c718b118f5593093bb9e19da6ab887084804b5ee573e5172f5901772d812e",
+    "consumer_digest": "1c1fd61046e7a42e89afd727dae997f0a317933066d974882c4e4be104ba13a9",
     "previous": {
       "digest": "512f25478a1fd7e5623b26e9aeba7d248a15d4edbd20d776e8ba7d1de7efe545",
       "payload": {
@@ -2901,7 +2901,7 @@
     }
   },
   "model.fitted_pls": {
-    "consumer_digest": "a29433b819b4ea3255b0ee735eeecc5e1be430b729132a0f31be9ec1a9aa45e2",
+    "consumer_digest": "c1a690418df4417bbe0d62266d91f61acf12d0cec7ccd8dbff8a4e8c8b771729",
     "previous": {
       "digest": "404bb89c9299a89b972ca02379148ef4ed3f92b437510cc4ca1fa4d6cad43b7f",
       "payload": {
@@ -3105,7 +3105,7 @@
     }
   },
   "model.fitted_svr": {
-    "consumer_digest": "74bfaec11cadf191036d6287160d3e261141f579073effeac5444e922629e463",
+    "consumer_digest": "0a8b05aa349138a0243f5264860464dc531251439bf0f7b99e7962f4121e722b",
     "previous": {
       "digest": "6cd8e43f86977cbaa50bb9004ae2cb2ba795e7c95f4159071e263acdcf895c55",
       "payload": {
@@ -3245,7 +3245,7 @@
     }
   },
   "model.predict_regression": {
-    "consumer_digest": "15bc0e1cbc26b6628e430a13e027f9c056e1190083e401477f63d1e728b6fe10",
+    "consumer_digest": "a27b597a61bb9f62343ce84a914963264357899d4e8b0be015e63ad3e2e5a2c7",
     "previous": {
       "digest": "dedfc0b3cc58fb91be999bd7172781174b62b35bb517bdecfc7294e9221a4891",
       "payload": {

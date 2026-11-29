@@ -37,6 +37,43 @@ class FittedStateCustodyCapability:
 
 _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingProxyType(
     {
+        # The CV ledger is a run output, outside each closed fitted-state serializer.
+        (
+            "spectrasherpa.model.fitted_linear_regression/1",
+            "5f9070de8c50b67314a999ef4b6a4957b1b5e5a05a1e16e19fd14ed6f2cea6c1",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_linear_regression/1",
+            contract_digest="5f9070de8c50b67314a999ef4b6a4957b1b5e5a05a1e16e19fd14ed6f2cea6c1",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="Retaining CV rows in run output does not change what the fitted state contains.",
+        ),
+        (
+            "spectrasherpa.model.fitted_pcr/1",
+            "1c1fd61046e7a42e89afd727dae997f0a317933066d974882c4e4be104ba13a9",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_pcr/1",
+            contract_digest="1c1fd61046e7a42e89afd727dae997f0a317933066d974882c4e4be104ba13a9",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="Retaining CV rows in run output does not change what the fitted state contains.",
+        ),
+        (
+            "spectra.sherpa-simpls-regression-json/9",
+            "c1a690418df4417bbe0d62266d91f61acf12d0cec7ccd8dbff8a4e8c8b771729",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.sherpa-simpls-regression-json/9",
+            contract_digest="c1a690418df4417bbe0d62266d91f61acf12d0cec7ccd8dbff8a4e8c8b771729",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="Retaining CV rows in run output does not change what the fitted state contains.",
+        ),
+        (
+            "spectrasherpa.model.fitted_svr/1",
+            "0a8b05aa349138a0243f5264860464dc531251439bf0f7b99e7962f4121e722b",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_svr/1",
+            contract_digest="0a8b05aa349138a0243f5264860464dc531251439bf0f7b99e7962f4121e722b",
+            custody_class=RETAINS_TRAINING_ROWS,
+            rationale="Retaining CV rows in run output does not change what the fitted state contains.",
+        ),
         # Named response units do not change the closed fitted-state arrays.
         (
             "spectrasherpa.model.fitted_pcr/1",

@@ -1374,7 +1374,7 @@ async function inspectRun(id: number): Promise<void> {
   delete query.tab;
   delete query.run;
   delete query.node;
-  delete query.view;
+  query.view = "summary";
   delete query.presentation;
   delete query.output;
   inspectedRunId.value = String(id);

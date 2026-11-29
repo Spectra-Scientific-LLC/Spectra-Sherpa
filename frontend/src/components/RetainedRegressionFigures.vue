@@ -2,20 +2,32 @@
 <template>
   <section v-for="target in targets" :key="target.name" class="retained-figures" :aria-label="`${target.name} retained predictions`">
     <h3>{{ target.name }} · {{ roleLabel }} · {{ target.rows.length }} samples</h3>
+    <dl v-if="target.heldOutReference" class="reference-tiles">
+      <div><dt>Test RMSE ÷ RMSECV</dt><dd>{{ target.heldOutReference.ratio.toFixed(2) }}×</dd></div>
+      <div><dt>Outside ±2 × RMSECV</dt><dd>{{ target.heldOutReference.outside }} / {{ target.rows.length }}</dd></div>
+    </dl>
     <div class="figure-grid">
       <figure aria-label="Predicted versus reference">
+        <figcaption>Predicted versus reference</figcaption>
         <PlotlyChart :data="target.plot.data" :layout="target.plot.layout" />
       </figure>
-      <figure aria-label="Residuals by sample">
+      <figure v-if="target.curvePlot" aria-label="Error versus latent variables">
+        <figcaption>Error versus latent variables</figcaption>
+        <PlotlyChart :data="target.curvePlot.data" :layout="{ ...target.curvePlot.layout, height: 350 }" />
+      </figure>
+      <figure v-else aria-label="Residuals by sample">
         <figcaption>Residuals by sample</figcaption>
         <PlotlyChart :data="target.residuals" :layout="target.residualLayout" />
       </figure>
     </div>
-    <ValidationLedger
-      :rows="target.largest"
-      :title="`${target.name}-largest-residuals`"
-      heading="Largest residuals"
-    />
+    <div class="figure-grid figure-grid--supporting">
+      <slot name="method" />
+      <ValidationLedger
+        :rows="target.largest"
+        :title="`${target.name}-largest-residuals`"
+        :heading="role === 'cross_validation' ? 'Largest CV residuals' : 'Largest residuals'"
+      />
+    </div>
   </section>
 </template>
 
@@ -23,7 +35,7 @@
 import { computed } from "vue";
 import PlotlyChart from "@/components/PlotlyChart.vue";
 import ValidationLedger from "@/components/ValidationLedger.vue";
-import { buildRegressionComparisonPlot } from "@/utils/scientificPlots";
+import { buildRegressionComparisonPlot, type ScientificPlot } from "@/utils/scientificPlots";
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
 import { evaluationRoleLabel, scientificResponseUnit } from "@/utils/scientificDisplay";
 import type { ComponentSelectionSummary, RegressionStatistics, SummaryRole } from "@/utils/modelSummary";
@@ -34,6 +46,8 @@ const props = defineProps<{
   role: SummaryRole;
   statistics: RegressionStatistics[];
   componentCurve?: ComponentSelectionSummary | null;
+  calibrationCv?: unknown;
+  curvePlots?: Array<{ target: string; plot: ScientificPlot }>;
 }>();
 const roleLabel = computed(() => evaluationRoleLabel(props.role));
 const targets = computed(() => {
@@ -49,15 +63,23 @@ const targets = computed(() => {
     groups.set(row.target, rows);
   }
   return [...groups].map(([name, rows]) => {
-    const unit = scientificResponseUnit(props.statistics.find(item => item.role === props.role && item.target === name));
-    const plot = buildRegressionComparisonPlot({ data: rows, metadata: { target_units: unit } });
+    const statistics = props.statistics.find(item => item.role === props.role && item.target === name);
+    const unit = scientificResponseUnit(statistics);
+    const referenceRows = extractValidationLedgerRows(props.calibrationCv)
+      .filter(row => row.role === "cross_validation" && row.target === name);
+    const plot = buildRegressionComparisonPlot({ data: [...rows, ...referenceRows], metadata: { target_units: unit } });
     const sorted = [...rows].sort((a, b) => a.reference - b.reference);
     const curve = props.componentCurve;
-    const rmsecv = unit && curve?.responses.find(response => response.name === name && response.unit === unit)
+    const rmsecv = curve?.responses.find(response => response.name === name
+      && (props.role === "cross_validation" || (unit ?? null) === response.unit))
       ?.rows.find(row => row.components === curve.selectedComponents)?.rmsecv;
     const band = typeof rmsecv === "number" && rmsecv > 0 && Number.isFinite(2 * rmsecv) ? 2 * rmsecv : null;
     return {
       name, rows, plot,
+      curvePlot: props.curvePlots?.find(item => item.target === name)?.plot,
+      heldOutReference: props.role === "held_out_test" && band != null && statistics?.rmse != null
+        ? { ratio: statistics.rmse / (band / 2), outside: rows.filter(row => Math.abs(row.residual) > band).length }
+        : null,
       largest: [...rows].sort((a, b) => Math.abs(b.residual) - Math.abs(a.residual)).slice(0, 4),
       residuals: [{
         type: "scatter", mode: "markers", x: sorted.map((_, index) => index + 1),
@@ -83,6 +105,10 @@ const targets = computed(() => {
 <style scoped>
 .retained-figures { margin-block: 1rem; }
 .figure-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: .75rem; }
-.figure-grid figure { margin: 0; min-width: 0; }
+.figure-grid > :deep(figure) { margin: 0; min-width: 0; }
+.reference-tiles { display: flex; gap: .75rem; flex-wrap: wrap; }
+.reference-tiles div { padding: .5rem .75rem; border: 1px solid var(--surface-border); border-radius: .5rem; }
+.reference-tiles dd { margin: .25rem 0 0; font-weight: 600; }
+.figure-grid--supporting { margin-top: .75rem; align-items: start; }
 .figure-grid figcaption { font-weight: 600; }
 </style>

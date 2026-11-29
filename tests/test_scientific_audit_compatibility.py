@@ -152,6 +152,9 @@ def test_scientific_audit_preserves_exact_prior_application_not_execution(operat
         {entry.operation_id: entry.consumer_digest for entry in authority._PACK_RETENTION_APPLICATION_PREDECESSORS}
     )
     latest.update({entry.operation_id: entry.consumer_digest for entry in authority._BOARD_RESPONSE_UNIT_PREDECESSORS})
+    latest.update(
+        {entry.operation_id: entry.consumer_digest for entry in authority._CV_LEDGER_APPLICATION_PREDECESSORS}
+    )
     assert contract.digest == latest.get(operation, current)
     serializer = contract.payload["fitted_state_serializer"]
     previous = list(authority.saved_state_compatibilities())

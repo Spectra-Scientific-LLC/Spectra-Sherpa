@@ -66,6 +66,20 @@ def test_one_se_refits_exact_selected_count_and_reuses_its_curve():
     np.testing.assert_allclose(state["coefficients"], expected.coefficients, rtol=1e-12)
     np.testing.assert_allclose(result.outputs["default"], node.apply_fitted_state(X, state), rtol=1e-12)
     assert "refitted" in curve["selection_note"]
+    cv = curve["cross_validation"]
+    retained = cv["selected_comparison"]
+    assert retained["components"] == chosen
+    assert retained["comparison"]["metadata"]["role"] == "cross_validation"
+    rows = retained["comparison"]["data"]
+    assert len(rows) == len(y)
+    np.testing.assert_array_equal([row["reference"] for row in rows], y)
+    for fold in cv["folds"]:
+        expected = fit_simpls(X.X[fold["train"]], y[fold["train"]].reshape(-1, 1), n_components=chosen, scale=True)
+        np.testing.assert_allclose(
+            [rows[index]["predicted"] for index in fold["test"]],
+            expected.predict(X.X[fold["test"]]).reshape(-1),
+            rtol=1e-12,
+        )
 
 
 def test_outer_fold_fit_selects_inside_only_that_training_population():

@@ -56,14 +56,15 @@ v-for="link in lineageLinks" :key="link.id"
       </div>
       <ModelSummaryCard
 :summary="modelSummary" compact display="context"
+        :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
         :development-run="runRole === 'Development'"
         :can-edit-selection="Boolean(detail.run.workflow_id && detail.run.project_id)" @edit-selection="openWorkflow" />
       <RetainedPopulationSummary
 ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.run.id"
         :labels="nodeLabels" @inspect="inspectPopulationSource" @download="downloadPopulationMap" />
       <p v-if="populationDownloadError" role="status">{{ populationDownloadError }}</p>
-      <section class="inspection">
-        <aside aria-label="Saved run nodes">
+      <section class="inspection" :class="{ 'inspection--summary': !inspectingNode }">
+        <aside v-if="inspectingNode" aria-label="Saved run nodes">
           <button v-for="node in nodes" :key="node.id" :aria-current="selectedNode === node.id ? 'true' : undefined" @click="selectNode(node.id)">
             <span>{{ node.label }}</span><small>{{ detail.node_statuses[node.id] || 'Not recorded' }}</small>
           </button>
@@ -72,10 +73,76 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
       <Panel header="Summary" toggleable :collapsed="!expandedSections.includes('Summary')" @update:collapsed="setSectionCollapsed('Summary', $event)">
       <section v-if="expandedSections.includes('Summary')" class="summary">
         <RetainedRegressionFigures
-v-if="summaryRegression && (!menuOnly || route.query.view !== 'provenance')"
+          v-if="summaryRegression && route.query.view !== 'provenance'"
           :value="summaryRegression.value" :role="summaryRegression.role" :statistics="modelSummary?.regression ?? []"
-          :component-curve="summaryCvBaseline" />
+          :component-curve="summaryCvBaseline"
+          :curve-plots="summaryRegression.role === 'cross_validation' ? summaryCurvePlots : undefined"
+          :calibration-cv="summaryRegression.role === 'held_out_test' && summaryCvBaseline ? retainedPlsCv : undefined">
+          <template #method>
+            <section
+              v-if="summaryMethod.length && modelSummary?.regression.filter(item => item.role === summaryRegression?.role).length === 1"
+              class="method-chain"
+              aria-label="Method chain"
+            >
+              <h3>{{ runRole === 'Held-out evaluation' ? 'What was frozen' : 'Method' }}</h3>
+              <ol><li v-for="(step, index) in summaryMethod" :key="index">{{ step }}</li></ol>
+            </section>
+          </template>
+        </RetainedRegressionFigures>
+        <p v-if="runRole === 'Development' && modelSummary?.componentSelection?.cvStatus === 'available'
+          && !retainedPlsCv && summaryRegression?.role !== 'cross_validation'" role="note">
+          Sample-level cross-validation predictions were not retained for this run.
+        </p>
         <ModelSummaryCard :summary="modelSummary" display="details" :can-edit-selection="Boolean(detail.run.workflow_id && detail.run.project_id)" @edit-selection="openWorkflow" />
+        <template v-if="application">
+          <h2>Application</h2>
+          <dl>
+            <dt>Dataset</dt><dd>{{ application.dataset?.name || 'Not recorded' }}</dd>
+            <dt>Scope</dt><dd>{{ application.scope }}</dd>
+          </dl>
+          <ul>
+            <li v-for="item in application.results || []" :key="item.artifact_uid">
+              {{ item.artifact_uid }}: {{ item.status }}<span v-if="item.error">. {{ item.error }}</span>
+              <span v-if="item.status === 'completed' && !applicationTrust.some(view => view.artifactUid === item.artifact_uid)">. Applicability unavailable: no matching row-level fitted screen was retained.</span>
+            </li>
+          </ul>
+          <section v-for="view in applicationTrust" :key="view.artifactUid" class="application-trust" :aria-label="`Prediction trust for ${view.artifactUid}`">
+            <h3>{{ view.modelType.toUpperCase() }} prediction trust · {{ view.artifactUid }}</h3>
+            <ReferenceQualityCard
+              title="Training reference-value quality"
+              :evidence="applicationReference(view.artifactUid, 'training')"
+              :calibration-rows="applicationReferenceFitRows(view.artifactUid)"
+            />
+            <ReferenceQualityCard
+              title="Applied cohort reference-value quality"
+              :evidence="applicationReference(view.artifactUid, 'evaluation')"
+              :unavailable-reason="applicationReference(view.artifactUid, 'evaluation') ? null : 'No measured response declaration is bound to this applied cohort; prediction error cannot be evaluated from this run.'"
+            />
+            <p>Saved workflow version: {{ applicationVersion(view.artifactUid) ?? 'Unavailable' }}</p>
+            <p>{{ view.claimScope }}</p>
+            <RetainedApplicationFigures
+              v-if="detail.prediction_context?.role === 'prediction_only'"
+              :view="view" :heading="predictionTableFor(view.artifactUid)?.heading ?? 'Prediction'"
+              :sample-ids="applicationPlotIds" />
+            <ApplicabilityPlot v-else :view="view" />
+            <p>Method: {{ view.method || 'Unavailable' }} · Fitted reference: {{ view.referenceCount ?? 'Unavailable' }} samples · T² limit: {{ view.t2Limit ?? 'Unavailable' }} · Q limit: {{ view.qLimit ?? 'Unavailable' }}</p>
+            <p v-if="view.rows.length > 200">Showing the first 200 of {{ view.rows.length }} rows. Download the complete table.</p>
+            <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(view)" />
+            <div class="application-trust__scroll">
+              <table>
+                <thead><tr><th>Applied dataset position</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th>Evidence note</th><th>Advisor</th></tr></thead>
+                <tbody>
+                  <tr v-for="row in view.rows.slice(0, 200)" :key="row.sampleIndex">
+                    <td>{{ row.sampleIndex + 1 }}</td><td>{{ formatPrediction(row.prediction) }}</td>
+                    <td>{{ trustLabel(row.status) }}</td><td>{{ row.t2 ?? '—' }}</td><td>{{ row.q ?? '—' }}</td>
+                    <td>{{ row.reason || 'Global screening is not proof of prediction correctness.' }}</td>
+                    <td><Button label="Ask Sherpa" class="p-button-text p-button-sm" :disabled="!applicationAdvisorAvailable" @click="askApplicationAdvisor(view, row.sampleIndex)" /></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </template>
         <dl>
           <dt>Executed</dt><dd :title="detail.run.executed_at">{{ formatTimestamp(detail.run.executed_at) }}</dd>
           <dt>Recorded run name</dt><dd>{{ detail.run.name }}</dd>
@@ -114,51 +181,6 @@ v-if="summaryRegression && (!menuOnly || route.query.view !== 'provenance')"
           </template>
           <p v-else>Not recorded for this run. The current server environment is not substituted.</p>
         </section>
-        <template v-if="application">
-          <h2>Application</h2>
-          <dl>
-            <dt>Dataset</dt><dd>{{ application.dataset?.name || 'Not recorded' }}</dd>
-            <dt>Scope</dt><dd>{{ application.scope }}</dd>
-          </dl>
-          <ul>
-            <li v-for="item in application.results || []" :key="item.artifact_uid">
-              {{ item.artifact_uid }}: {{ item.status }}<span v-if="item.error">. {{ item.error }}</span>
-              <span v-if="item.status === 'completed' && !applicationTrust.some(view => view.artifactUid === item.artifact_uid)">. Applicability unavailable: no matching row-level fitted screen was retained.</span>
-            </li>
-          </ul>
-          <section v-for="view in applicationTrust" :key="view.artifactUid" class="application-trust" :aria-label="`Prediction trust for ${view.artifactUid}`">
-            <h3>{{ view.modelType.toUpperCase() }} prediction trust · {{ view.artifactUid }}</h3>
-            <ReferenceQualityCard
-              title="Training reference-value quality"
-              :evidence="applicationReference(view.artifactUid, 'training')"
-              :calibration-rows="applicationReferenceFitRows(view.artifactUid)"
-            />
-            <ReferenceQualityCard
-              title="Applied cohort reference-value quality"
-              :evidence="applicationReference(view.artifactUid, 'evaluation')"
-              :unavailable-reason="applicationReference(view.artifactUid, 'evaluation') ? null : 'No measured response declaration is bound to this applied cohort; prediction error cannot be evaluated from this run.'"
-            />
-            <p>Saved workflow version: {{ applicationVersion(view.artifactUid) ?? 'Unavailable' }}</p>
-            <p>{{ view.claimScope }}</p>
-            <ApplicabilityPlot :view="view" />
-            <p>Method: {{ view.method || 'Unavailable' }} · Fitted reference: {{ view.referenceCount ?? 'Unavailable' }} samples · T² limit: {{ view.t2Limit ?? 'Unavailable' }} · Q limit: {{ view.qLimit ?? 'Unavailable' }}</p>
-            <p v-if="view.rows.length > 200">Showing the first 200 of {{ view.rows.length }} rows. Download the complete table.</p>
-            <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(view)" />
-            <div class="application-trust__scroll">
-              <table>
-                <thead><tr><th>Applied dataset position</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th>Evidence note</th><th>Advisor</th></tr></thead>
-                <tbody>
-                  <tr v-for="row in view.rows.slice(0, 200)" :key="row.sampleIndex">
-                    <td>{{ row.sampleIndex + 1 }}</td><td>{{ formatPrediction(row.prediction) }}</td>
-                    <td>{{ trustLabel(row.status) }}</td><td>{{ row.t2 ?? '—' }}</td><td>{{ row.q ?? '—' }}</td>
-                    <td>{{ row.reason || 'Global screening is not proof of prediction correctness.' }}</td>
-                    <td><Button label="Ask Sherpa" class="p-button-text p-button-sm" :disabled="!applicationAdvisorAvailable" @click="askApplicationAdvisor(view, row.sampleIndex)" /></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </template>
         <p v-if="definitionError" role="status">{{ definitionError }}</p>
         <p v-if="applicationError" role="status">{{ applicationError }}</p>
         <section v-if="evidenceGaps.length" class="evidence-gaps" aria-label="Incomplete durable evidence">
@@ -339,9 +361,11 @@ import type { NavActionContext } from '@/extension-contract/navigation-v1';
 import { useContextualActions } from '@/composables/useContextualActions';
 import ValidationLedger from '@/components/ValidationLedger.vue';
 import ApplicabilityPlot from '@/components/ApplicabilityPlot.vue';
+import RetainedApplicationFigures from '@/components/RetainedApplicationFigures.vue';
 import RetainedRegressionFigures from '@/components/RetainedRegressionFigures.vue';
+import { buildPlsComponentCurvePlot } from '@/utils/scientificPlots';
 import ModelSummaryCard from '@/components/ModelSummaryCard.vue';
-import { buildModelSummary, primaryModelNode, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
+import { buildModelSummary, primaryModelNode, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
 import { extractValidationLedgerRows, validationLedgerUnavailableReason, type ValidationLedgerRow } from '@/utils/validationLedger';
 import { evidenceScopeLabel, visibleEvidenceGapLabel, type EvidenceGap } from '@/utils/runEvidence';
 import { formatTimestamp } from '@/utils/format';
@@ -484,7 +508,9 @@ const predictionTable = computed(() => {
   if (detail.value?.prediction_context?.role !== 'prediction_only' ||
       selectedDefinition.value?.node_type !== 'model.load_apply' ||
       (selectedPresentation.value && selectedPresentation.value.sourcePort !== 'result')) return null;
-  const uid = values.value.model_id;
+  return predictionTableFor(values.value.model_id);
+});
+function predictionTableFor(uid: string) {
   const output = applicationOutputs.value.find(item =>
     item && typeof item === 'object' && (item as Record<string, unknown>).artifact_uid === uid,
   ) as {
@@ -516,6 +542,14 @@ const predictionTable = computed(() => {
     heading: `${target ? `Predicted ${target}` : 'Prediction (response name unavailable)'} (${units?.trim() || 'units not recorded'})`,
     rows: indices.map((index, i) => ({ index, identity: column?.[index], value: predictions[i] })),
   };
+}
+const applicationPlotIds = computed(() => {
+  const identity = applicationIdentity.value;
+  if (!identity) return undefined;
+  return [identity.specimen_ids, identity.sample_ids].find(
+    (candidate): candidate is string[] => Array.isArray(candidate) && candidate.length === identity.n_samples
+      && candidate.every(id => typeof id === 'string' && id.trim().length > 0),
+  );
 });
 const appliedSampleIds = computed<string[] | null>(() => {
   if (selectedDefinition.value?.node_type !== 'model.load_apply') return null;
@@ -588,7 +622,7 @@ const applicationError = ref('');
 const rawOpen = ref<Record<string, boolean>>({});
 const outputMessages = ref<string[]>([]);
 const modelSummary = shallowRef<ModelSummary | null>(null);
-const regressionRecords = shallowRef<Array<{ source: SummarySource; value: unknown }>>([]);
+const retainedSummaryRecords = shallowRef<Array<{ source: SummarySource; value: unknown }>>([]);
 const summaryError = ref('');
 const populationDownloadError = ref('');
 function inspectPopulationSource(nodeId: string) {
@@ -652,10 +686,10 @@ const runRole = computed(() => {
 });
 const summaryRegression = computed(() => {
   const roles: SummaryRole[] = runRole.value === "Held-out evaluation"
-    ? ["held_out_test"] : runRole.value === "Development" ? ["cross_validation", "held_out_test"] : [];
+    ? ["held_out_test"] : runRole.value === "Development" ? ["held_out_test", "cross_validation"] : [];
   for (const role of roles) {
     const statistics = modelSummary.value?.regression.filter(item => item.role === role);
-    const record = regressionRecords.value.find(({ source, value }) =>
+    const record = retainedSummaryRecords.value.find(({ source, value }) =>
       statistics?.some(item => item.source === `${source.nodeId}/${source.port}`)
       && extractValidationLedgerRows(value).some(row => row.role === role),
     );
@@ -663,14 +697,27 @@ const summaryRegression = computed(() => {
   }
   return null;
 });
+const retainedPlsCurve = computed(() => retainedSummaryRecords.value.find(record => record.source.port === "component_curve" && record.source.kind === "component_selection")?.value);
+const retainedPlsCv = computed(() => selectedPlsCvComparison(retainedPlsCurve.value));
+const summaryCurvePlots = computed(() => (modelSummary.value?.componentSelection?.responses ?? [])
+  .map((response, index) => ({ target: response.name, plot: buildPlsComponentCurvePlot(retainedPlsCurve.value, index) })));
+const summaryMethod = computed(() => {
+  const summary = modelSummary.value;
+  if (!summary?.model) return [];
+  return [...summary.preprocessing, [summary.model.method, ...summary.model.settings.map(([, value]) => value)].join(" · ")];
+});
 const summaryCvBaseline = computed(() => {
   const record = summaryRegression.value;
   const modelNode = modelSummary.value?.model?.nodeId;
   const curve = modelSummary.value?.componentSelection;
-  if (record?.role !== "held_out_test" || !modelNode || curve?.cvStatus !== "available") return null;
-  return definition.value?.edges.some(edge => edge.from_node_id === modelNode && edge.to_node_id === record.nodeId
-    && ["default", "y_pred"].includes(edge.to_input))
-    ? curve : null;
+  if (!modelNode || curve?.cvStatus !== "available") return null;
+  if (record?.role === "cross_validation" && record.nodeId === modelNode) return curve;
+  if (record?.role !== "held_out_test") return null;
+  const edges = definition.value?.edges ?? [];
+  const predictorIds = edges.filter(edge => edge.from_node_id === modelNode
+    && edge.from_output === "fitted_state" && edge.to_input === "fitted_state").map(edge => edge.to_node_id);
+  return edges.some(edge => (edge.from_node_id === modelNode || predictorIds.includes(edge.from_node_id))
+    && edge.to_node_id === record.nodeId && ["default", "y_pred"].includes(edge.to_input)) ? curve : null;
 });
 function hasRunSection(): boolean {
   return navigationRegistry.tree().some(({ id, sections }) => id === "host:runs"
@@ -837,7 +884,7 @@ function clearRunEvidence() {
   cache = new Map();
   detail.value = null; definition.value = null; error.value = ''; definitionError.value = '';
   application.value = null; applicationOutputs.value = []; applicationIdentity.value = null; applicationError.value = '';
-  modelSummary.value = null; regressionRecords.value = []; summaryError.value = ''; loading.value = false;
+  modelSummary.value = null; retainedSummaryRecords.value = []; summaryError.value = ''; loading.value = false;
   baselineWarnings.value = [];
   runNameDraft.value = '';
 }
@@ -1142,7 +1189,17 @@ async function loadModelSummary(request: ScopedRequestTicket) {
         if (source.port === 'component_curve') curveMissing = `${source.nodeId}/component_curve (not saved in this run)`;
         continue;
       }
-      try { records.push({ source, value: await read(source.nodeId, source.port) }); }
+      try {
+        const value = await read(source.nodeId, source.port);
+        records.push({ source, value });
+        // Component tuning remains development evidence even when a frozen fit
+        // computes the same curve. Don't add it to the held-out headline.
+        if (source.port === "component_curve" && source.nodeId === model?.node_id
+          && runRole.value === "Development" && evidence.state === "exact") {
+          const comparison = selectedPlsCvComparison(value);
+          if (comparison) records.push({ source: { ...source, kind: "regression_comparison" }, value: comparison });
+        }
+      }
       catch { missing.push(`${source.nodeId}/${source.port}`); }
       if (!request.isCurrent()) return;
     }
@@ -1166,7 +1223,7 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       if (!request.isCurrent()) return;
     }
     modelSummary.value = summary;
-    regressionRecords.value = records.filter(record => record.source.kind === "regression_comparison");
+    retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection"].includes(record.source.kind));
     // The model record restores only the count; the curve's RMSEC/RMSECV, Q², CV design and
     // selection rule are still missing, so the limitation stays, stated precisely.
     if (curveMissing) {
@@ -1263,6 +1320,7 @@ h2 { font-size: 1.15rem; }
 dl { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .75rem; }
 dd { margin: 0; overflow-wrap: anywhere; }
 .inspection { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+.inspection.inspection--summary { grid-template-columns: minmax(0, 1fr); }
 aside { border-right: 1px solid var(--surface-border); }
 .retained-run-lineage { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .75rem; }
 aside button { display: flex; flex-direction: column; width: 100%; text-align: left; border: 0; background: transparent; padding: .65rem; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
@@ -1280,6 +1338,9 @@ details { border-top: 1px solid var(--surface-border); padding: .75rem 0; }
 .evidence-gaps ul { display: grid; gap: .75rem; padding-left: 1.25rem; }
 .evidence-gaps li { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); align-items: baseline; gap: .35rem .75rem; }
 .evidence-gaps li small { grid-column: 1 / -1; }
+.method-chain { margin-block: 1rem; padding: .75rem 1rem; border: 1px solid var(--surface-border); border-radius: .5rem; }
+.method-chain h3 { margin: 0 0 .5rem; }
+.method-chain ol { margin: 0; padding-inline-start: 1.25rem; }
 .application-trust { margin-top: 1rem; padding: 1rem; border: 1px solid var(--surface-border); border-radius: .5rem; }
 .application-trust__scroll { max-height: 28rem; overflow: auto; margin-top: .75rem; }
 .application-trust table { border-collapse: collapse; min-width: 100%; text-align: left; }

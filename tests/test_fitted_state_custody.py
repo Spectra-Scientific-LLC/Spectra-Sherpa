@@ -95,12 +95,12 @@ def test_custody_capabilities_bind_the_current_registered_execution_contracts() 
     )
     expected.update(
         {
-            FITTED_PLS_STATE_SERIALIZER: "a29433b819b4ea3255b0ee735eeecc5e1be430b729132a0f31be9ec1a9aa45e2",
+            FITTED_PLS_STATE_SERIALIZER: "c1a690418df4417bbe0d62266d91f61acf12d0cec7ccd8dbff8a4e8c8b771729",
             "spectrasherpa.model.fitted_linear_regression/1": (
-                "669035bcdbf69953698afc3839f0448a817e983a79b1810346d12d9b8bf394e9"
+                "5f9070de8c50b67314a999ef4b6a4957b1b5e5a05a1e16e19fd14ed6f2cea6c1"
             ),
-            "spectrasherpa.model.fitted_pcr/1": "726c718b118f5593093bb9e19da6ab887084804b5ee573e5172f5901772d812e",
-            "spectrasherpa.model.fitted_svr/1": "74bfaec11cadf191036d6287160d3e261141f579073effeac5444e922629e463",
+            "spectrasherpa.model.fitted_pcr/1": "1c1fd61046e7a42e89afd727dae997f0a317933066d974882c4e4be104ba13a9",
+            "spectrasherpa.model.fitted_svr/1": "0a8b05aa349138a0243f5264860464dc531251439bf0f7b99e7962f4121e722b",
         }
     )
     assert observed == expected
