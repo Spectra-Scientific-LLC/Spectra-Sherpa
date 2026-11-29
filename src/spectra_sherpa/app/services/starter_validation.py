@@ -154,8 +154,7 @@ async def preview_starter_validation(
         source = await source_for(str(edge["from_node_id"]), visiting | {node_id})
         if source is missing:
             return missing
-        filtered = await FilterSamplesNode(node_id, node.get("parameters", {})).execute(X=source)
-        resolved[node_id] = filtered["default"]
+        resolved[node_id] = FilterSamplesNode(node_id, node.get("parameters", {})).filter_dataset(source)
         return resolved[node_id]
 
     previews = []

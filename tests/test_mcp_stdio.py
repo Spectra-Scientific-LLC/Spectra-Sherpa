@@ -130,6 +130,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                         "describe_node_type",
                         "get_template",
                         "list_templates",
+                        "validate_template_request",
                         "describe_dataset",
                         "inspect_workflow",
                         "list_runs",
@@ -170,6 +171,17 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                         "get_template", {"slug": starter["slug"], "template_digest": "0" * 64}
                     )
                     assert stale.structured_content == {"availability": "stale", "slug": starter["slug"]}
+                    validation = await client.call_tool(
+                        "validate_template_request",
+                        {
+                            "slug": starter["slug"],
+                            "template_digest": starter["template_digest"],
+                            "project_id": project.id,
+                        },
+                    )
+                    assert not validation.is_error
+                    assert validation.structured_content["definition_checks"] == "passed"
+                    assert validation.structured_content["data_admission"] == "not_assessed"
                     dataset = await client.call_tool("describe_dataset", {"dataset_id": handle})
                     assert not dataset.is_error and dataset.structured_content["structured"]["shape"] == [3, 4]
                     summary = await client.call_tool("inspect_workflow", {"workflow_id": workflow.id})

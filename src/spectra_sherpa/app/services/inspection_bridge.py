@@ -35,6 +35,11 @@ from spectra_sherpa.app.services.inspection_science import (
     authorize_scientific_reader,
     read_scientific_facts,
 )
+from spectra_sherpa.app.services.inspection_template_validation import (
+    ValidateTemplateArguments,
+    authorize_template_validation,
+    validate_template_request,
+)
 from spectra_sherpa.app.services.inspection_templates import (
     GetTemplateArguments,
     ListTemplateArguments,
@@ -60,6 +65,7 @@ ARGUMENT_MODELS = {
     "describe_node_type": NodeDescriptionArguments,
     "list_templates": ListTemplateArguments,
     "get_template": GetTemplateArguments,
+    "validate_template_request": ValidateTemplateArguments,
     "describe_dataset": DatasetArguments,
     "inspect_workflow": WorkflowArguments,
     "list_runs": RunListArguments,
@@ -96,6 +102,8 @@ async def _read_inspection(sessions, identity, operation, parsed):
     if isinstance(parsed, ListTemplateArguments):
         async with sessions() as session:
             return await list_templates(session, parsed)
+    if isinstance(parsed, ValidateTemplateArguments):
+        return await validate_template_request(sessions, identity, parsed)
     if isinstance(parsed, GetTemplateArguments):
         async with sessions() as session:
             return await get_template(session, parsed)
@@ -181,6 +189,8 @@ class InspectionBridge:
                     await authorize_scientific_reader(session, current, parsed, result)
                 elif isinstance(parsed, (RunArguments, RunListArguments)):
                     await authorize_run_reader(session, current, parsed, result)
+                elif isinstance(parsed, ValidateTemplateArguments):
+                    await authorize_template_validation(session, current, parsed)
                 elif not isinstance(
                     parsed, (NodeListArguments, NodeDescriptionArguments, ListTemplateArguments, GetTemplateArguments)
                 ):

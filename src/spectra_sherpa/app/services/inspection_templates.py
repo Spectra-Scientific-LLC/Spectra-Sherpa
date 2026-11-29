@@ -9,7 +9,11 @@ from spectra_sherpa.app.lib.data_roles import normalize_modalities
 from spectra_sherpa.app.lib.template_runtime import template_runtime_readiness
 from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
 from spectra_sherpa.app.services.dag.proposal_contract import content_digest
-from spectra_sherpa.app.services.template_availability import active_templates, template_visible
+from spectra_sherpa.app.services.template_availability import (
+    active_templates,
+    supports_cross_block_validation,
+    template_visible,
+)
 from spectra_sherpa.app.services.template_identity import scientific_template_projection
 
 MAX_TEMPLATES = 256
@@ -38,6 +42,8 @@ class TemplateSummary(BaseModel):
     runtime_readiness: dict[str, Any]
     required_bindings: list[str]
     template_digest: str
+    supported_validation_goals: list[str]
+    limitations: list[str]
 
 
 class TemplatePage(BaseModel):
@@ -55,6 +61,11 @@ class TemplateDetail(BaseModel):
 def _summary(template: WorkflowTemplate, projection: dict[str, Any]) -> TemplateSummary:
     payload = template.template_data
     roles = projection["definition"]["data_roles"]
+    goals = ["unseen_specimens"]
+    limitations = ["Template discovery does not assess dataset compatibility, fit quality, or operational fitness."]
+    if supports_cross_block_validation(projection["definition"]["nodes"]):
+        goals.append("known_specimen_cross_block")
+        limitations.append("Known-specimen cross-block validation requires project data and explicit held-out groups.")
     return TemplateSummary(
         slug=template.slug,
         name=template.name,
@@ -64,6 +75,8 @@ def _summary(template: WorkflowTemplate, projection: dict[str, Any]) -> Template
         runtime_readiness=template_runtime_readiness(payload),
         required_bindings=sorted(name for name, role in roles.items() if role["required"]),
         template_digest=content_digest(projection),
+        supported_validation_goals=goals,
+        limitations=limitations,
     )
 
 

@@ -134,6 +134,7 @@ async def qualify(root: Path) -> dict:
                         "describe_node_type",
                         "list_templates",
                         "get_template",
+                        "validate_template_request",
                         "describe_dataset",
                         "inspect_workflow",
                         "list_runs",
@@ -155,6 +156,17 @@ async def qualify(root: Path) -> dict:
                         "get_template", {"slug": starter["slug"], "template_digest": starter["template_digest"]}
                     )
                     assert not template.is_error and template.structured_content["availability"] == "available"
+                    preflight = await client.call_tool(
+                        "validate_template_request",
+                        {
+                            "slug": starter["slug"],
+                            "template_digest": starter["template_digest"],
+                            "project_id": project_id,
+                        },
+                    )
+                    assert not preflight.is_error
+                    assert preflight.structured_content["definition_checks"] == "passed"
+                    assert preflight.structured_content["data_admission"] == "not_assessed"
                     for operation in ("run_workflow", "save_workflow", "export_run", "apply_model"):
                         refused = await client.call_tool(operation, {})
                         assert refused.is_error

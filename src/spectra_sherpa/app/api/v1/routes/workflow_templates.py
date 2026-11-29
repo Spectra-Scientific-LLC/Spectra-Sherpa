@@ -84,6 +84,7 @@ from spectra_sherpa.app.services.starter_validation import preview_starter_valid
 from spectra_sherpa.app.services.template_availability import (
     active_templates,
     launch_host_template,
+    supports_cross_block_validation,
     template_admitted_in_profile,
     template_status,
     template_visible,
@@ -1835,11 +1836,7 @@ def _adapt_starter_cross_block_holdout(nodes: list[dict[str, Any]], held_out_gro
 def _require_cross_block_starter(payload: "InstantiateTemplateRequest", nodes: list[dict[str, Any]]) -> None:
     if payload.validation_goal != "known_specimen_cross_block":
         return
-    if (
-        payload.launch_mode != "user"
-        or not any(node.get("node_type") == "data.train_test_split" for node in nodes)
-        or not any(str(node.get("node_type", "")).startswith("classification.") for node in nodes)
-    ):
+    if payload.launch_mode != "user" or not supports_cross_block_validation(nodes):
         raise HTTPException(
             status_code=400,
             detail="Cross-block repeatability needs a supervised classification starter with your data",
@@ -2717,6 +2714,27 @@ async def _require_aligned_transfer_sources(
         raise HTTPException(400, f"Paired transfer could not start: {exc}") from exc
 
 
+def _required_template_bindings(data_roles: dict[str, Any]) -> tuple[set[str], set[str]]:
+    required_source_bindings = {
+        str(role.get("node_binding"))
+        for role in data_roles.values()
+        if isinstance(role, dict) and role.get("required", True) and role.get("node_binding")
+    }
+    required_separate_targets = {
+        str(role.get("node_binding"))
+        for role in data_roles.values()
+        if (
+            isinstance(role, dict)
+            and role.get("required", True)
+            and role.get("binding_mode") == "separate_source"
+            and role.get("role_type") in {"Y_reference", "class_labels"}
+            and role.get("node_binding")
+        )
+    }
+
+    return required_source_bindings, required_separate_targets
+
+
 @dataclass
 class PreparedTemplateBindings:
     nodes: list[dict[str, Any]]
@@ -2912,22 +2930,7 @@ async def instantiate_template(
 
     nodes_data = copy.deepcopy(template_data.get("nodes", []))
     edges_data = copy.deepcopy(template_data.get("edges", []))
-    required_source_bindings = {
-        str(role.get("node_binding"))
-        for role in data_roles.values()
-        if isinstance(role, dict) and role.get("required", True) and role.get("node_binding")
-    }
-    required_separate_targets = {
-        str(role.get("node_binding"))
-        for role in data_roles.values()
-        if (
-            isinstance(role, dict)
-            and role.get("required", True)
-            and role.get("binding_mode") == "separate_source"
-            and role.get("role_type") in {"Y_reference", "class_labels"}
-            and role.get("node_binding")
-        )
-    }
+    required_source_bindings, required_separate_targets = _required_template_bindings(data_roles)
 
     created_example_experiment_ids: list[int] = []
     committed = False
