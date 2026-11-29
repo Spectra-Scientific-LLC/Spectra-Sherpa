@@ -11,21 +11,23 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from spectra_sherpa.app.api.v1.routes.workflows.execute import execute_saved_workflow
 from spectra_sherpa.app.contracts import saved_workflow_access
 from spectra_sherpa.app.contracts.scientific_access import ScientificAccessDenied
-from spectra_sherpa.app.models.execution_run import ExecutionRun
+from spectra_sherpa.app.models.execution_run import ExecutionRun, ExecutionRunSnapshot
 from spectra_sherpa.app.models.workflow import Workflow
 from spectra_sherpa.app.models.workflow_node import WorkflowNode
 from spectra_sherpa.app.schemas.workflows import WorkflowExecuteRequest
+from spectra_sherpa.app.services.execution_snapshot import ExecutionSnapshot
 from spectra_sherpa.app.services.saved_execution_admission import SavedRunOutputScope
 from spectra_sherpa.app.types import ensure_type_registry_loaded
 from tests.test_frozen_workflow_sources import source  # noqa: F401
 
 
 class Admission:
-    def __init__(self, path, *, fail=False, withdrawn=False):
+    def __init__(self, path, *, fail=False, withdrawn=False, annotate=False):
         self.path = path
         self.original_digest = hashlib.sha256(path.read_bytes()).hexdigest()
         self.fail = fail
         self.withdrawn = withdrawn
+        self.annotate = annotate
         self.run_id = None
         self.events = []
 
@@ -47,6 +49,8 @@ class Admission:
             **{key: definition["parameters"][key] for key in ("experiment_id", "file_id", "stage")}
         )
         assert envelope.sha256 == self.original_digest
+        if self.annotate:
+            snapshot.definition["transport_note"] = "Admission hook annotation"
         # An unrelated row makes rollback/commit of caller-owned work observable.
         row = Workflow(user_id=snapshot.actor_id, name="admission-owned marker")
         session.add(row)
@@ -89,25 +93,47 @@ async def saved(test_session, test_user, source):  # noqa: F811
 @pytest.mark.parametrize("fail", [False, True])
 async def test_atomic_marker_and_canonical_run(test_session, test_user, saved, fail):
     workflow_id, path = saved
-    admission = Admission(path, fail=fail)
+    admission = Admission(path, fail=fail, annotate=True)
     async with async_sessionmaker(test_session.bind, expire_on_commit=False)() as session:
         if fail:
             with pytest.raises(ValueError, match="binding failure"):
                 await execute_saved_workflow(
-                    workflow_id, WorkflowExecuteRequest(), session, test_user, "admission_key_1", admission=admission
+                    workflow_id,
+                    WorkflowExecuteRequest(),
+                    session,
+                    test_user,
+                    "admission_key_1",
+                    admission=admission,
+                    started_via="mcp",
                 )
         else:
             response = await execute_saved_workflow(
-                workflow_id, WorkflowExecuteRequest(), session, test_user, "admission_key_1", admission=admission
+                workflow_id,
+                WorkflowExecuteRequest(),
+                session,
+                test_user,
+                "admission_key_1",
+                admission=admission,
+                started_via="mcp",
             )
             assert response.run_id == admission.run_id and response.status == "completed"
     assert admission.events == ["authority", "snapshot", "run"]
     async with async_sessionmaker(test_session.bind, expire_on_commit=False)() as check:
         runs = list((await check.scalars(select(ExecutionRun))).all())
         markers = list((await check.scalars(select(Workflow).where(Workflow.name == "admission-owned marker"))).all())
-        assert len(runs) == len(markers) == (0 if fail else 1)
+        receipts = list((await check.scalars(select(ExecutionRunSnapshot))).all())
+        assert len(runs) == len(markers) == len(receipts) == (0 if fail else 1)
         if not fail:
-            assert runs[0].id == admission.run_id
+            assert runs[0].id == admission.run_id == receipts[0].run_id
+            assert receipts[0].started_via == "mcp"
+            snapshot = ExecutionSnapshot.model_validate(receipts[0].snapshot)
+            assert snapshot.digest() == receipts[0].snapshot_digest
+            from spectra_sherpa.app.services.dag.proposal_contract import content_digest
+
+            assert snapshot.definition_digest == content_digest(
+                {key: value for key, value in admission.snapshot.definition.items() if key != "transport_note"}
+            )
+            assert len(snapshot.input_identities) == 1
             result = runs[0].results_summary["source"]["default"]
             assert result["data"] == [[1, 2, 3], [4, 5, 6]]
             assert admission.original_digest in json.dumps(result)
@@ -376,6 +402,10 @@ async def test_captured_model_survives_live_deletion_in_saved_execution(
             run = await check.get(ExecutionRun, admission.run_id)
             assert run.status == "completed" and run.results_summary["apply"]["model_id"] == uid
             assert run.results_summary["apply"]["result"]
+            retained = await check.get(ExecutionRunSnapshot, run.id)
+            snapshot = ExecutionSnapshot.model_validate(retained.snapshot)
+            assert snapshot.digest() == retained.snapshot_digest
+            assert f"model/{uid}" in {item.name for item in snapshot.input_identities}
     finally:
         pool.shutdown()
         set_default_pool(old_pool)

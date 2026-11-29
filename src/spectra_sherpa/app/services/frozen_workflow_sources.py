@@ -20,6 +20,7 @@ from spectra_sherpa.app.lib.registered_reference_storage import read_registered_
 from spectra_sherpa.app.models.experiment import Experiment
 from spectra_sherpa.app.models.experiment_file import ExperimentFile
 from spectra_sherpa.app.services.collection_definitions import read_collection_definition
+from spectra_sherpa.app.services.dag.proposal_contract import content_digest
 from spectra_sherpa.app.services.dataset_access import require_experiment_access
 from spectra_sherpa.app.services.dataset_source_resolver import ApplicationDatasetSourceResolver, _experiment_path
 from spectra_sherpa.app.services.prepared_data import load_prepared_data_overrides_strict
@@ -43,9 +44,40 @@ class FrozenWorkflowSources:
     """Closed resolver; only explicitly captured identities can be dereferenced."""
 
     def __init__(self, files, collections, views):
-        self._files = files
-        self._collections = collections
-        self._views = views
+        self._files = dict(files)
+        self._collections = dict(collections)
+        self._views = copy.deepcopy(views)
+
+    def execution_input_digests(self) -> dict[str, str]:
+        """Bind bytes and interpretation independently of temporary snapshot paths."""
+        identities = {}
+        for (experiment_id, stage, file_id), file in self._files.items():
+            if file.sha256 is None or file.size_bytes is None:
+                raise ValueError("Frozen execution input has no exact byte identity")
+            identities[f"experiment/{experiment_id}/{stage}/file/{file_id}"] = content_digest(
+                {
+                    "content_sha256": file.sha256,
+                    "size_bytes": file.size_bytes,
+                    "source_name": file.original_file_path,
+                    "prepared": dict(file.prepared_overrides),
+                    "preloaded_asset_id": file.preloaded_asset_id,
+                }
+            )
+        for (experiment_id, stage), collection in self._collections.items():
+            definition = collection.collection_definition_bytes
+            identities[f"experiment/{experiment_id}/{stage}/collection"] = content_digest(
+                {
+                    "file_ids": [file.file_id for file in collection.files],
+                    "collection_definition_sha256": hashlib.sha256(definition).hexdigest()
+                    if definition is not None
+                    else None,
+                }
+            )
+        for (experiment_id, selection_id, selection_sha256), selection in self._views.items():
+            identities[f"experiment/{experiment_id}/selection/{selection_id}/{selection_sha256}"] = content_digest(
+                selection
+            )
+        return identities
 
     async def resolve_experiment_file(self, *, experiment_id, file_id, stage):
         try:

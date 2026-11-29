@@ -58,6 +58,7 @@ from spectra_sherpa.app.services.dag.pack_execution_access import PackExecutionD
 from spectra_sherpa.app.services.dag.presentation_contract import describe_executed_presentations
 from spectra_sherpa.app.services.dag.scientific_values import describe_node_outputs
 from spectra_sherpa.app.services.dag.workflow_preflight import WorkflowPreflight, preflight_workflow
+from spectra_sherpa.app.services.execution_snapshot import RunStartChannel, retain_captured_workflow_snapshot
 from spectra_sherpa.app.services.run_params import (
     build_effective_params_snapshot,
     build_saved_definition_snapshot,
@@ -70,6 +71,7 @@ from spectra_sherpa.app.services.saved_execution_admission import (
 )
 from spectra_sherpa.app.services.serialization import serialize_result
 from spectra_sherpa.app.services.workflow_access import (
+    MODEL_LOAD_NODE_TYPES,
     admitted_model_artifact_ids,
     validate_canonical_application_graph,
     validate_canonical_artifact_bindings,
@@ -724,6 +726,7 @@ async def execute_saved_workflow(
     admission: SavedExecutionAdmission | None = None,
     retain_completed_run: RetainCompletedRun | None = None,
     output_scope: SavedRunOutputScope | None = None,
+    started_via: RunStartChannel = "api",
 ) -> WorkflowExecuteResponse:
     """Canonical execution, optionally with one caller-owned admission record."""
     from contextlib import AsyncExitStack
@@ -771,6 +774,7 @@ async def execute_saved_workflow(
                 output_scope=output_scope,
                 sources_stack=sources_stack,
                 admission_transaction=transaction,
+                started_via=started_via,
             )
         except BaseException:
             await session.rollback()
@@ -790,6 +794,7 @@ async def _execute_saved_workflow(
     output_scope: SavedRunOutputScope | None = None,
     sources_stack=None,
     admission_transaction=None,
+    started_via: RunStartChannel = "api",
 ) -> WorkflowExecuteResponse:
     """Execute a workflow for the authenticated user.
 
@@ -967,19 +972,17 @@ async def _execute_saved_workflow(
                 project_id=wf_project_id,
             )
         )
-        captured_models = await admission.admit(
-            session,
-            SavedExecutionSnapshot(
-                workflow_id=workflow_id,
-                actor_id=user_id,
-                project_id=wf_project_id,
-                definition=copy.deepcopy(wf_definition_snapshot),
-                params=copy.deepcopy(wf_params_snapshot),
-                selection_revisions=copy.deepcopy(wf_data_selection_revisions),
-                review_provenance=copy.deepcopy(wf_review_provenance),
-                sources=frozen_sources,
-            ),
+        captured = SavedExecutionSnapshot(
+            workflow_id=workflow_id,
+            actor_id=user_id,
+            project_id=wf_project_id,
+            definition=copy.deepcopy(wf_definition_snapshot),
+            params=copy.deepcopy(wf_params_snapshot),
+            selection_revisions=copy.deepcopy(wf_data_selection_revisions),
+            review_provenance=copy.deepcopy(wf_review_provenance),
+            sources=frozen_sources,
         )
+        captured_models = await admission.admit(session, captured)
         if captured_models is not None:
             from spectra_sherpa.core.captured_model_artifacts import CapturedModelArtifacts
 
@@ -1002,6 +1005,22 @@ async def _execute_saved_workflow(
         )
         if reserved is None:
             raise RuntimeError("Canonical run reservation was not created")
+        has_model_loader = any(node.node_type in MODEL_LOAD_NODE_TYPES for node in workflow.nodes)
+        if captured_models is not None or not has_model_loader:
+            # Admission hooks receive mutable copies. Only the authorities used
+            # by the executor can furnish the retained scientific identity.
+            from dataclasses import replace
+
+            canonical = replace(
+                captured,
+                definition=wf_definition_snapshot,
+                params=wf_params_snapshot,
+                selection_revisions=wf_data_selection_revisions,
+                review_provenance=wf_review_provenance,
+            )
+            await retain_captured_workflow_snapshot(
+                session, reserved, canonical, started_via=started_via, models=captured_models
+            )
         admitted_run_id = reserved.id
         await admission.bind_run(session, run_id=admitted_run_id)
         if session.get_transaction() is not admission_transaction:
