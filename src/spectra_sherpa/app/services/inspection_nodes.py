@@ -40,7 +40,7 @@ def read_node_description(node_type: str) -> dict[str, Any]:
     if metadata.distribution != "oss":
         return unavailable
 
-    description = project_node_description(metadata)
+    description = project_node_description(metadata, include_internal=False)
     contract = metadata.resolved_execution_contract()
     if contract is not None:
         description["lifecycle_kind"] = contract.payload["lifecycle_kind"]

@@ -114,10 +114,12 @@ def describe_node(node_type: str) -> dict[str, Any]:
     return project_node_description(meta)
 
 
-def project_node_description(meta) -> dict[str, Any]:
+def project_node_description(meta, *, include_internal: bool = True) -> dict[str, Any]:
     """Project public-facing node metadata without exposing registry internals."""
     params = []
     for p in meta.parameters:
+        if not include_internal and p.category == "internal":
+            continue
         entry: dict[str, Any] = {
             "name": p.name,
             "label": p.label,

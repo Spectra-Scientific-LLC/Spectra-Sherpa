@@ -140,6 +140,10 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     assert node.structured_content["parameters"]
                     assert node.structured_content["lifecycle_kind"]
                     assert node.structured_content["help_reference"]
+                    loader = await client.call_tool("describe_node_type", {"node_type": "data.file_load"})
+                    assert not loader.is_error
+                    parameter_names = {param["name"] for param in loader.structured_content["parameters"]}
+                    assert parameter_names.isdisjoint({"workflow_exclusions", "target_authority"})
                     unknown = await client.call_tool("describe_node_type", {"node_type": "missing.node"})
                     assert not unknown.is_error
                     assert unknown.structured_content == {"availability": "unavailable", "node_type": "missing.node"}
