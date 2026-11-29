@@ -63,6 +63,7 @@ from spectra_sherpa.app.services.dataset_access import DatasetAccessError
 from spectra_sherpa.app.services.execution_snapshot import (
     RunStartChannel,
     captured_workflow_receipt,
+    http_run_start_channel,
     retain_execution_snapshot,
 )
 from spectra_sherpa.app.services.frozen_workflow_sources import (
@@ -717,7 +718,7 @@ async def execute_workflow(
     run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ) -> WorkflowExecuteResponse:
     # This caller-reported channel is for provenance only.
-    started_via: RunStartChannel = "ui" if run_channel == "ui" else "api"
+    started_via = http_run_start_channel(run_channel)
     return await execute_saved_workflow(
         workflow_id, payload, session, current_user, idempotency_key, started_via=started_via
     )

@@ -11,7 +11,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import JSON, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,6 +42,7 @@ from spectra_sherpa.app.schemas.scientific_comparison import CompareEvidenceRequ
 from spectra_sherpa.app.services.dag.pack_execution_access import PackExecutionDenied, combine_pack_requirements
 from spectra_sherpa.app.services.dataset_views import materialize_selection_receipt, receipt_sha256
 from spectra_sherpa.app.services.deployment_binding import resolve_deployment_binding
+from spectra_sherpa.app.services.execution_snapshot import RunStartChannel, http_run_start_channel
 from spectra_sherpa.app.services.job_manager import job_manager
 from spectra_sherpa.app.services.model_application import apply_model_to_dataset, load_project_dataset
 from spectra_sherpa.app.services.run_artifact_roles import attempted_artifact_fields
@@ -346,6 +347,7 @@ async def execute_verification_batch(
     _dg: None = Depends(demo_guard(MODEL_USE)),
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ):
     """Admit the whole selection first, then persist each pair independently."""
     from uuid import uuid4
@@ -455,6 +457,7 @@ async def execute_verification_batch(
                     verification_metadata=metadata,
                     verification_check=verify_application,
                     reservation_id=reservation_ids[index],
+                    started_via=http_run_start_channel(run_channel),
                 )
                 results.append({"index": index, "run_id": result.run.id, "status": result.status})
             else:
@@ -471,6 +474,7 @@ async def execute_verification_batch(
                         verify_current=verify_current,
                         reservation_id=reservation_ids[index],
                     ),
+                    started_via=http_run_start_channel(run_channel),
                 )
                 results.append({"index": index, "run_id": result.run_id, "status": result.status})
         return {"batch_id": batch_id, "results": results}
@@ -520,8 +524,10 @@ async def _start_file_batch(
     current_user: User,
     *,
     input_metadata: dict[str, Any] | None = None,
+    started_via: RunStartChannel = "api",
 ) -> BatchPredictResponse:
     from spectra_sherpa.app.services.batch_predict import run_batch_prediction
+    from spectra_sherpa.app.services.deployment_evidence import retain_file_application_snapshot
 
     enforce_demo_execution_quota(current_user.id)
     workflow = binding.workflow
@@ -555,7 +561,9 @@ async def _start_file_batch(
         labels=[],
     )
     session.add(run)
-    await session.flush()
+    await retain_file_application_snapshot(
+        session, run, workflow, files, started_via=started_via, model_digest=binding.artifact.integrity_hash
+    )
     job = BackgroundJob(
         user_id=current_user.id,
         job_type="batch_predict",
@@ -599,6 +607,7 @@ async def batch_run_folder(
     payload: BatchPredictRequest,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ) -> BatchPredictResponse:
     """Apply one saved model to files in an authorized server folder."""
     from spectra_sherpa.app.services.batch_predict import discover_files, validate_user_folder_path
@@ -627,7 +636,9 @@ async def batch_run_folder(
             status_code=422,
             detail=f"No files found matching '{payload.file_pattern}' in {payload.folder_path}",
         )
-    return await _start_file_batch(payload, binding, files, session, current_user)
+    return await _start_file_batch(
+        payload, binding, files, session, current_user, started_via=http_run_start_channel(run_channel)
+    )
 
 
 @router.post("/batch/files/{artifact_uid}", response_model=BatchPredictResponse, status_code=201)
@@ -664,6 +675,7 @@ async def batch_run_uploaded_files(
         session,
         current_user,
         input_metadata=receipts,
+        started_via=http_run_start_channel(request.headers.get("X-Spectra-Run-Channel")),
     )
 
 
@@ -1238,8 +1250,11 @@ async def batch_run_artifacts(
     _dg: None = Depends(demo_guard(MODEL_USE)),
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ) -> ArtifactBatchRunResponse:
-    return await execute_artifact_batch(payload, response, session, current_user)
+    return await execute_artifact_batch(
+        payload, response, session, current_user, started_via=http_run_start_channel(run_channel)
+    )
 
 
 async def execute_artifact_batch(
@@ -1251,6 +1266,7 @@ async def execute_artifact_batch(
     verification_metadata: dict[str, Any] | None = None,
     verification_check=None,
     reservation_id: int | None = None,
+    started_via: RunStartChannel = "api",
 ) -> ArtifactBatchRunResponse:
     """Apply saved artifacts to a durable My Dataset and persist every attempted batch.
 
@@ -1517,9 +1533,28 @@ async def execute_artifact_batch(
         setattr(run, key, value)
     run.run_kind = "batch_inference"
     session.add(run)
-    await session.flush()
 
     from spectra_sherpa.app.services.audit import audit_emitter
+    from spectra_sherpa.app.services.execution_snapshot import retain_application_snapshot
+
+    await retain_application_snapshot(
+        session,
+        run,
+        operation="project_dataset_application",
+        definition={"scope": payload.scope, "legacy_input_acknowledged": payload.acknowledge_legacy_input_uncertainty},
+        inputs={
+            "models": model_identity,
+            "dataset": {
+                "experiment_id": loaded.experiment_id,
+                "source_manifest": loaded.source_manifest_sha256,
+                "scientific_digest": getattr(loaded.dataset, "scientific_digest", None),
+                "asset": loaded.asset_id,
+                "selection": view.selection_sha256 if view is not None else None,
+            },
+        },
+        started_via=started_via,
+        uncaptured_inputs=("model_artifact",),
+    )
 
     batch_actions = {
         "completed": "workflow.run.batch_completed",

@@ -126,3 +126,38 @@ def test_snapshot_migration_preserves_existing_runs_and_dependents():
             migration.downgrade()
         assert connection.exec_driver_sql("SELECT id FROM execution_run").scalar() == 5
         assert connection.exec_driver_sql("SELECT run_id FROM retained_report").scalar() == 5
+
+
+async def test_file_application_scope_is_independent_of_start_channel(test_session, test_user):
+    from datetime import datetime, timezone
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.models.execution_run import ExecutionRun, ExecutionRunSnapshot
+    from spectra_sherpa.app.services.deployment_evidence import retain_file_application_snapshot
+
+    workflow = SimpleNamespace(nodes=[], edges=[])
+    snapshots = []
+    for channel, folder in (("api", "incoming"), ("scheduler", "watch")):
+        run = ExecutionRun(
+            user_id=test_user.id,
+            name=folder,
+            status="running",
+            params_snapshot={},
+            results_summary={},
+            executed_at=datetime.now(timezone.utc),
+            source_metadata={"asset_id": "spectra", "watch_id": 123 if channel == "scheduler" else None},
+        )
+        test_session.add(run)
+        await retain_file_application_snapshot(
+            test_session,
+            run,
+            workflow,
+            [Path(folder) / "sample.csv"],
+            started_via=channel,
+            model_digest="a" * 64,
+        )
+        snapshots.append(await test_session.get(ExecutionRunSnapshot, run.id))
+    assert snapshots[0].snapshot_digest == snapshots[1].snapshot_digest
+    assert [item.started_via for item in snapshots] == ["api", "scheduler"]
+    assert snapshots[0].snapshot["uncaptured_inputs"] == ["live_input"]

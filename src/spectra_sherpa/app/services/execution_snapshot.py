@@ -23,6 +23,11 @@ RunStartChannel = Literal["ui", "api", "mcp", "scheduler"]
 UncapturedInput = Literal["live_input", "model_artifact"]
 
 
+def http_run_start_channel(value: str | None) -> RunStartChannel:
+    """Accept Workbench provenance; authentication is established separately."""
+    return "ui" if value == "ui" else "api"
+
+
 class ExecutionInputIdentity(BaseModel):
     """An exact authority identified by a canonical digest."""
 
@@ -144,6 +149,32 @@ async def retain_execution_snapshot(
     session.add(row)
     await session.flush([row])
     return row
+
+
+async def retain_application_snapshot(
+    session: AsyncSession,
+    run: ExecutionRun,
+    *,
+    operation: str,
+    definition: Mapping[str, Any],
+    inputs: Mapping[str, Any],
+    started_via: RunStartChannel,
+    uncaptured_inputs: tuple[UncapturedInput, ...],
+) -> ExecutionRunSnapshot:
+    """Bind resolved application or evaluation authorities in the run transaction."""
+    snapshot = build_execution_snapshot(
+        actor_id=run.user_id,
+        project_id=run.project_id,
+        workflow_id=run.workflow_id,
+        workflow_version_id=run.workflow_version_id,
+        definition={"operation": operation, **definition},
+        parameters=run.params_snapshot or {},
+        selection_revisions=[],
+        review_provenance={},
+        input_digests={key: _authority_digest(value) for key, value in inputs.items()},
+        uncaptured_inputs=uncaptured_inputs,
+    )
+    return await retain_execution_snapshot(session, run, RunSnapshotReceipt(snapshot=snapshot, started_via=started_via))
 
 
 def captured_workflow_receipt(

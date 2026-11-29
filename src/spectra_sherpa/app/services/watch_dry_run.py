@@ -20,6 +20,7 @@ from spectra_sherpa.app.services.deployment_evidence import (
     begin_deployment_evidence,
     finalize_deployment_evidence,
 )
+from spectra_sherpa.app.services.execution_snapshot import RunStartChannel
 
 FIELDS = (
     "id",
@@ -111,7 +112,7 @@ async def latest_receipt(session, watch):
     return None
 
 
-async def run_dry_run(session, watch, file_name: str):
+async def run_dry_run(session, watch, file_name: str, *, started_via: RunStartChannel = "api"):
     if not is_local() or watch.canonical_artifact_id is not None:
         raise ValueError("This dry run is for a local, ordinary saved-model watch.")
     path = await to_thread(_representative, watch, file_name)
@@ -143,6 +144,17 @@ async def run_dry_run(session, watch, file_name: str):
         source_metadata={"watch_id": watch.id, "asset_id": watch.asset_id},
     )
     session.add(run)
+    from spectra_sherpa.app.services.deployment_evidence import retain_file_application_snapshot
+
+    await retain_file_application_snapshot(
+        session,
+        run,
+        binding.workflow,
+        [path],
+        started_via=started_via,
+        model_digest=model_sha,
+        observed_file_digest=file_sha,
+    )
     await session.commit()
     await session.refresh(run)
     receipt = {

@@ -260,7 +260,7 @@ async function handleSubmit() {
   try {
     const { data } = await api.post<VerificationResponse>("/runs/verification", {
       project_id: projectId, mode: mode.value, pairs: selectedPairs.value,
-    }, { timeout: 0 });
+    }, { timeout: 0, headers: { "X-Spectra-Run-Channel": "ui" } });
     if (request !== generation || projectId !== projectStore.currentProjectId) return;
     progress.value = "Batch " + data.batch_id + ": " + data.results.length + " results saved in Run History.";
     const incomplete = data.results.filter(result => result.status !== "completed").length;
