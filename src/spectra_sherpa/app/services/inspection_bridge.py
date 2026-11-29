@@ -94,7 +94,7 @@ def _node_page(arguments: NodeListArguments) -> dict[str, Any]:
     return {"items": rows[arguments.offset : end], "next_offset": end if end < len(rows) else None}
 
 
-async def _read_inspection(sessions, identity, operation, parsed):
+async def read_inspection(sessions, identity, operation, parsed):
     if isinstance(parsed, NodeListArguments):
         return await asyncio.to_thread(_node_page, parsed)
     if isinstance(parsed, NodeDescriptionArguments):
@@ -114,6 +114,22 @@ async def _read_inspection(sessions, identity, operation, parsed):
     if isinstance(parsed, (RunArguments, RunListArguments)):
         return await read_run_facts(sessions, identity, parsed)
     return await read_project_facts(sessions, identity, operation, parsed)
+
+
+async def authorize_inspection_result(session, identity, operation, parsed, result):
+    """Recheck canonical disclosure policy on freshly admitted reader authority."""
+    if isinstance(parsed, ComparisonArguments):
+        await authorize_comparison(session, identity, parsed, result)
+    elif isinstance(parsed, ScientificArguments):
+        await authorize_scientific_reader(session, identity, parsed, result)
+    elif isinstance(parsed, (RunArguments, RunListArguments)):
+        await authorize_run_reader(session, identity, parsed, result)
+    elif isinstance(parsed, ValidateTemplateArguments):
+        await authorize_template_validation(session, identity, parsed)
+    elif not isinstance(
+        parsed, (NodeListArguments, NodeDescriptionArguments, ListTemplateArguments, GetTemplateArguments)
+    ):
+        await authorize_reader(session, identity, operation, parsed)
 
 
 class InspectionBridge:
@@ -144,7 +160,9 @@ class InspectionBridge:
             if "metadata" not in identity.disclosures:
                 raise InspectionRefused("disclosure_denied")
             try:
-                parsed = ARGUMENT_MODELS[operation].model_validate(arguments)
+                from spectra_sherpa.mcp.catalog import inspection_registry
+
+                parsed = inspection_registry().validate_arguments(operation, arguments)
             except ValidationError as exc:
                 raise InspectionRefused("invalid_arguments") from exc
             try:
@@ -153,7 +171,7 @@ class InspectionBridge:
                 raise InspectionRefused("busy") from exc
             # Cancellation cannot kill a Python worker thread. Keep its capacity
             # reserved until it actually exits, even after caller timeout/cancel.
-            task = asyncio.create_task(_read_inspection(sessions, identity, operation, parsed))
+            task = asyncio.create_task(read_inspection(sessions, identity, operation, parsed))
 
             def finished(worker: asyncio.Task) -> None:
                 self._slots.release()
@@ -183,18 +201,7 @@ class InspectionBridge:
                 )
                 if "metadata" not in current.disclosures:
                     raise InspectionRefused("disclosure_denied")
-                if isinstance(parsed, ComparisonArguments):
-                    await authorize_comparison(session, current, parsed, result)
-                elif isinstance(parsed, ScientificArguments):
-                    await authorize_scientific_reader(session, current, parsed, result)
-                elif isinstance(parsed, (RunArguments, RunListArguments)):
-                    await authorize_run_reader(session, current, parsed, result)
-                elif isinstance(parsed, ValidateTemplateArguments):
-                    await authorize_template_validation(session, current, parsed)
-                elif not isinstance(
-                    parsed, (NodeListArguments, NodeDescriptionArguments, ListTemplateArguments, GetTemplateArguments)
-                ):
-                    await authorize_reader(session, current, operation, parsed)
+                await authorize_inspection_result(session, current, operation, parsed, result)
                 self._record(session, current, logged_operation, "success", len(encoded))
                 await session.commit()
             return result

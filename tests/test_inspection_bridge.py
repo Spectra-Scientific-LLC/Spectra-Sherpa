@@ -139,3 +139,23 @@ async def test_oversized_response_is_not_disclosed(connection, monkeypatch):
     monkeypatch.setattr(module, "_node_page", lambda _: {"items": ["x" * module.MAX_RESPONSE_BYTES]})
     with pytest.raises(module.InspectionRefused, match="response_limit"):
         await call(module.InspectionBridge(), connection)
+
+
+def test_mcp_registry_schemas_and_validation_share_one_argument_model():
+    from pydantic import ValidationError
+
+    from spectra_sherpa.app.services.tools.catalog import project_tool_catalog
+    from spectra_sherpa.mcp.catalog import build_inspection_registry
+
+    registry = build_inspection_registry()
+    [entry] = project_tool_catalog(registry, ["list_node_types"])
+    schema = entry["input_schema"]
+    assert schema["properties"]["limit"]["maximum"] == 100
+    assert registry.validate_arguments("list_node_types", {"limit": 100}).model_dump()["limit"] == 100
+    with pytest.raises(ValidationError):
+        registry.validate_arguments("list_node_types", {"limit": 101})
+    assert registry.unregister("list_node_types")
+    with pytest.raises(ValueError, match="Unknown catalog tool"):
+        project_tool_catalog(registry, ["list_node_types"])
+    with pytest.raises(KeyError):
+        registry.validate_arguments("list_node_types", {})
