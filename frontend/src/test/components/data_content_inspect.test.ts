@@ -17,6 +17,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   pro: false,
+  demo: false,
   route: { path: "/data", query: {} as Record<string, string> },
   routerPush: vi.fn(),
   routerReplace: vi.fn(),
@@ -122,6 +123,7 @@ const mocks = vi.hoisted(() => ({
     importReferenceDatasets: vi.fn(),
     importRegisteredReference: vi.fn(),
     importLibraryDatasets: vi.fn(),
+    importTrialHitranLibrary: vi.fn(),
     fetchDataMatrix: vi.fn(),
     exploreCatalogDataset: vi.fn(),
     generateDataStory: vi.fn(),
@@ -176,8 +178,8 @@ vi.mock("primevue/usetoast", () => ({
 
 vi.mock("@/composables/useAppConfig", () => ({
   useAppConfig: () => ({
-    appMode: { value: mocks.pro ? "enterprise" : "local" },
-    siteProfile: { value: mocks.pro ? "pro" : "local" },
+    appMode: { value: mocks.pro || mocks.demo ? "enterprise" : "local" },
+    siteProfile: { value: mocks.demo ? "demo" : mocks.pro ? "pro" : "local" },
     isFeatureEnabled: () => true,
     isCapabilityDisabled: (capability: string) => mocks.disabledCapabilities.has(capability),
   }),
@@ -530,6 +532,8 @@ type DataContentVm = {
   selectRegisteredReferenceFile: (dataset: Record<string, unknown>) => void;
   onRegisteredReferenceSelection: (event: Event) => Promise<void>;
   onImportSelectedLibraryDatasets: () => Promise<void>;
+  loadLibrarySpectrum: (entry: Record<string, unknown>) => Promise<void>;
+  addLibraryToBasket: (entry: Record<string, unknown>) => void;
   onAddAllVisibleNistToBasket: () => void;
   librarySpectrumParams: (entry: Record<string, unknown>) => Record<string, string | number>;
   persistDataDraftNow: () => void;
@@ -651,6 +655,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
 
   beforeEach(() => {
     mocks.pro = false;
+    mocks.demo = false;
     vi.clearAllMocks();
     localStorage.clear();
     sessionStorage.clear();
@@ -4412,6 +4417,47 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     });
     expect(params.temperature_k).toBe(310);
     expect(params.pressure_atm).toBe(0.5);
+  });
+
+  it("imports the exact HITRAN acquisition in Demo when the preview axis differs from the requested bounds", async () => {
+    mocks.demo = true;
+    mocks.dataStore.importTrialHitranLibrary.mockResolvedValueOnce({ imported: 1, files: [55] });
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    vm.librarySource = "hitran";
+    vm.libraryWavenumberMin = 2321;
+    vm.libraryWavenumberMax = 2369;
+    await flushPromises();
+    const row = {
+      key: "hitran:2", source: "hitran", component_id: "hitran:2",
+      compound_name: "Carbon dioxide", source_label: "HITRAN LBL",
+    };
+    vi.mocked(api.post).mockResolvedValueOnce({
+      data: {
+        spectrum: { ...row, name: "Carbon dioxide", wavenumber: [2321.0012, 2368.9012], intensity: [0.1, 0.2] },
+      },
+    });
+    await vm.loadLibrarySpectrum(row);
+    vm.addLibraryToBasket(row);
+    expect(vm.selectedLibraryRows[row.key].frozen_settings).toMatchObject({
+      wavenumber_min: 2321.0012, wavenumber_max: 2368.9012,
+      acquisition: { wavenumber_min: 2321, wavenumber_max: 2369 },
+    });
+
+    vm.libraryWavenumberMax = 2400;
+    await flushPromises();
+    await vm.onImportSelectedLibraryDatasets();
+
+    expect(mocks.dataStore.importTrialHitranLibrary).toHaveBeenCalledWith(33, {
+      source: "hitran",
+      range_mode: "widest",
+      component_specs: [{
+        component_id: "hitran:2", resolution_cm1: 0.1, wavenumber_min: 2321, wavenumber_max: 2369,
+        temperature_k: 293, pressure_atm: 1,
+      }],
+    });
+    expect(mocks.dataStore.importLibraryDatasets).not.toHaveBeenCalled();
   });
 
   it("sends HITRAN line-by-line temperature and pressure when importing to My Dataset", async () => {

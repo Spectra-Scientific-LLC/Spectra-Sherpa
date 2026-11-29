@@ -559,6 +559,7 @@
           <Button
             icon="pi pi-trash"
             class="p-button-text p-button-sm p-button-rounded p-button-danger"
+            :aria-label="`Remove ${item.name} from bundle`"
             title="Remove"
             @click="removeBundleItem(item.id)"
           />
@@ -1892,12 +1893,6 @@ function addCurrentToBundle() {
     id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     name,
     payload: snapshotPayload(),
-  });
-  toast.add({
-    severity: "success",
-    summary: "Added to bundle",
-    detail: `${name} is ready to save with this My Dataset.`,
-    life: 2500,
   });
 }
 

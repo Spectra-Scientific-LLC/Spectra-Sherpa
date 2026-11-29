@@ -1611,6 +1611,7 @@ import {
   type PreparedDataOverrides,
   type StagedUpload,
   type StagedUploadRefusal,
+  type HitranLibrarySelector,
 } from "@/stores/data";
 import { useAdvisorStore } from "@/stores/advisor";
 import { useAuthStore } from "@/stores/auth";
@@ -2428,6 +2429,7 @@ interface HitranXsecOption {
   broadener?: string | null;
 }
 interface LibraryFrozenSettings {
+  acquisition?: HitranLibrarySelector;
   component_id?: string;
   resolution_cm1?: number | null;
   wavenumber_min?: number | null;
@@ -2691,7 +2693,8 @@ const libraryTemperatureK = ref(293);
 const libraryPressureAtm = ref(1);
 const activeLibraryImportJob = ref<JobInfo | null>(null);
 const activeLibraryImportExperimentId = ref<number | null>(null);
-const librarySpectra = reactive<Record<string, SpectrumPayload>>({});
+type LibrarySpectrumPayload = SpectrumPayload & { librarySelector?: HitranLibrarySelector };
+const librarySpectra = reactive<Record<string, LibrarySpectrumPayload>>({});
 const librarySpectrumLoadingKeys = reactive(new Set<string>());
 const librarySpectrumProgress = reactive<
   Record<string, { progress: number; message: string | null }>
@@ -3906,12 +3909,12 @@ function queueLibrarySpectrumLoad(entry: LibraryRow): Promise<void> {
   });
 }
 
-function librarySpectrumParams(entry: LibraryRow): Record<string, string | number> {
+function librarySpectrumParams(entry: LibraryRow): HitranLibrarySelector & { source: LibrarySource } {
   const componentId =
     entry.source === "hitran_xsec"
       ? `${String(entry.component_id)}#${entry.selected_xsec_option ?? 0}`
       : String(entry.component_id);
-  const params: Record<string, string | number> = {
+  const params: HitranLibrarySelector & { source: LibrarySource } = {
     source: entry.source,
     component_id: componentId,
   };
@@ -3928,6 +3931,7 @@ function librarySpectrumParams(entry: LibraryRow): Record<string, string | numbe
 function freezeLibrarySettings(entry: LibraryRow): LibraryFrozenSettings {
   const spectrum = librarySpectra[entry.key];
   const settings: LibraryFrozenSettings = {
+    acquisition: spectrum?.librarySelector,
     component_id:
       entry.source === "hitran_xsec"
         ? `${String(entry.component_id)}#${entry.selected_xsec_option ?? 0}`
@@ -4031,7 +4035,7 @@ async function pollLibrarySpectrumLoadJob(jobId: number, entry: LibraryRow): Pro
   }
 }
 
-async function fetchLibrarySpectrum(entry: LibraryRow): Promise<SpectrumPayload> {
+async function fetchLibrarySpectrum(entry: LibraryRow): Promise<LibrarySpectrumPayload> {
   if (entry.source === "nist") {
     if (entry.id == null) throw new Error("NIST library row is missing an id");
     const response = await api.get<NistLibrarySpectrumResponse>(
@@ -4040,14 +4044,15 @@ async function fetchLibrarySpectrum(entry: LibraryRow): Promise<SpectrumPayload>
     return nistSpectrumToPayload(entry, response.data);
   }
 
-  const params = librarySpectrumParams(entry);
+  const { source, ...librarySelector } = librarySpectrumParams(entry);
+  const params = { source, ...librarySelector };
   const loadResponse = await api.post<{
     queued: boolean;
     job_id?: number | null;
     message?: string | null;
     spectrum?: SpectrumPayload | null;
   }>("/synthesis/spectrum/load", params);
-  if (loadResponse.data.spectrum) return loadResponse.data.spectrum;
+  if (loadResponse.data.spectrum) return { ...loadResponse.data.spectrum, librarySelector };
   if (!loadResponse.data.queued || !loadResponse.data.job_id) {
     throw new Error(
       loadResponse.data.message || "Spectrum load did not return a spectrum or job id.",
@@ -4059,7 +4064,7 @@ async function fetchLibrarySpectrum(entry: LibraryRow): Promise<SpectrumPayload>
   };
   await pollLibrarySpectrumLoadJob(loadResponse.data.job_id, entry);
   const cached = await api.get<SpectrumPayload>("/synthesis/spectrum", { params });
-  return cached.data;
+  return { ...cached.data, librarySelector };
 }
 
 async function loadLibrarySpectrum(entry: LibraryRow): Promise<void> {
@@ -4689,6 +4694,16 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
     const source = librarySource.value;
     const rangeMode = libraryRangeMode.value;
     const providerOnly = isDemoMode.value && (source === "hitran" || source === "hitran_xsec");
+    const acquiredSelectors: HitranLibrarySelector[] = [];
+    if (providerOnly) {
+      for (const entry of selectedRows) {
+        const acquisition = entry.frozen_settings?.acquisition;
+        if (entry.source !== source || !acquisition) {
+          throw new Error("Remove the older basket entry, reload its HITRAN spectrum, and add it again.");
+        }
+        acquiredSelectors.push(acquisition);
+      }
+    }
     const libraryDraft = dataDraftSnapshot().library;
     const created = await dataStore.createExperiment(
       name,
@@ -4708,32 +4723,32 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
     const hitranRows = selectedRows.filter(
       (entry) => isHitranLibrarySource(entry.source) && entry.component_id,
     );
-    const componentSpecs = hitranRows.map((entry) => {
-      const frozen = entry.frozen_settings ?? freezeLibrarySettings(entry);
-      return {
-        component_id:
-          entry.source === "hitran_xsec"
-            ? frozen.component_id ||
-              `${String(entry.component_id)}#${entry.selected_xsec_option ?? 0}`
-            : String(entry.component_id),
-        resolution_cm1:
-          frozen.resolution_cm1 ?? (entry.source === "hitran" ? libraryResolutionCm1.value : null),
-        wavenumber_min:
-          frozen.wavenumber_min ?? (entry.source === "hitran" ? libraryWavenumberMin.value : null),
-        wavenumber_max:
-          frozen.wavenumber_max ?? (entry.source === "hitran" ? libraryWavenumberMax.value : null),
-        temperature_k:
-          frozen.temperature_k ?? (entry.source === "hitran" ? libraryTemperatureK.value : null),
-        pressure_atm:
-          frozen.pressure_atm ?? (entry.source === "hitran" ? libraryPressureAtm.value : null),
-      };
-    });
     const result = providerOnly
       ? await dataStore.importTrialHitranLibrary(created.id, {
-          source, range_mode: rangeMode, component_specs: componentSpecs,
+          source, range_mode: rangeMode, component_specs: acquiredSelectors,
         })
       : await importStandardLibrary();
     async function importStandardLibrary() {
+      const componentSpecs = hitranRows.map((entry) => {
+        const frozen = entry.frozen_settings ?? freezeLibrarySettings(entry);
+        return {
+          component_id:
+            entry.source === "hitran_xsec"
+              ? frozen.component_id ||
+                `${String(entry.component_id)}#${entry.selected_xsec_option ?? 0}`
+              : String(entry.component_id),
+          resolution_cm1:
+            frozen.resolution_cm1 ?? (entry.source === "hitran" ? libraryResolutionCm1.value : null),
+          wavenumber_min:
+            frozen.wavenumber_min ?? (entry.source === "hitran" ? libraryWavenumberMin.value : null),
+          wavenumber_max:
+            frozen.wavenumber_max ?? (entry.source === "hitran" ? libraryWavenumberMax.value : null),
+          temperature_k:
+            frozen.temperature_k ?? (entry.source === "hitran" ? libraryTemperatureK.value : null),
+          pressure_atm:
+            frozen.pressure_atm ?? (entry.source === "hitran" ? libraryPressureAtm.value : null),
+        };
+      });
       const loadedSpectra = hitranRows
         .map((entry) => librarySpectra[entry.key])
         .filter((spectrum): spectrum is SpectrumPayload => Boolean(spectrum))

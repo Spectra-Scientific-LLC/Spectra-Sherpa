@@ -58,6 +58,7 @@ async function checkSynthesisSave(page: Page, request: APIRequestContext, bundle
     await panel.getByLabel("Dataset name", { exact: true }).fill("Captured synthesis");
     if (bundle) {
       await panel.getByRole("button", { name: "Add Current to Bundle", exact: true }).click();
+      await expect(panel.getByRole("button", { name: "Remove Captured synthesis from bundle", exact: true })).toBeVisible();
       await panel.getByRole("button", { name: "Remove Original UI fixture", exact: true }).click();
       await expect(save).toBeEnabled();
     }

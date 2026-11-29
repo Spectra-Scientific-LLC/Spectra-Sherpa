@@ -32,6 +32,15 @@ import type {
   ReferenceDatasetOption,
 } from "@/stores/workflow";
 
+export interface HitranLibrarySelector {
+  component_id: string;
+  resolution_cm1?: number | null;
+  wavenumber_min?: number | null;
+  wavenumber_max?: number | null;
+  temperature_k?: number | null;
+  pressure_atm?: number | null;
+}
+
 type StoryObject = Record<string, unknown>;
 const LAST_ACTIVE_EXPERIMENT_PREFIX = "spectra_sherpa_last_experiment";
 
@@ -1115,14 +1124,7 @@ export const useDataStore = defineStore("data", () => {
     payload: {
       source: "hitran" | "hitran_xsec";
       range_mode: "common" | "widest";
-      component_specs: Array<{
-        component_id: string;
-        resolution_cm1: number | null;
-        wavenumber_min: number | null;
-        wavenumber_max: number | null;
-        temperature_k: number | null;
-        pressure_atm: number | null;
-      }>;
+      component_specs: HitranLibrarySelector[];
     },
   ) => {
     const request = captureMutationScope();
