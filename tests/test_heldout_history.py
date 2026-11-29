@@ -144,3 +144,40 @@ async def test_deleting_a_run_does_not_erase_history(test_session, test_user, pr
         test_session, await run_row(test_session, test_user, project_id), split(["A", "B"], ["C"])
     )
     assert again["status"] == "previously_assessed"
+
+
+def test_unused_held_out_side_counts_for_development_only():
+    outputs = split(["A", "B"], ["C"])
+    unused = {"edges": [{"from_node_id": "split_1", "from_output": "X_train", "to_node_id": "pls_1"}]}
+    used = {"edges": [*unused["edges"], {"from_node_id": "split_1", "from_output": "X_test", "to_node_id": "eval_1"}]}
+    development, held_out = split_populations(outputs, unused)
+    assert len(development) == 2 and held_out == set()
+    assert len(split_populations(outputs, used)[1]) == 1
+    assert len(split_populations(outputs)[1]) == 1
+
+
+async def test_governed_channels_keep_their_own_ledger(test_session, test_user, project_id, monkeypatch):
+    from spectra_sherpa.app.core.config import app_config
+    from spectra_sherpa.app.services.execution_snapshot import (
+        RunSnapshotReceipt,
+        build_execution_snapshot,
+        retain_execution_snapshot,
+    )
+
+    row = await run_row(test_session, test_user, project_id)
+    snapshot = build_execution_snapshot(
+        actor_id=test_user.id,
+        project_id=project_id,
+        workflow_id=None,
+        workflow_version_id=None,
+        definition={},
+        parameters={},
+        selection_revisions=[],
+        review_provenance={},
+        input_digests={},
+    )
+    await retain_execution_snapshot(test_session, row, RunSnapshotReceipt(snapshot=snapshot, started_via="mcp"))
+    assert await record_run_heldout_history(test_session, row, split(["A"], ["B"])) is None
+    monkeypatch.setattr(app_config, "site_profile", "demo")
+    other = await run_row(test_session, test_user, project_id)
+    assert await record_run_heldout_history(test_session, other, split(["A"], ["B"])) is None

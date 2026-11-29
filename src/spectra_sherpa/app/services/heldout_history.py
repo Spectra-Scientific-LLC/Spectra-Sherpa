@@ -32,18 +32,38 @@ _BATCH = 250
 Token = tuple[str, str, str]
 
 
-def split_populations(raw_outputs: Mapping[str, Any] | None) -> tuple[set[Token], set[Token]] | None:
+_HELD_OUT_PORTS = frozenset({"X_test", "y_test"})
+
+
+def _consumed_held_out(definition: Mapping[str, Any] | None) -> set[str] | None:
+    """Split nodes whose held-out output feeds another node; ``None`` if unknown."""
+    edges = definition.get("edges") if isinstance(definition, Mapping) else None
+    if not isinstance(edges, list):
+        return None
+    return {
+        str(edge.get("from_node_id"))
+        for edge in edges
+        if isinstance(edge, Mapping) and edge.get("from_output") in _HELD_OUT_PORTS
+    }
+
+
+def split_populations(
+    raw_outputs: Mapping[str, Any] | None, definition: Mapping[str, Any] | None = None
+) -> tuple[set[Token], set[Token]] | None:
     """Development and held-out specimen tokens from every split in the run.
 
-    Returns ``None`` when the run has no split, and raises ``LookupError`` when
-    a split exists but its specimens cannot be identified.
+    A held-out side counts only when the workflow uses it downstream; with no
+    definition, every held-out side counts. Returns ``None`` when the run has
+    no split, and raises ``LookupError`` when a split exists but its specimens
+    cannot be identified.
     """
     if not isinstance(raw_outputs, Mapping):
         return None
+    consumed = _consumed_held_out(definition)
     development: set[Token] = set()
     held_out: set[Token] = set()
     found = False
-    for outputs in raw_outputs.values():
+    for node_id, outputs in raw_outputs.items():
         if not isinstance(outputs, Mapping) or "X_train" not in outputs or "X_test" not in outputs:
             continue
         found = True
@@ -52,7 +72,8 @@ def split_populations(raw_outputs: Mapping[str, Any] | None) -> tuple[set[Token]
         if train is None or test is None:
             raise LookupError("held-out specimens cannot be identified")
         development.update(train)
-        held_out.update(test)
+        if consumed is None or str(node_id) in consumed:
+            held_out.update(test)
     return (development, held_out) if found else None
 
 
@@ -109,13 +130,23 @@ async def _channel(session: AsyncSession, run_id: int) -> str:
 
 
 async def record_run_heldout_history(
-    session: AsyncSession, run: Any, raw_outputs: Mapping[str, Any] | None
+    session: AsyncSession,
+    run: Any,
+    raw_outputs: Mapping[str, Any] | None,
+    definition: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Label and record one run in the caller's transaction; ``None`` if it has no split."""
+    """Label and record one run in the caller's transaction; ``None`` if it has no split.
+
+    Runs dispatched over MCP and runs on the Demo site are governed by their own
+    held-out ledgers, which refuse reuse; they are not recorded here twice.
+    """
+    from spectra_sherpa.app.core.config import app_config
     from spectra_sherpa.app.models.heldout_member_use import HeldoutMemberUse
 
+    if app_config.site_profile == "demo" or (run.id is not None and await _channel(session, run.id) == "mcp"):
+        return None
     try:
-        populations = split_populations(raw_outputs)
+        populations = split_populations(raw_outputs, definition)
     except LookupError:
         return {"schema": SCHEMA, "status": "not_recorded", "reason": "specimen_identity_unavailable"}
     if populations is None:
