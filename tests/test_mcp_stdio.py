@@ -121,6 +121,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     listing = await client.list_tools()
                     assert {tool.name for tool in listing.tools} == {
                         "list_node_types",
+                        "describe_node_type",
                         "describe_dataset",
                         "inspect_workflow",
                         "list_runs",
@@ -132,6 +133,20 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     assert listing.tools[0].annotations.read_only_hint is True
                     result = await client.call_tool("list_node_types", {"limit": 1})
                     assert not result.is_error and len(result.structured_content["items"]) == 1
+                    node = await client.call_tool("describe_node_type", {"node_type": "model.pca"})
+                    assert not node.is_error
+                    assert node.structured_content["availability"] == "available"
+                    assert node.structured_content["node_type"] == "model.pca"
+                    assert node.structured_content["parameters"]
+                    assert node.structured_content["lifecycle_kind"]
+                    assert node.structured_content["help_reference"]
+                    loader = await client.call_tool("describe_node_type", {"node_type": "data.file_load"})
+                    assert not loader.is_error
+                    parameter_names = {param["name"] for param in loader.structured_content["parameters"]}
+                    assert parameter_names.isdisjoint({"workflow_exclusions", "target_authority"})
+                    unknown = await client.call_tool("describe_node_type", {"node_type": "missing.node"})
+                    assert not unknown.is_error
+                    assert unknown.structured_content == {"availability": "unavailable", "node_type": "missing.node"}
                     dataset = await client.call_tool("describe_dataset", {"dataset_id": handle})
                     assert not dataset.is_error and dataset.structured_content["structured"]["shape"] == [3, 4]
                     summary = await client.call_tool("inspect_workflow", {"workflow_id": workflow.id})
