@@ -70,7 +70,7 @@ it("correlates the real store's response, application and authorized clearing wi
   expect(JSON.stringify(trace)).not.toContain("not-for-diagnostics");
   const execute = vi.mocked(api.post).mock.calls.find(([url]) => url.endsWith("/execute"))!;
   expect(Object.keys(execute[1] as object).sort()).toEqual(["expected_definition", "initial_data"]);
-  expect(Object.keys(execute[2]!.headers!)).toEqual(["Idempotency-Key"]);
+  expect(Object.keys(execute[2]!.headers!)).toEqual(["Idempotency-Key", "X-Spectra-Run-Channel"]);
 });
 it("distinguishes a rejected transport from application failure without logging exception text", async () => {
   const store = setup(); const held = pendingResponse(); const pending = store.executeWorkflow().catch(e => e);
