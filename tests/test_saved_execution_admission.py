@@ -193,6 +193,31 @@ async def test_collection_run_matches_admitted_execution(test_session, test_user
         assert ui_receipt.snapshot_digest == tool_receipt.snapshot_digest
 
 
+async def test_live_input_run_retains_an_explicitly_partial_receipt(test_session, test_user, saved, monkeypatch):
+    from spectra_sherpa.app.services import dataset_source_resolver, frozen_workflow_sources
+
+    workflow_id, _ = saved
+    session_factory = async_sessionmaker(test_session.bind, expire_on_commit=False)
+    monkeypatch.setattr(dataset_source_resolver, "async_session", session_factory)
+    monkeypatch.setattr(frozen_workflow_sources, "_MAX_BYTES", 4)
+    request = WorkflowExecuteRequest(node_id="source")
+    async with session_factory() as session:
+        ui = await execute_workflow(workflow_id, request, session, test_user, None, run_channel="ui")
+    async with session_factory() as session:
+        api = await execute_workflow(workflow_id, request, session, test_user, None)
+    async with session_factory() as session:
+        ui_receipt = await session.get(ExecutionRunSnapshot, ui.run_id)
+        api_receipt = await session.get(ExecutionRunSnapshot, api.run_id)
+
+    assert ui.results["source"]["default"]["data"] == api.results["source"]["default"]["data"]
+    assert (ui_receipt.started_via, api_receipt.started_via) == ("ui", "api")
+    assert ui_receipt.snapshot_digest == api_receipt.snapshot_digest
+    snapshot = ExecutionSnapshot.model_validate(ui_receipt.snapshot)
+    assert snapshot.uncaptured_inputs == ("live_input",)
+    assert snapshot.digest() == ui_receipt.snapshot_digest
+    assert [item.name for item in snapshot.input_identities] == ["request/execution_scope"]
+
+
 async def test_unkeyed_cancellation_does_not_leave_a_run(test_session, test_user, saved, monkeypatch):
     from spectra_sherpa.app.services.dag import DAGExecutor
 

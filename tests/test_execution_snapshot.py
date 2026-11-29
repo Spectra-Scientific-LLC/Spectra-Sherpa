@@ -92,7 +92,7 @@ async def test_run_snapshot_can_be_replayed_but_cannot_be_rebound(test_session, 
     original = receipt("ui", **scope)
     retained = await retain_execution_snapshot(test_session, row, original)
     assert await retain_execution_snapshot(test_session, row, original) == retained
-    assert retained.snapshot == original.snapshot.model_dump(mode="json")
+    assert retained.snapshot == original.snapshot.canonical_payload()
     assert retained.snapshot_digest == original.snapshot.digest()
     assert retained.started_via == "ui"
     with pytest.raises(ValueError, match="cannot change"):

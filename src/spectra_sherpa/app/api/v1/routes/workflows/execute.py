@@ -66,6 +66,7 @@ from spectra_sherpa.app.services.execution_snapshot import (
     retain_execution_snapshot,
 )
 from spectra_sherpa.app.services.frozen_workflow_sources import (
+    FrozenWorkflowSources,
     can_freeze_workflow_sources,
     freeze_workflow_sources,
 )
@@ -99,6 +100,7 @@ from ._helpers import (
     _compact_results_for_run_history,
     _raise_execution_persistence_error,
     _reserve_run,
+    _sanitize_json,
     _validate_edge_refs,
     contains_run_history_truncation,
     finalize_orphan_reservation_if_running,
@@ -716,7 +718,7 @@ async def execute_workflow(
     run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ) -> WorkflowExecuteResponse:
     # This caller-reported channel is for provenance only.
-    started_via = "ui" if run_channel == "ui" else "api"
+    started_via: RunStartChannel = "ui" if run_channel == "ui" else "api"
     return await execute_saved_workflow(
         workflow_id, payload, session, current_user, idempotency_key, started_via=started_via
     )
@@ -1038,16 +1040,16 @@ async def _execute_saved_workflow(
         if reserved is None:
             raise RuntimeError("Canonical run reservation was not created")
         has_model_loader = any(node.node_type in MODEL_LOAD_NODE_TYPES for node in workflow.nodes)
-        if captured_models is not None or not has_model_loader:
-            # Admission hooks receive mutable copies. Only the authorities used
-            # by the executor can furnish the retained scientific identity.
-            receipt = captured_workflow_receipt(
-                canonical,
-                workflow_version_id=wf_version_id,
-                started_via=started_via,
-                models=captured_models,
-            )
-            await retain_execution_snapshot(session, reserved, receipt)
+        # Admission hooks receive mutable copies. Only the authorities used
+        # by the executor can furnish the retained scientific identity.
+        receipt = captured_workflow_receipt(
+            canonical,
+            workflow_version_id=wf_version_id,
+            started_via=started_via,
+            models=captured_models,
+            uncaptured_inputs=("model_artifact",) if has_model_loader and captured_models is None else (),
+        )
+        await retain_execution_snapshot(session, reserved, receipt)
         admitted_run_id = reserved.id
         await admission.bind_run(session, run_id=admitted_run_id)
         if session.get_transaction() is not admission_transaction:
@@ -1357,11 +1359,17 @@ async def _execute_saved_workflow(
                 workflow.edges,
                 canonical_artifact_read_grant.application_integrity_hash,
             )
+        request_scope: dict[str, Any] = {}
+        if payload.node_id is not None:
+            request_scope["target_node"] = payload.node_id
+        if payload.initial_data:
+            request_scope["overrides"] = _sanitize_json(payload.initial_data)
+        if batch_binding is not None:
+            request_scope["batch"] = _sanitize_json(batch_binding.metadata)
         if (
             admission is None
             and batch_binding is None
             and not payload.initial_data
-            and not payload.node_id
             and not preloaded_datasets
             and canonical_artifact_read_grant is None
             and not pack_binding.nodes
@@ -1388,8 +1396,21 @@ async def _execute_saved_workflow(
                 logger.debug("Exact execution sources unavailable for workflow %s", workflow_id, exc_info=True)
             else:
                 execution_snapshot = captured_workflow_receipt(
-                    captured_execution(frozen_sources), workflow_version_id=wf_version_id, started_via=started_via
+                    captured_execution(frozen_sources),
+                    workflow_version_id=wf_version_id,
+                    started_via=started_via,
+                    request_scope=request_scope,
                 )
+        if admission is None and execution_snapshot is None:
+            # Persist the graph and request identity for existing live-input
+            # paths. Their receipt explicitly records the missing authority.
+            execution_snapshot = captured_workflow_receipt(
+                captured_execution(FrozenWorkflowSources({}, {}, {})),
+                workflow_version_id=wf_version_id,
+                started_via=started_via,
+                request_scope=request_scope,
+                uncaptured_inputs=("live_input",),
+            )
         # ISO 17025 audit (Phase 1d): record workflow.run.started in its own
         # transaction so the started event survives even if the execution
         # session rolls back. No-op when audit_enabled is False. Failure of

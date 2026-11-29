@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 RunStartChannel = Literal["ui", "api", "mcp", "scheduler"]
+UncapturedInput = Literal["live_input", "model_artifact"]
 
 
 class ExecutionInputIdentity(BaseModel):
@@ -45,9 +46,15 @@ class ExecutionSnapshot(BaseModel):
     selection_revisions_digest: Digest
     review_provenance_digest: Digest
     input_identities: tuple[ExecutionInputIdentity, ...]
+    uncaptured_inputs: tuple[UncapturedInput, ...] = ()
+
+    def canonical_payload(self) -> dict[str, Any]:
+        # Receipts with complete capture keep their existing wire identity.
+        exclude = {"uncaptured_inputs"} if not self.uncaptured_inputs else None
+        return self.model_dump(mode="json", exclude=exclude)
 
     def digest(self) -> str:
-        return content_digest(self.model_dump(mode="json"))
+        return content_digest(self.canonical_payload())
 
 
 class RunSnapshotReceipt(BaseModel):
@@ -70,6 +77,7 @@ def build_execution_snapshot(
     selection_revisions: list[dict[str, Any]],
     review_provenance: Mapping[str, Any],
     input_digests: Mapping[str, str],
+    uncaptured_inputs: tuple[UncapturedInput, ...] = (),
 ) -> ExecutionSnapshot:
     """Build from already resolved authorities, without retaining raw input values."""
 
@@ -82,6 +90,7 @@ def build_execution_snapshot(
         parameters_digest=content_digest(dict(parameters)),
         selection_revisions_digest=content_digest(selection_revisions),
         review_provenance_digest=content_digest(dict(review_provenance)),
+        uncaptured_inputs=uncaptured_inputs,
         input_identities=tuple(
             ExecutionInputIdentity(name=name, digest=digest) for name, digest in sorted(input_digests.items())
         ),
@@ -104,7 +113,7 @@ async def retain_execution_snapshot(
         raise ValueError("Execution snapshot belongs to another run scope")
     if run.id is None:
         await session.flush([run])
-    projection = identity.model_dump(mode="json")
+    projection = identity.canonical_payload()
     digest = identity.digest()
     existing = await session.get(ExecutionRunSnapshot, run.id)
     if existing is not None:
@@ -132,8 +141,12 @@ def captured_workflow_receipt(
     workflow_version_id: int | None,
     started_via: RunStartChannel,
     models: CapturedModelArtifacts | None = None,
+    request_scope: Mapping[str, Any] | None = None,
+    uncaptured_inputs: tuple[UncapturedInput, ...] = (),
 ) -> RunSnapshotReceipt:
     input_digests = captured.sources.execution_input_digests()
+    if request_scope:
+        input_digests["request/execution_scope"] = content_digest(dict(request_scope))
     if models is not None:
         for model in models.artifacts:
             input_digests[f"model/{model.artifact_uid}"] = content_digest(
@@ -154,5 +167,6 @@ def captured_workflow_receipt(
         selection_revisions=captured.selection_revisions,
         review_provenance=captured.review_provenance,
         input_digests=input_digests,
+        uncaptured_inputs=uncaptured_inputs,
     )
     return RunSnapshotReceipt(snapshot=snapshot, started_via=started_via)
