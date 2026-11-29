@@ -59,6 +59,7 @@ from spectra_sherpa.app.services.dag.pack_execution_access import PackExecutionD
 from spectra_sherpa.app.services.dag.presentation_contract import describe_executed_presentations
 from spectra_sherpa.app.services.dag.scientific_values import describe_node_outputs
 from spectra_sherpa.app.services.dag.workflow_preflight import WorkflowPreflight, preflight_workflow
+from spectra_sherpa.app.services.dataset_access import DatasetAccessError
 from spectra_sherpa.app.services.execution_snapshot import (
     RunStartChannel,
     captured_workflow_receipt,
@@ -1368,8 +1369,18 @@ async def _execute_saved_workflow(
         ):
             try:
                 frozen_sources = await sources_stack.enter_async_context(
-                    freeze_workflow_sources(session, nodes=execution_nodes, actor_id=user_id, project_id=wf_project_id)
+                    freeze_workflow_sources(
+                        session,
+                        nodes=execution_nodes,
+                        actor_id=user_id,
+                        project_id=wf_project_id,
+                        # Ordinary file loading lets the node select its native
+                        # asset. A registered projection has separate authority.
+                        capture_registered_references=False,
+                    )
                 )
+            except DatasetAccessError as exc:
+                raise HTTPException(404, str(exc)) from exc
             except (OSError, ValueError):
                 # Legacy desktop workflows can exceed the exact-capture budget
                 # or use live sidecar recovery. Preserve those runs without an
@@ -1530,27 +1541,12 @@ async def _execute_saved_workflow(
                 pass  # Never let broadcast failure affect execution
 
         await require_scientific_access(session, user_id, wf_project_id, "execute")
-        if execution_snapshot is not None:
-            if reservation_id is None:
-                reserved = await _reserve_run(
-                    session,
-                    workflow_id=workflow_id,
-                    workflow_name=wf_name,
-                    user_id=user_id,
-                    project_id=wf_project_id,
-                    wf_version_id=wf_version_id,
-                    integrity_hash=wf_integrity_hash,
-                    idempotency_key=None,
-                    params_snapshot=wf_params_snapshot,
-                    commit=False,
-                )
-            else:
-                reserved = await session.get(ExecutionRun, reservation_id)
+        if execution_snapshot is not None and reservation_id is not None:
+            reserved = await session.get(ExecutionRun, reservation_id)
             if reserved is None:
                 raise RuntimeError("Canonical run reservation is unavailable")
             await retain_execution_snapshot(session, reserved, execution_snapshot)
             await session.commit()
-            reservation_id = reserved.id
         # Execute
         execution_timeout = max(1, int(settings.max_job_duration_sec))
         timeout_ctx = asyncio.timeout(execution_timeout)

@@ -580,14 +580,14 @@ async def _reserve_run(
     project_id: int | None,
     wf_version_id: int | None,
     integrity_hash: str | None,
-    idempotency_key: str | None,
+    idempotency_key: str,
     params_snapshot: dict[str, Any] | None,
     workflow_name: str | None = None,
     source_metadata: dict[str, Any] | None = None,
     source_type: str = "auto",
     commit: bool = True,
 ) -> ExecutionRun | None:
-    """Insert a placeholder ExecutionRun and claim its key when supplied.
+    """Claim an Idempotency-Key by inserting a placeholder ExecutionRun.
 
     The reservation row is committed immediately on the caller's session
     so:

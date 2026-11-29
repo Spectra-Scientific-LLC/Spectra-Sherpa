@@ -102,9 +102,11 @@ class FrozenWorkflowSources:
         raise ValueError("Library sources are outside the admitted snapshot")
 
 
-def _capture_file(record, root, remaining, reference_remaining):
+def _capture_file(record, root, remaining, reference_remaining, capture_registered_references):
     path = _experiment_path(record.experiment_id, record.file_path)
     reference = read_registered_reference_sidecar(path)
+    if reference is not None and not capture_registered_references:
+        raise ValueError("Registered projection requires explicit execution admission")
     prepared = load_prepared_data_overrides_strict(file_path=str(path)).to_sidecar_dict()
     destination = root / str(record.id) / path.name
     destination.parent.mkdir()
@@ -171,7 +173,7 @@ def can_freeze_workflow_sources(nodes) -> bool:
 
 
 @asynccontextmanager
-async def freeze_workflow_sources(session, *, nodes, actor_id, project_id):
+async def freeze_workflow_sources(session, *, nodes, actor_id, project_id, capture_registered_references=True):
     """Capture exact file/collection bindings; caller owns admission transaction.
 
     Live access is checked before reading. The eventual caller must compare the
@@ -230,6 +232,7 @@ async def freeze_workflow_sources(session, *, nodes, actor_id, project_id):
                         root,
                         _MAX_BYTES - total,
                         _MAX_DECODED_REFERENCE_BYTES - total_reference_bytes,
+                        capture_registered_references,
                     )
                     total += files[key].size_bytes
                     total_reference_bytes += reference_size

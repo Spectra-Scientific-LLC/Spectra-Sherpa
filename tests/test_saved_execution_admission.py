@@ -1,5 +1,6 @@
 """Admission records and the canonical run share one snapshot transaction."""
 
+import asyncio
 import hashlib
 import json
 
@@ -126,6 +127,106 @@ async def test_same_workflow_receipt_across_ui_api_and_mcp(test_session, test_us
     assert ui_receipt.snapshot_digest == api_receipt.snapshot_digest == mcp_receipt.snapshot_digest
     assert changed_receipt.snapshot_digest != api_receipt.snapshot_digest
     assert all(result.status == "completed" for result in (ui, api, mcp, changed))
+    assert all(result.results["source"]["default"]["data"] == [[1, 2, 3], [4, 5, 6]] for result in (ui, api, mcp))
+    assert changed.results["source"]["default"]["data"] == [[90, 80, 70], [60, 50, 40]]
+
+
+async def test_collection_run_matches_admitted_execution(test_session, test_user, saved, source):  # noqa: F811
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.services.dag.nodes.data.loaders import ExperimentDatasetReader
+    from spectra_sherpa.app.services.frozen_workflow_sources import freeze_workflow_sources
+
+    workflow_id, _ = saved
+    file_node, _ = source
+    params = {
+        "experiment_id": file_node.parameters["experiment_id"],
+        "stage": "raw",
+        "selected_file_ids": [str(file_node.parameters["file_id"])],
+    }
+    collection = SimpleNamespace(node_type="data.collection_load", parameters=params)
+    async with freeze_workflow_sources(
+        test_session, nodes=[collection], actor_id=test_user.id, project_id=None
+    ) as data:
+        result = await ExperimentDatasetReader(
+            "source", {**params, "dataset_id": params["experiment_id"]}, source_resolver=data
+        ).execute()
+    params["source_manifest_sha256"] = result["default"].meta["source_collection"]["manifest_digest"]
+    stored = await test_session.scalar(select(WorkflowNode).where(WorkflowNode.workflow_id == workflow_id))
+    stored.node_type = collection.node_type
+    stored.parameters = params
+    await test_session.commit()
+
+    class CollectionAdmission:
+        async def lock_authority(self, session, **kwargs):
+            pass
+
+        async def admit(self, session, snapshot):
+            pass
+
+        async def bind_run(self, session, **kwargs):
+            pass
+
+        async def verify_current(self, session):
+            pass
+
+    session_factory = async_sessionmaker(test_session.bind, expire_on_commit=False)
+    async with session_factory() as session:
+        ui = await execute_workflow(
+            workflow_id, WorkflowExecuteRequest(), session, test_user, "collection_ui", run_channel="ui"
+        )
+    async with session_factory() as session:
+        tool = await execute_saved_workflow(
+            workflow_id,
+            WorkflowExecuteRequest(),
+            session,
+            test_user,
+            "collection_tool",
+            admission=CollectionAdmission(),
+            started_via="mcp",
+        )
+    assert ui.status == tool.status == "completed"
+    assert ui.results["source"]["default"]["data"] == tool.results["source"]["default"]["data"]
+    async with session_factory() as session:
+        ui_receipt = await session.get(ExecutionRunSnapshot, ui.run_id)
+        tool_receipt = await session.get(ExecutionRunSnapshot, tool.run_id)
+        assert ui_receipt.snapshot_digest == tool_receipt.snapshot_digest
+
+
+async def test_unkeyed_cancellation_does_not_leave_a_run(test_session, test_user, saved, monkeypatch):
+    from spectra_sherpa.app.services.dag import DAGExecutor
+
+    async def cancelled(*args, **kwargs):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(DAGExecutor, "execute", cancelled)
+    session_factory = async_sessionmaker(test_session.bind, expire_on_commit=False)
+    workflow_id, _ = saved
+    async with session_factory() as session:
+        with pytest.raises(asyncio.CancelledError):
+            await execute_workflow(workflow_id, WorkflowExecuteRequest(), session, test_user, None)
+    async with session_factory() as session:
+        assert await session.scalar(select(ExecutionRun).where(ExecutionRun.workflow_id == workflow_id)) is None
+
+
+async def test_capture_access_race_refuses_and_settles_key(test_session, test_user, saved, monkeypatch):
+    from spectra_sherpa.app.services import frozen_workflow_sources
+    from spectra_sherpa.app.services.dataset_access import DatasetAccessError
+
+    async def missing(*args, **kwargs):
+        raise DatasetAccessError("Dataset not found in this project")
+
+    monkeypatch.setattr(frozen_workflow_sources, "require_experiment_access", missing)
+    session_factory = async_sessionmaker(test_session.bind, expire_on_commit=False)
+    workflow_id, _ = saved
+    async with session_factory() as session:
+        with pytest.raises(HTTPException) as error:
+            await execute_workflow(workflow_id, WorkflowExecuteRequest(), session, test_user, "capture_race")
+        assert error.value.status_code == 404
+    async with session_factory() as session:
+        run = await session.scalar(select(ExecutionRun).where(ExecutionRun.workflow_id == workflow_id))
+        assert run.status == "error"
+        assert await session.get(ExecutionRunSnapshot, run.id) is None
 
 
 @pytest.mark.parametrize("fail", [False, True])
