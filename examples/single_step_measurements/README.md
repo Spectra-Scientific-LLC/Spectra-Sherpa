@@ -36,6 +36,11 @@ form the development population. Inspect training fit, grouped development
 cross-validation and held-out results separately. The test journey uses the
 production PLS template with that explicit grouped split.
 
+For the one-wafer case, an exploratory PLS fit can use a manually declared
+component count without a held-out split. Its calibration comparison describes
+the fitted observations; grouped development CV is unavailable with one
+independent wafer, and no unseen-wafer claim is available.
+
 For a stricter lot-level design, explicitly select `lot_id` as the specimen
 column when preparing the source, and choose a validation design that holds
 complete lots together. Four independent sites do not become four independent

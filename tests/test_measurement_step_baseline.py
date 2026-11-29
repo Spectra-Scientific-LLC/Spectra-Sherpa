@@ -168,6 +168,30 @@ def test_one_wafer_is_importable_but_cannot_acquire_an_unseen_wafer_claim(tmp_pa
     assert source.n_samples == 4
     with pytest.raises(ValueError, match="Only one independent specimen_id"):
         runtime.execute_workflow(baseline_workflow(["wafer-001"]), deployment_inputs={"measurements": source})
+    exploratory = workflow.workflow_spec(
+        nodes=[
+            {
+                "node_id": "source",
+                "node_type": "deploy.input",
+                "parameters": {
+                    "stream_name": "measurements",
+                    "schema_version": deployment.DEPLOYMENT_INPUT_SCHEMA,
+                },
+            },
+            {
+                "node_id": "fit",
+                "node_type": "model.fitted_pls",
+                "parameters": {
+                    "n_components": 1,
+                    "component_fit_mode": "manual",
+                },
+            },
+        ],
+        edges=[{"from_node_id": "source", "to_node_id": "fit"}],
+    )
+    fitted = runtime.execute_workflow(exploratory, deployment_inputs={"measurements": source})
+    assert fitted.output("fit", "calibration_comparison")["metadata"]["role"] == "calibration"
+    assert fitted.output("fit", "component_curve")["cross_validation"]["status"] == "unavailable"
 
 
 def test_import_provenance_never_launders_unknown_upstream_preprocessing(tmp_path):
