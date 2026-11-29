@@ -132,6 +132,8 @@ async def qualify(root: Path) -> dict:
                     assert {tool.name for tool in catalog.tools} == {
                         "list_node_types",
                         "describe_node_type",
+                        "list_templates",
+                        "get_template",
                         "describe_dataset",
                         "inspect_workflow",
                         "list_runs",
@@ -146,6 +148,13 @@ async def qualify(root: Path) -> dict:
                     detail = await client.call_tool("describe_node_type", {"node_type": "model.pca"})
                     assert not detail.is_error and detail.structured_content["availability"] == "available"
                     assert detail.structured_content["lifecycle_kind"]
+                    page = await client.call_tool("list_templates", {"limit": 1})
+                    assert not page.is_error and page.structured_content["items"]
+                    starter = page.structured_content["items"][0]
+                    template = await client.call_tool(
+                        "get_template", {"slug": starter["slug"], "template_digest": starter["template_digest"]}
+                    )
+                    assert not template.is_error and template.structured_content["availability"] == "available"
                     for operation in ("run_workflow", "save_workflow", "export_run", "apply_model"):
                         refused = await client.call_tool(operation, {})
                         assert refused.is_error
