@@ -16,6 +16,8 @@ from spectra_sherpa.app.types import type_registry
 from spectra_sherpa.core.contract_compatibility import (
     _BOARD_RESPONSE_UNIT_PREDECESSORS,
     _PACK_RETENTION_APPLICATION_PREDECESSORS,
+    _v075_import_bindings,
+    _v075_saved_state_compatibilities,
     inspection_predecessor_catalog,
     pack_retention_inspection_registration,
     previous_board_inspection_reader,
@@ -95,12 +97,24 @@ def test_exact_contract_changes_preserve_all_scientific_declarations():
         }
 
 
-@pytest.mark.parametrize("entry", (*_PACK_RETENTION_APPLICATION_PREDECESSORS, *_BOARD_RESPONSE_UNIT_PREDECESSORS))
+@pytest.mark.parametrize(
+    "entry",
+    (
+        *_PACK_RETENTION_APPLICATION_PREDECESSORS,
+        *_BOARD_RESPONSE_UNIT_PREDECESSORS,
+        *_v075_saved_state_compatibilities(),
+    ),
+)
 def test_direct_readers_are_closed_and_directional(entry):
     current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()
     expected = (
         previous_board_inspection_reader(current) if entry in _PACK_RETENTION_APPLICATION_PREDECESSORS else current
     )
+    if entry in _BOARD_RESPONSE_UNIT_PREDECESSORS:
+        imported = _v075_import_bindings()["readers"].get(entry.operation_id)
+        if imported is not None:
+            assert current.digest == imported["consumer_digest"]
+            expected = NodeExecutionContract.from_dict(imported["previous"]["payload"])
     assert expected.digest == entry.consumer_digest
     args = dict(operation_id=entry.operation_id, serializer=entry.serializer)
     assert saved_state_predecessor_is_compatible(entry.predecessor_digest, entry.consumer_digest, **args)

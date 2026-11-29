@@ -163,11 +163,22 @@ def bind_sample_table_supervision(
     source_collection = dataset.meta.get("source_collection")
     if not isinstance(source_collection, Mapping):
         raise ValueError("sample-table supervision requires the exact source-collection identity")
+    if "collection_definition_sha256" not in source_collection:
+        raise ValueError("sample-table supervision requires an explicit collection-definition identity")
+    if source_collection["collection_definition_sha256"] is None:
+        # Ordinary uploaded portable datasets have source custody without a
+        # separate collection-definition file. Re-admit that canonical identity;
+        # never fabricate a definition digest or waive the source-file binding.
+        from spectra_sherpa.app.lib.collection_definition import scientific_collection_identity
+
+        ordinary_identity = scientific_collection_identity(source_collection, None)
+        if any(source_collection.get(key) != value for key, value in ordinary_identity.items()):
+            raise ValueError("sample-table supervision source-collection identity is inconsistent")
     source_identities = {
         key: _require_digest(
             source_collection.get("manifest_digest" if key == "source_manifest_sha256" else key),
             field=key,
-            optional=False,
+            optional=key == "collection_definition_sha256",
         )
         for key in _SHA256_KEYS
     }

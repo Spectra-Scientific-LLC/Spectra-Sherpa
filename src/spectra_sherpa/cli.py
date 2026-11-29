@@ -20,6 +20,7 @@ import threading
 import time
 import webbrowser
 from collections.abc import Callable
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
@@ -478,6 +479,20 @@ def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] |
     )
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
+    measurements_parser = subparsers.add_parser(
+        "prepare-measurements", help="Join single-step measurements and references into a portable dataset"
+    )
+    measurements_parser.add_argument("--spectra", required=True, help="Target-free canonical spectral dataset")
+    measurements_parser.add_argument("--measurements", required=True, help="Measurement metadata CSV")
+    measurements_parser.add_argument("--references", required=True, help="Separate reference-response CSV")
+    measurements_parser.add_argument("--measurement-column", required=True)
+    measurements_parser.add_argument("--specimen-column", required=True)
+    measurements_parser.add_argument("--step-column", required=True)
+    measurements_parser.add_argument("--step", required=True, help="Exact selected measurement-step value")
+    measurements_parser.add_argument("--target", required=True)
+    measurements_parser.add_argument("--target-units", required=True)
+    measurements_parser.add_argument("--annotation", action="append", default=[], help="Metadata column to retain")
+    measurements_parser.add_argument("--output", required=True, help="New portable dataset JSON path")
     mcp_parser = subparsers.add_parser("mcp", help="Serve read-only inspection over stdio (requires the mcp extra)")
     mcp_parser.add_argument("--workbench-url", default="http://127.0.0.1:8000")
     mcp_parser.add_argument("--project-id", type=int, required=True)
@@ -590,6 +605,47 @@ def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] |
     )
 
     args = parser.parse_args(argv)
+
+    if args.command == "prepare-measurements":
+        from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+        from spectra_sherpa.app.lib.io import load_canonical_file_as_sherpa
+        from spectra_sherpa.app.services.measurement_import import (
+            prepare_measurement_import,
+            read_measurement_table_snapshot,
+        )
+
+        output = Path(args.output).expanduser()
+        try:
+            measurements, measurements_sha256 = read_measurement_table_snapshot(Path(args.measurements).expanduser())
+            references, references_sha256 = read_measurement_table_snapshot(Path(args.references).expanduser())
+            prepared = prepare_measurement_import(
+                load_canonical_file_as_sherpa(Path(args.spectra).expanduser()),
+                measurements,
+                references,
+                measurement_column=args.measurement_column,
+                specimen_column=args.specimen_column,
+                step_column=args.step_column,
+                selected_step=args.step,
+                target_column=args.target,
+                target_units=args.target_units,
+                annotation_columns=args.annotation,
+            )
+            prepared.provenance.append(
+                op_id="import.measurements",
+                parameters={
+                    "measurements_file_sha256": measurements_sha256,
+                    "references_file_sha256": references_sha256,
+                },
+                input_shape=tuple(prepared.shape),
+                output_shape=tuple(prepared.shape),
+            )
+            artifact = build_export_artifact(prepared, filename=output.name, format="json")
+            with output.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(str(artifact["content"]))
+        except (ValueError, OSError) as exc:
+            raise SystemExit(f"Measurement import refused: {exc}") from exc
+        print(f"Prepared {prepared.n_samples} measurements: {output}")
+        return
 
     if args.command == "nodes":
         from spectra_sherpa.app.services.custom_nodes import check_source

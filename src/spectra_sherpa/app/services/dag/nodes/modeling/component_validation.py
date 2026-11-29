@@ -29,6 +29,7 @@ KNOWN_IMPORT_OPERATIONS = frozenset(
         "import.matlab_dso",
         "import.matlab_process_log",
         "import.registered_reference",
+        "import.measurements",  # Exact row joins/annotation mapping; no learned transform.
         WORKFLOW_POPULATION_OPERATION,
     }
 )

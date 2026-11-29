@@ -92,15 +92,21 @@ def test_pairs_are_directional_exact_and_serializer_scoped(entry):
 
 def test_current_contract_and_state_custody_are_exact_with_reviewed_later_consumers():
     current = node_registry.get_metadata("classification.plsda").resolved_execution_contract()
-    assert current.digest == "8409cc148280932c5dfbde40f68477b834aceb92f268acc682b23162b9d6a9e2"
+    assert current.digest == "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42"
     assert current.payload["fitted_state_serializer"] == SERIALIZER
-    for digest in (OLD, DIAGNOSTIC_CONSUMER, CURRENT, current.digest):
+    for digest in (
+        OLD,
+        DIAGNOSTIC_CONSUMER,
+        CURRENT,
+        "8409cc148280932c5dfbde40f68477b834aceb92f268acc682b23162b9d6a9e2",
+        current.digest,
+    ):
         assert fitted_state_custody_capability(SERIALIZER, digest).custody_class == DATA_FREE_APPLICATION_STATE
     for serializer, digest in ((SERIALIZER, "f" * 64), ("spectrasherpa.sherpa-plsda-state/4", DIAGNOSTIC_CONSUMER)):
         with pytest.raises(FittedStateCustodyError):
             fitted_state_custody_capability(serializer, digest)
     for operation, digest in {
         "classification.apply_plsda": "7119b21c01593405c2cd90227beffb65d72285841ebb4ac59aa181617c5560c8",
-        "diagnostics.plsda_permutation": "7b903722a01c8466003fccc48799a41a76c39e4874152a1a83244e0abe86a5c5",
+        "diagnostics.plsda_permutation": "e21a3b56a458528d55108bdc516932047737371ac05479a364616c802d87479e",
     }.items():
         assert node_registry.get_metadata(operation).resolved_execution_contract().digest == digest

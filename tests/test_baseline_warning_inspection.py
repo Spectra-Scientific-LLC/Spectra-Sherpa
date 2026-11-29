@@ -22,7 +22,8 @@ OPERATION = "baseline.penalized_ls"
 PROFILE = "61b569f87ff357307444ec60e1f8adbf1f6a3e0e1555408e73d6756f6ed919ed"
 OLD = "3572299978c258b77523d201247340fc62dce738c2feff9357583016f37574c1"
 OLDEST = "b3b824ef38585a9f7e1e673f2369f03c3d2e4900028168f79948aa35592095da"
-NEW = "6d0ba8461fa1aba633e96a9def01514785bff4f68bc6f90091116f3c944ad599"
+PREVIOUS_LIVE = "6d0ba8461fa1aba633e96a9def01514785bff4f68bc6f90091116f3c944ad599"
+NEW = "24984342a3d341e4624a9196c4d6601edde1962d9a1ba395238c1affcebad86c"
 PROFILES = (
     PROFILE,
     "d82af6a5a5b9922b1c57531d3ce9d121ad6e7c6f80ee3dc6bb24119f6b2f24c9",
@@ -85,7 +86,7 @@ def test_deployed_graph_reconstructs_read_only_and_cannot_execute():
         validation_graph_from_dict(graph.as_dict())
 
 
-@pytest.mark.parametrize("digest", [NEW, OLDEST, "f" * 64])
+@pytest.mark.parametrize("digest", [NEW, PREVIOUS_LIVE, OLDEST, "f" * 64])
 def test_deployed_profile_refuses_other_baseline_identities(digest):
     with pytest.raises(ValidationGraphError):
         HistoricalReconstructionContext(PROFILE).contract(OPERATION, digest)
