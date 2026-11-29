@@ -126,14 +126,13 @@ async def retain_execution_snapshot(
     return row
 
 
-async def retain_captured_workflow_snapshot(
-    session: AsyncSession,
-    run: ExecutionRun,
+def captured_workflow_receipt(
     captured: SavedExecutionSnapshot,
     *,
+    workflow_version_id: int | None,
     started_via: RunStartChannel,
-    models: CapturedModelArtifacts | None,
-) -> ExecutionRunSnapshot:
+    models: CapturedModelArtifacts | None = None,
+) -> RunSnapshotReceipt:
     input_digests = captured.sources.execution_input_digests()
     if models is not None:
         for model in models.artifacts:
@@ -147,11 +146,13 @@ async def retain_captured_workflow_snapshot(
         actor_id=captured.actor_id,
         project_id=captured.project_id,
         workflow_id=captured.workflow_id,
-        workflow_version_id=run.workflow_version_id,
-        definition=captured.definition,
+        workflow_version_id=workflow_version_id,
+        # Older workflows can lack the cached graph hash. The full definition
+        # carries its own digest regardless of whether the caller verifies the cache.
+        definition={key: value for key, value in captured.definition.items() if key != "integrity_hash"},
         parameters=captured.params,
         selection_revisions=captured.selection_revisions,
         review_provenance=captured.review_provenance,
         input_digests=input_digests,
     )
-    return await retain_execution_snapshot(session, run, RunSnapshotReceipt(snapshot=snapshot, started_via=started_via))
+    return RunSnapshotReceipt(snapshot=snapshot, started_via=started_via)

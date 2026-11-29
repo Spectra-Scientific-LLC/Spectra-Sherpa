@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from spectra_sherpa.app.api.v1.routes.workflows.execute import execute_saved_workflow
+from spectra_sherpa.app.api.v1.routes.workflows.execute import execute_saved_workflow, execute_workflow
 from spectra_sherpa.app.contracts import saved_workflow_access
 from spectra_sherpa.app.contracts.scientific_access import ScientificAccessDenied
 from spectra_sherpa.app.models.execution_run import ExecutionRun, ExecutionRunSnapshot
@@ -90,6 +90,44 @@ async def saved(test_session, test_user, source):  # noqa: F811
     return workflow.id, path
 
 
+async def test_same_workflow_receipt_across_ui_api_and_mcp(test_session, test_user, saved, source):  # noqa: F811
+    workflow_id, path = saved
+    node, _ = source
+    request = WorkflowExecuteRequest(
+        expected_definition={
+            "nodes": [{"node_id": "source", "node_type": node.node_type, "parameters": node.parameters}],
+            "edges": [],
+        }
+    )
+    session_factory = async_sessionmaker(test_session.bind, expire_on_commit=False)
+    async with session_factory() as session:
+        ui = await execute_workflow(workflow_id, request, session, test_user, "common_receipt_ui", run_channel="ui")
+    async with session_factory() as session:
+        api = await execute_workflow(workflow_id, WorkflowExecuteRequest(), session, test_user, None)
+    async with session_factory() as session:
+        mcp = await execute_saved_workflow(
+            workflow_id,
+            WorkflowExecuteRequest(),
+            session,
+            test_user,
+            "common_receipt_mcp",
+            admission=Admission(path),
+            started_via="mcp",
+        )
+    async with session_factory() as session:
+        changed = await execute_workflow(workflow_id, WorkflowExecuteRequest(), session, test_user, None)
+    async with session_factory() as session:
+        ui_receipt = await session.get(ExecutionRunSnapshot, ui.run_id)
+        api_receipt = await session.get(ExecutionRunSnapshot, api.run_id)
+        mcp_receipt = await session.get(ExecutionRunSnapshot, mcp.run_id)
+        changed_receipt = await session.get(ExecutionRunSnapshot, changed.run_id)
+
+    assert [r.started_via for r in (ui_receipt, api_receipt, mcp_receipt)] == ["ui", "api", "mcp"]
+    assert ui_receipt.snapshot_digest == api_receipt.snapshot_digest == mcp_receipt.snapshot_digest
+    assert changed_receipt.snapshot_digest != api_receipt.snapshot_digest
+    assert all(result.status == "completed" for result in (ui, api, mcp, changed))
+
+
 @pytest.mark.parametrize("fail", [False, True])
 async def test_atomic_marker_and_canonical_run(test_session, test_user, saved, fail):
     workflow_id, path = saved
@@ -131,7 +169,11 @@ async def test_atomic_marker_and_canonical_run(test_session, test_user, saved, f
             from spectra_sherpa.app.services.dag.proposal_contract import content_digest
 
             assert snapshot.definition_digest == content_digest(
-                {key: value for key, value in admission.snapshot.definition.items() if key != "transport_note"}
+                {
+                    key: value
+                    for key, value in admission.snapshot.definition.items()
+                    if key not in {"transport_note", "integrity_hash"}
+                }
             )
             assert len(snapshot.input_identities) == 1
             result = runs[0].results_summary["source"]["default"]

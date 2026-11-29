@@ -19597,6 +19597,7 @@ export interface operations {
             query?: never;
             header?: {
                 "Idempotency-Key"?: string | null;
+                "X-Spectra-Run-Channel"?: string | null;
             };
             path: {
                 workflow_id: number;

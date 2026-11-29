@@ -151,6 +151,25 @@ def _capture_file(record, root, remaining, reference_remaining):
     return replace(captured, preloaded_dataset=dataset, preloaded_asset_id=projection.selected_asset_id), decoded_size
 
 
+def can_freeze_workflow_sources(nodes) -> bool:
+    """Whether a saved graph uses the supported closed experiment resolver."""
+    source_types = {"data.file_load", "data.collection_load"}
+    from spectra_sherpa.app.contracts.scientific_access import QUALIFIED_SCIENTIFIC_NODES
+    from spectra_sherpa.app.services.workflow_access import MODEL_LOAD_NODE_TYPES, TRIAL_SOURCE_NODE_TYPES
+
+    for node in nodes:
+        if node.node_type not in QUALIFIED_SCIENTIFIC_NODES or node.node_type in MODEL_LOAD_NODE_TYPES:
+            return False
+        if node.node_type in TRIAL_SOURCE_NODE_TYPES:
+            if node.node_type not in source_types:
+                return False
+            if not node.parameters.get("experiment_id"):
+                return False
+            if node.node_type == "data.file_load" and not node.parameters.get("file_id"):
+                return False
+    return any(node.node_type in source_types for node in nodes)
+
+
 @asynccontextmanager
 async def freeze_workflow_sources(session, *, nodes, actor_id, project_id):
     """Capture exact file/collection bindings; caller owns admission transaction.

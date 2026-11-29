@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from spectra_sherpa.app.core.request_id import get_request_id
 from spectra_sherpa.app.models.execution_run import ExecutionRun
 from spectra_sherpa.app.services.audit import audit_emitter, build_reproducibility_record
+from spectra_sherpa.app.services.execution_snapshot import RunSnapshotReceipt, retain_execution_snapshot
 from spectra_sherpa.app.services.run_artifact_roles import attempted_artifact_fields
 from spectra_sherpa.app.services.run_environment import build_run_environment_snapshot
 from spectra_sherpa.app.services.saved_execution_admission import RetainCompletedRun
@@ -579,14 +580,14 @@ async def _reserve_run(
     project_id: int | None,
     wf_version_id: int | None,
     integrity_hash: str | None,
-    idempotency_key: str,
+    idempotency_key: str | None,
     params_snapshot: dict[str, Any] | None,
     workflow_name: str | None = None,
     source_metadata: dict[str, Any] | None = None,
     source_type: str = "auto",
     commit: bool = True,
 ) -> ExecutionRun | None:
-    """Claim an Idempotency-Key by inserting a placeholder ExecutionRun.
+    """Insert a placeholder ExecutionRun and claim its key when supplied.
 
     The reservation row is committed immediately on the caller's session
     so:
@@ -749,6 +750,7 @@ async def _auto_persist_run(
     review_provenance_snapshot: dict[str, Any] | None = None,
     source_type: str = "auto",
     retain_completed_run: RetainCompletedRun | None = None,
+    execution_snapshot: RunSnapshotReceipt | None = None,
 ) -> int | None:
     """Persist an auto-saved ``ExecutionRun`` so results survive page refresh.
 
@@ -910,6 +912,8 @@ async def _auto_persist_run(
             session.add(run_row)
 
         await session.flush()
+        if execution_snapshot is not None:
+            await retain_execution_snapshot(session, run_row, execution_snapshot)
 
         if produced_uids:
             from spectra_sherpa.app.models.model_artifact import ModelArtifact

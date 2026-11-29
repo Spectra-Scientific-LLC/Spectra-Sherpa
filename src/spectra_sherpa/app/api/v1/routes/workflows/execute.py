@@ -8,9 +8,10 @@ import asyncio
 import hashlib
 import json
 import logging
+from contextlib import AsyncExitStack
 from datetime import datetime
 from time import perf_counter
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import or_, select
@@ -58,7 +59,15 @@ from spectra_sherpa.app.services.dag.pack_execution_access import PackExecutionD
 from spectra_sherpa.app.services.dag.presentation_contract import describe_executed_presentations
 from spectra_sherpa.app.services.dag.scientific_values import describe_node_outputs
 from spectra_sherpa.app.services.dag.workflow_preflight import WorkflowPreflight, preflight_workflow
-from spectra_sherpa.app.services.execution_snapshot import RunStartChannel, retain_captured_workflow_snapshot
+from spectra_sherpa.app.services.execution_snapshot import (
+    RunStartChannel,
+    captured_workflow_receipt,
+    retain_execution_snapshot,
+)
+from spectra_sherpa.app.services.frozen_workflow_sources import (
+    can_freeze_workflow_sources,
+    freeze_workflow_sources,
+)
 from spectra_sherpa.app.services.run_params import (
     build_effective_params_snapshot,
     build_saved_definition_snapshot,
@@ -67,6 +76,7 @@ from spectra_sherpa.app.services.run_params import (
 from spectra_sherpa.app.services.saved_execution_admission import (
     RetainCompletedRun,
     SavedExecutionAdmission,
+    SavedExecutionSnapshot,
     SavedRunOutputScope,
 )
 from spectra_sherpa.app.services.serialization import serialize_result
@@ -702,8 +712,13 @@ async def execute_workflow(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ) -> WorkflowExecuteResponse:
-    return await execute_saved_workflow(workflow_id, payload, session, current_user, idempotency_key)
+    # This caller-reported channel is for provenance only.
+    started_via = "ui" if run_channel == "ui" else "api"
+    return await execute_saved_workflow(
+        workflow_id, payload, session, current_user, idempotency_key, started_via=started_via
+    )
 
 
 async def _verify_saved_admission(admission, session):
@@ -729,16 +744,22 @@ async def execute_saved_workflow(
     started_via: RunStartChannel = "api",
 ) -> WorkflowExecuteResponse:
     """Canonical execution, optionally with one caller-owned admission record."""
-    from contextlib import AsyncExitStack
-
     if admission is None:
         if retain_completed_run is not None:
             raise ValueError("Run retention hook requires trusted execution admission")
         if output_scope is not None:
             raise ValueError("Run output scope requires trusted execution admission")
-        return await _execute_saved_workflow(
-            workflow_id, payload, session, current_user, idempotency_key, batch_binding=batch_binding
-        )
+        async with AsyncExitStack() as sources_stack:
+            return await _execute_saved_workflow(
+                workflow_id,
+                payload,
+                session,
+                current_user,
+                idempotency_key,
+                batch_binding=batch_binding,
+                sources_stack=sources_stack,
+                started_via=started_via,
+            )
     if session.in_transaction():
         raise ValueError("Execution admission requires a fresh dedicated session")
     if output_scope is not None:
@@ -792,7 +813,7 @@ async def _execute_saved_workflow(
     admission: SavedExecutionAdmission | None = None,
     retain_completed_run: RetainCompletedRun | None = None,
     output_scope: SavedRunOutputScope | None = None,
-    sources_stack=None,
+    sources_stack: AsyncExitStack,
     admission_transaction=None,
     started_via: RunStartChannel = "api",
 ) -> WorkflowExecuteResponse:
@@ -953,11 +974,23 @@ async def _execute_saved_workflow(
     admitted_run_id = None
     frozen_sources = None
     captured_models = None
-    if admission is not None:
-        import copy
+    execution_snapshot = None
 
-        from spectra_sherpa.app.services.frozen_workflow_sources import freeze_workflow_sources
-        from spectra_sherpa.app.services.saved_execution_admission import SavedExecutionSnapshot
+    def captured_execution(sources):
+        return SavedExecutionSnapshot(
+            workflow_id=workflow_id,
+            actor_id=user_id,
+            project_id=wf_project_id,
+            definition=wf_definition_snapshot,
+            params=wf_params_snapshot,
+            selection_revisions=wf_data_selection_revisions,
+            review_provenance=wf_review_provenance,
+            sources=sources,
+        )
+
+    if admission is not None:
+        from copy import deepcopy
+        from dataclasses import replace
 
         await validate_workflow_execution_access(
             list(workflow.nodes), None, user_id, wf_project_id, session, **pack_access
@@ -972,15 +1005,13 @@ async def _execute_saved_workflow(
                 project_id=wf_project_id,
             )
         )
-        captured = SavedExecutionSnapshot(
-            workflow_id=workflow_id,
-            actor_id=user_id,
-            project_id=wf_project_id,
-            definition=copy.deepcopy(wf_definition_snapshot),
-            params=copy.deepcopy(wf_params_snapshot),
-            selection_revisions=copy.deepcopy(wf_data_selection_revisions),
-            review_provenance=copy.deepcopy(wf_review_provenance),
-            sources=frozen_sources,
+        canonical = captured_execution(frozen_sources)
+        captured = replace(
+            canonical,
+            definition=deepcopy(canonical.definition),
+            params=deepcopy(canonical.params),
+            selection_revisions=deepcopy(canonical.selection_revisions),
+            review_provenance=deepcopy(canonical.review_provenance),
         )
         captured_models = await admission.admit(session, captured)
         if captured_models is not None:
@@ -1009,18 +1040,13 @@ async def _execute_saved_workflow(
         if captured_models is not None or not has_model_loader:
             # Admission hooks receive mutable copies. Only the authorities used
             # by the executor can furnish the retained scientific identity.
-            from dataclasses import replace
-
-            canonical = replace(
-                captured,
-                definition=wf_definition_snapshot,
-                params=wf_params_snapshot,
-                selection_revisions=wf_data_selection_revisions,
-                review_provenance=wf_review_provenance,
+            receipt = captured_workflow_receipt(
+                canonical,
+                workflow_version_id=wf_version_id,
+                started_via=started_via,
+                models=captured_models,
             )
-            await retain_captured_workflow_snapshot(
-                session, reserved, canonical, started_via=started_via, models=captured_models
-            )
+            await retain_execution_snapshot(session, reserved, receipt)
         admitted_run_id = reserved.id
         await admission.bind_run(session, run_id=admitted_run_id)
         if session.get_transaction() is not admission_transaction:
@@ -1041,6 +1067,8 @@ async def _execute_saved_workflow(
             kwargs["run_kind"] = batch_binding.metadata["run_kind"]
         if retain_completed_run is not None:
             kwargs["retain_completed_run"] = retain_completed_run
+        if execution_snapshot is not None:
+            kwargs["execution_snapshot"] = execution_snapshot
         return await _auto_persist_run(*args, **kwargs)
 
     # Idempotency: ownership check has passed (so an unauthenticated /
@@ -1328,6 +1356,29 @@ async def _execute_saved_workflow(
                 workflow.edges,
                 canonical_artifact_read_grant.application_integrity_hash,
             )
+        if (
+            admission is None
+            and batch_binding is None
+            and not payload.initial_data
+            and not payload.node_id
+            and not preloaded_datasets
+            and canonical_artifact_read_grant is None
+            and not pack_binding.nodes
+            and can_freeze_workflow_sources(execution_nodes)
+        ):
+            try:
+                frozen_sources = await sources_stack.enter_async_context(
+                    freeze_workflow_sources(session, nodes=execution_nodes, actor_id=user_id, project_id=wf_project_id)
+                )
+            except (OSError, ValueError):
+                # Legacy desktop workflows can exceed the exact-capture budget
+                # or use live sidecar recovery. Preserve those runs without an
+                # exact receipt until those authorities support capture.
+                logger.debug("Exact execution sources unavailable for workflow %s", workflow_id, exc_info=True)
+            else:
+                execution_snapshot = captured_workflow_receipt(
+                    captured_execution(frozen_sources), workflow_version_id=wf_version_id, started_via=started_via
+                )
         # ISO 17025 audit (Phase 1d): record workflow.run.started in its own
         # transaction so the started event survives even if the execution
         # session rolls back. No-op when audit_enabled is False. Failure of
@@ -1479,6 +1530,27 @@ async def _execute_saved_workflow(
                 pass  # Never let broadcast failure affect execution
 
         await require_scientific_access(session, user_id, wf_project_id, "execute")
+        if execution_snapshot is not None:
+            if reservation_id is None:
+                reserved = await _reserve_run(
+                    session,
+                    workflow_id=workflow_id,
+                    workflow_name=wf_name,
+                    user_id=user_id,
+                    project_id=wf_project_id,
+                    wf_version_id=wf_version_id,
+                    integrity_hash=wf_integrity_hash,
+                    idempotency_key=None,
+                    params_snapshot=wf_params_snapshot,
+                    commit=False,
+                )
+            else:
+                reserved = await session.get(ExecutionRun, reservation_id)
+            if reserved is None:
+                raise RuntimeError("Canonical run reservation is unavailable")
+            await retain_execution_snapshot(session, reserved, execution_snapshot)
+            await session.commit()
+            reservation_id = reserved.id
         # Execute
         execution_timeout = max(1, int(settings.max_job_duration_sec))
         timeout_ctx = asyncio.timeout(execution_timeout)
