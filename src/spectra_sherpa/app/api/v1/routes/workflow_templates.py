@@ -8,6 +8,7 @@ import asyncio
 import copy
 import hashlib
 import logging
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, cast
@@ -2668,8 +2669,7 @@ def _require_bound_template_inputs(required_sources, applied_sources, required_t
         raise HTTPException(
             status_code=400,
             detail=(
-                "Missing required separate target bindings for source node(s): "
-                f"{', '.join(missing_target_bindings)}."
+                f"Missing required separate target bindings for source node(s): {', '.join(missing_target_bindings)}."
             ),
         )
 
@@ -2715,6 +2715,155 @@ async def _require_aligned_transfer_sources(
         await asyncio.to_thread(admit_paired_spectra, primary, secondary, require_common_axis=True)
     except ValueError as exc:
         raise HTTPException(400, f"Paired transfer could not start: {exc}") from exc
+
+
+@dataclass
+class PreparedTemplateBindings:
+    nodes: list[dict[str, Any]]
+    edges: list[dict[str, Any]]
+    bindings: dict[str, DataBindingSpec]
+    profiles: dict[str, dict[str, Any]]
+
+
+async def _prepare_template_bindings(
+    session: AsyncSession,
+    user_id: int,
+    template: WorkflowTemplate,
+    payload: InstantiateTemplateRequest,
+    nodes_data: list[dict[str, Any]],
+    edges_data: list[dict[str, Any]],
+    bindings_to_apply: dict[str, DataBindingSpec],
+    required_source_bindings: set[str],
+    required_separate_targets: set[str],
+) -> PreparedTemplateBindings:
+    """Resolve bindings and preflight the graph before any workflow is saved."""
+    nodes_by_id = {str(node["node_id"]): node for node in nodes_data if isinstance(node, dict) and node.get("node_id")}
+    applied_bindings: dict[str, DataBindingSpec] = {}
+    admitted_sources: dict[str, Any] = {}
+    bound_profiles: dict[str, dict[str, Any]] = {}
+    injected_targets: set[str] = set()
+
+    _require_cross_block_starter(payload, nodes_data)
+
+    for binding_key, binding_spec in bindings_to_apply.items():
+        node_id = _resolve_binding_node_id(template, binding_key)
+        binding_spec = _normalize_binding_target_authority(template, binding_spec, node_id)
+        admitted_datasets: list[Any] = []
+        normalized_binding, analysis_profile = await _validate_binding(
+            session,
+            user_id,
+            binding_spec,
+            payload.project_id,
+            require_target_variation=_binding_consumes_target(template, node_id),
+            validated_datasets=admitted_datasets,
+            validation_goal=payload.validation_goal,
+            held_out_groups=payload.held_out_groups,
+        )
+        admitted_sources.update({node_id: dataset for dataset in admitted_datasets[:1]})
+        node = nodes_by_id.get(node_id)
+        if node is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Template '{template.name}' has no source node '{node_id}'",
+            )
+        if node.get("node_type") != "data.file_load":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Binding '{binding_key}' targets node '{node_id}', which is not a data source node",
+            )
+
+        if payload.launch_mode == "user":
+            _enforce_bound_dataset_requirements(
+                template,
+                node_id=node_id,
+                binding=normalized_binding,
+                analysis_profile=analysis_profile,
+            )
+
+        binding_identity = _binding_identity(normalized_binding)
+        existing_binding = applied_bindings.get(node_id)
+        if existing_binding is not None and _binding_identity(existing_binding) != binding_identity:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Conflicting bindings supplied for source node '{node_id}'. "
+                    "Embedded template roles bound to the same source must use the same experiment file."
+                ),
+            )
+        applied_bindings[node_id] = normalized_binding
+        bound_profiles[node_id] = analysis_profile
+
+        try:
+            _apply_binding_to_template_source(node, normalized_binding)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _adapt_starter_scaling_to_bound_role(
+            template=template,
+            source_node_id=node_id,
+            analysis_profile=analysis_profile,
+            nodes=nodes_data,
+            edges=edges_data,
+        )
+        _adapt_starter_to_source_assignment(
+            analysis_profile=analysis_profile,
+            nodes=nodes_data,
+            edges=edges_data,
+            source_node_id=node_id,
+        )
+        if payload.validation_goal == "known_specimen_cross_block":
+            _adapt_starter_cross_block_holdout(nodes_data, payload.held_out_groups)
+
+        if normalized_binding.target_binding is not None:
+            if node_id in injected_targets:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Multiple target bindings supplied for source node '{node_id}'",
+                )
+            filter_sample_table = await _is_portable_sample_table_binding(
+                session,
+                normalized_binding.target_binding,
+            )
+            edges_data = _inject_target_binding(
+                template,
+                node,
+                normalized_binding,
+                nodes_data,
+                nodes_by_id,
+                edges_data,
+                filter_sample_table=filter_sample_table,
+            )
+            injected_targets.add(node_id)
+
+        _propagate_selected_target_name(
+            source_node_id=node_id,
+            selected_target=normalized_binding.selected_target,
+            nodes=nodes_data,
+            edges=edges_data,
+        )
+
+    if payload.launch_mode != "draft":
+        _require_bound_template_inputs(
+            required_source_bindings, applied_bindings, required_separate_targets, injected_targets
+        )
+
+    await _require_aligned_transfer_sources(template, payload, applied_bindings, admitted_sources)
+
+    if payload.launch_mode != "draft":
+        await _require_starter_validation(
+            nodes_data,
+            edges_data,
+            admitted_sources,
+            applied_bindings,
+            validation_goal=payload.validation_goal,
+            held_out_groups=payload.held_out_groups,
+        )
+        _preflight_analysis_graph(
+            template=template,
+            nodes=nodes_data,
+            edges=edges_data,
+        )
+
+    return PreparedTemplateBindings(nodes_data, edges_data, applied_bindings, bound_profiles)
 
 
 @router.post("/{template_id}/instantiate", response_model=WorkflowDetail, status_code=201)
@@ -2763,7 +2912,6 @@ async def instantiate_template(
 
     nodes_data = copy.deepcopy(template_data.get("nodes", []))
     edges_data = copy.deepcopy(template_data.get("edges", []))
-    nodes_by_id = {str(node["node_id"]): node for node in nodes_data if isinstance(node, dict) and node.get("node_id")}
     required_source_bindings = {
         str(role.get("node_binding"))
         for role in data_roles.values()
@@ -2827,130 +2975,21 @@ async def instantiate_template(
                 )
             bindings_to_apply = payload.data_bindings
 
-        applied_bindings: dict[str, DataBindingSpec] = {}
-        admitted_sources: dict[str, Any] = {}
-        bound_profiles: dict[str, dict[str, Any]] = {}
-        injected_targets: set[str] = set()
-
-        _require_cross_block_starter(payload, nodes_data)
-
-        for binding_key, binding_spec in bindings_to_apply.items():
-            node_id = _resolve_binding_node_id(template, binding_key)
-            binding_spec = _normalize_binding_target_authority(template, binding_spec, node_id)
-            admitted_datasets: list[Any] = []
-            normalized_binding, analysis_profile = await _validate_binding(
-                session,
-                user_id,
-                binding_spec,
-                payload.project_id,
-                require_target_variation=_binding_consumes_target(template, node_id),
-                validated_datasets=admitted_datasets,
-                validation_goal=payload.validation_goal,
-                held_out_groups=payload.held_out_groups,
-            )
-            admitted_sources.update({node_id: dataset for dataset in admitted_datasets[:1]})
-            node = nodes_by_id.get(node_id)
-            if node is None:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Template '{template.name}' has no source node '{node_id}'",
-                )
-            if node.get("node_type") != "data.file_load":
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Binding '{binding_key}' targets node '{node_id}', which is not a data source node",
-                )
-
-            if payload.launch_mode == "user":
-                _enforce_bound_dataset_requirements(
-                    template,
-                    node_id=node_id,
-                    binding=normalized_binding,
-                    analysis_profile=analysis_profile,
-                )
-
-            binding_identity = _binding_identity(normalized_binding)
-            existing_binding = applied_bindings.get(node_id)
-            if existing_binding is not None and _binding_identity(existing_binding) != binding_identity:
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"Conflicting bindings supplied for source node '{node_id}'. "
-                        "Embedded template roles bound to the same source must use the same experiment file."
-                    ),
-                )
-            applied_bindings[node_id] = normalized_binding
-            bound_profiles[node_id] = analysis_profile
-
-            try:
-                _apply_binding_to_template_source(node, normalized_binding)
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
-            _adapt_starter_scaling_to_bound_role(
-                template=template,
-                source_node_id=node_id,
-                analysis_profile=analysis_profile,
-                nodes=nodes_data,
-                edges=edges_data,
-            )
-            _adapt_starter_to_source_assignment(
-                analysis_profile=analysis_profile,
-                nodes=nodes_data,
-                edges=edges_data,
-                source_node_id=node_id,
-            )
-            if payload.validation_goal == "known_specimen_cross_block":
-                _adapt_starter_cross_block_holdout(nodes_data, payload.held_out_groups)
-
-            if normalized_binding.target_binding is not None:
-                if node_id in injected_targets:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Multiple target bindings supplied for source node '{node_id}'",
-                    )
-                filter_sample_table = await _is_portable_sample_table_binding(
-                    session,
-                    normalized_binding.target_binding,
-                )
-                edges_data = _inject_target_binding(
-                    template,
-                    node,
-                    normalized_binding,
-                    nodes_data,
-                    nodes_by_id,
-                    edges_data,
-                    filter_sample_table=filter_sample_table,
-                )
-                injected_targets.add(node_id)
-
-            _propagate_selected_target_name(
-                source_node_id=node_id,
-                selected_target=normalized_binding.selected_target,
-                nodes=nodes_data,
-                edges=edges_data,
-            )
-
-        if payload.launch_mode != "draft":
-            _require_bound_template_inputs(
-                required_source_bindings, applied_bindings, required_separate_targets, injected_targets
-            )
-
-        await _require_aligned_transfer_sources(template, payload, applied_bindings, admitted_sources)
-
-        if payload.launch_mode != "draft":
-            await _require_starter_validation(
-                nodes_data,
-                edges_data,
-                admitted_sources,
-                applied_bindings,
-                validation_goal=payload.validation_goal,
-                held_out_groups=payload.held_out_groups,
-            )
-            _preflight_analysis_graph(
-                template=template,
-                nodes=nodes_data,
-                edges=edges_data,
-            )
+        prepared = await _prepare_template_bindings(
+            session,
+            user_id,
+            template,
+            payload,
+            nodes_data,
+            edges_data,
+            bindings_to_apply,
+            required_source_bindings,
+            required_separate_targets,
+        )
+        nodes_data = prepared.nodes
+        edges_data = prepared.edges
+        applied_bindings = prepared.bindings
+        bound_profiles = prepared.profiles
 
         if payload.launch_mode == "user":
             hosted = await launch_host_template(
