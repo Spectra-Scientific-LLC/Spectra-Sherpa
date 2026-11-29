@@ -997,9 +997,9 @@ async def inspect_run_evidence(
     from spectra_sherpa.app.schemas.prediction_context import retained_prediction_context
 
     prediction_context = retained_prediction_context(source)
-    lineage = await project_run_lineage(session, current_user.id, project_id, [run])
+    lineage = (await project_run_lineage(session, current_user.id, project_id, [run])).get(run.id)
     response = {
-        "lineage": lineage.get(run.id),
+        "lineage": lineage.model_dump(mode="json") if lineage is not None else None,
         "prediction_context": prediction_context,
         "run": _run_navigation(run, workflow_name).model_dump(mode="json"),
         "evidence": evidence.model_dump(),
