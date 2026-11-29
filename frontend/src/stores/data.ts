@@ -32,14 +32,7 @@ import type {
   ReferenceDatasetOption,
 } from "@/stores/workflow";
 
-export interface HitranLibrarySelector {
-  component_id: string;
-  resolution_cm1?: number | null;
-  wavenumber_min?: number | null;
-  wavenumber_max?: number | null;
-  temperature_k?: number | null;
-  pressure_atm?: number | null;
-}
+export type HitranLibrarySelector = components["schemas"]["LibraryComponentSpec"];
 
 type StoryObject = Record<string, unknown>;
 const LAST_ACTIVE_EXPERIMENT_PREFIX = "spectra_sherpa_last_experiment";
