@@ -27,6 +27,7 @@ def read_catalog(
     from spectra_sherpa.app.services.inspection_comparison import register_comparison_catalog
     from spectra_sherpa.app.services.inspection_nodes import register_node_description_catalog
     from spectra_sherpa.app.services.inspection_science import register_scientific_catalog
+    from spectra_sherpa.app.services.inspection_template_validation import register_template_validation_catalog
     from spectra_sherpa.app.services.inspection_templates import register_template_catalog
     from spectra_sherpa.app.services.tools import builtin  # noqa: F401
     from spectra_sherpa.app.services.tools.builtin.runs import inspection_run_catalog
@@ -41,6 +42,7 @@ def read_catalog(
     register_comparison_catalog(registry)
     register_node_description_catalog(registry)
     register_template_catalog(registry)
+    register_template_validation_catalog(registry)
     for name in selected:
         if registry.get(name) is None:
             entry = tool_registry.get(name)

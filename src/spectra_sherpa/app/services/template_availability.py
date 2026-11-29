@@ -26,6 +26,13 @@ def template_visible(template: WorkflowTemplate, *, include_wip: bool = False) -
     return template_admitted_in_profile(template) and (include_wip or template_status(template) == "ready")
 
 
+def supports_cross_block_validation(nodes) -> bool:
+    """Cross-block validation requires a grouped supervised classification starter."""
+    return any(node.get("node_type") == "data.train_test_split" for node in nodes) and any(
+        str(node.get("node_type", "")).startswith("classification.") for node in nodes
+    )
+
+
 def template_example_unavailable_reason(template: WorkflowTemplate) -> str | None:
     """Expose provider-dependent examples without advertising a closed import."""
     from spectra_sherpa.app.contracts.demo_policy import get_demo_policy

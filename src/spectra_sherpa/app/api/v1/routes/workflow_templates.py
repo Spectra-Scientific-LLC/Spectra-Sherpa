@@ -8,6 +8,7 @@ import asyncio
 import copy
 import hashlib
 import logging
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, cast
@@ -83,6 +84,7 @@ from spectra_sherpa.app.services.starter_validation import preview_starter_valid
 from spectra_sherpa.app.services.template_availability import (
     active_templates,
     launch_host_template,
+    supports_cross_block_validation,
     template_admitted_in_profile,
     template_status,
     template_visible,
@@ -97,6 +99,7 @@ from spectra_sherpa.core.specimen_independence import (
     independence_violations,
 )
 from spectra_sherpa.core.target_authority import TargetAuthority
+from spectra_sherpa.io.types import ParserLimits
 
 router = APIRouter(prefix="/workflow-templates")
 logger = logging.getLogger(__name__)
@@ -1209,7 +1212,7 @@ def _starter_group_binding_refusal(nodes, edges, bindings):
     return None
 
 
-async def _starter_validation_preview(nodes, edges, sources, bindings):
+async def _starter_validation_preview(nodes, edges, sources, bindings, *, bounded_preview=False):
     group_refusal = _starter_group_binding_refusal(nodes, edges, bindings)
     if group_refusal:
         return {"status": "refused", "reason": group_refusal}
@@ -1257,11 +1260,13 @@ async def _starter_validation_preview(nodes, edges, sources, bindings):
             prepared[node_id] = dataset
         except ValueError as exc:
             return {"status": "refused", "reason": f"Analysis source is not ready: {exc}"}
-    return await preview_starter_validation(nodes, edges, prepared)
+    return await preview_starter_validation(nodes, edges, prepared, bounded_preview=bounded_preview)
 
 
-async def _require_starter_validation(nodes, edges, sources, bindings, *, validation_goal, held_out_groups):
-    preview = await _starter_validation_preview(nodes, edges, sources, bindings)
+async def _require_starter_validation(
+    nodes, edges, sources, bindings, *, validation_goal, held_out_groups, bounded_preview=False
+):
+    preview = await _starter_validation_preview(nodes, edges, sources, bindings, bounded_preview=bounded_preview)
     if preview["status"] == "refused":
         raise HTTPException(status_code=409, detail=preview["reason"])
     split_ids = {str(node["node_id"]) for node in nodes if node["node_type"] == "data.train_test_split"}
@@ -1295,6 +1300,22 @@ async def _require_starter_validation(nodes, edges, sources, bindings, *, valida
                 raise HTTPException(status_code=409, detail=f"Analysis source is not ready: {exc}") from exc
 
 
+_PREVIEW_PARSER_LIMITS = ParserLimits(
+    max_source_bytes=8 * 1024 * 1024,
+    max_decoded_elements=250_000,
+    # CSV charges its fixed text-parser working set to this budget.
+    # The element cap above bounds the retained numeric data per member.
+    max_decoded_bytes=112 * 1024 * 1024,
+    max_metadata_bytes=256 * 1024,
+)
+
+
+def _require_preview_shape(dataset: Any) -> None:
+    matrix = dataset.X
+    if matrix.ndim != 2 or matrix.shape[0] > 512 or matrix.size > 250_000:
+        raise ValueError("Dataset exceeds the template preview work limit")
+
+
 async def _validate_binding(
     session: AsyncSession,
     user_id: int,
@@ -1307,7 +1328,9 @@ async def _validate_binding(
     validation_goal: str = "unseen_specimens",
     held_out_groups: list[str] | None = None,
     validated_datasets: list[Any] | None = None,
+    bounded_preview: bool = False,
 ) -> tuple["DataBindingSpec", dict[str, Any]]:
+    parser_limits = _PREVIEW_PARSER_LIMITS if bounded_preview else None
     await require_experiment_access(session, binding.experiment_id, user_id, project_id)
     saved_selection = None
     if use_saved_analysis_selection and binding.dataset_view_id is None:
@@ -1327,6 +1350,8 @@ async def _validate_binding(
                 status_code=400, detail="Saved target could not be read. Select the target again in My Dataset."
             ) from exc
     if binding.file_ids is not None or binding.all_files:
+        if bounded_preview:
+            raise ValueError("Collection data admission is unavailable in bounded template preview")
         try:
             loaded = await load_project_dataset(
                 session,
@@ -1404,7 +1429,9 @@ async def _validate_binding(
             ) from exc
         target_binding = None
         if binding.target_binding is not None:
-            target_binding, _ = await _validate_binding(session, user_id, binding.target_binding, project_id)
+            target_binding, _ = await _validate_binding(
+                session, user_id, binding.target_binding, project_id, bounded_preview=bounded_preview
+            )
         if validated_datasets is not None:
             validated_datasets.append(dataset)
         return (
@@ -1462,20 +1489,25 @@ async def _validate_binding(
     source_path = experiment_dir(experiment_file.experiment_id) / experiment_file.file_path
     source_name = PurePosixPath(str(experiment_file.file_path).replace("\\", "/")).name or "source"
     public_source_identity = f"{normalized_stage}/{source_name}"
+    parser_options = {"limits": parser_limits} if parser_limits is not None else {}
     try:
         reference = await asyncio.to_thread(read_registered_reference_sidecar, source_path)
         if reference is not None:
             projection_id = str(reference["projection_id"])
             if binding.asset_id is not None and binding.asset_id != projection_id:
                 raise ValueError("selected asset differs from the registered reference view")
-            materialized = await asyncio.to_thread(materialize_reference_member, source_path, projection_id)
+            materialized = await asyncio.to_thread(
+                materialize_reference_member, source_path, projection_id, **parser_options
+            )
             if dict(materialized.portable_reference) != dict(reference):
                 raise ValueError("registered reference identity changed after import")
             dataset = materialized.dataset
             binding = binding.model_copy(update={"asset_id": projection_id})
         else:
-            result = await asyncio.to_thread(ingest, source_path)
+            result = await asyncio.to_thread(ingest, source_path, **parser_options)
             dataset = select_asset(result, asset_id=binding.asset_id).dataset
+        if bounded_preview:
+            _require_preview_shape(dataset)
         prepared = await asyncio.to_thread(
             load_prepared_data_overrides_strict,
             file_path=str(source_path),
@@ -1529,6 +1561,7 @@ async def _validate_binding(
             user_id,
             binding.target_binding,
             project_id,
+            bounded_preview=bounded_preview,
         )
 
     if validated_datasets is not None:
@@ -1834,11 +1867,7 @@ def _adapt_starter_cross_block_holdout(nodes: list[dict[str, Any]], held_out_gro
 def _require_cross_block_starter(payload: "InstantiateTemplateRequest", nodes: list[dict[str, Any]]) -> None:
     if payload.validation_goal != "known_specimen_cross_block":
         return
-    if (
-        payload.launch_mode != "user"
-        or not any(node.get("node_type") == "data.train_test_split" for node in nodes)
-        or not any(str(node.get("node_type", "")).startswith("classification.") for node in nodes)
-    ):
+    if payload.launch_mode != "user" or not supports_cross_block_validation(nodes):
         raise HTTPException(
             status_code=400,
             detail="Cross-block repeatability needs a supervised classification starter with your data",
@@ -2668,8 +2697,7 @@ def _require_bound_template_inputs(required_sources, applied_sources, required_t
         raise HTTPException(
             status_code=400,
             detail=(
-                "Missing required separate target bindings for source node(s): "
-                f"{', '.join(missing_target_bindings)}."
+                f"Missing required separate target bindings for source node(s): {', '.join(missing_target_bindings)}."
             ),
         )
 
@@ -2715,6 +2743,180 @@ async def _require_aligned_transfer_sources(
         await asyncio.to_thread(admit_paired_spectra, primary, secondary, require_common_axis=True)
     except ValueError as exc:
         raise HTTPException(400, f"Paired transfer could not start: {exc}") from exc
+
+
+def _required_template_bindings(data_roles: dict[str, Any]) -> tuple[set[str], set[str]]:
+    required_source_bindings = {
+        str(role.get("node_binding"))
+        for role in data_roles.values()
+        if isinstance(role, dict) and role.get("required", True) and role.get("node_binding")
+    }
+    required_separate_targets = {
+        str(role.get("node_binding"))
+        for role in data_roles.values()
+        if (
+            isinstance(role, dict)
+            and role.get("required", True)
+            and role.get("binding_mode") == "separate_source"
+            and role.get("role_type") in {"Y_reference", "class_labels"}
+            and role.get("node_binding")
+        )
+    }
+
+    return required_source_bindings, required_separate_targets
+
+
+@dataclass
+class PreparedTemplateBindings:
+    nodes: list[dict[str, Any]]
+    edges: list[dict[str, Any]]
+    bindings: dict[str, DataBindingSpec]
+    profiles: dict[str, dict[str, Any]]
+
+
+async def _prepare_template_bindings(
+    session: AsyncSession,
+    user_id: int,
+    template: WorkflowTemplate,
+    payload: InstantiateTemplateRequest,
+    nodes_data: list[dict[str, Any]],
+    edges_data: list[dict[str, Any]],
+    bindings_to_apply: dict[str, DataBindingSpec],
+    required_source_bindings: set[str],
+    required_separate_targets: set[str],
+    *,
+    bounded_preview: bool = False,
+) -> PreparedTemplateBindings:
+    """Resolve bindings and preflight the graph before any workflow is saved."""
+    nodes_by_id = {str(node["node_id"]): node for node in nodes_data if isinstance(node, dict) and node.get("node_id")}
+    applied_bindings: dict[str, DataBindingSpec] = {}
+    admitted_sources: dict[str, Any] = {}
+    bound_profiles: dict[str, dict[str, Any]] = {}
+    injected_targets: set[str] = set()
+
+    _require_cross_block_starter(payload, nodes_data)
+
+    for binding_key, binding_spec in bindings_to_apply.items():
+        node_id = _resolve_binding_node_id(template, binding_key)
+        binding_spec = _normalize_binding_target_authority(template, binding_spec, node_id)
+        admitted_datasets: list[Any] = []
+        normalized_binding, analysis_profile = await _validate_binding(
+            session,
+            user_id,
+            binding_spec,
+            payload.project_id,
+            require_target_variation=_binding_consumes_target(template, node_id),
+            validated_datasets=admitted_datasets,
+            bounded_preview=bounded_preview,
+            validation_goal=payload.validation_goal,
+            held_out_groups=payload.held_out_groups,
+        )
+        admitted_sources.update({node_id: dataset for dataset in admitted_datasets[:1]})
+        node = nodes_by_id.get(node_id)
+        if node is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Template '{template.name}' has no source node '{node_id}'",
+            )
+        if node.get("node_type") != "data.file_load":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Binding '{binding_key}' targets node '{node_id}', which is not a data source node",
+            )
+
+        if payload.launch_mode == "user":
+            _enforce_bound_dataset_requirements(
+                template,
+                node_id=node_id,
+                binding=normalized_binding,
+                analysis_profile=analysis_profile,
+            )
+
+        binding_identity = _binding_identity(normalized_binding)
+        existing_binding = applied_bindings.get(node_id)
+        if existing_binding is not None and _binding_identity(existing_binding) != binding_identity:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Conflicting bindings supplied for source node '{node_id}'. "
+                    "Embedded template roles bound to the same source must use the same experiment file."
+                ),
+            )
+        applied_bindings[node_id] = normalized_binding
+        bound_profiles[node_id] = analysis_profile
+
+        try:
+            _apply_binding_to_template_source(node, normalized_binding)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _adapt_starter_scaling_to_bound_role(
+            template=template,
+            source_node_id=node_id,
+            analysis_profile=analysis_profile,
+            nodes=nodes_data,
+            edges=edges_data,
+        )
+        _adapt_starter_to_source_assignment(
+            analysis_profile=analysis_profile,
+            nodes=nodes_data,
+            edges=edges_data,
+            source_node_id=node_id,
+        )
+        if payload.validation_goal == "known_specimen_cross_block":
+            _adapt_starter_cross_block_holdout(nodes_data, payload.held_out_groups)
+
+        if normalized_binding.target_binding is not None:
+            if node_id in injected_targets:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Multiple target bindings supplied for source node '{node_id}'",
+                )
+            filter_sample_table = await _is_portable_sample_table_binding(
+                session,
+                normalized_binding.target_binding,
+            )
+            edges_data = _inject_target_binding(
+                template,
+                node,
+                normalized_binding,
+                nodes_data,
+                nodes_by_id,
+                edges_data,
+                filter_sample_table=filter_sample_table,
+            )
+            injected_targets.add(node_id)
+
+        _propagate_selected_target_name(
+            source_node_id=node_id,
+            selected_target=normalized_binding.selected_target,
+            nodes=nodes_data,
+            edges=edges_data,
+        )
+
+    if payload.launch_mode != "draft":
+        _require_bound_template_inputs(
+            required_source_bindings, applied_bindings, required_separate_targets, injected_targets
+        )
+
+    await _require_aligned_transfer_sources(template, payload, applied_bindings, admitted_sources)
+
+    if payload.launch_mode != "draft":
+        await _require_starter_validation(
+            nodes_data,
+            edges_data,
+            admitted_sources,
+            applied_bindings,
+            validation_goal=payload.validation_goal,
+            held_out_groups=payload.held_out_groups,
+            bounded_preview=bounded_preview,
+        )
+        _preflight_analysis_graph(
+            template=template,
+            nodes=nodes_data,
+            edges=edges_data,
+        )
+
+    return PreparedTemplateBindings(nodes_data, edges_data, applied_bindings, bound_profiles)
 
 
 @router.post("/{template_id}/instantiate", response_model=WorkflowDetail, status_code=201)
@@ -2763,23 +2965,7 @@ async def instantiate_template(
 
     nodes_data = copy.deepcopy(template_data.get("nodes", []))
     edges_data = copy.deepcopy(template_data.get("edges", []))
-    nodes_by_id = {str(node["node_id"]): node for node in nodes_data if isinstance(node, dict) and node.get("node_id")}
-    required_source_bindings = {
-        str(role.get("node_binding"))
-        for role in data_roles.values()
-        if isinstance(role, dict) and role.get("required", True) and role.get("node_binding")
-    }
-    required_separate_targets = {
-        str(role.get("node_binding"))
-        for role in data_roles.values()
-        if (
-            isinstance(role, dict)
-            and role.get("required", True)
-            and role.get("binding_mode") == "separate_source"
-            and role.get("role_type") in {"Y_reference", "class_labels"}
-            and role.get("node_binding")
-        )
-    }
+    required_source_bindings, required_separate_targets = _required_template_bindings(data_roles)
 
     created_example_experiment_ids: list[int] = []
     committed = False
@@ -2827,130 +3013,21 @@ async def instantiate_template(
                 )
             bindings_to_apply = payload.data_bindings
 
-        applied_bindings: dict[str, DataBindingSpec] = {}
-        admitted_sources: dict[str, Any] = {}
-        bound_profiles: dict[str, dict[str, Any]] = {}
-        injected_targets: set[str] = set()
-
-        _require_cross_block_starter(payload, nodes_data)
-
-        for binding_key, binding_spec in bindings_to_apply.items():
-            node_id = _resolve_binding_node_id(template, binding_key)
-            binding_spec = _normalize_binding_target_authority(template, binding_spec, node_id)
-            admitted_datasets: list[Any] = []
-            normalized_binding, analysis_profile = await _validate_binding(
-                session,
-                user_id,
-                binding_spec,
-                payload.project_id,
-                require_target_variation=_binding_consumes_target(template, node_id),
-                validated_datasets=admitted_datasets,
-                validation_goal=payload.validation_goal,
-                held_out_groups=payload.held_out_groups,
-            )
-            admitted_sources.update({node_id: dataset for dataset in admitted_datasets[:1]})
-            node = nodes_by_id.get(node_id)
-            if node is None:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Template '{template.name}' has no source node '{node_id}'",
-                )
-            if node.get("node_type") != "data.file_load":
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Binding '{binding_key}' targets node '{node_id}', which is not a data source node",
-                )
-
-            if payload.launch_mode == "user":
-                _enforce_bound_dataset_requirements(
-                    template,
-                    node_id=node_id,
-                    binding=normalized_binding,
-                    analysis_profile=analysis_profile,
-                )
-
-            binding_identity = _binding_identity(normalized_binding)
-            existing_binding = applied_bindings.get(node_id)
-            if existing_binding is not None and _binding_identity(existing_binding) != binding_identity:
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        f"Conflicting bindings supplied for source node '{node_id}'. "
-                        "Embedded template roles bound to the same source must use the same experiment file."
-                    ),
-                )
-            applied_bindings[node_id] = normalized_binding
-            bound_profiles[node_id] = analysis_profile
-
-            try:
-                _apply_binding_to_template_source(node, normalized_binding)
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
-            _adapt_starter_scaling_to_bound_role(
-                template=template,
-                source_node_id=node_id,
-                analysis_profile=analysis_profile,
-                nodes=nodes_data,
-                edges=edges_data,
-            )
-            _adapt_starter_to_source_assignment(
-                analysis_profile=analysis_profile,
-                nodes=nodes_data,
-                edges=edges_data,
-                source_node_id=node_id,
-            )
-            if payload.validation_goal == "known_specimen_cross_block":
-                _adapt_starter_cross_block_holdout(nodes_data, payload.held_out_groups)
-
-            if normalized_binding.target_binding is not None:
-                if node_id in injected_targets:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=f"Multiple target bindings supplied for source node '{node_id}'",
-                    )
-                filter_sample_table = await _is_portable_sample_table_binding(
-                    session,
-                    normalized_binding.target_binding,
-                )
-                edges_data = _inject_target_binding(
-                    template,
-                    node,
-                    normalized_binding,
-                    nodes_data,
-                    nodes_by_id,
-                    edges_data,
-                    filter_sample_table=filter_sample_table,
-                )
-                injected_targets.add(node_id)
-
-            _propagate_selected_target_name(
-                source_node_id=node_id,
-                selected_target=normalized_binding.selected_target,
-                nodes=nodes_data,
-                edges=edges_data,
-            )
-
-        if payload.launch_mode != "draft":
-            _require_bound_template_inputs(
-                required_source_bindings, applied_bindings, required_separate_targets, injected_targets
-            )
-
-        await _require_aligned_transfer_sources(template, payload, applied_bindings, admitted_sources)
-
-        if payload.launch_mode != "draft":
-            await _require_starter_validation(
-                nodes_data,
-                edges_data,
-                admitted_sources,
-                applied_bindings,
-                validation_goal=payload.validation_goal,
-                held_out_groups=payload.held_out_groups,
-            )
-            _preflight_analysis_graph(
-                template=template,
-                nodes=nodes_data,
-                edges=edges_data,
-            )
+        prepared = await _prepare_template_bindings(
+            session,
+            user_id,
+            template,
+            payload,
+            nodes_data,
+            edges_data,
+            bindings_to_apply,
+            required_source_bindings,
+            required_separate_targets,
+        )
+        nodes_data = prepared.nodes
+        edges_data = prepared.edges
+        applied_bindings = prepared.bindings
+        bound_profiles = prepared.profiles
 
         if payload.launch_mode == "user":
             hosted = await launch_host_template(
