@@ -4,6 +4,7 @@ import asyncio
 import os
 import socket
 import sys
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
@@ -63,6 +64,11 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
     handle = dataset_registry.register(
         SherpaDataset(X=np.zeros((3, 4))), owner_user_id=test_user.id, project_id=project.id
     )
+    from spectra_sherpa.app.core.template_loader import TemplateLoader
+    from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+
+    definition = next(item for item in TemplateLoader().load_all() if item["slug"] == "pls_calibration")
+    test_session.add(WorkflowTemplate(**definition))
     credential = await issue_inspection_credential(
         test_session, test_user, project.id, "MCP SDK 2.3.0", project_summaries=True, retained_results=True
     )
@@ -121,6 +127,9 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     listing = await client.list_tools()
                     assert {tool.name for tool in listing.tools} == {
                         "list_node_types",
+                        "describe_node_type",
+                        "get_template",
+                        "list_templates",
                         "describe_dataset",
                         "inspect_workflow",
                         "list_runs",
@@ -132,6 +141,35 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     assert listing.tools[0].annotations.read_only_hint is True
                     result = await client.call_tool("list_node_types", {"limit": 1})
                     assert not result.is_error and len(result.structured_content["items"]) == 1
+                    node = await client.call_tool("describe_node_type", {"node_type": "model.pca"})
+                    assert not node.is_error
+                    assert node.structured_content["availability"] == "available"
+                    assert node.structured_content["node_type"] == "model.pca"
+                    assert node.structured_content["parameters"]
+                    assert node.structured_content["lifecycle_kind"]
+                    assert node.structured_content["help_reference"]
+                    loader = await client.call_tool("describe_node_type", {"node_type": "data.file_load"})
+                    assert not loader.is_error
+                    parameter_names = {param["name"] for param in loader.structured_content["parameters"]}
+                    assert parameter_names.isdisjoint({"workflow_exclusions", "target_authority"})
+                    unknown = await client.call_tool("describe_node_type", {"node_type": "missing.node"})
+                    assert not unknown.is_error
+                    assert unknown.structured_content == {"availability": "unavailable", "node_type": "missing.node"}
+                    templates = await client.call_tool("list_templates", {"limit": 1})
+                    assert not templates.is_error
+                    starter = templates.structured_content["items"][0]
+                    assert starter["slug"] == "pls_calibration"
+                    template = await client.call_tool(
+                        "get_template", {"slug": starter["slug"], "template_digest": starter["template_digest"]}
+                    )
+                    assert not template.is_error
+                    detail = template.structured_content
+                    assert detail["availability"] == "available"
+                    assert detail["scientific_projection"]["definition"]["nodes"]
+                    stale = await client.call_tool(
+                        "get_template", {"slug": starter["slug"], "template_digest": "0" * 64}
+                    )
+                    assert stale.structured_content == {"availability": "stale", "slug": starter["slug"]}
                     dataset = await client.call_tool("describe_dataset", {"dataset_id": handle})
                     assert not dataset.is_error and dataset.structured_content["structured"]["shape"] == [3, 4]
                     summary = await client.call_tool("inspect_workflow", {"workflow_id": workflow.id})
@@ -185,3 +223,19 @@ def test_oversized_protocol_line_terminates_without_echoing_input(tmp_path):
     assert result.returncode != 0
     assert "MCP message exceeds limit" in result.stderr
     assert "ssmcp_" not in result.stderr and "x" * 100 not in result.stderr
+
+
+def test_template_digest_binds_scientific_changes_and_ignores_presentation():
+    from spectra_sherpa.app.core.template_loader import TemplateLoader
+    from spectra_sherpa.app.services.template_identity import template_digest
+
+    template = next(item for item in TemplateLoader().load_all() if item["slug"] == "pls_calibration")
+    original = template["template_data"]
+    presentation = deepcopy(original)
+    presentation["nodes"][0]["label"] = "A different label"
+    presentation["nodes"][0]["position_x"] += 50
+    assert template_digest(template["slug"], presentation) == template_digest(template["slug"], original)
+
+    science = deepcopy(original)
+    science["governed_procedure"]["tunable"] = {}
+    assert template_digest(template["slug"], science) != template_digest(template["slug"], original)

@@ -10,7 +10,7 @@ import hashlib
 import logging
 from datetime import datetime
 from pathlib import Path, PurePosixPath
-from typing import Any, Literal, cast, get_args
+from typing import Any, Literal, cast
 
 import numpy as np
 import pandas as pd
@@ -80,7 +80,13 @@ from spectra_sherpa.app.services.prepared_data import (
     load_prepared_data_overrides_strict,
 )
 from spectra_sherpa.app.services.starter_validation import preview_starter_validation
-from spectra_sherpa.app.services.template_availability import launch_host_template, template_admitted_in_profile
+from spectra_sherpa.app.services.template_availability import (
+    active_templates,
+    launch_host_template,
+    template_admitted_in_profile,
+    template_status,
+    template_visible,
+)
 from spectra_sherpa.app.services.template_workflow_persistence import persist_template_workflow
 from spectra_sherpa.app.services.workflow_access import require_experiment_access, require_file_access
 from spectra_sherpa.app.services.workflow_data_selections import selection_from_parameters, validate_selection
@@ -95,7 +101,6 @@ from spectra_sherpa.core.target_authority import TargetAuthority
 router = APIRouter(prefix="/workflow-templates")
 logger = logging.getLogger(__name__)
 
-_TEMPLATE_STATUSES = frozenset(get_args(TemplateStatus))
 TargetType = Literal["continuous", "categorical"]
 LaunchMode = Literal["example", "user", "draft"]
 ExampleSource = Literal["eigenvector", "sklearn", "oes", "synthetic"]
@@ -113,17 +118,9 @@ class CompatibilityPreviewRequest(BaseModel):
     group_column: str | None = None
 
 
-def _template_status(template: WorkflowTemplate) -> TemplateStatus:
-    template_data = template.template_data if isinstance(template.template_data, dict) else {}
-    raw_status = template_data.get("status")
-    if raw_status not in _TEMPLATE_STATUSES:
-        raise ValueError(f"Template {template.slug!r} has no declared supported status")
-    return cast(TemplateStatus, raw_status)
-
-
 def _template_status_detail(template: WorkflowTemplate) -> str | None:
     template_data = template.template_data if isinstance(template.template_data, dict) else {}
-    status = _template_status(template)
+    status = template_status(template)
     detail = template_data.get("status_detail")
     if status == "ready":
         if detail is not None:
@@ -152,7 +149,7 @@ def _template_to_out(template: WorkflowTemplate) -> "WorkflowTemplateOut":
         name=template.name,
         description=template.description,
         category=template.category,
-        status=_template_status(template),
+        status=template_status(template),
         status_detail=_template_status_detail(template),
         runtime_readiness=_template_runtime_readiness(template),
         data_modalities=_template_modalities(template),
@@ -1585,8 +1582,8 @@ def _enforce_bound_dataset_requirements(
         {
             "slug": template.slug,
             "name": template.name,
-            "status": _template_status(template),
-            "template_data": {**template_data, "status": _template_status(template)},
+            "status": template_status(template),
+            "template_data": {**template_data, "status": template_status(template)},
         },
         node_binding_filter=node_id,
         provided_roles=provided_roles,
@@ -2154,10 +2151,10 @@ async def preview_bound_source_compatibility(
                 "slug": template.slug,
                 "name": template.name,
                 "category": template.category,
-                "status": _template_status(template),
+                "status": template_status(template),
                 "template_data": {
                     **(template.template_data if isinstance(template.template_data, dict) else {}),
-                    "status": _template_status(template),
+                    "status": template_status(template),
                 },
                 "runtime_readiness": _template_runtime_readiness(template),
             }
@@ -2336,16 +2333,13 @@ async def list_templates(
     session: AsyncSession = Depends(get_session),
 ) -> WorkflowTemplateListResponse:
     """List active workflow templates, defaulting to production-ready entries only."""
-    query = select(WorkflowTemplate).where(WorkflowTemplate.is_active.is_(True))
+    query = active_templates()
 
     if category:
         query = query.where(WorkflowTemplate.category == category)
 
     result = await session.execute(query.order_by(WorkflowTemplate.category, WorkflowTemplate.name))
-    templates = [template for template in result.scalars().all() if template_admitted_in_profile(template)]
-
-    if not include_wip:
-        templates = [template for template in templates if _template_status(template) == "ready"]
+    templates = [template for template in result.scalars() if template_visible(template, include_wip=include_wip)]
 
     total = len(templates)
     templates = templates[offset : offset + limit]
@@ -2367,7 +2361,7 @@ async def list_template_categories(
     )
     templates = [template for template in result.scalars().all() if template_admitted_in_profile(template)]
     if not include_wip:
-        templates = [template for template in templates if _template_status(template) == "ready"]
+        templates = [template for template in templates if template_status(template) == "ready"]
 
     categories = sorted({template.category for template in templates})
     return categories
@@ -2388,10 +2382,10 @@ async def get_reference_compatibility_matrix(
             "slug": template.slug,
             "name": template.name,
             "category": template.category,
-            "status": _template_status(template),
+            "status": template_status(template),
             "template_data": {
                 **(template.template_data if isinstance(template.template_data, dict) else {}),
-                "status": _template_status(template),
+                "status": template_status(template),
             },
             "runtime_readiness": _template_runtime_readiness(template),
         }
@@ -2437,10 +2431,10 @@ async def preview_analysis_profile_compatibility(
             "slug": template.slug,
             "name": template.name,
             "category": template.category,
-            "status": _template_status(template),
+            "status": template_status(template),
             "template_data": {
                 **(template.template_data if isinstance(template.template_data, dict) else {}),
-                "status": _template_status(template),
+                "status": template_status(template),
             },
             "runtime_readiness": _template_runtime_readiness(template),
         }
@@ -2748,10 +2742,10 @@ async def instantiate_template(
 
     if template is None or not template_admitted_in_profile(template):
         raise HTTPException(status_code=404, detail="Template not found or unavailable in this deployment profile")
-    if _template_status(template) != "ready":
+    if template_status(template) != "ready":
         raise HTTPException(
             status_code=400,
-            detail=f"Template is not ready for use (status: {_template_status(template)})",
+            detail=f"Template is not ready for use (status: {template_status(template)})",
         )
     _enforce_template_runtime_readiness(template)
 
