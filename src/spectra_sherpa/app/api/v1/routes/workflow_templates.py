@@ -2797,6 +2797,7 @@ async def _prepare_template_bindings(
     required_separate_targets: set[str],
     *,
     bounded_preview: bool = False,
+    project_graph: TemplateGraphProjector | None = None,
 ) -> PreparedTemplateBindings:
     """Resolve bindings and preflight the graph before any workflow is saved."""
     nodes_by_id = {str(node["node_id"]): node for node in nodes_data if isinstance(node, dict) and node.get("node_id")}
@@ -2910,6 +2911,8 @@ async def _prepare_template_bindings(
         )
 
     await _require_aligned_transfer_sources(template, payload, applied_bindings, admitted_sources)
+    if project_graph is not None:
+        nodes_data, edges_data = project_graph(template, nodes_data, edges_data)
 
     if payload.launch_mode != "draft":
         await _require_starter_validation(
@@ -3089,12 +3092,10 @@ async def _instantiate_template(
             bindings_to_apply,
             required_source_bindings,
             required_separate_targets,
+            project_graph=project_graph,
         )
         nodes_data = prepared.nodes
         edges_data = prepared.edges
-        if project_graph is not None:
-            nodes_data, edges_data = project_graph(template, nodes_data, edges_data)
-            _preflight_analysis_graph(template=template, nodes=nodes_data, edges=edges_data)
         applied_bindings = prepared.bindings
         bound_profiles = prepared.profiles
 
