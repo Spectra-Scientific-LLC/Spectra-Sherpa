@@ -103,6 +103,15 @@ def test_custody_capabilities_bind_the_current_registered_execution_contracts() 
             "spectrasherpa.model.fitted_svr/1": "74bfaec11cadf191036d6287160d3e261141f579073effeac5444e922629e463",
         }
     )
+    # v0.7.5 changes source grouping admission and recognizes the lossless
+    # import provenance; fitted arrays and custody classes are unchanged.
+    expected.update(
+        {
+            FITTED_PLS_STATE_SERIALIZER: "036cb59fd9ac851ad0ce7d372b39b105f6b1d155c379d923e5ad009b2e5ad8c7",
+            PLSDA_FITTED_STATE_SERIALIZER: "db78db8a74493ee6fcdc3725b3683796a8fe4d941054ce29fb5314c7976e1629",
+            "spectra.scale-reference-json.v2": "98915e1a9f4611f436fdc7102ff77d7d0c50e74ba1913a68c28412780e75d19f",
+        }
+    )
     assert observed == expected
     for serializer in expected:
         fitted_state_custody_capability(serializer, expected[serializer])

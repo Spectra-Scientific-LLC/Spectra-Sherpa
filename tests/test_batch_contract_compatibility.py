@@ -93,6 +93,7 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
         _SCIENTIFIC_AUDIT_PREDECESSORS,
         _SCIENTIFIC_AUTHORITY_PREDECESSORS,
         _WORKFLOW_POPULATION_PREDECESSORS,
+        _v075_saved_state_compatibilities,
     )
 
     audited = {entry.operation_id for entry in _SCIENTIFIC_AUDIT_PREDECESSORS}
@@ -143,6 +144,11 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
     current_entries = tuple(
         e for e in _BOARD_RESPONSE_UNIT_PREDECESSORS if e.operation_id in custody_operations
     ) + tuple(entry for entry in current_entries if entry.operation_id not in current_operations)
+    import_entries = _v075_saved_state_compatibilities()
+    import_operations = {entry.operation_id for entry in import_entries}
+    current_entries = tuple(entry for entry in import_entries if entry.operation_id in custody_operations) + tuple(
+        entry for entry in current_entries if entry.operation_id not in import_operations
+    )
     for entry in current_entries:
         current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()
         assert current.digest == entry.consumer_digest

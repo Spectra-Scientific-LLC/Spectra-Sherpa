@@ -609,14 +609,19 @@ def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] |
     if args.command == "prepare-measurements":
         from spectra_sherpa.app.lib.export_artifact import build_export_artifact
         from spectra_sherpa.app.lib.io import load_canonical_file_as_sherpa
-        from spectra_sherpa.app.services.measurement_import import prepare_measurement_import, read_measurement_table
+        from spectra_sherpa.app.services.measurement_import import (
+            prepare_measurement_import,
+            read_measurement_table_snapshot,
+        )
 
         output = Path(args.output).expanduser()
         try:
+            measurements, measurements_sha256 = read_measurement_table_snapshot(Path(args.measurements).expanduser())
+            references, references_sha256 = read_measurement_table_snapshot(Path(args.references).expanduser())
             prepared = prepare_measurement_import(
                 load_canonical_file_as_sherpa(Path(args.spectra).expanduser()),
-                read_measurement_table(Path(args.measurements).expanduser()),
-                read_measurement_table(Path(args.references).expanduser()),
+                measurements,
+                references,
                 measurement_column=args.measurement_column,
                 specimen_column=args.specimen_column,
                 step_column=args.step_column,
@@ -624,6 +629,15 @@ def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] |
                 target_column=args.target,
                 target_units=args.target_units,
                 annotation_columns=args.annotation,
+            )
+            prepared.provenance.append(
+                op_id="import.measurements",
+                parameters={
+                    "measurements_file_sha256": measurements_sha256,
+                    "references_file_sha256": references_sha256,
+                },
+                input_shape=tuple(prepared.shape),
+                output_shape=tuple(prepared.shape),
             )
             artifact = build_export_artifact(prepared, filename=output.name, format="json")
             with output.open("x", encoding="utf-8", newline="\n") as stream:

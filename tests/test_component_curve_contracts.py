@@ -129,6 +129,13 @@ def test_exact_application_predecessor_only(operation: str, serializer: str, pre
             "model.fitted_linear_regression": "669035bcdbf69953698afc3839f0448a817e983a79b1810346d12d9b8bf394e9",
         }
     )
+    workflow_consumers.update(
+        {
+            "model.pca": "9ac5149d88be2fc19b2ec55af63c27f78ad6bf21f597d38217b224d48997f15d",
+            "classification.plsda": "db78db8a74493ee6fcdc3725b3683796a8fe4d941054ce29fb5314c7976e1629",
+            "model.fitted_pls": "036cb59fd9ac851ad0ce7d372b39b105f6b1d155c379d923e5ad009b2e5ad8c7",
+        }
+    )
     consumer = workflow_consumers.get(operation, current)
     assert node_registry.get_metadata(operation).resolved_execution_contract().digest == consumer
     assert saved_state_predecessor_is_compatible(previous, consumer, operation_id=operation, serializer=serializer)

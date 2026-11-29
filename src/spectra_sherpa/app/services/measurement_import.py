@@ -26,6 +26,11 @@ MAX_MEASUREMENT_CSV_BYTES = 8 * 1024 * 1024
 
 def read_measurement_table(path: str | Path) -> list[dict[str, str]]:
     """Read a bounded metadata/reference CSV without coercing lexical IDs."""
+    return read_measurement_table_snapshot(path)[0]
+
+
+def read_measurement_table_snapshot(path: str | Path) -> tuple[list[dict[str, str]], str]:
+    """Return parsed rows and the SHA-256 of the exact same captured CSV bytes."""
     with Path(path).open("rb") as stream:
         content = stream.read(MAX_MEASUREMENT_CSV_BYTES + 1)
     if len(content) > MAX_MEASUREMENT_CSV_BYTES:
@@ -48,7 +53,7 @@ def read_measurement_table(path: str | Path) -> list[dict[str, str]]:
         rows.append(row)
         if len(rows) > MAX_MEASUREMENT_ROWS:
             raise ValueError("Measurement table exceeds the row limit")
-    return rows
+    return rows, hashlib.sha256(content).hexdigest()
 
 
 def _text(value: object, name: str) -> str:
@@ -138,6 +143,8 @@ def prepare_measurement_import(
         raise ValueError("Source observation identities must be unique and complete")
     for identity in identities:
         _text(identity, "source measurement ID")
+    if list(source_axis.labels or []) != identities:
+        raise ValueError("Source sample labels must match the explicit measurement IDs for grouped source binding")
     measured = _index(measurements, measurement_column, "Measurements")
     reference = _index(references, measurement_column, "References")
     if set(measured) != set(identities) or set(reference) != set(identities):

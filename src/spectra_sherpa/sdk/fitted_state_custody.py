@@ -1570,6 +1570,43 @@ _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingP
                 "the unchanged fitted state contains no calibration rows"
             ),
         ),
+        # v0.7.5 exact producers; every historical classification remains intact.
+        (
+            "spectrasherpa.sherpa-plsda-state/5",
+            "db78db8a74493ee6fcdc3725b3683796a8fe4d941054ce29fb5314c7976e1629",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.sherpa-plsda-state/5",
+            contract_digest="db78db8a74493ee6fcdc3725b3683796a8fe4d941054ce29fb5314c7976e1629",
+            custody_class="data_free_application_state",
+            rationale="Exact measurement-import and grouping admission preserves fitted arrays and row custody.",
+        ),
+        (
+            "spectra.sherpa-simpls-regression-json/9",
+            "036cb59fd9ac851ad0ce7d372b39b105f6b1d155c379d923e5ad009b2e5ad8c7",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.sherpa-simpls-regression-json/9",
+            contract_digest="036cb59fd9ac851ad0ce7d372b39b105f6b1d155c379d923e5ad009b2e5ad8c7",
+            custody_class="data_free_application_state",
+            rationale="Exact measurement-import and grouping admission preserves fitted arrays and row custody.",
+        ),
+        (
+            "spectrasherpa.model-artifact.pca/3",
+            "9ac5149d88be2fc19b2ec55af63c27f78ad6bf21f597d38217b224d48997f15d",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model-artifact.pca/3",
+            contract_digest="9ac5149d88be2fc19b2ec55af63c27f78ad6bf21f597d38217b224d48997f15d",
+            custody_class="data_free_application_state",
+            rationale="Exact measurement-import and grouping admission preserves fitted arrays and row custody.",
+        ),
+        (
+            "spectra.scale-reference-json.v2",
+            "98915e1a9f4611f436fdc7102ff77d7d0c50e74ba1913a68c28412780e75d19f",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.scale-reference-json.v2",
+            contract_digest="98915e1a9f4611f436fdc7102ff77d7d0c50e74ba1913a68c28412780e75d19f",
+            custody_class="data_free_application_state",
+            rationale="Exact measurement-import and grouping admission preserves fitted arrays and row custody.",
+        ),
     }
 )
 

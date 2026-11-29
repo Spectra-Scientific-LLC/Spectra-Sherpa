@@ -65,7 +65,9 @@ and its declared units enter the typed target context and the matching typed
 sample-table response column used by grouped source binding; unselected reference
 columns are omitted. Only metadata columns selected with `--annotation` are
 added alongside identity and measurement-step fields. The portable JSON retains
-the preparation provenance and the dataset's typed axes and response.
+the preparation provenance and the dataset's typed axes and response. CLI imports
+also retain the SHA-256 of each exact metadata/reference CSV byte snapshot;
+the joined-content digest does not substitute for those file identities.
 
 After uploading the prepared dataset:
 

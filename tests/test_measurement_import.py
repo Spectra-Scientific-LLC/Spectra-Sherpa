@@ -148,6 +148,13 @@ def test_mixed_steps_cannot_be_silently_filtered():
         prepare(source, measurements, references)
 
 
+def test_display_labels_cannot_silently_substitute_for_explicit_measurement_ids():
+    source, measurements, references = inputs()
+    source.sample_axis = source.sample_axis.model_copy(update={"labels": [f"display-{i}" for i in range(12)]})
+    with pytest.raises(ValueError, match="sample labels must match"):
+        prepare(source, measurements, references)
+
+
 def test_imported_specimen_mapping_activates_existing_split_guards():
     source, measurements, references = inputs()
     result = prepare(source, measurements, references)
@@ -224,6 +231,10 @@ def test_cli_prepares_portable_dataset_and_never_overwrites_inputs(tmp_path, cap
     assert "Prepared 12 measurements" in capsys.readouterr().out
     restored = load_canonical_file_as_sherpa(output)
     assert restored.sample_axis.sample_table["specimen_id"][0] == "0000"
+    assert restored.provenance.to_list()[-1]["parameters"] == {
+        "measurements_file_sha256": hashlib.sha256((tmp_path / "measurements.csv").read_bytes()).hexdigest(),
+        "references_file_sha256": hashlib.sha256((tmp_path / "references.csv").read_bytes()).hexdigest(),
+    }
     original = output.read_bytes()
     with pytest.raises(SystemExit, match="Measurement import refused"):
         main(args)
