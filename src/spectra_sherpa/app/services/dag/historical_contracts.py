@@ -28,6 +28,7 @@ from spectra_sherpa.app.services.dag.validation_graph import (
 from spectra_sherpa.core.contract_compatibility import (
     inspection_predecessor_catalog,
     pack_retention_inspection_registration,
+    previous_board_inspection_reader,
 )
 from spectra_sherpa.execution_contract_vocabulary import NodeExecutionContract
 
@@ -288,6 +289,19 @@ def _verified_archived_contract(archived: Mapping, digest: str) -> NodeExecution
     return contract
 
 
+def _reviewed_inspection_reader(operation: str) -> NodeExecutionContract:
+    try:
+        current = node_registry.get_metadata(operation).resolved_execution_contract()
+    except KeyError as exc:
+        raise ValidationGraphError("historical operation is not locally recognized") from exc
+    if current is None:
+        raise ValidationGraphError("historical operation lacks a current structural authority")
+    try:
+        return previous_board_inspection_reader(current)
+    except ValueError as exc:
+        raise ValidationGraphError("historical scientific declarations changed") from exc
+
+
 def _pack_inspection_reader(catalog, operation, contract, current):
     if contract.digest == current.digest:
         return None, True
@@ -468,12 +482,7 @@ class HistoricalReconstructionContext:
 
     def contract(self, operation: str, digest: str) -> NodeExecutionContract:
         catalog = self._catalog
-        try:
-            current = node_registry.get_metadata(operation).resolved_execution_contract()
-        except KeyError as exc:
-            raise ValidationGraphError("historical operation is not locally recognized") from exc
-        if current is None:
-            raise ValidationGraphError("historical operation lacks a current structural authority")
+        current = _reviewed_inspection_reader(operation)
         if (operation, digest, current.digest) == _BASELINE_WARNING_CONSUMER:
             return _baseline_warning_predecessor(catalog, current)
         archived = self._archived_contract(operation, digest)

@@ -1,8 +1,7 @@
 <template>
   <section class="audit-page">
-    <WorkspaceHeader title="Audit">
-      <template #badge><AuditCapabilityStrip :caps="auditConfig" :can-query="canQuery" /></template>
-    </WorkspaceHeader>
+    <WorkspacePageHeader title="Audit" primary-icon="pi pi-download" />
+    <AuditCapabilityStrip :caps="auditConfig" :can-query="canQuery" />
 
     <section v-if="!hasAnyAuditCapability" class="notice">
       <i class="pi pi-lock" aria-hidden="true"></i>
@@ -62,8 +61,9 @@
 </template>
 
 <script setup lang="ts">
-import WorkspaceHeader from "@/components/workspace/WorkspaceHeader.vue";
-import { computed, onMounted, reactive, ref } from "vue";
+import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
+import { navigationRegistry } from "@/navigation/workspace";
+import { computed, onMounted, onScopeDispose, reactive, ref } from "vue";
 import { useRoute } from "vue-router";
 
 import { api } from "@/api";
@@ -277,7 +277,7 @@ async function generatePack(): Promise<void> {
 }
 
 async function exportAudit(format: ExportFormat): Promise<void> {
-  if (!auditConfig.value?.exportAudited) return;
+  if (!auditConfig.value?.exportAudited || isExporting.value) return;
   isExporting.value = true;
   errorMessage.value = "";
 
@@ -298,6 +298,14 @@ async function exportAudit(format: ExportFormat): Promise<void> {
     isExporting.value = false;
   }
 }
+
+onScopeDispose(navigationRegistry.register("host", { primaryActions: [{
+  id: "audit.export", scope: { pageId: "project", sectionId: "project.audit" },
+  label: "Export log", accelerator: "CmdOrCtrl+Enter",
+  available: () => Boolean(auditConfig.value?.exportAudited),
+  disabled: () => isExporting.value,
+  execute: () => exportAudit("jsonl"),
+}] }));
 
 onMounted(() => {
   applyRouteQuery();

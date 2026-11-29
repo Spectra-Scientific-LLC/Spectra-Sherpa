@@ -66,9 +66,11 @@ describe("model summary from retained records", () => {
     const moisture = wrapper.get('[aria-label="Headline statistics for Moisture"]').text();
     const protein = wrapper.get('[aria-label="Headline statistics for Protein"]').text();
     expect(moisture).toContain("Moisture");
-    expect(moisture).toContain("RMSEP 0.2");
+    expect(moisture).toContain("RMSEP");
+    expect(moisture).toContain("0.2");
     expect(moisture).toContain("%");
-    expect(protein).toContain("RMSEP 31");
+    expect(protein).toContain("RMSEP");
+    expect(protein).toContain("31");
     expect(protein).toContain("ppm");
     expect(wrapper.find('[aria-label="Headline statistics"]').exists()).toBe(false);
   });

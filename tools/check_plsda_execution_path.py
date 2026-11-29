@@ -155,7 +155,7 @@ _LIFECYCLE_CALLSITE_ALLOWLIST = {
         ("apply_fitted_state", 194, 22),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/fitted_pls_node.py": (
-        ("apply_fitted_state", 847, 22),
+        ("apply_fitted_state", 860, 22),
     ),
     # Display-only population companions apply this run's retained state.
     # These exact calls neither refit nor enter computational graph ports.

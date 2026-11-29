@@ -557,6 +557,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/config/compute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Compute Status */
+        get: operations["get_compute_status_api_v1_config_compute_get"];
+        /** Update Compute Limit */
+        put: operations["update_compute_limit_api_v1_config_compute_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/config/custom-nodes": {
         parameters: {
             query?: never;
@@ -2770,6 +2788,30 @@ export interface paths {
         get: operations["current_project_provenance_api_v1_projects__project_id__provenance_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/report-exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Report Exports
+         * @description Show the current scientist's most recent prepared reports.
+         */
+        get: operations["list_report_exports_api_v1_projects__project_id__report_exports_get"];
+        put?: never;
+        /**
+         * Record Report Export
+         * @description Retain the source of a prepared file. The browser controls final saving.
+         */
+        post: operations["record_report_export_api_v1_projects__project_id__report_exports_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5546,6 +5588,50 @@ export interface components {
                 [key: string]: (string | number | null)[];
             } | null;
         };
+        /** ComputeState */
+        ComputeState: {
+            /** Memory Mib */
+            memory_mib: number | null;
+            /** Parallel Pls Cv */
+            parallel_pls_cv: boolean;
+            /** Workers */
+            workers: number;
+        };
+        /** ComputeStatus */
+        ComputeStatus: {
+            active: components["schemas"]["ComputeState"] | null;
+            /** Busy Workers */
+            busy_workers: number | null;
+            configured: components["schemas"]["ComputeState"];
+            /** Editable */
+            editable: boolean;
+            /** Logical Cpus */
+            logical_cpus: number;
+            /** Max Configurable Workers */
+            max_configurable_workers: number;
+            /** Min Worker Memory Mib */
+            min_worker_memory_mib: number;
+            /** Physical Memory Mib */
+            physical_memory_mib: number | null;
+            /** Queued Jobs */
+            queued_jobs: number | null;
+            /** Restart Required */
+            restart_required: boolean;
+            /** Worker Memory Mib */
+            worker_memory_mib: number | null;
+        };
+        /** ComputeUpdate */
+        ComputeUpdate: {
+            /** Memory Mib */
+            memory_mib?: number | null;
+            /**
+             * Parallel Pls Cv
+             * @default false
+             */
+            parallel_pls_cv?: boolean;
+            /** Workers */
+            workers: number;
+        };
         /** CreateInspectionClient */
         CreateInspectionClient: {
             /** Client Label */
@@ -5941,6 +6027,19 @@ export interface components {
             dossier_digest: string;
             /** Reason */
             reason: string;
+        };
+        /** DevelopmentLeader */
+        DevelopmentLeader: {
+            /** Compared Runs */
+            compared_runs: number;
+            /** Rmsecv */
+            rmsecv: number;
+            /** Run Id */
+            run_id: number;
+            /** Target */
+            target: string;
+            /** Units */
+            units: string;
         };
         /**
          * EgressSettingsSummary
@@ -7830,6 +7929,8 @@ export interface components {
             script_count?: number;
             /** Scripts */
             scripts?: components["schemas"]["ScriptBrief"][];
+            /** Target Progress */
+            target_progress?: components["schemas"]["TargetProgress"][];
             /** Technique */
             technique?: string | null;
             /**
@@ -7986,6 +8087,8 @@ export interface components {
              * @default 0
              */
             script_count?: number;
+            /** Target Progress */
+            target_progress?: components["schemas"]["TargetProgress"][];
             /** Technique */
             technique?: string | null;
             /**
@@ -8237,6 +8340,36 @@ export interface components {
              */
             ordered_ids: number[];
         };
+        /** ReportExportEntry */
+        ReportExportEntry: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "html" | "pdf" | "markdown" | "json" | "python" | "notebook";
+            /** Id */
+            id: number;
+            /** Prepared At */
+            prepared_at: string;
+            /** Run Ids */
+            run_ids?: number[];
+            /** Workflow Id */
+            workflow_id: number | null;
+            /** Workflow Name */
+            workflow_name: string;
+        };
+        /** ReportExportInput */
+        ReportExportInput: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "html" | "pdf" | "markdown" | "json" | "python" | "notebook";
+            /** Run Ids */
+            run_ids?: number[];
+            /** Workflow Id */
+            workflow_id: number;
+        };
         /**
          * ResponseIdentity
          * @description Response names and units in prediction-column order.
@@ -8382,6 +8515,23 @@ export interface components {
             schema_version?: 1;
         };
         /**
+         * RunLineage
+         * @description Retained links established by the run and model records.
+         */
+        RunLineage: {
+            /** Application Of Run Id */
+            application_of_run_id?: number | null;
+            /** Development Run Id */
+            development_run_id?: number | null;
+            /** Held Out Run Ids */
+            held_out_run_ids?: number[];
+            /**
+             * Is Held Out Evaluation
+             * @default false
+             */
+            is_held_out_evaluation?: boolean;
+        };
+        /**
          * RunListItem
          * @description Navigation metadata only; scientific evidence is fetched on demand.
          */
@@ -8438,8 +8588,14 @@ export interface components {
         };
         /** RunPage */
         RunPage: {
+            /** Development Leaders */
+            development_leaders?: components["schemas"]["DevelopmentLeader"][];
             /** Limit */
             limit: number;
+            /** Lineage */
+            lineage?: {
+                [key: string]: components["schemas"]["RunLineage"];
+            };
             /** Offset */
             offset: number;
             /** Runs */
@@ -9242,6 +9398,33 @@ export interface components {
              * @enum {string}
              */
             target_type: "continuous" | "categorical";
+            /** Units */
+            units?: string | null;
+        };
+        /** TargetProgress */
+        TargetProgress: {
+            /**
+             * Applied
+             * @default false
+             */
+            applied?: boolean;
+            /**
+             * Development
+             * @default false
+             */
+            development?: boolean;
+            /**
+             * Held Out
+             * @default false
+             */
+            held_out?: boolean;
+            /**
+             * Reported
+             * @default false
+             */
+            reported?: boolean;
+            /** Target */
+            target: string;
             /** Units */
             units?: string | null;
         };
@@ -11868,6 +12051,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_compute_status_api_v1_config_compute_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeStatus"];
+                };
+            };
+        };
+    };
+    update_compute_limit_api_v1_config_compute_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComputeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeStatus"];
                 };
             };
             /** @description Validation Error */
@@ -15517,6 +15753,7 @@ export interface operations {
                 archived?: boolean;
                 limit?: number | null;
                 offset?: number;
+                include_target_progress?: boolean;
             };
             header?: never;
             path?: never;
@@ -16678,6 +16915,72 @@ export interface operations {
             };
         };
     };
+    list_report_exports_api_v1_projects__project_id__report_exports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportExportEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_report_export_api_v1_projects__project_id__report_exports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportExportInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportExportEntry"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post: {
         parameters: {
             query?: never;
@@ -17114,14 +17417,15 @@ export interface operations {
             query: {
                 /** @description Project whose runs should be listed */
                 project_id: number;
-                /** @description Optional run_kind filter */
-                kind?: ("training" | "batch_inference" | "data" | "other") | null;
+                /** @description Optional execution kind or scientific run role filter */
+                kind?: ("training" | "batch_inference" | "data" | "other") | ("development" | "held_out_evaluation") | null;
                 /** @description Optional applied artifact filter */
                 artifact_uid?: string | null;
                 sort_by?: "name" | "status" | "run_kind" | "executed_at";
                 sort_order?: "asc" | "desc";
                 limit?: number;
                 offset?: number;
+                include_development_leaders?: boolean;
             };
             header?: never;
             path?: never;

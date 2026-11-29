@@ -23,6 +23,7 @@ export const useRunsStore = defineStore("runs", () => {
   const runs = ref<RunListItem[]>([]);
   const runsLoading = ref(false);
   const total = ref(0);
+  const projectTotal = ref<number | null>(null);
   const loadError = ref<string | null>(null);
   const listOwner = ref("");
   const selectedRunIds = ref<Set<number>>(new Set());
@@ -63,6 +64,7 @@ export const useRunsStore = defineStore("runs", () => {
     compareCandidatesError.value = null;
     listOwner.value = "";
     total.value = 0;
+    projectTotal.value = null;
     loadError.value = null;
     runs.value = [];
     runsLoading.value = false;
@@ -110,6 +112,7 @@ export const useRunsStore = defineStore("runs", () => {
     sortBy: RunSortField = "executed_at",
     sortOrder: RunSortOrder = "desc",
   ): Promise<void> {
+    if (listOwner.value !== `project:${projectId}`) projectTotal.value = null;
     listOwner.value = `project:${projectId}`;
     const request = listScope.begin();
     clearSelection();
@@ -126,14 +129,29 @@ export const useRunsStore = defineStore("runs", () => {
             offset,
             kind: kind === "all" ? undefined : kind,
             artifact_uid: artifactUid,
+            include_development_leaders: (!artifactUid && (!kind || ["all", "training", "development"].includes(kind))) || undefined,
             sort_by: sortBy,
             sort_order: sortOrder,
           },
         }
       );
       if (!request.isCurrent()) return;
-      runs.value = response.data.runs.map(runListItem);
+      const leaders = new Map(response.data.development_leaders?.map(item => [item.run_id, item]));
+      runs.value = response.data.runs.map(row => ({
+        ...runListItem(row),
+        lineage: response.data.lineage?.[row.id],
+        developmentLeader: leaders.get(row.id),
+      }));
       total.value = response.data.total;
+      if ((!kind || kind === "all") && !artifactUid) {
+        projectTotal.value = response.data.total;
+      } else {
+        const count = await api.get<components["schemas"]["RunPage"]>("/runs", {
+          params: { project_id: projectId, limit: 1 },
+          signal: request.signal,
+        }).catch(() => null);
+        if (request.isCurrent()) projectTotal.value = count?.data.total ?? null;
+      }
     } catch (error) {
       if (!request.isCurrent()) return;
       console.error("Failed to fetch project runs:", error);
@@ -157,7 +175,10 @@ export const useRunsStore = defineStore("runs", () => {
         params: { project_id: projectId, limit: 50, offset, sort_by: "executed_at", sort_order: "desc" },
       });
       if (!request.isCurrent()) return;
-      const page = response.data.runs.map(runListItem);
+      const page = response.data.runs.map(row => ({
+        ...runListItem(row),
+        lineage: response.data.lineage?.[row.id],
+      }));
       compareCandidates.value = more ? [...compareCandidates.value, ...page] : page;
       compareCandidatesTotal.value = response.data.total;
     } catch {
@@ -198,6 +219,10 @@ export const useRunsStore = defineStore("runs", () => {
     const request = captureMutationScope();
     await api.delete(`/runs/${runId}`, { params: { project_id: projectId } });
     if (!request.isCurrent()) return;
+    if (listOwner.value === `project:${projectId}` && runs.value.some(run => run.id === runId)) {
+      total.value = Math.max(0, total.value - 1);
+      if (projectTotal.value != null) projectTotal.value = Math.max(0, projectTotal.value - 1);
+    }
     runs.value = runs.value.filter((r) => r.id !== runId);
     const next = new Set(selectedRunIds.value);
     next.delete(runId);
@@ -302,6 +327,7 @@ export const useRunsStore = defineStore("runs", () => {
     runs,
     runsLoading,
     total,
+    projectTotal,
     loadError,
     selectedRunIds,
     comparison,

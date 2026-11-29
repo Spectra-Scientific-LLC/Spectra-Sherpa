@@ -45,6 +45,7 @@ describe("run navigation request ownership", () => {
         kind: undefined,
         artifact_uid: undefined,
         sort_by: "name",
+        include_development_leaders: true,
         sort_order: "asc",
       },
     });

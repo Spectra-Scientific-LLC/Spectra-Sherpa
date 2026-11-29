@@ -32,6 +32,7 @@ from spectra_sherpa.app.models.project import Project, ProjectVersion
 from spectra_sherpa.app.models.project_choice_event import ProjectChoiceEvent
 from spectra_sherpa.app.models.project_data_source import ProjectDataSource, WorkflowDataSource
 from spectra_sherpa.app.models.project_script import ProjectScript
+from spectra_sherpa.app.models.report_export import ReportExport
 from spectra_sherpa.app.models.sample_review_revision import SampleReviewRevision
 from spectra_sherpa.app.models.saved_model_qualification import SavedModelQualificationRecord
 from spectra_sherpa.app.models.user import User
@@ -73,6 +74,7 @@ __all__ = [
     "ExperimentFile",
     "ExperimentSpecimen",
     "FolderWatch",
+    "ReportExport",
     "ModelArtifact",
     "NistLibrary",
     "Project",

@@ -121,6 +121,14 @@ def test_exact_application_predecessor_only(operation: str, serializer: str, pre
         "model.fitted_svr": "6fd3f58b2f4a69418498edb4979f9dc45c0685b4f84510f779b281dca5afd8b6",
     }
     workflow_consumers.update({e.operation_id: e.consumer_digest for e in _PACK_RETENTION_APPLICATION_PREDECESSORS})
+    workflow_consumers.update(
+        {
+            "model.fitted_pls": "a29433b819b4ea3255b0ee735eeecc5e1be430b729132a0f31be9ec1a9aa45e2",
+            "model.fitted_pcr": "726c718b118f5593093bb9e19da6ab887084804b5ee573e5172f5901772d812e",
+            "model.fitted_svr": "74bfaec11cadf191036d6287160d3e261141f579073effeac5444e922629e463",
+            "model.fitted_linear_regression": "669035bcdbf69953698afc3839f0448a817e983a79b1810346d12d9b8bf394e9",
+        }
+    )
     consumer = workflow_consumers.get(operation, current)
     assert node_registry.get_metadata(operation).resolved_execution_contract().digest == consumer
     assert saved_state_predecessor_is_compatible(previous, consumer, operation_id=operation, serializer=serializer)

@@ -803,3 +803,32 @@ def test_application_only_export_retains_model_owned_prediction_identity(tmp_pat
         receipt["prediction_sha256"]
         == hashlib.sha256(np.asarray(outputs["default"], dtype="<f8").tobytes(order="C")).hexdigest()
     )
+
+
+@pytest.mark.asyncio
+async def test_mixed_unit_responses_are_retained_per_target_and_predicted_in_source_units():
+    from spectra_sherpa.app.lib.sherpa_dataset import TargetContext
+
+    x, moisture, held_out = _training_data()
+    targets = np.column_stack((moisture, 10 + moisture * 7))
+    response = SherpaDataset(
+        targets,
+        feature_axis=FeatureAxis(labels=["Moisture", "Proline"]),
+        target_context=TargetContext(
+            target_type="continuous",
+            target_names=["Moisture", "Proline"],
+            target_units_by_name={"Moisture": "%", "Proline": "mg/L"},
+        ),
+    )
+    node = FittedPLSV2Node("pls-v2", {"n_components": 2, "scale": True})
+    result = await node.execute(x, y=response)
+    identity = {"names": ["Moisture", "Proline"], "units": ["%", "mg/L"]}
+    assert result.diagnostics["response_identity"] == identity
+    artifact = result.outputs["_model_artifact"]
+    assert artifact["metadata"]["response_identity"] == identity
+    assert "target_units" not in artifact["metadata"]
+    state = node.fit_fitted_state(x, response)
+    np.testing.assert_allclose(
+        node.apply_fitted_state(held_out, state),
+        fit_simpls(x.X, targets, n_components=2, scale=True).predict(held_out.X),
+    )

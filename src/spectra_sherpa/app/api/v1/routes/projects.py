@@ -2453,6 +2453,7 @@ async def list_projects(
     archived: bool = False,
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
+    include_target_progress: bool = False,
 ) -> list[ProjectSummary]:
     """List active or archived top-level projects, excluding permanent tombstones."""
     query = (
@@ -2469,7 +2470,14 @@ async def list_projects(
     )
     result = await session.execute(query)
     projects = result.scalars().all()
-    return [await _project_to_summary(p, session) for p in projects]
+    summaries = [await _project_to_summary(p, session) for p in projects]
+    if include_target_progress and not archived:
+        from spectra_sherpa.app.services.project_target_progress import recent_target_progress
+
+        progress = await recent_target_progress(session, current_user.id, [item.id for item in summaries])
+        for item in summaries:
+            item.target_progress = progress.get(item.id, [])
+    return summaries
 
 
 @router.get("/{project_id}", response_model=ProjectDetail)

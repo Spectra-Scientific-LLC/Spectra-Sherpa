@@ -58,7 +58,8 @@ name="navigation-mode" type="radio" :checked="navigationMode === 'sidebar'"
         <DisplayPreferencesSection />
       </TabPanel>
       <TabPanel v-if="!isManaged" header="Compute">
-        <dl class="compute-status" aria-label="Current work">
+        <ComputeSettingsBoard v-if="activeTab === 'compute' && appMode === 'local'" />
+        <dl v-else-if="appMode !== 'local'" class="compute-status" aria-label="Current work">
           <dt>Running jobs</dt><dd>{{ runningJobs }}</dd>
           <dt>Queued jobs</dt><dd>{{ queuedJobs }}</dd>
         </dl>
@@ -96,6 +97,7 @@ import CustomNodesSettingsSection from "./CustomNodesSettingsSection.vue";
 import { hasNativeNavigation, navigationMode, setNavigationMode } from "@/navigation/mode";
 import { useWorkspaceSectionVisibility } from "@/navigation/sectionVisibility";
 import { useJobStore } from "@/stores/job";
+import ComputeSettingsBoard from "./ComputeSettingsBoard.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import WorkspaceTabs from "@/components/workspace/WorkspaceTabs.vue";
@@ -134,11 +136,15 @@ watch([() => navigationTab(route.query), () => route.hash, settingsTabIds], () =
 }, { immediate: true });
 function selectSettingsTab(tab: string): void {
   activeTab.value = tab;
-  void router.push({ query: { ...route.query, tab }, hash: "" });
+  const { tab: _legacy, ...query } = route.query;
+  void router.push({ query: { ...query, section: tab }, hash: "" });
 }
 </script>
 
 <style scoped>
+.compute-status { display: grid; grid-template-columns: max-content auto; gap: .5rem 1rem; }
+.compute-status dd { margin: 0; }
+
 .settings-content {
   display: flex;
   flex-direction: column;
@@ -264,6 +270,4 @@ function selectSettingsTab(tab: string): void {
 .navigation-setting fieldset { display: flex; flex-wrap: wrap; gap: .75rem 1rem; border: 1px solid var(--surface-border); border-radius: .65rem; }
 .navigation-setting label { display: inline-flex; align-items: center; gap: .35rem; }
 .navigation-setting input { accent-color: var(--ss-action); }
-.compute-status { display: grid; grid-template-columns: max-content auto; gap: .5rem 1rem; }
-.compute-status dd { margin: 0; }
 </style>

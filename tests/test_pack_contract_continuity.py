@@ -14,9 +14,11 @@ from spectra_sherpa.app.services.dag.node_base import node_registry
 from spectra_sherpa.app.services.dag.validation_graph import ValidationGraphError, assert_admitted_validation_graph
 from spectra_sherpa.app.types import type_registry
 from spectra_sherpa.core.contract_compatibility import (
+    _BOARD_RESPONSE_UNIT_PREDECESSORS,
     _PACK_RETENTION_APPLICATION_PREDECESSORS,
     inspection_predecessor_catalog,
     pack_retention_inspection_registration,
+    previous_board_inspection_reader,
     saved_state_predecessor_is_compatible,
 )
 from spectra_sherpa.execution_contract_vocabulary import NodeExecutionContract
@@ -78,7 +80,11 @@ def types():
 
 def test_exact_contract_changes_preserve_all_scientific_declarations():
     before = inspection_predecessor_catalog(PROFILE)
-    live = {m.node_type: c for m in node_registry.list_nodes() if (c := m.resolved_execution_contract()) is not None}
+    live = {
+        m.node_type: previous_board_inspection_reader(c)
+        for m in node_registry.list_nodes()
+        if (c := m.resolved_execution_contract()) is not None
+    }
     assert set(live) == set(before["contracts"])
     assert {op: c.digest for op, c in live.items() if c.digest != before["contracts"][op]["digest"]} == CHANGED
     for op, old in before["contracts"].items():
@@ -89,9 +95,13 @@ def test_exact_contract_changes_preserve_all_scientific_declarations():
         }
 
 
-@pytest.mark.parametrize("entry", _PACK_RETENTION_APPLICATION_PREDECESSORS)
+@pytest.mark.parametrize("entry", (*_PACK_RETENTION_APPLICATION_PREDECESSORS, *_BOARD_RESPONSE_UNIT_PREDECESSORS))
 def test_direct_readers_are_closed_and_directional(entry):
-    assert node_registry.get_metadata(entry.operation_id).resolved_execution_contract().digest == entry.consumer_digest
+    current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()
+    expected = (
+        previous_board_inspection_reader(current) if entry in _PACK_RETENTION_APPLICATION_PREDECESSORS else current
+    )
+    assert expected.digest == entry.consumer_digest
     args = dict(operation_id=entry.operation_id, serializer=entry.serializer)
     assert saved_state_predecessor_is_compatible(entry.predecessor_digest, entry.consumer_digest, **args)
     assert not saved_state_predecessor_is_compatible(entry.consumer_digest, entry.predecessor_digest, **args)
@@ -112,7 +122,7 @@ def test_each_historical_registration_preserves_original_identity(entry):
     profile, op, predecessor, consumer = (
         entry[k] for k in ("profile_digest", "operation_id", "predecessor_digest", "consumer_digest")
     )
-    current = node_registry.get_metadata(op).resolved_execution_contract().digest
+    current = previous_board_inspection_reader(node_registry.get_metadata(op).resolved_execution_contract()).digest
     if current != consumer:
         # Older exact registrations remain readable. Only these source-only
         # readers gained a new implementation with unchanged declarations.
@@ -184,7 +194,9 @@ def test_corrupt_existing_payload_is_not_replaced_by_frozen_fallback():
 def test_frozen_source_reader_compatibility_cannot_authorize_execution(operation):
     context = HistoricalReconstructionContext(PROFILE)
     predecessor = context._catalog["contracts"][operation]["digest"]
-    current = node_registry.get_metadata(operation).resolved_execution_contract().digest
+    current = previous_board_inspection_reader(
+        node_registry.get_metadata(operation).resolved_execution_contract()
+    ).digest
     entry = pack_retention_inspection_registration(PROFILE, operation, predecessor, current)
     assert entry["source_only"] is True and entry["legacy_application"] is False
     assert not saved_state_predecessor_is_compatible(predecessor, current, operation_id=operation, serializer="unknown")

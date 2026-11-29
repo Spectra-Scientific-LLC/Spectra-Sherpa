@@ -1,5 +1,5 @@
-import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsContent from "@/views/settings/SettingsContent.vue";
 import Sidebar from "@/components/Sidebar.vue";
 import DeployContent from "@/views/deploy/DeployContent.vue";
@@ -9,6 +9,7 @@ import MemoryMapView from "@/views/project/MemoryMapView.vue";
 import BatchRunTab from "@/views/experiments/BatchRunTab.vue";
 import LogsView from "@/views/LogsView.vue";
 import DocumentationView from "@/views/DocumentationView.vue";
+enableAutoUnmount(afterEach);
 const mocks = vi.hoisted(() => ({
   mode: { value: "enterprise" }, profile: { value: "pro" },
   config: { value: {} as Record<string, unknown> },
@@ -165,8 +166,8 @@ describe("Pro routes with operator-owned configuration", () => {
       AuditChainStatus: true, AuditReportPackResult: true,
     } } });
     await flushPromises();
-    expect(titleOf(audit)).toBe("Audit");
-    expect(audit.get(".workspace-header").findComponent({ name: "AuditCapabilityStrip" }).exists()).toBe(true);
+    expect(audit.get(".workspace-page-header h1").text()).toBe("Audit");
+    expect(audit.findComponent({ name: "AuditCapabilityStrip" }).exists()).toBe(true);
     audit.unmount();
     const logs = mount(LogsView, { global: { stubs: { ChatExchangeHistory: true } } });
     await flushPromises();

@@ -1,17 +1,49 @@
 <template>
   <section class="memory-map-content">
-    <header class="tab-header">
-      <h1>Memory Map</h1>
-      <ResponsiveHeaderActions :items="headerActionItems">
-        <Button
-          icon="pi pi-arrow-left"
-          label="Back to Project"
-          class="p-button-outlined"
-          @click="goBack"
-        />
-
-      </ResponsiveHeaderActions>
-    </header>
+    <WorkspacePageHeader title="Memory map">
+      <template #secondary>
+        <Button icon="pi pi-arrow-left" label="Back to Project" class="p-button-outlined" @click="goBack" />
+      </template>
+    </WorkspacePageHeader>
+    <div v-if="projectSnapshot" class="memory-groups project-memory" aria-label="Project evidence">
+      <section class="tab-group">
+        <h2>Data</h2>
+        <ul v-if="projectSnapshot.experiments?.length">
+          <li v-for="item in projectSnapshot.experiments" :key="item.id">
+            <RouterLink :to="{ path: '/data', query: { project: projectSnapshot.id, experiment: item.id, section: 'my-dataset' } }">{{ item.name }}</RouterLink>
+          </li>
+        </ul>
+        <p v-else>No datasets</p>
+      </section>
+      <section class="tab-group">
+        <h2>Workflows</h2>
+        <ul v-if="projectSnapshot.workflows?.length">
+          <li v-for="item in projectSnapshot.workflows" :key="item.id">
+            <RouterLink :to="{ path: '/workflow', query: { project_id: projectSnapshot.id, workflow_id: item.id } }">{{ item.name }}</RouterLink>
+          </li>
+        </ul>
+        <p v-else>No workflows</p>
+      </section>
+      <section class="tab-group">
+        <h2>Runs</h2>
+        <RouterLink :to="{ path: '/runs', query: { project: projectSnapshot.id, section: 'run_history' } }">Open History</RouterLink>
+      </section>
+      <section class="tab-group">
+        <h2>Models</h2>
+        <ul v-if="projectSnapshot.models?.length">
+          <li v-for="item in projectSnapshot.models" :key="item.artifact_uid">
+            <RouterLink :to="{ path: '/runs', query: { project: projectSnapshot.id, section: 'models', artifact: item.artifact_uid } }">
+              {{ item.display_name || item.name }}
+            </RouterLink>
+          </li>
+        </ul>
+        <p v-else>No saved models</p>
+      </section>
+      <section class="tab-group">
+        <h2>Reports</h2>
+        <RouterLink :to="{ path: '/report', query: { project: projectSnapshot.id } }">Open draft</RouterLink>
+      </section>
+    </div>
 
     <div v-if="!projectId" class="empty-state">
       <i class="pi pi-folder-open"></i>
@@ -26,8 +58,8 @@
 
     <div v-else-if="isLocalUnavailable" class="empty-state">
       <i class="pi pi-sitemap"></i>
-      <h3>Memory Map unavailable</h3>
-      <p>Memory Map is not available in this deployment. Project chat remains available.</p>
+      <h3>Advisor memory unavailable</h3>
+      <p>Project chat remains available.</p>
     </div>
 
     <div v-else-if="error" class="error-banner">
@@ -39,10 +71,7 @@
     <div v-else-if="graph && graph.nodes.length === 0" class="empty-state">
       <i class="pi pi-comments"></i>
       <h3>No memory yet</h3>
-      <p>
-        Start a Sherpa Advisor conversation in any tab and it will appear here.
-        Cross-tab edges build automatically as you navigate between scopes.
-      </p>
+      <p>Start an Advisor conversation to add memory.</p>
     </div>
 
     <template v-else-if="graph">
@@ -66,15 +95,13 @@
         </span>
       </div>
 
-      <!-- Grouped-by-tab list view.  A force-directed graph viz can
-           swap in here later; the data shape (nodes + edges + badges)
-           is already render-ready. -->
-      <div
+      <div class="memory-groups">
+      <section
         v-for="group in groupedByTab"
         :key="group.tab"
         class="tab-group"
       >
-        <h3 class="tab-group-title">{{ tabLabel(group.tab) }}</h3>
+        <h2 class="tab-group-title">{{ tabLabel(group.tab) }}</h2>
         <div class="node-grid">
           <div
             v-for="node in group.nodes"
@@ -121,6 +148,7 @@
             </div>
           </div>
         </div>
+      </section>
       </div>
     </template>
   </section>
@@ -134,7 +162,7 @@ import { useRouter } from "vue-router";
 import Button from "primevue/button";
 import ProgressSpinner from "primevue/progressspinner";
 
-import ResponsiveHeaderActions from "@/components/ResponsiveHeaderActions.vue";
+import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
 import { useAppConfig } from "@/composables/useAppConfig";
 import {
   getAdvisorMemoryAdapter,
@@ -150,19 +178,15 @@ const { appMode } = useAppConfig();
 
 const isServerBacked = computed(() => appMode.value !== "local");
 const projectId = computed(() => projectStore.currentProjectId);
+const projectSnapshot = computed(() => {
+  const project = projectStore.currentProject;
+  return project?.id === projectId.value ? project : null;
+});
 
 const graph = ref<MemoryMapData | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 const isLocalUnavailable = ref(false);
-const headerActionItems = computed(() => [
-  {
-    label: "Back to Project",
-    icon: "pi pi-arrow-left",
-    command: goBack,
-  },
-
-]);
 
 // Tab display labels.  Order mirrors TAB_INHERITANCE_ORDER on the server.
 // Server-side key `experiments` is preserved (backend contract); the
@@ -344,8 +368,18 @@ onMounted(() => {
 }
 
 .tab-group {
-  margin-bottom: 32px;
+  min-width: 0;
+  padding: 1rem;
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  border-radius: .65rem;
 }
+
+.memory-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1rem; }
+.project-memory { margin-block: 1rem; }
+.project-memory h2 { margin: 0 0 .65rem; font-size: 1rem; }
+.project-memory ul { margin: 0; padding-left: 1rem; }
+.project-memory a { overflow-wrap: anywhere; }
 
 .tab-group-title {
   margin: 0 0 12px;

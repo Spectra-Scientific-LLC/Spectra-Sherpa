@@ -1,4 +1,11 @@
 <template>
+  <section v-if="showValidity" class="qualification-scope" aria-label="Valid for">
+    <h3>Valid for</h3>
+    <p v-if="history?.status.state === 'accepted_under_declared_policy' && history.status.intended_population">
+      {{ history.status.intended_population }} · Accepted under the declared policy
+    </p>
+    <p v-else>No accepted scope is available for this selection.</p>
+  </section>
   <details class="saved-qualification">
     <summary>Saved-model analytical qualification</summary>
     <MethodHelp topic="qualification" label="Saved-model qualification" />
@@ -82,7 +89,7 @@ type History = {status: {state: string; reason?: string; intended_population?: s
 type Dataset = {id: number; name: string};
 type View = {id: number; name: string; selection_sha256: string};
 type ModelInspection = {manifest: {response_identity?: {names: string[] | null; units: (string | null)[]}}};
-const props = defineProps<{artifactUid: string; projectId: number; workflowId?: number | null; runId?: number | null}>();
+const props = defineProps<{artifactUid: string; projectId: number; workflowId?: number | null; runId?: number | null; showValidity?: boolean}>();
 const { appConfig, appMode, isFeatureEnabled } = useAppConfig();
 const emit = defineEmits<{changed: []}>();
 const history = ref<History | null>(null);
@@ -230,6 +237,9 @@ watch(() => [props.artifactUid, props.projectId], async () => {
 </script>
 
 <style scoped>
+.qualification-scope { padding: .8rem; border: 1px solid var(--surface-border); border-radius: .6rem; }
+.qualification-scope h3 { margin: 0 0 .35rem; }
+.qualification-scope p { margin: 0; }
 .saved-qualification { border: 1px solid var(--surface-border); padding: 1rem; margin: 1rem 0; }
 .saved-qualification p { color: var(--text-color-secondary); }
 .saved-qualification article { border-top: 1px solid var(--surface-border); padding: .5rem 0; }

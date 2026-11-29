@@ -66,6 +66,7 @@ export interface SherpaDatasetDict {
     target_name?: string | null;
     target_names?: string[] | null;
     target_units?: string | null;
+    target_units_by_name?: Record<string, string> | null;
     class_names?: string[] | null;
     n_classes?: number | null;
     selected_target?: string | null;
@@ -85,6 +86,7 @@ export interface SherpaDatasetDict {
   scientific_projection?: Record<string, unknown>;
   manifest?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
+  target_correlations?: { left: string; right: string; n: number; r: number | null }[];
   analysis_readiness?: DatasetAnalysisReadiness;
   analysis_binding?: {
     revision: string;
@@ -524,6 +526,8 @@ export interface ExecutionRunDetail extends ExecutionRunSummary {
   node_statuses: Record<string, string> | null;
 }
 
+export type RunLineage = components["schemas"]["RunLineage"];
+
 export type RunListItem = Pick<
   ExecutionRunSummary,
   | "id"
@@ -539,7 +543,12 @@ export type RunListItem = Pick<
   | "produced_artifact_uids"
   | "attempted_artifact_uids"
   | "succeeded_artifact_uids"
-> & { display_name?: string | null; workflow_name?: string | null };
+> & {
+  display_name?: string | null;
+  workflow_name?: string | null;
+  lineage?: RunLineage;
+  developmentLeader?: components["schemas"]["DevelopmentLeader"];
+};
 
 export type EvaluationSelections = Record<number, { node_id: string; presentation_id: string }>;
 

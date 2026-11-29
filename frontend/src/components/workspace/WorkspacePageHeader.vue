@@ -18,7 +18,6 @@
       <slot name="secondary" />
       <template v-if="$slots.after" #after><slot name="after" /></template>
     </ResponsiveHeaderActions>
-    <p v-if="error" class="workspace-page-error" role="alert">{{ error }}</p>
   </header>
 </template>
 
@@ -42,7 +41,7 @@ withDefaults(defineProps<{
   primaryTitle: undefined,
   primaryGuidanceReady: undefined,
 });
-const { primary, invoke, busy, error } = useNavigationActionContext();
+const { primary, invoke, busy } = useNavigationActionContext();
 const primaryButton = ref<ComponentPublicInstance | null>(null);
 defineExpose({ focusPrimary: () => {
   const element = primaryButton.value?.$el;
@@ -70,5 +69,4 @@ defineExpose({ focusPrimary: () => {
   color: var(--ss-accent);
 }
 .workspace-page-identity { margin: .25rem 0 0; color: var(--text-color-secondary); }
-.workspace-page-error { margin: 0; width: 100%; color: var(--ss-danger); }
 </style>

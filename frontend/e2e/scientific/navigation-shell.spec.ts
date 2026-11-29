@@ -48,6 +48,9 @@ test("Data sections restore the original scoped dataset when navigating back @sm
   expect(params.get("fileId")).toBe(String(fixture.files[0].id));
   await page.goForward();
   await expect(page).toHaveURL(/section=upload/);
+  await page.goto(`/data?project=${fixture.project.id}&experiment=${fixture.experiment.id}&fileId=${fixture.files[0].id}&section=guide`);
+  await expect(page.getByRole("region", { name: "Modelling checks" })).toContainText("150 source samples");
+  await expect(nav.getByRole("button", { name: "Guide", exact: true })).toHaveAttribute("aria-current", "true");
 });
 
 test("project and dataset decisions stay usable at all workspace widths", async ({ page, request }) => {
@@ -118,6 +121,23 @@ test("Workflow views keep the selected sheet and Settings keeps legacy links", a
   await expect(page.getByRole("heading", { name: "General", exact: true, level: 1 })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Menu bar", exact: true })).toBeDisabled();
   await expect(page.getByRole("radio", { name: "Sidebar", exact: true })).toBeChecked();
+  await page.goto("/settings?section=compute");
+  const compute = page.getByRole("region", { name: "Local compute settings" });
+  const parallel = compute.getByRole("checkbox", { name: "Parallel PLS component cross-validation", exact: true });
+  await expect(parallel).not.toBeChecked();
+  const saved = page.waitForResponse(response =>
+    response.request().method() === "PUT" && response.url().endsWith("/api/v1/config/compute"),
+  );
+  await parallel.check();
+  await compute.getByRole("button", { name: "Save", exact: true }).click();
+  expect((await saved).status()).toBe(200);
+  const restart = compute.getByText("Restart Spectra Sherpa to apply the saved limits.", { exact: true });
+  await expect(restart).toBeVisible();
+  await page.reload();
+  await expect(parallel).toBeChecked();
+  await parallel.uncheck();
+  await compute.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(restart).toHaveCount(0);
 });
 
 test("desktop menu routes the active project and restores browser-style navigation on demand", async ({ page, request }) => {

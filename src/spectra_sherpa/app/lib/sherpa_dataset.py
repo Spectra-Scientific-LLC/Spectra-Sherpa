@@ -181,6 +181,7 @@ class TargetContext(BaseModel):
     target_name: str | None = None
     target_names: list[str] | None = None  # column names for multi-target
     target_units: str | None = None
+    target_units_by_name: dict[str, str] | None = None
     n_classes: int | None = None
     class_names: list[str] | None = None
     selected_target: str | None = None  # explicit Y column selection for multi-target
@@ -190,6 +191,23 @@ class TargetContext(BaseModel):
     @model_validator(mode="after")
     def _selected_authority_is_consistent(self) -> "TargetContext":
         authority = self.selected_authority
+        if self.target_units_by_name is not None:
+            names = set(self.target_names or ())
+            if self.target_name:
+                names.add(self.target_name)
+            if any(
+                name not in names or not name.strip() or not unit.strip()
+                for name, unit in self.target_units_by_name.items()
+            ):
+                raise ValueError("per-response units must identify named target columns")
+            if self.target_units is not None:
+                common_declaration = (
+                    [self.target_units_by_name[self.selected_target]]
+                    if self.selected_target in self.target_units_by_name
+                    else [] if self.selected_target else list(self.target_units_by_name.values())
+                )
+                if any(unit.strip() != self.target_units.strip() for unit in common_declaration):
+                    raise ValueError("per-response units conflict with the declared target units")
         if authority is None:
             return self
         if self.selected_target != authority.column:

@@ -1680,6 +1680,102 @@ _PACK_RETENTION_APPLICATION_PREDECESSORS = (
 )
 
 
+# Named response units and the local fold scheduler change implementation
+# fingerprints. The four stored-state formats, application equations and
+# validation of previously fitted inputs remain unchanged. These exact
+# previously accepted producers remain readable for application only.
+_BOARD_RESPONSE_UNIT_PREDECESSORS = tuple(
+    SavedStateCompatibility(operation, predecessor, consumer, serializer)
+    for operation, serializer, consumer, predecessors in (
+        (
+            "model.fitted_linear_regression",
+            "spectrasherpa.model.fitted_linear_regression/1",
+            "669035bcdbf69953698afc3839f0448a817e983a79b1810346d12d9b8bf394e9",
+            (
+                "04d5ea448432137158df7b412286a17a5fe3498f5589ce53b33414fad2388b2b",
+                "0ba997bbc87209703db011f38850ee82d93027bb72ab28db27aa108a8f9cca9a",
+                "10b125ffb88229b92cfe1eac67e5717117cfdf57d485b3e370abb2ef8910f6a7",
+                "19380f7cbefd4bd7196649760982a8d473d4062d86bfe6f8fdbef24dea042f53",
+                "2126706c399de312076750bc4d54f33fb1736e88b3eb70df26b36ab38d25dba6",
+                "29ba32c09e04d094afdc28724b86615a0d77e3946c3990f5f181a539ca8eff6c",
+                "63501135129058b92cd8b6d0db33d5d61d3407c0be4f25a53f984d4a0101e27a",
+                "953c95ef58def16768d7280ee71e94f3837ab7d3d2076d48999804df3e32af23",
+                "a0a31850e5ec62ce5d3d45050af62f715306d1da9d84442d76d70b1b738303f8",
+                "a4a5fd5ff397ef611f71068c585590acb82c59d9a2d4a13c68d332d49594f717",
+                "a9c2343c3eb8cec79c5e25f14bf57a7793b7bbc7449eba0bc8249ad839c4463b",
+                "d4be993d68d26c1c38e6c09115713fe8111bf5f4ba559f75e9e8dc7d03c86e0e",
+                "e67835fc9e93b0a1b5dcc306ed3cfcbbcae86eb515af3f7b730fe48cc1d79782",
+                "f28fc334028632f8bfce32aded3019e2d4094846825d0573b743f8b513b4f69f",
+            ),
+        ),
+        (
+            "model.fitted_pcr",
+            "spectrasherpa.model.fitted_pcr/1",
+            "726c718b118f5593093bb9e19da6ab887084804b5ee573e5172f5901772d812e",
+            (
+                "18c724b705c6c1331a82a45e7c4f7c2c8a6c4b91fb375385e3e146f3f39b9b11",
+                "25f5e986f615ae0e787dfecbac7b3a544cd2a68583fc6cb213c60773c9639b9e",
+                "512f25478a1fd7e5623b26e9aeba7d248a15d4edbd20d776e8ba7d1de7efe545",
+                "577777179c36fedf0338c84a003e9080aa8879043e2ad0e19e7dccc5f618c201",
+                "754a5a53c49fda40269196838397458ffa26d6542953b2200c595e8d4a298f2a",
+                "7a58390a7bfb79ed0e7920dae41c2de5a3d8c6d8ca323754c3000fb9cd6cf4a4",
+                "7f6040c174cae2889250e6a4bc22620af172207109a1d6ff0fe66ad35937f9de",
+                "905cef6cd41f355e0f9a8e6847a03377f4de3c62c262aa8ce718055124b44cb6",
+                "99359a3588dfe55e29fd32428ce896d1ca503e3472e8b17a5982ed24d72a0d0d",
+                "a207b7fc520763105b633ca6d99eb267872c38ed54dc6854082b7be1bd1756b8",
+                "a5c5f2391a6d4fe5edb50253b6ddbc28759d4484ab95969e06174c4ed8b25f71",
+                "af58a7e90bc1a7dffae447ab12048fa8b702ec493a86c256711ef0a3ccce2f63",
+                "b0b7e0e32445d63b864b27cc16a6831b9561a35a3614efd19220343902c45b3f",
+                "e76876f01548800f4b3ee2bdf0382359e046793a1e02e61e424e17b552256bf3",
+            ),
+        ),
+        (
+            "model.fitted_pls",
+            "spectra.sherpa-simpls-regression-json/9",
+            "a29433b819b4ea3255b0ee735eeecc5e1be430b729132a0f31be9ec1a9aa45e2",
+            (
+                "0544090d89826af9fe58a26321d966d36aeb55d36373e4789b6897ef7752254a",
+                "2252dec1ff34b651be6480a68a10662470aeaa566bfb9c179eba04f0d87c83e4",
+                "3543ba77a37677b1b5446a1fa3ff8e012cbfed71a7f6bbb75edf0ca89cbceef4",
+                "3939dc715653c735c11d3993942bd8e8baf5343fd42e21341d5cde130dafdde3",
+                "404bb89c9299a89b972ca02379148ef4ed3f92b437510cc4ca1fa4d6cad43b7f",
+                "473b586d631d966d9a76a32ec3788f95b7aea3771fb8981256475061d1b52871",
+                "5ae3215d3c522a75b16baecdf35e736537052f411fbf9833509a535320ee27d5",
+                "7e577601daba52133d0e63f7496614960747b78a438c03c01297c22b28226012",
+                "806989d7315252bbcf7130ede99ed641d4288b4e1c0ea573633875e868e21963",
+                "9db6a10ca3c53faf7b0a69cee4aba35ebef148019ca21bf09ed226d578456997",
+                "a4c4da78fab49c9c21badb8b0e851ff28d6c0459b267943a6a7e0183f7ed128d",
+                "ba02705c9868ae460e80af30207f8fa1c60f5ff20e8e6588be267292811472da",
+                "d1c86b21218f0191716a6c696fc97d737079c6847afbe6fd4fb168b17acf201e",
+                "ec228e11a36dfdab98bf14f8bb1ebf829044325f57ae23f3f24016cb2a0994ac",
+            ),
+        ),
+        (
+            "model.fitted_svr",
+            "spectrasherpa.model.fitted_svr/1",
+            "74bfaec11cadf191036d6287160d3e261141f579073effeac5444e922629e463",
+            (
+                "0daa0a05e555974ab7810bc97ddecc09abb00c24f7b5f6014be8a99aaee1b97b",
+                "29942ded909354f2ef273444108c7feb54525539ca8a24f091d7be9e3136decb",
+                "321d4a0411f164d20a3904dc438d886b1fb807c19200a2bb640ceaeb6169fc24",
+                "4e8a05f4ca0147570f038542448c3391444ee5df09405c8a37a506599cb66344",
+                "598257753f8ef867cf069372e8cdfb88d1a2ba3f6a862b12a8afd12e41b11179",
+                "6015b47482335d0931239f6a52fea6825979c43c055e319c69deb3129b344c67",
+                "6cd8e43f86977cbaa50bb9004ae2cb2ba795e7c95f4159071e263acdcf895c55",
+                "6fd3f58b2f4a69418498edb4979f9dc45c0685b4f84510f779b281dca5afd8b6",
+                "a6be415b3b1ed88d25ef0a220d1059031ada900f4c470d2a7cb762c250edf8af",
+                "b8ba060d1154848d0f96e25a0178c0c5eeff6658a4fc36de6ae3f7c82cb3f7ed",
+                "cde922310dc4713ab5349720f865595fee13c8c2a53b60f68708ceed9882bae0",
+                "d3c36c524644edab0a1076190155baad4340ab549e34fc7a0e67b38f2d4f0a83",
+                "f69be607b175147534980ea0afe932a6af4a846b2734d121dc76c9dceed65843",
+                "fe7266dee9a09f27a7be7fae4ecba2c38af9c643d9f1bd71b67b8884cc49ea1d",
+            ),
+        ),
+    )
+    for predecessor in predecessors
+)
+
+
 def saved_state_predecessor_is_compatible(
     predecessor: object,
     consumer: str,
@@ -1719,6 +1815,7 @@ def saved_state_predecessor_is_compatible(
             *_PLSDA_DIAGNOSTIC_IDENTITY_PREDECESSORS,
             *_BASELINE_CV_APPLICATION_PREDECESSORS,
             *_PACK_RETENTION_APPLICATION_PREDECESSORS,
+            *_BOARD_RESPONSE_UNIT_PREDECESSORS,
         )
         if entry.predecessor_digest == predecessor
         and entry.consumer_digest == consumer
@@ -1728,17 +1825,127 @@ def saved_state_predecessor_is_compatible(
     return len(matches) == 1 and (operation_id is not None or serializer is not None)
 
 
-def stateless_application_predecessor_is_compatible(operation: str, predecessor: object, consumer: str) -> bool:
-    """Exact apply-only reader for unchanged stateless smoothing mathematics.
+# These transforms only inherit the additive target context. Replay keeps
+# the exact saved operation and parameters and does not refit the model.
+_BOARD_STATELESS_APPLICATION_PREDECESSORS = (
+    (
+        "baseline.rubberband",
+        "e95b6d6912f9e120ced468d610b5bd9adc7a41ee105e54e6ef1aefcc40864ed2",
+        "f051f087c2f95d67b43e8f9546f941cfe8b0a79598edfb66b1d3357ea1dc967d",
+    ),
+    (
+        "custom.golden_grid_align",
+        "4fc4c2f1713aff5225fa543686ca122907fc74fff0e7a30af08aaad0b9676913",
+        "bb13a3087482979546f9a92dc4387dd60be24635e3231f563a2d8061ecd06811",
+    ),
+    (
+        "custom.hybrid_selector",
+        "71029bebe889a50c865a85c9594fac68ba08059eaf876873d1a0c07a9cedcf91",
+        "c5bb151232e6f4d5511733320007e232798ebf9a1e451980cc304a0518f2d8cb",
+    ),
+    (
+        "custom.linear_calibration",
+        "2548b9fa106d27864482d0b4042b70e4e4dbf5f22ed452c4ef914742f0ae4332",
+        "b20feec5f052b90bab7bc188fd07d91f4117ded1ae5bf4719b61b5700ed185b7",
+    ),
+    (
+        "custom.noise_injection",
+        "72933054d9e3f7990d6cbf2654aea7dc202ba165b138ee13b62db14a85d7b3d8",
+        "2467807bab7b5eb98f8a667c02aedb252e5a909d27631836d86ea60c67935bd8",
+    ),
+    (
+        "custom.saturation_model",
+        "b8b82f83727ca8ea6f7d5adbfa2156501edac4995a96395f3db76dde8eddcc18",
+        "8e375da3cab0910b5c79a41dbc823f906cb7f243a077c0a52937c6eecd6e315b",
+    ),
+    (
+        "custom.system_saturation",
+        "881e7c203dd4f056d30269f1d06f19d42a2da6214350dcd1562da4a7cd8ac4fa",
+        "501c77d6249c86800680419801d55712bc3749d5d2a37affd89bcebbc3feab2e",
+    ),
+    (
+        "preprocess.clip_floor",
+        "0923a1774db6f5854c54841742684f3f69cb346c6ca30f8eebbdfc143453417d",
+        "2afb75711862056b71ec8854c74454966ffad81f659be0ea83297fdeb67998a5",
+    ),
+    (
+        "preprocess.clip_range",
+        "07f9b5b8ee9a0b3992138e6dc86986cfbb7a6b91ed0f8653b5f174f563e8bd38",
+        "a6468bcfab9509ae9c9b9ecc90ec8158a3c41327ceaf3fb08c68793e8b617829",
+    ),
+    (
+        "preprocess.cosmic_ray",
+        "0d06637cca6092a38af01ae56247cd210312d5419aecf18856a24082cd6010a9",
+        "f7e026d96de8883ac71ceb4f983ee24abb63de7b94a9286db740b5b850fa60ce",
+    ),
+    (
+        "preprocess.wavenumber_align",
+        "d398d1996248635dc5453103168c102bf1ccdc4b7aec75c6417089f5f32a0239",
+        "6ef67ed0bd19d4bee6912b5e9c4b3714199b261a95ab530b995bc23fade569ef",
+    ),
+    (
+        "synthesis.blend",
+        "faaabc3a15a20b19d1f75fbc37db11c6356c240c70211b24f4f70c81e4b1383f",
+        "05f1e0a4dcf2b155ef480f59c82d2ace8a2ed983502b6a0db2766a514a49229e",
+    ),
+    (
+        "synthesis.hitran_response",
+        "fe133fb0150603badb199dfde8b8ad010e7682dd1caeab45fc8b2cc8999a1cee",
+        "4181a35a43ace95edcf1990c2c3da63a8501ba181456318737e64c0e28afd888",
+    ),
+    (
+        "synthesis.merge",
+        "eb3e0a596a880f563c79bb558f1ec7c7a0a51ef513da651be4c401219649a424",
+        "3b6f6c8f93391e5840a823d3bce0e401ae2de3a2f5e35d90d5ed8bf0849419db",
+    ),
+    (
+        "synthesis.nist_quant_ir_response",
+        "25d2f9668b94d6a437c915d2b9459f2114554b3c4811ff4cebac371b8fac7751",
+        "3dd0a610d93b639cac2bc1f645d4c7d36bd3f8501611967e1d1f3a8b0ebb6be9",
+    ),
+    (
+        "synthesis.ppm_fraction",
+        "b0b7bf7bc4a90871871ef63dc257248243d9c810876d08eb575d02f54bcb75de",
+        "0d825396d4f9d78da0d197b4c798ee8ca8fa12b7681bc1c798f7f1d362f52a98",
+    ),
+    (
+        "synthesis.species",
+        "82791da8613576d1159ff12421787e95f34b4142e127096f49c44c94d2e214a3",
+        "d16f8d838277f0ac56339230ccea3a13a400b409223bbaba3c10e1e40ad27e6e",
+    ),
+)
 
-    Source-axis/display helpers changed the implementation closure. This is
-    neither permission to replay historical fits nor a transitive alias.
-    """
-    return (operation, predecessor, consumer) == (
+
+def stateless_application_predecessor_is_compatible(operation: str, predecessor: object, consumer: str) -> bool:
+    """Read an exact saved stateless transform for application only."""
+    binding = (operation, predecessor, consumer)
+    return binding in _BOARD_STATELESS_APPLICATION_PREDECESSORS or binding == (
         "preprocess.smooth",
         "4d405cdbf887713619a462b33e9c941a62abcd281176f590415c46bf606507b6",
         "da86321ad34a334b778e3e3632e542fbfb6374f9283bd92c34657f1e79f1b490",
     )
+
+
+@lru_cache(maxsize=1)
+def _board_reader_bindings() -> dict:
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_workbench.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "6970dac4590b5b6571f5ba19584d74e3a64319fcc12ef36ccee8c5345b50613f":
+        raise ValueError("trusted workbench inspection reader bindings mismatch")
+    return json.loads(raw)
+
+
+def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    """Keep historical inspection on its exact preceding consumer identity."""
+    record = _board_reader_bindings().get(current.payload["operation_id"])
+    if record is None or record["consumer_digest"] != current.digest:
+        return current
+    previous = NodeExecutionContract.from_dict(record["previous"]["payload"])
+    implementation_fields = {"implementation_components", "implementation_digest"}
+    if previous.digest != record["previous"]["digest"] or {
+        key: item for key, item in previous.payload.items() if key not in implementation_fields
+    } != {key: item for key, item in current.payload.items() if key not in implementation_fields}:
+        raise ValueError("workbench inspection reader declarations differ")
+    return previous
 
 
 def inspection_predecessor_catalog(profile_digest: str | None = None) -> dict:

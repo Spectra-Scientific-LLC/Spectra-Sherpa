@@ -13,6 +13,7 @@ include = [
     { path = "src/spectra_sherpa/core/contract_predecessors_preprocessing.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/core/contract_predecessors_staging_20261011.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/core/contract_predecessors_v060.json", format = ["sdist", "wheel"] },
+    { path = "src/spectra_sherpa/core/contract_readers_workbench.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/static/**/*", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/data/**/*", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/contracts/**/*", format = "wheel" },
