@@ -131,6 +131,7 @@ async def qualify(root: Path) -> dict:
                     catalog = await client.list_tools()
                     assert {tool.name for tool in catalog.tools} == {
                         "list_node_types",
+                        "describe_node_type",
                         "describe_dataset",
                         "inspect_workflow",
                         "list_runs",
@@ -142,6 +143,9 @@ async def qualify(root: Path) -> dict:
                     assert catalog.tools[0].annotations.read_only_hint is True
                     first = await client.call_tool("list_node_types", {"limit": 1})
                     assert not first.is_error and len(first.structured_content["items"]) == 1
+                    detail = await client.call_tool("describe_node_type", {"node_type": "model.pca"})
+                    assert not detail.is_error and detail.structured_content["availability"] == "available"
+                    assert detail.structured_content["lifecycle_kind"]
                     for operation in ("run_workflow", "save_workflow", "export_run", "apply_model"):
                         refused = await client.call_tool(operation, {})
                         assert refused.is_error
