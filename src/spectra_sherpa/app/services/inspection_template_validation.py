@@ -31,7 +31,11 @@ MAX_SOURCE_FILES = 16
 class ValidateTemplateArguments(GetTemplateArguments):
     template_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
     project_id: int = Field(gt=0)
-    data_bindings: dict[str, authority.DataBindingSpec] = Field(default_factory=dict, max_length=8)
+    data_bindings: dict[str, authority.DataBindingSpec] = Field(
+        default_factory=dict,
+        max_length=8,
+        description="Use file_id for data-resolved preview. Collection selections receive partial coverage.",
+    )
     validation_goal: Literal["unseen_specimens", "known_specimen_cross_block"] = "unseen_specimens"
     held_out_groups: list[str] = Field(default_factory=list, max_length=20)
     tunable: dict[str, dict[str, Any]] = Field(default_factory=dict, max_length=16)
@@ -181,6 +185,19 @@ async def validate_template_request(sessions, identity, args: ValidateTemplateAr
             if not await _admit_source_budget(session, identity, args.data_bindings):
                 result.data_admission = "refused"
                 result.issues.append(ValidationIssue(code="source_budget_or_identity_refused"))
+                return result.model_dump()
+            if any(
+                part.file_ids is not None
+                for binding in args.data_bindings.values()
+                for part in (binding, binding.target_binding)
+                if part is not None
+            ):
+                # The canonical collection loader also serves retained workflows.
+                # Its unbounded-for-preview ingestion path cannot establish data
+                # or creation admission in this read operation.
+                result.data_admission = "partial"
+                result.not_assessed.extend(["bound_graph_preflight", "collection_admission", "creation_admission"])
+                result.issues.append(ValidationIssue(code="collection_preview_unavailable", severity="warning"))
                 return result.model_dump()
             required = authority._required_template_bindings(template.template_data.get("data_roles", {}))
             await authority._prepare_template_bindings(

@@ -399,9 +399,9 @@ class FilterSamplesNode(Node):
         rebind_sample_subset_supervision(source, subset)
         return {"default": subset}
 
-    def filter_dataset(self, X: Any) -> Any:
+    async def execute(self, X: Any = None, **kwargs: Any) -> dict[str, Any]:
         """Filter dataset samples by labels or aligned sample metadata."""
-        return filter_samples_dataset(
+        result = filter_samples_dataset(
             X,
             field=str(self.parameters.get("field", "sample_label")),
             pattern=str(self.parameters.get("pattern", "")),
@@ -417,9 +417,7 @@ class FilterSamplesNode(Node):
             filter_values=explicit_filter_values(self.parameters.get("filter_values")),
             node_id=self.node_id,
         )
-
-    async def execute(self, X: Any = None, **kwargs: Any) -> dict[str, Any]:
-        return {"default": self.filter_dataset(X)}
+        return {"default": result}
 
 
 @register_node

@@ -1212,7 +1212,7 @@ def _starter_group_binding_refusal(nodes, edges, bindings):
     return None
 
 
-async def _starter_validation_preview(nodes, edges, sources, bindings):
+async def _starter_validation_preview(nodes, edges, sources, bindings, *, bounded_preview=False):
     group_refusal = _starter_group_binding_refusal(nodes, edges, bindings)
     if group_refusal:
         return {"status": "refused", "reason": group_refusal}
@@ -1260,11 +1260,13 @@ async def _starter_validation_preview(nodes, edges, sources, bindings):
             prepared[node_id] = dataset
         except ValueError as exc:
             return {"status": "refused", "reason": f"Analysis source is not ready: {exc}"}
-    return await preview_starter_validation(nodes, edges, prepared)
+    return await preview_starter_validation(nodes, edges, prepared, bounded_preview=bounded_preview)
 
 
-async def _require_starter_validation(nodes, edges, sources, bindings, *, validation_goal, held_out_groups):
-    preview = await _starter_validation_preview(nodes, edges, sources, bindings)
+async def _require_starter_validation(
+    nodes, edges, sources, bindings, *, validation_goal, held_out_groups, bounded_preview=False
+):
+    preview = await _starter_validation_preview(nodes, edges, sources, bindings, bounded_preview=bounded_preview)
     if preview["status"] == "refused":
         raise HTTPException(status_code=409, detail=preview["reason"])
     split_ids = {str(node["node_id"]) for node in nodes if node["node_type"] == "data.train_test_split"}
@@ -1348,6 +1350,8 @@ async def _validate_binding(
                 status_code=400, detail="Saved target could not be read. Select the target again in My Dataset."
             ) from exc
     if binding.file_ids is not None or binding.all_files:
+        if bounded_preview:
+            raise ValueError("Collection data admission is unavailable in bounded template preview")
         try:
             loaded = await load_project_dataset(
                 session,
@@ -1356,20 +1360,8 @@ async def _validate_binding(
                 stage=cast(Literal["raw", "preprocessed", "synthetic"], binding.stage),
                 file_ids=binding.file_ids,
                 asset_id=binding.asset_id,
-                strict_prepared_data=bounded_preview,
-                parser_limits=parser_limits,
             )
             dataset = loaded.dataset
-            if bounded_preview:
-                _require_preview_shape(dataset)
-                for field in (
-                    "source_manifest_sha256",
-                    "collection_definition_sha256",
-                    "scientific_collection_sha256",
-                ):
-                    expected = getattr(binding, field)
-                    if expected is not None and expected != getattr(loaded, field):
-                        raise ValueError("Selected collection identity has changed")
             if binding.dataset_view_id is not None:
                 # Resolve the saved definition through the same admission path
                 # as workflow Data selections, before profiling the cohort.
@@ -1497,6 +1489,7 @@ async def _validate_binding(
     source_path = experiment_dir(experiment_file.experiment_id) / experiment_file.file_path
     source_name = PurePosixPath(str(experiment_file.file_path).replace("\\", "/")).name or "source"
     public_source_identity = f"{normalized_stage}/{source_name}"
+    parser_options = {"limits": parser_limits} if parser_limits is not None else {}
     try:
         reference = await asyncio.to_thread(read_registered_reference_sidecar, source_path)
         if reference is not None:
@@ -1504,14 +1497,14 @@ async def _validate_binding(
             if binding.asset_id is not None and binding.asset_id != projection_id:
                 raise ValueError("selected asset differs from the registered reference view")
             materialized = await asyncio.to_thread(
-                materialize_reference_member, source_path, projection_id, limits=parser_limits
+                materialize_reference_member, source_path, projection_id, **parser_options
             )
             if dict(materialized.portable_reference) != dict(reference):
                 raise ValueError("registered reference identity changed after import")
             dataset = materialized.dataset
             binding = binding.model_copy(update={"asset_id": projection_id})
         else:
-            result = await asyncio.to_thread(ingest, source_path, limits=parser_limits)
+            result = await asyncio.to_thread(ingest, source_path, **parser_options)
             dataset = select_asset(result, asset_id=binding.asset_id).dataset
         if bounded_preview:
             _require_preview_shape(dataset)
@@ -2915,6 +2908,7 @@ async def _prepare_template_bindings(
             applied_bindings,
             validation_goal=payload.validation_goal,
             held_out_groups=payload.held_out_groups,
+            bounded_preview=bounded_preview,
         )
         _preflight_analysis_graph(
             template=template,
