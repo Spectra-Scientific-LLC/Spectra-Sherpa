@@ -4190,6 +4190,12 @@ async def test_paired_instrument_transfer_retains_separate_check_spectra(
     executed = await client.post(f"/api/v1/workflows/{wid}/execute", json={})
     assert executed.status_code == 200 and executed.json()["status"] == "completed", executed.json().get("error")
     result = executed.json()
+    from spectra_sherpa.app.models.execution_run import ExecutionRun
+
+    history = (await test_session.get(ExecutionRun, result["run_id"], populate_existing=True)).source_metadata[
+        "held_out_history"
+    ]
+    assert history["status"] == "no_prior_recorded_use" and history["held_out_specimens"] == 20
     for prefix in ("pds", "ds", "sws"):
         assert result["results"][f"{prefix}_fit_1"]["transfer_error"]["reference_samples"] == 60
         saved = await client.get(

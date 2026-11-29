@@ -1,0 +1,146 @@
+"""Held-out specimen use is recorded per run and reuse is labelled, not refused."""
+
+from datetime import datetime, timezone
+
+import numpy as np
+import pytest
+
+from spectra_sherpa.app.lib.sherpa_dataset import SampleAxis, SherpaDataset, SpectralAxis
+from spectra_sherpa.app.services.heldout_history import record_run_heldout_history, split_populations
+from spectra_sherpa.app.services.heldout_members import member_digest, specimen_tokens
+
+
+def dataset(specimens, *, field="specimen_id"):
+    n = len(specimens)
+    return SherpaDataset(
+        np.arange(n * 3, dtype=float).reshape(n, 3),
+        feature_axis=SpectralAxis(values=np.arange(3.0), title="Wavelength", units="nm"),
+        sample_axis=SampleAxis(labels=[f"row-{i}" for i in range(n)], sample_table={field: list(specimens)}),
+        data_role="X_spectra",
+    )
+
+
+def split(train, test, **kwargs):
+    return {"split_1": {"X_train": dataset(train, **kwargs), "X_test": dataset(test, **kwargs)}}
+
+
+async def run_row(session, user, project_id):
+    from spectra_sherpa.app.models.execution_run import ExecutionRun
+
+    row = ExecutionRun(
+        user_id=user.id,
+        project_id=project_id,
+        name="Split run",
+        status="completed",
+        params_snapshot={},
+        results_summary={},
+        executed_at=datetime.now(timezone.utc),
+    )
+    session.add(row)
+    await session.flush()
+    return row
+
+
+@pytest.fixture
+async def project_id(test_session, test_user):
+    from spectra_sherpa.app.models.project import Project
+
+    project = Project(user_id=test_user.id, name="Held-out history", description="")
+    test_session.add(project)
+    await test_session.flush()
+    return project.id
+
+
+def test_tokens_match_the_canonical_independence_rule():
+    assert member_digest("specimen", "specimen_id", " A1 ") == member_digest("specimen", "specimen_id", "A1")
+    assert member_digest("specimen", "specimen_id", "A1") != member_digest("specimen", "specimen_id", "a1")
+    assert member_digest("specimen", "specimen_id", None) is None
+    assert member_digest("specimen", "specimen_id", float("nan")) is None
+    assert specimen_tokens(dataset(["A", "B", "A"])) == tuple(
+        sorted({("specimen", "specimen_id", member_digest("specimen", "specimen_id", v)) for v in "AB"})
+    )
+    assert specimen_tokens(dataset(["A", "B"], field="label")) is None
+
+
+def test_runs_without_a_split_are_not_recorded():
+    assert split_populations({"load": {"default": dataset(["A"])}}) is None
+    assert split_populations(None) is None
+
+
+async def test_repeated_assessment_and_recycling_are_labelled(test_session, test_user, project_id):
+    first = await record_run_heldout_history(
+        test_session, await run_row(test_session, test_user, project_id), split(["A", "B", "C"], ["D", "E"])
+    )
+    assert first["status"] == "no_prior_recorded_use"
+    assert first["held_out_specimens"] == 2 and first["prior_history"] == "recorded_runs_only"
+    assert first["channel"] == "unrecorded"
+
+    repeated = await record_run_heldout_history(
+        test_session, await run_row(test_session, test_user, project_id), split(["A", "B", "C"], ["D", "E"])
+    )
+    assert repeated["status"] == "previously_assessed"
+    assert repeated["held_out_previously_assessed"] == 2 and repeated["prior_assessments"] == 1
+
+    third = await record_run_heldout_history(
+        test_session, await run_row(test_session, test_user, project_id), split(["A", "B", "C"], ["D", "E"])
+    )
+    assert third["prior_assessments"] == 2
+
+    recycled = await record_run_heldout_history(
+        test_session, await run_row(test_session, test_user, project_id), split(["D", "E", "F"], ["A", "G"])
+    )
+    assert recycled["status"] == "recycled"
+    assert recycled["held_out_previously_developed"] == 1
+    assert recycled["development_previously_held_out"] == 2
+
+
+async def test_history_is_scoped_to_the_project(test_session, test_user, project_id):
+    from spectra_sherpa.app.models.project import Project
+
+    other = Project(user_id=test_user.id, name="Other", description="")
+    test_session.add(other)
+    await test_session.flush()
+    await record_run_heldout_history(
+        test_session, await run_row(test_session, test_user, project_id), split(["A", "B"], ["C"])
+    )
+    elsewhere = await record_run_heldout_history(
+        test_session, await run_row(test_session, test_user, other.id), split(["A", "B"], ["C"])
+    )
+    assert elsewhere["status"] == "no_prior_recorded_use"
+
+
+async def test_unidentified_specimens_are_reported_not_guessed(test_session, test_user, project_id):
+    history = await record_run_heldout_history(
+        test_session,
+        await run_row(test_session, test_user, project_id),
+        split(["A", "B"], ["C"], field="label"),
+    )
+    assert history == {
+        "schema": "spectrasherpa-heldout-history/1",
+        "status": "not_recorded",
+        "reason": "specimen_identity_unavailable",
+    }
+
+
+async def test_only_digests_are_stored(test_session, test_user, project_id):
+    from sqlalchemy import select
+
+    from spectra_sherpa.app.models.heldout_member_use import HeldoutMemberUse
+
+    await record_run_heldout_history(
+        test_session, await run_row(test_session, test_user, project_id), split(["secret-1"], ["secret-2"])
+    )
+    rows = (await test_session.scalars(select(HeldoutMemberUse))).all()
+    assert {row.role for row in rows} == {"development", "held_out"}
+    assert all("secret" not in row.digest and len(row.digest) == 64 for row in rows)
+
+
+async def test_deleting_a_run_does_not_erase_history(test_session, test_user, project_id):
+    first = await run_row(test_session, test_user, project_id)
+    await record_run_heldout_history(test_session, first, split(["A", "B"], ["C"]))
+    await test_session.delete(first)
+    await test_session.flush()
+    again = await record_run_heldout_history(
+        test_session, await run_row(test_session, test_user, project_id), split(["A", "B"], ["C"])
+    )
+    assert again["status"] == "previously_assessed"

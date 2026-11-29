@@ -1013,6 +1013,7 @@ async def inspect_run_evidence(
     response = {
         "lineage": lineage.model_dump(mode="json") if lineage is not None else None,
         "prediction_context": prediction_context,
+        "held_out_history": source.get("held_out_history"),
         "run": _run_navigation(run, workflow_name).model_dump(mode="json"),
         "evidence": evidence.model_dump(),
         "evidence_gaps": [item.model_dump() for item in evidence.gaps()],
