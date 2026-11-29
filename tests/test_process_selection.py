@@ -1,0 +1,145 @@
+"""Native process subsets preserve typed sample/target authority and source bytes."""
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import numpy as np
+import pytest
+from fastapi import HTTPException
+
+from spectra_sherpa.app.api.v1.routes import builder
+from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+from spectra_sherpa.app.lib.io import load_canonical_file_as_sherpa
+from spectra_sherpa.app.lib.sherpa_dataset import SampleAxis, SherpaDataset, SpectralAxis, TargetContext
+from spectra_sherpa.app.services.process_selection import process_sample_axis, select_process_samples
+
+
+@pytest.fixture
+def dataset():
+    return SherpaDataset(
+        X=np.arange(12, dtype=float).reshape(4, 3),
+        feature_axis=SpectralAxis(values=np.array([400.0, 405.0, 410.0]), units="nm"),
+        sample_axis=SampleAxis(
+            labels=["a", "b", "c", "d"],
+            sample_table={
+                "sample_id": ["a", "b", "c", "d"],
+                "specimen_id": ["w1", "w1", "w2", "w2"],
+                "wafer_id": ["w1", "w1", "w2", "w2"],
+                "material": ["wafer"] * 4,
+                "measurement_step": [2, 6, 2, 6],
+                "metrology_tool": ["A", "B", "A", "B"],
+                "timestamp_utc": ["2026-01-01T00:00:00Z"] * 4,
+            },
+        ),
+        target=np.array([[10.0, 20.0], [11.0, 21.0], [12.0, 22.0], [13.0, 23.0]]),
+        target_context=TargetContext(
+            target_names=["oxide_nm", "nitride_nm"], target_type="continuous", target_units="nm"
+        ),
+        data_role="X_spectra",
+        units="deg",
+    )
+
+
+def test_subset_keeps_source_order_targets_axes_and_genealogy(dataset):
+    original = dataset.scientific_digest
+    subset = select_process_samples(dataset, ["d", "b"])
+    np.testing.assert_array_equal(subset.X, dataset.X[[1, 3]])
+    np.testing.assert_array_equal(subset.target, dataset.target[[1, 3]])
+    assert subset.sample_axis.sample_table["sample_id"] == ["b", "d"]
+    assert subset.sample_axis.sample_table["specimen_id"] == ["w1", "w2"]
+    assert subset.feature_axis.units == "nm" and subset.target_context.target_units == "nm"
+    assert dataset.scientific_digest == original
+    assert process_sample_axis(subset)["sample_table"]["measurement_step"] == [6, 6]
+
+
+@pytest.mark.parametrize("ids", [[], ["b", "b"], ["foreign"], ["a", "foreign"]])
+def test_refuse_empty_duplicate_or_foreign_membership(dataset, ids):
+    with pytest.raises(ValueError):
+        select_process_samples(dataset, ids)
+
+
+def test_refuse_implicit_identity_or_restoring_excluded_rows(dataset):
+    axis = dataset.sample_axis
+    axis.include_mask = np.array([True, False, True, True])
+    dataset.sample_axis = axis
+    with pytest.raises(ValueError, match="restore"):
+        select_process_samples(dataset, ["b"])
+    axis = dataset.sample_axis
+    axis.sample_table.pop("sample_id")
+    dataset.sample_axis = axis
+    assert process_sample_axis(dataset) is None
+    with pytest.raises(ValueError):
+        select_process_samples(dataset, ["a"])
+
+
+def test_native_preview_and_data_view_project_the_same_subset(dataset):
+    result = builder._matrix_response(dataset, builder.DataMatrixRequest(kind="staged", sample_ids=["d", "b"]))
+    assert result["total_rows"] == 2
+    assert result["matrix"] == dataset.X[[1, 3]].tolist()
+    assert result["sample_axis"]["sample_table"]["sample_id"] == ["b", "d"]
+    assert result["dataset_preview"]["n_samples"] == 2
+    assert result["dataset_preview"]["target"] == dataset.target[[1, 3]].tolist()
+    assert builder._matrix_response(dataset, builder.DataMatrixRequest(kind="staged", row_start=100))["matrix"] == []
+
+
+@pytest.fixture
+def commit_context(dataset, tmp_path, monkeypatch):
+    sources = {}
+    for key in ("first", "second"):
+        path = tmp_path / key / "spectra.json"
+        path.parent.mkdir()
+        path.write_text(str(build_export_artifact(dataset, filename="spectra.json", format="json")["content"]))
+        sources[key] = path
+    session = SimpleNamespace(
+        execute=AsyncMock(return_value=Mock(scalar_one_or_none=Mock(return_value=SimpleNamespace(project_id=1)))),
+        commit=AsyncMock(),
+        rollback=AsyncMock(),
+        refresh=AsyncMock(),
+    )
+    monkeypatch.setattr(builder, "uses_managed_project_access", lambda: False)
+    monkeypatch.setattr(builder, "experiment_dir", lambda _: tmp_path / "experiment")
+    monkeypatch.setattr(builder, "_resolve_staged_upload", lambda key, _: sources[key])
+    monkeypatch.setattr(builder, "add_experiment_file", AsyncMock(return_value=SimpleNamespace(id=10)))
+    return sources, session, tmp_path / "experiment"
+
+
+@pytest.mark.asyncio
+async def test_upload_commit_saves_only_selected_rows_in_native_wire(commit_context, dataset):
+    sources, session, destination = commit_context
+    result = await builder.commit_staged_uploads(
+        builder.StagedUploadCommitRequest(
+            experiment_id=1, stage="raw", files=[{"staging_id": "first", "sample_ids": ["d", "b"]}]
+        ),
+        session=session,
+        current_user=SimpleNamespace(id=1),
+    )
+    assert result["imported"] == 1
+    paths = list((destination / "raw").glob("*.json"))
+    assert len(paths) == 1
+    reopened = load_canonical_file_as_sherpa(paths[0])
+    np.testing.assert_array_equal(reopened.X, dataset.X[[1, 3]])
+    np.testing.assert_array_equal(reopened.target, dataset.target[[1, 3]])
+    assert reopened.sample_axis.sample_table["sample_id"] == ["b", "d"]
+    assert reopened.target_context.target_units == "nm"
+
+
+@pytest.mark.asyncio
+async def test_invalid_second_selection_preserves_all_staged_sources(commit_context):
+    sources, session, destination = commit_context
+    before = {key: path.read_bytes() for key, path in sources.items()}
+    with pytest.raises(HTTPException) as exc:
+        await builder.commit_staged_uploads(
+            builder.StagedUploadCommitRequest(
+                experiment_id=1,
+                stage="raw",
+                files=[
+                    {"staging_id": "first", "sample_ids": ["a"]},
+                    {"staging_id": "second", "sample_ids": ["foreign"]},
+                ],
+            ),
+            session=session,
+            current_user=SimpleNamespace(id=1),
+        )
+    assert exc.value.status_code == 400
+    assert all(path.read_bytes() == before[key] for key, path in sources.items())
+    assert not list((destination / "raw").iterdir())

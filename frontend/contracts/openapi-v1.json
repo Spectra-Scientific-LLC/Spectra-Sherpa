@@ -3805,6 +3805,22 @@
             "title": "Row Start",
             "type": "integer"
           },
+          "sample_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Ids"
+          },
           "source": {
             "anyOf": [
               {
@@ -12249,6 +12265,19 @@
       },
       "StagedUploadCommitItem": {
         "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
           "overrides": {
             "anyOf": [
               {
@@ -12260,6 +12289,22 @@
               }
             ],
             "title": "Overrides"
+          },
+          "sample_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Ids"
           },
           "staging_id": {
             "title": "Staging Id",

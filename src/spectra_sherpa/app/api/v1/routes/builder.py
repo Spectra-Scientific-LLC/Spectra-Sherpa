@@ -276,11 +276,14 @@ class DataMatrixRequest(BaseModel):
     col_start: int = Field(default=0, ge=0)
     col_count: int | None = Field(default=None, ge=1)
     overrides: dict[str, Any] | None = None
+    sample_ids: list[str] | None = Field(default=None, min_length=1, max_length=10_000)
 
 
 class StagedUploadCommitItem(BaseModel):
     staging_id: str
     overrides: dict[str, Any] | None = None
+    asset_id: str | None = Field(default=None, min_length=1, max_length=255)
+    sample_ids: list[str] | None = Field(default=None, min_length=1, max_length=10_000)
 
 
 class StagedUploadCommitRequest(BaseModel):
@@ -564,6 +567,9 @@ def _matrix_response(dataset: SherpaDataset, payload: DataMatrixRequest) -> dict
     if not prepared.is_empty():
         dataset = apply_dataset_prepared_data_overrides(dataset, prepared)
 
+    from spectra_sherpa.app.services.process_selection import select_process_samples
+
+    dataset = select_process_samples(dataset, payload.sample_ids)
     X = np.asarray(dataset.X, dtype=np.float64)
     if X.ndim == 1:
         X = X.reshape(1, -1)
@@ -603,7 +609,17 @@ def _matrix_response(dataset: SherpaDataset, payload: DataMatrixRequest) -> dict
     y_title = _optional_text(dataset.meta.get("data_quantity")) if isinstance(dataset.meta, dict) else None
     y_title = y_title or _optional_text(dataset.domain.data_quantity)
 
+    from spectra_sherpa.app.services.dag.serialize import serialize_for_api
+    from spectra_sherpa.app.services.process_selection import process_sample_axis
+
+    preview = (
+        dataset[row_start : row_start + rows_shown, col_start : col_start + cols_shown]
+        if rows_shown and cols_shown
+        else None
+    )
     return {
+        "sample_axis": process_sample_axis(dataset),
+        "dataset_preview": serialize_for_api(preview) if preview is not None else None,
         "shape": [total_rows, total_cols],
         "shape_label": "samples x features",
         "x_title": x_title,
@@ -1484,16 +1500,43 @@ async def commit_staged_uploads(
     created: list[ExperimentFile] = []
 
     try:
+        prepared_items = []
         for item in payload.files:
             source_path = _resolve_staged_upload(item.staging_id, current_user)
             filename = sanitize_filename(source_path.name)
+            subset_artifact = None
+            if item.sample_ids is not None:
+                from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+                from spectra_sherpa.app.services.process_selection import select_process_samples
+
+                dataset = await asyncio.to_thread(
+                    _file_as_sherpa,
+                    source_path,
+                    asset_id=item.asset_id,
+                    prepared_overrides=item.overrides,
+                )
+                dataset = select_process_samples(dataset, item.sample_ids)
+                filename = str(Path(filename).with_suffix(".json"))
+                subset_artifact = await asyncio.to_thread(
+                    build_export_artifact,
+                    dataset,
+                    filename=filename,
+                    format="json",
+                )
+            prepared_items.append((item, source_path, filename, subset_artifact))
+        for item, source_path, filename, subset_artifact in prepared_items:
             destination = _unique_destination_path(destination_dir, filename)
             if not destination.is_relative_to(destination_dir.resolve()):
                 raise HTTPException(status_code=400, detail="Invalid destination path")
-            shutil.move(str(source_path), str(destination))
+            if subset_artifact is None:
+                shutil.move(str(source_path), str(destination))
+            else:
+                destination.write_text(str(subset_artifact["content"]), encoding="utf-8")
             moved.append(destination)
 
-            prepared = PreparedDataOverrides.from_mapping(item.overrides)
+            # Selected snapshots already contain the applied metadata and target;
+            # do not apply an override twice when they are reopened.
+            prepared = PreparedDataOverrides.from_mapping(item.overrides if subset_artifact is None else None)
             if not prepared.is_empty():
                 save_prepared_data_overrides(prepared, file_path=str(destination))
 
@@ -1513,11 +1556,13 @@ async def commit_staged_uploads(
             (_staging_root(current_user) / f"{item.staging_id}.scope.json").unlink(missing_ok=True)
 
         await session.commit()
-    except BaseException:
+    except BaseException as exc:
         await session.rollback()
         for path in moved:
             if path.exists():
                 path.unlink()
+        if isinstance(exc, ValueError):
+            raise HTTPException(400, detail=str(exc)) from exc
         raise
 
     for file_record in created:
