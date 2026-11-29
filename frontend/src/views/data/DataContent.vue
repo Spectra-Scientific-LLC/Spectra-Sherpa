@@ -1238,7 +1238,7 @@
             </div>
           </div>
           <ProcessSelectionPanel v-if="!focusedDatasetDetail && activeTab === TAB_MY_DATASET"
-            :sources="datasetProcessSources" :scope-key="JSON.stringify(dataScopeIdentity())"
+            :sources="datasetProcessSources" :allowed-sample-ids="datasetProcessAllowedIds" :scope-key="JSON.stringify(dataScopeIdentity())"
             :disabled="datasetViewBusy" @selection="datasetProcessChoice = $event"
             @preview="datasetProcessPreview = $event" />
           <div v-if="datasetProcessChoice !== null" class="process-portfolio-action">
@@ -3105,7 +3105,7 @@ function useProcessPortfolioSelection() {
   const ids = [...new Set(Object.values(datasetProcessChoice.value ?? {}).flat())];
   processPortfolioMessage.value = curationPanel.value?.includeOnly(ids)
     ? "Selection applied to sample inclusion. Name and save the Data Portfolio below."
-    : "Select one compatible Data View and wait for sample inclusion to load, then try again.";
+    : "Choose compatible Data Views and currently included samples, then wait for sample inclusion to load and try again.";
 }
 const uploadProcessChoice = ref<ProcessChoice | null>(null);
 const datasetProcessChoice = ref<ProcessChoice | null>(null);
@@ -3115,6 +3115,12 @@ const uploadProcessSources = computed<ProcessSource[]>(() => activeTab.value !==
   key: member.staging_id, label: member.filename,
   ref: {kind:"staged",staging_id:member.staging_id,asset_id:uploadAssetIds[member.staging_id] ?? null,overrides:uploadOverrides[member.staging_id] ?? null},
 })));
+const datasetProcessAllowedIds = computed(() => {
+  const view = sourcePortfolioView.value;
+  const saved = view ? savedPortfolioInclusion(view.selection) : null;
+  if (saved) return saved.rows.filter(row => row.included).map(row => row.sampleId);
+  return null;
+});
 const datasetProcessSources = computed<ProcessSource[]>(() => {
   const experiment = dataStore.activeExperimentId;
   if (activeTab.value !== TAB_MY_DATASET || !experiment || dataStore.experimentFilesLoading) return [];

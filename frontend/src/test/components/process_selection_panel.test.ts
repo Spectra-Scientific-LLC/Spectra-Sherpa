@@ -98,3 +98,17 @@ describe("process selection panel", () => {
     expect(wrapper.find("details").exists()).toBe(false);
   });
 });
+
+it("a saved portfolio never reintroduces excluded source spectra in process previews", async () => {
+  const wrapper = mount(ProcessSelectionPanel, {
+    props: { sources, scopeKey: "saved-portfolio", allowedSampleIds: ["a", "c"] },
+  });
+  await flushPromises();
+  expect(wrapper.text()).toContain("2 / 2 spectra");
+  expect(wrapper.emitted("selection")!.at(-1)![0]).toEqual({ one: ["a", "c"] });
+  const selectedRequests = mocks.fetch.mock.calls.map((call) => call[0].sample_ids).filter(Boolean);
+  expect(selectedRequests.length).toBeGreaterThan(0);
+  expect(selectedRequests.every((ids) => ids.every((id: string) => ["a", "c"].includes(id)))).toBe(
+    true,
+  );
+});

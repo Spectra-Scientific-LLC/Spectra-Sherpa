@@ -86,6 +86,9 @@
       <p v-if="from || to" class="process-note">
         Time bounds use recorded UTC timestamps; observations without a parseable time are omitted.
       </p>
+      <p v-if="sampledPreview" class="process-note" role="status">
+        Large-source preview is sampled. The selection contains {{ selectedCount }} spectra.
+      </p>
       <p v-if="selectedCount === 0" role="status">No spectra selected.</p>
       <slot :choices="choices" />
     </details>
@@ -107,7 +110,12 @@ import {
 } from "@/utils/processSelection";
 import type { ProcessChoice, ProcessRow, ProcessSource } from "@/utils/processSelection";
 
-const props = defineProps<{ sources: ProcessSource[]; scopeKey: string; disabled?: boolean }>();
+const props = defineProps<{
+  sources: ProcessSource[];
+  allowedSampleIds?: string[] | null;
+  scopeKey: string;
+  disabled?: boolean;
+}>();
 const emit = defineEmits<{
   selection: [value: ProcessChoice | null];
   preview: [value: Record<string, DataMatrixResponse> | null];
@@ -116,6 +124,7 @@ const store = useDataStore();
 const rows = ref<ProcessRow[]>([]),
   loading = ref(false),
   error = ref("");
+const sampledPreview = ref(false);
 const chosen = ref(new Set<string>()),
   from = ref(""),
   to = ref("");
@@ -213,7 +222,7 @@ function chooseAll() {
 let generation = 0,
   previewGeneration = 0;
 watch(
-  () => JSON.stringify([props.scopeKey, props.sources]),
+  () => JSON.stringify([props.scopeKey, props.sources, props.allowedSampleIds]),
   async () => {
     const ticket = ++generation;
     previewGeneration++;
@@ -233,7 +242,8 @@ watch(
       const admitted = loaded.map(({ source, matrix }) => processRows(source.key, matrix));
       // Never offer a partial catalogue as complete source membership.
       if (admitted.some((value, i) => !value.length && loaded[i].matrix.total_rows > 0)) return;
-      rows.value = admitted.flat();
+      const allowed = props.allowedSampleIds == null ? null : new Set(props.allowedSampleIds);
+      rows.value = admitted.flat().filter((row) => allowed === null || allowed.has(row.id));
       chooseAll();
     } catch {
       if (ticket === generation)
@@ -260,6 +270,7 @@ watch(
     );
     emit("selection", selection);
     emit("preview", {});
+    sampledPreview.value = false;
     try {
       const snapshots = await Promise.all(
         props.sources
@@ -272,8 +283,12 @@ watch(
               ] as const,
           ),
       );
-      if (ticket === previewGeneration && sourceTicket === generation)
+      if (ticket === previewGeneration && sourceTicket === generation) {
+        sampledPreview.value = snapshots.some(
+          ([, matrix]) => matrix.dataset_preview?.metadata?.data_truncated === true,
+        );
         emit("preview", Object.fromEntries(snapshots));
+      }
     } catch {
       if (ticket === previewGeneration)
         error.value =

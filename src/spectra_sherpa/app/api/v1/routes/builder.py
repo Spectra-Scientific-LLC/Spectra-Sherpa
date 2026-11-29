@@ -612,14 +612,9 @@ def _matrix_response(dataset: SherpaDataset, payload: DataMatrixRequest) -> dict
     from spectra_sherpa.app.services.dag.serialize import serialize_for_api
     from spectra_sherpa.app.services.process_selection import process_sample_axis
 
-    preview = (
-        dataset[row_start : row_start + rows_shown, col_start : col_start + cols_shown]
-        if rows_shown and cols_shown
-        else None
-    )
     return {
         "sample_axis": process_sample_axis(dataset),
-        "dataset_preview": serialize_for_api(preview) if preview is not None else None,
+        "dataset_preview": serialize_for_api(dataset, sanitize_paths=True),
         "shape": [total_rows, total_cols],
         "shape_label": "samples x features",
         "x_title": x_title,
@@ -1473,10 +1468,10 @@ async def commit_staged_uploads(
         raise HTTPException(status_code=404, detail="Experiment not found")
     if payload.stage not in ALLOWED_STAGES:
         raise HTTPException(status_code=400, detail="Invalid stage")
+    if len({item.staging_id for item in payload.files}) != len(payload.files):
+        raise HTTPException(400, "Duplicate staged upload")
     if uses_managed_project_access():
         await require_scientific_access(session, user_id, experiment.project_id, "write")
-        if len({item.staging_id for item in payload.files}) != len(payload.files):
-            raise HTTPException(400, "Duplicate staged upload")
         incoming = 0
         for item in payload.files:
             source = _resolve_staged_upload(item.staging_id, current_user)
@@ -1524,6 +1519,14 @@ async def commit_staged_uploads(
                     format="json",
                 )
             prepared_items.append((item, source_path, filename, subset_artifact))
+        if uses_managed_project_access():
+            await require_scientific_access(session, user_id, experiment.project_id, "write")
+            growth = sum(
+                max(0, int(artifact["byte_length"]) - source.stat().st_size)
+                for _, source, _, artifact in prepared_items
+                if artifact is not None
+            )
+            await checker(session, user_id=user_id, project_id=experiment.project_id, incoming_bytes=growth)
         for item, source_path, filename, subset_artifact in prepared_items:
             destination = _unique_destination_path(destination_dir, filename)
             if not destination.is_relative_to(destination_dir.resolve()):

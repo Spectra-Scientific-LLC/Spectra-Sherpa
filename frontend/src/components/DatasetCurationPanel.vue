@@ -443,6 +443,9 @@ function includeOnly(ids: string[]): boolean {
   const requested = new Set(ids);
   const available = new Set(context.value.rows.filter(row => row.source_included).map(row => row.sample_id));
   if (!ids.length || ids.some(id => !available.has(id))) return false;
+  // This shortcut narrows existing membership; restoration stays explicit in
+  // the canonical inclusion editor. Never stage an unsaveable mixed action.
+  if (context.value.rows.some(row => requested.has(row.sample_id) && !row.included)) return false;
   selected.value = context.value.rows.filter(row => row.source_included && row.included !== requested.has(row.sample_id)).map(row => row.sample_id);
   return true;
 }

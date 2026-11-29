@@ -143,3 +143,20 @@ async def test_invalid_second_selection_preserves_all_staged_sources(commit_cont
     assert exc.value.status_code == 400
     assert all(path.read_bytes() == before[key] for key, path in sources.items())
     assert not list((destination / "raw").iterdir())
+
+
+def test_process_spectrum_preview_keeps_full_wavelength_domain():
+    wavelengths = np.arange(4096, dtype=float) + 400
+    dataset = SherpaDataset(
+        X=np.arange(4 * 4096, dtype=float).reshape(4, 4096),
+        feature_axis=SpectralAxis(values=wavelengths, units="nm"),
+        sample_axis=SampleAxis(sample_table={"sample_id": ["a", "b", "c", "d"]}),
+        data_role="X_spectra",
+    )
+    result = builder._matrix_response(dataset, builder.DataMatrixRequest(kind="staged", sample_ids=["a", "c"]))
+    assert result["cols_shown"] == 2000
+    preview = result["dataset_preview"]
+    assert preview["n_features"] == 4096
+    assert len(preview["data"][0]) == 4096
+    assert preview["data"][0][-1] == dataset.X[0, -1]
+    assert preview["x_axis"]["data"][-1] == wavelengths[-1]
