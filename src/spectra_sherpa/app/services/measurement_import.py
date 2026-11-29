@@ -174,6 +174,10 @@ def prepare_measurement_import(
         if column == target_column:
             raise ValueError("The source sample table already contains the reference response")
         table[column] = list(values)
+    # The existing explicit target/group binder reads its selected response
+    # from the typed sample table when groups are selected. Keep that exact
+    # response alongside its native target projection; neither is part of X.
+    table[target_column] = responses
 
     result = source.copy()
     if source.domain.expected_units is not None and source.domain.expected_units != axis.units:

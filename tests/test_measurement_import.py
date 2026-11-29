@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 
 import numpy as np
 import pytest
@@ -67,6 +68,46 @@ def test_join_reorders_by_exact_source_identity_without_mutation_or_predictor_le
     restored = load_canonical_file_as_sherpa(path)
     assert restored.scientific_digest == result.scientific_digest
     assert restored.target_context == result.target_context
+    from spectra_sherpa.app.lib.collection_assembly import CollectionMember, assemble_collection
+    from spectra_sherpa.app.lib.collection_definition import scientific_collection_identity
+    from spectra_sherpa.app.lib.target_authority import issue_target_authority
+    from spectra_sherpa.app.services.dag.nodes.data.sample_preparation import attach_selected_target_dataset
+    from spectra_sherpa.app.services.dag.supervision_binding import admit_attached_sample_table_supervision
+
+    admitted = assemble_collection(
+        [CollectionMember(restored, path.name, path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest())],
+        title="Admitted prepared measurement dataset",
+    )
+    manifest = admitted.meta["source_collection"]
+    manifest.update(scientific_collection_identity(manifest, None))
+    authority = issue_target_authority(admitted, column="thickness", target_type="continuous")
+    bound = attach_selected_target_dataset(
+        admitted,
+        target_type="continuous",
+        target_column="thickness",
+        group_column="specimen_id",
+        node_id="test-source",
+        target_authority=authority,
+    )
+    supervision = admit_attached_sample_table_supervision(bound)
+    np.testing.assert_array_equal(supervision.groups, result.sample_axis.sample_table["specimen_id"])
+    np.testing.assert_array_equal(supervision.target, result.target)
+    # Missing and corrupted source custody must still refuse; explicit absence
+    # of a separate definition is different from an absent identity record.
+    for field in ("manifest_digest", "scientific_collection_sha256", "collection_definition_sha256"):
+        broken = admitted.snapshot()
+        broken_manifest = dict(manifest)
+        broken_manifest.pop(field)
+        broken.meta["source_collection"] = broken_manifest
+        with pytest.raises(ValueError):
+            attach_selected_target_dataset(
+                broken,
+                target_type="continuous",
+                target_column="thickness",
+                group_column="specimen_id",
+                node_id="test-source",
+                target_authority=authority,
+            )
 
 
 @pytest.mark.parametrize("which", ["measurements", "references"])
