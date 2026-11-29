@@ -46,6 +46,7 @@ from spectra_sherpa.app.lib.sherpa_dataset import (
     TargetContext,
 )
 from spectra_sherpa.io import ingest
+from spectra_sherpa.io.types import ParserLimits
 from spectra_sherpa.sdk.dataset_identity import public_dataset_digest
 
 PORTABLE_REFERENCE_SCHEMA = "spectra-sherpa-external-reference/2"
@@ -243,6 +244,7 @@ def materialize_reference_member(
     projection_id: str,
     *,
     registry: ReferenceArtifactRegistry | None = None,
+    limits: ParserLimits | None = None,
 ) -> MaterializedReferenceProjection:
     """Project one already-admitted exact native member from workspace custody."""
 
@@ -255,7 +257,7 @@ def materialize_reference_member(
     member = _member_for_projection(artifact, projection)
     path = Path(member_path)
     _verify_registered_member(path, member)
-    return _materialize_verified_member(path, projection, artifact, member)
+    return _materialize_verified_member(path, projection, artifact, member, limits=limits)
 
 
 def _materialize_verified_member(
@@ -263,11 +265,13 @@ def _materialize_verified_member(
     projection: Mapping[str, Any],
     artifact: Mapping[str, Any],
     member: Mapping[str, Any],
+    *,
+    limits: ParserLimits | None = None,
 ) -> MaterializedReferenceProjection:
     """Apply scientific authorities after exact member-byte admission."""
 
     contract = str(projection["native_reader_contract"])
-    result = ingest(member_path)
+    result = ingest(member_path, limits=limits) if limits is not None else ingest(member_path)
 
     assets = {asset.asset_id: asset for asset in result.assets}
     object_name = projection["object_name"]

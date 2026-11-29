@@ -99,6 +99,7 @@ from spectra_sherpa.core.specimen_independence import (
     independence_violations,
 )
 from spectra_sherpa.core.target_authority import TargetAuthority
+from spectra_sherpa.io.types import ParserLimits
 
 router = APIRouter(prefix="/workflow-templates")
 logger = logging.getLogger(__name__)
@@ -1297,6 +1298,16 @@ async def _require_starter_validation(nodes, edges, sources, bindings, *, valida
                 raise HTTPException(status_code=409, detail=f"Analysis source is not ready: {exc}") from exc
 
 
+_PREVIEW_PARSER_LIMITS = ParserLimits(
+    max_source_bytes=8 * 1024 * 1024,
+    max_decoded_elements=250_000,
+    # CSV charges its fixed text-parser working set to this budget.
+    # The element cap above bounds the retained numeric data per member.
+    max_decoded_bytes=112 * 1024 * 1024,
+    max_metadata_bytes=256 * 1024,
+)
+
+
 def _require_preview_shape(dataset: Any) -> None:
     matrix = dataset.X
     if matrix.ndim != 2 or matrix.shape[0] > 512 or matrix.size > 250_000:
@@ -1317,6 +1328,7 @@ async def _validate_binding(
     validated_datasets: list[Any] | None = None,
     bounded_preview: bool = False,
 ) -> tuple["DataBindingSpec", dict[str, Any]]:
+    parser_limits = _PREVIEW_PARSER_LIMITS if bounded_preview else None
     await require_experiment_access(session, binding.experiment_id, user_id, project_id)
     saved_selection = None
     if use_saved_analysis_selection and binding.dataset_view_id is None:
@@ -1345,6 +1357,7 @@ async def _validate_binding(
                 file_ids=binding.file_ids,
                 asset_id=binding.asset_id,
                 strict_prepared_data=bounded_preview,
+                parser_limits=parser_limits,
             )
             dataset = loaded.dataset
             if bounded_preview:
@@ -1490,13 +1503,15 @@ async def _validate_binding(
             projection_id = str(reference["projection_id"])
             if binding.asset_id is not None and binding.asset_id != projection_id:
                 raise ValueError("selected asset differs from the registered reference view")
-            materialized = await asyncio.to_thread(materialize_reference_member, source_path, projection_id)
+            materialized = await asyncio.to_thread(
+                materialize_reference_member, source_path, projection_id, limits=parser_limits
+            )
             if dict(materialized.portable_reference) != dict(reference):
                 raise ValueError("registered reference identity changed after import")
             dataset = materialized.dataset
             binding = binding.model_copy(update={"asset_id": projection_id})
         else:
-            result = await asyncio.to_thread(ingest, source_path)
+            result = await asyncio.to_thread(ingest, source_path, limits=parser_limits)
             dataset = select_asset(result, asset_id=binding.asset_id).dataset
         if bounded_preview:
             _require_preview_shape(dataset)

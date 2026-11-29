@@ -628,6 +628,7 @@ class ExperimentDatasetReader:
         file_name: str | None = None,
         asset_id: str | None = None,
         prepared_overrides: Mapping[str, object] | None = None,
+        parser_limits: ParserLimits | None = None,
     ) -> _LoadedDataset:
         """Load one exact file through the sole native ingestion registry."""
         if not os.path.exists(file_path):
@@ -637,6 +638,7 @@ class ExperimentDatasetReader:
             file_name=file_name,
             asset_id=asset_id,
             prepared_overrides=prepared_overrides,
+            parser_limits=parser_limits,
         )
 
 
@@ -646,6 +648,7 @@ def _load_registry_asset(
     file_name: str | None = None,
     asset_id: str | None = None,
     prepared_overrides: Mapping[str, object] | None = None,
+    parser_limits: ParserLimits | None = None,
 ) -> _LoadedDataset:
     """Project the one registry result into the experiment-reader record."""
     from spectra_sherpa.io import ingest, select_asset
@@ -663,8 +666,11 @@ def _load_registry_asset(
             file_name=file_name,
             asset_id=asset_id,
             prepared_overrides=prepared_overrides,
+            parser_limits=parser_limits,
         )
-    result = ingest(path, parser_options=parser_options_for_prepared_data(path.name, prepared_overrides))
+    result = ingest(
+        path, limits=parser_limits, parser_options=parser_options_for_prepared_data(path.name, prepared_overrides)
+    )
     selected_asset = select_asset(result, asset_id=asset_id)
     dataset = selected_asset.dataset
     dataset = apply_dataset_prepared_data_overrides(dataset, prepared_overrides or {})
@@ -723,6 +729,7 @@ def _load_registered_reference_asset(
     file_name: str | None,
     asset_id: str | None,
     prepared_overrides: Mapping[str, object] | None,
+    parser_limits: ParserLimits | None = None,
 ) -> _LoadedDataset:
     """Re-admit a retained exact member without changing generic parser policy."""
 
@@ -731,7 +738,7 @@ def _load_registered_reference_asset(
     projection_id = str(registered_reference["projection_id"])
     if asset_id is not None and asset_id != projection_id:
         raise ValueError("requested asset differs from the registered reference projection")
-    materialized = materialize_reference_member(path, projection_id)
+    materialized = materialize_reference_member(path, projection_id, limits=parser_limits)
     if dict(materialized.portable_reference) != dict(registered_reference):
         raise ValueError("registered reference identity changed during workspace admission")
     dataset = apply_dataset_prepared_data_overrides(materialized.dataset, prepared_overrides or {})

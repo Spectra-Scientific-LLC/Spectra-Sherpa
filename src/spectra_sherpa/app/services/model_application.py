@@ -61,6 +61,7 @@ from spectra_sherpa.app.services.prepared_data import (
 from spectra_sherpa.core.axis_semantics import axis_semantics, canonical_axis_unit
 from spectra_sherpa.core.pack_manifest import PackReference
 from spectra_sherpa.core.scientific_refusal import ScientificInputRefusal
+from spectra_sherpa.io.types import ParserLimits
 from spectra_sherpa.sdk.deployment import DEPLOYMENT_INPUT_SCHEMA
 
 if TYPE_CHECKING:
@@ -119,6 +120,7 @@ async def load_project_dataset(
     ),
     prepared_overrides_by_file: Mapping[str, PreparedDataOverrides] | None = None,
     strict_prepared_data: bool = False,
+    parser_limits: ParserLimits | None = None,
 ) -> LoadedProjectDataset:
     """Load a user-owned experiment collection as a SherpaDataset."""
     from sqlalchemy import or_, select
@@ -214,6 +216,7 @@ async def load_project_dataset(
                     file_name=file_path,
                     asset_id=asset_id,
                     prepared_overrides=prepared.to_sidecar_dict(),
+                    **({"parser_limits": parser_limits} if parser_limits is not None else {}),
                 )
             except ValueError as exc:
                 # Normalize the reader's exact legacy missing-file refusal at
