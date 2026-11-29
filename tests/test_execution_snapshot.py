@@ -161,3 +161,27 @@ async def test_file_application_scope_is_independent_of_start_channel(test_sessi
     assert snapshots[0].snapshot_digest == snapshots[1].snapshot_digest
     assert [item.started_via for item in snapshots] == ["api", "scheduler"]
     assert snapshots[0].snapshot["uncaptured_inputs"] == ["live_input"]
+
+
+async def test_api_key_requests_cannot_claim_a_workbench_run():
+    from fastapi import Depends, FastAPI, Header
+    from httpx import ASGITransport, AsyncClient
+
+    from spectra_sherpa.app.services.execution_snapshot import http_run_start_channel, mark_api_key_request
+
+    app = FastAPI()
+
+    async def authenticate(x_api_key: str | None = Header(default=None)):
+        mark_api_key_request(bool(x_api_key))
+
+    @app.post("/run", dependencies=[Depends(authenticate)])
+    async def run(x_spectra_run_channel: str | None = Header(default=None)):
+        return {"channel": http_run_start_channel(x_spectra_run_channel)}
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        ui = await client.post("/run", headers={"X-Spectra-Run-Channel": "ui"})
+        keyed = await client.post("/run", headers={"X-Spectra-Run-Channel": "ui", "X-API-Key": "k"})
+        claimed = await client.post("/run", headers={"X-Spectra-Run-Channel": "mcp"})
+    assert ui.json() == {"channel": "ui"}
+    assert keyed.json() == {"channel": "api"}
+    assert claimed.json() == {"channel": "api"}

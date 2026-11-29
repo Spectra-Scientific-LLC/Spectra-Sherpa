@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from contextvars import ContextVar
 import json
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Annotated, Any, Literal
@@ -23,9 +24,22 @@ RunStartChannel = Literal["ui", "api", "mcp", "scheduler"]
 UncapturedInput = Literal["live_input", "model_artifact"]
 
 
+# Set by request authentication. A request authenticated with an API key is a
+# programmatic client, so it cannot label its run as a Workbench run.
+_api_key_request: ContextVar[bool] = ContextVar("spectra_api_key_request", default=False)
+
+
+def mark_api_key_request(value: bool) -> None:
+    _api_key_request.set(value)
+
+
 def http_run_start_channel(value: str | None) -> RunStartChannel:
-    """Accept Workbench provenance; authentication is established separately."""
-    return "ui" if value == "ui" else "api"
+    """Workbench or API provenance for an HTTP run.
+
+    ``mcp`` and ``scheduler`` are set only by server-side dispatchers and can
+    never be claimed by a header; ``ui`` is refused for API-key requests.
+    """
+    return "ui" if value == "ui" and not _api_key_request.get() else "api"
 
 
 class ExecutionInputIdentity(BaseModel):
