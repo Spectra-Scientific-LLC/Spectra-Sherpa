@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import PrimeVue from "primevue/config";
+import ToastService from "primevue/toastservice";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { describe, expect, it, vi } from "vitest";
 import SettingsContent from "@/views/settings/SettingsContent.vue";
@@ -41,7 +42,7 @@ describe("Settings Storage", () => {
     await router.isReady();
     const wrapper = mount(SettingsContent, {
       global: {
-        plugins: [pinia, PrimeVue, router],
+        plugins: [pinia, PrimeVue, ToastService, router],
         stubs: {
           ApiKeysTab: true,
           IntegrationsTab: true,

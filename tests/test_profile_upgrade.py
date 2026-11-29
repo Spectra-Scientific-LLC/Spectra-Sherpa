@@ -159,6 +159,53 @@ async def test_application_bootstrap_is_atomic(tmp_path, monkeypatch, fail_boots
     assert not (tmp_path / ".profile-upgrades").exists()
 
 
+@pytest.mark.asyncio
+async def test_tracked_profile_gains_report_export_history(tmp_path, monkeypatch):
+    import asyncio
+    from dataclasses import replace
+
+    from alembic import command
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from spectra_sherpa.app.core import config
+    from spectra_sherpa.app.db import init_db
+
+    path = tmp_path / "spectra_platform.db"
+    url = f"sqlite+aiosqlite:///{path}"
+    engine = create_async_engine(url)
+    monkeypatch.setattr(init_db, "engine", engine)
+    monkeypatch.setattr(config, "settings", replace(config.settings, database_url=url))
+    monkeypatch.setattr(config.app_config, "mode", "local")
+
+    try:
+        # Build the previous released schema through its migrations. Current
+        # metadata would silently add the table and hide the upgrade regression.
+        cfg = Config()
+        cfg.set_main_option("script_location", str(get_package_root() / "alembic"))
+        await asyncio.to_thread(command.upgrade, cfg, "w2x4y6z8a650")
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute("SELECT version_num FROM alembic_version").fetchone() == ("w2x4y6z8a650",)
+            assert not db.execute("SELECT name FROM sqlite_master WHERE name = 'report_export'").fetchone()
+            db.execute("INSERT INTO user (id, username) VALUES (41, 'retained-scientist')")
+            db.execute("INSERT INTO project (id, user_id, name) VALUES (42, 41, 'Retained project')")
+            db.commit()
+
+        await init_db.init_db()
+        with closing(sqlite3.connect(path)) as db:
+            assert db.execute("SELECT version_num FROM alembic_version").fetchone() == ("r8u0w2y4a651",)
+            assert db.execute(
+                "SELECT project.name, report_export.id FROM project LEFT JOIN report_export"
+                " ON report_export.project_id = project.id WHERE project.id = 42"
+            ).fetchone() == ("Retained project", None)
+            assert [row[2] for row in db.execute("PRAGMA index_info(ix_report_export_actor_project)")] == [
+                "user_id",
+                "project_id",
+                "id",
+            ]
+    finally:
+        await engine.dispose()
+
+
 def test_writer_is_quiesced_until_backup_and_migration_complete(profile, scripts):
     path, engine, _ = profile
     with engine.connect() as conn, migration_transaction(conn):

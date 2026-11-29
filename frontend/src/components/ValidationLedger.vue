@@ -54,17 +54,19 @@ const roles = computed(() => [...new Set(props.rows.map((row) => row.role ?? nul
 const hasRole = computed(() => roles.value.length > 1 && roles.value.some((role) => role != null));
 const calibrationOnly = computed(() => props.rows.length > 0 && props.rows.every((row) => row.role === "calibration"));
 
-// Use the same scale for reference and prediction within each response.
-// Residuals receive one extra decimal on that scale.
+// Reference values set the scale for each response; residuals use one extra decimal.
 const decimalsByTarget = computed(() => {
-  const groups = new Map<string, unknown[]>();
+  const groups = new Map<string, { reference: number[]; predicted: unknown[] }>();
   for (const row of props.rows) {
     const key = row.target ?? "";
-    const values = groups.get(key) ?? [];
-    values.push(row.reference, row.predicted);
+    const values = groups.get(key) ?? { reference: [], predicted: [] };
+    if (typeof row.reference === "number" && Number.isFinite(row.reference)) values.reference.push(row.reference);
+    values.predicted.push(row.predicted);
     groups.set(key, values);
   }
-  return new Map([...groups].map(([key, values]) => [key, columnDecimals(values)]));
+  return new Map([...groups].map(([key, values]) => [
+    key, columnDecimals(values.reference.length ? values.reference : values.predicted),
+  ]));
 });
 const cell = (row: ValidationLedgerRow, value: unknown, extraDecimals = 0): string =>
   formatMeasurement(value, (decimalsByTarget.value.get(row.target ?? "") ?? 0) + extraDecimals);

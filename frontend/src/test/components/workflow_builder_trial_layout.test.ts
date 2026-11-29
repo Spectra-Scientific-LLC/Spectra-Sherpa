@@ -559,8 +559,10 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     const exports = actions.find((item: { label?: string }) => item.label === "Export").items;
     const labels = exports.map((item: { label?: string }) => item.label);
     expect(labels).toContain("Project package (.sherpa)");
-    expect(labels).not.toContain("Download Bundle (.zip)");
-    expect(labels).not.toContain("Jupyter Notebook (.ipynb)");
+    expect(labels).toContain("Code export unavailable — fold validation");
+    for (const label of ["Workflow Python (.py)", "Download Bundle (.zip)", "Jupyter Notebook (.ipynb)"]) {
+      expect(exports.find((item: { label?: string }) => item.label === label)).toMatchObject({ disabled: true });
+    }
     await exports.find((item: { label?: string }) => item.label === "Project package (.sherpa)").command();
     expect(projectStore.exportProject).toHaveBeenCalledWith(1);
     wrapper.unmount();

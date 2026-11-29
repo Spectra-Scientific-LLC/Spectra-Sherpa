@@ -70,7 +70,7 @@ v-for="line in (display === 'context' ? headline : [])" :key="line.target" class
       </p>
       <p v-else class="model-summary__caution" role="note">Cross-validation unavailable: {{ summary.componentSelection.cvReason }}</p>
       <p v-if="!summary.componentSelection.selectedInCurve" class="model-summary__caution" role="note">The effective LV is not plotted in this bounded curve.</p>
-      <div v-for="{ response, plot } in componentResponses" :key="response.name" class="model-summary__component-response">
+      <div v-for="{ response, plot, rmsecDecimals, rmsecvDecimals } in componentResponses" :key="response.name" class="model-summary__component-response">
         <h5>{{ response.name }}<template v-if="response.unit"> ({{ response.unit }})</template></h5>
         <figure v-if="plot" class="model-summary__curve">
           <svg viewBox="0 0 400 125" role="img" :aria-label="`${response.name} error versus latent variables`">
@@ -95,7 +95,7 @@ v-for="line in (display === 'context' ? headline : [])" :key="line.target" class
             <thead><tr><th scope="col">LV</th><th scope="col">RMSEC</th><th scope="col">RMSECV</th><th scope="col">R²X cumulative</th><th scope="col">R²Y cumulative</th><th scope="col">Q²</th></tr></thead>
             <tbody><tr v-for="row in response.rows" :key="row.components" :class="{ 'model-summary__selected-row': row.components === summary.componentSelection.selectedComponents }">
               <th scope="row">{{ row.components }}<span v-if="row.components === summary.componentSelection.selectedComponents"> selected</span></th>
-              <td>{{ show(row.rmsec) }}</td><td>{{ show(row.rmsecv) }}</td><td>{{ show(row.r2x) }}</td><td>{{ show(row.r2y) }}</td><td>{{ show(row.q2) }}</td>
+              <td>{{ formatScientificMetric('rmsec', row.rmsec, rmsecDecimals) }}</td><td>{{ formatScientificMetric('rmsecv', row.rmsecv, rmsecvDecimals) }}</td><td>{{ formatScientificMetric('r2', row.r2x) }}</td><td>{{ formatScientificMetric('r2', row.r2y) }}</td><td>{{ formatScientificMetric('q2', row.q2) }}</td>
             </tr></tbody>
           </table>
         </div>
@@ -181,10 +181,10 @@ v-for="line in (display === 'context' ? headline : [])" :key="line.target" class
           <tr>
             <th scope="row">R²</th>
             <td v-for="column in block.columns" :key="column.role" :title="r2Name(column.role)">
-              <span class="model-summary__name">{{ column.role === "cross_validation" ? "Q²" : "R²" }}</span> {{ column.r2 == null ? "—" : column.r2.toFixed(4) }}
+              <span class="model-summary__name">{{ column.role === "cross_validation" ? "Q²" : "R²" }}</span> {{ formatScientificMetric('r2', column.r2) }}
             </td>
           </tr>
-          <tr><th scope="row">{{ unitLabel('Bias', block.columns) }}</th><td v-for="column in block.columns" :key="column.role" :title="scientificErrorMetricLabel('bias', column)">{{ column.bias === 0 ? '0.000' : show(column.bias) }}</td></tr>
+          <tr><th scope="row">{{ unitLabel('Bias', block.columns) }}</th><td v-for="column in block.columns" :key="column.role" :title="scientificErrorMetricLabel('bias', column)">{{ formatScientificMetric('bias', column.bias) }}</td></tr>
           <tr><th scope="row">{{ unitLabel('SEP', block.columns) }}</th><td v-for="column in block.columns" :key="column.role" :title="scientificErrorMetricLabel('sep', column)">{{ show(column.sep) }}</td></tr>
           <tr><th scope="row">Slope</th><td v-for="column in block.columns" :key="column.role">{{ show(column.slope) }}</td></tr>
         </tbody>
@@ -222,7 +222,7 @@ v-for="line in (display === 'context' ? headline : [])" :key="line.target" class
 <script setup lang="ts">
 import MethodHelp from "@/components/MethodHelp.vue";
 import { computed } from "vue";
-import { evaluationRoleLabel, scientificScalar, scientificErrorMetricLabel, scientificProtocolLabel } from "@/utils/scientificDisplay";
+import { columnDecimals, evaluationRoleLabel, formatScientificMetric, scientificScalar, scientificErrorMetricLabel, scientificProtocolLabel } from "@/utils/scientificDisplay";
 import { r2Name, rmseName, SUMMARY_ROLES, type ClassificationStatistics, type ComponentSelectionResponse, type ModelSummary, type RegressionStatistics, type SummaryRole } from "@/utils/modelSummary";
 
 const props = withDefaults(defineProps<{ summary: ModelSummary | null; canEditSelection?: boolean; evidenceSubset?: boolean; compact?: boolean; developmentRun?: boolean; display?: 'full' | 'context' | 'details' }>(), { display: 'full' });
@@ -287,7 +287,12 @@ const calibrationOnly = computed(() => {
 });
 
 const componentResponses = computed(() => (props.summary?.componentSelection?.responses ?? [])
-  .map(response => ({ response, plot: componentPlot(response) })));
+  .map(response => ({
+    response,
+    plot: componentPlot(response),
+    rmsecDecimals: columnDecimals(response.rows.map(row => row.rmsec)),
+    rmsecvDecimals: columnDecimals(response.rows.map(row => row.rmsecv)),
+  })));
 
 function componentPlot(response: ComponentSelectionResponse) {
   const all = response.rows.flatMap((row) => [row.rmsec, row.rmsecv]).filter((value): value is number => value != null);
@@ -327,7 +332,7 @@ const headline = computed(() => regressionTables.value.map((table) => {
       rmseName: rmseName(column.role),
       rmse: show(column.rmse),
       r2Name: column.role === "cross_validation" ? "Q²" : r2Name(column.role),
-      r2: column.r2 == null ? null : column.r2.toFixed(4),
+      r2: column.r2 == null ? null : formatScientificMetric("r2", column.r2),
     })),
   };
 }).filter((line) => line.items.length));

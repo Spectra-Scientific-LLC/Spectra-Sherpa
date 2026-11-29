@@ -2277,16 +2277,20 @@ const exportMenuItems = computed(() => [
     icon: "pi pi-download",
     command: exportProjectArchive,
   },
-  ...(workflowStore.hasFoldValidationPlan ? [] : [
   { separator: true },
+  ...(workflowStore.hasFoldValidationPlan
+    ? [{ label: "Code export unavailable — fold validation", disabled: true }]
+    : []),
   {
     label: "Workflow Python (.py)",
     icon: "pi pi-file",
+    disabled: workflowStore.hasFoldValidationPlan,
     command: exportToPython,
   },
   {
     label: "Jupyter Notebook (.ipynb)",
     icon: "pi pi-book",
+    disabled: workflowStore.hasFoldValidationPlan,
     command: exportToNotebook,
   },
   {
@@ -2295,9 +2299,9 @@ const exportMenuItems = computed(() => [
   {
     label: "Download Bundle (.zip)",
     icon: "pi pi-box",
+    disabled: workflowStore.hasFoldValidationPlan,
     command: downloadZip,
   },
-  ]),
 ]);
 
 const saveActionDisabled = computed(() =>

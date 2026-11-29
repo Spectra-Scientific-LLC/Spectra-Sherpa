@@ -1,5 +1,6 @@
 import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
+import { useToast } from "primevue/usetoast";
 import { getActionContext } from "@/composables/useContextualActions";
 import { useScopedRequest } from "@/composables/useScopedRequest";
 import { useWorkspaceNavigation, type WorkspaceNavigation } from "@/composables/useWorkspaceNavigation";
@@ -20,9 +21,9 @@ function positiveId(value: unknown): number | undefined {
 export function useNavigationActionContext(workspace?: WorkspaceNavigation) {
   const route = useRoute();
   const auth = useAuthStore();
+  const toast = useToast();
   const legacy = workspace ?? useWorkspaceNavigation();
   const busy = ref(false);
-  const error = ref("");
   const locationKey = ref(0);
 
   const current = computed(() => {
@@ -65,7 +66,6 @@ export function useNavigationActionContext(workspace?: WorkspaceNavigation) {
   watch(identity, () => {
     locationKey.value += 1;
     busy.value = false;
-    error.value = "";
   }, { flush: "sync" });
   const requests = useScopedRequest(identity);
 
@@ -92,16 +92,17 @@ export function useNavigationActionContext(workspace?: WorkspaceNavigation) {
     const scope = snapshot();
     if (!scope) return false;
     busy.value = true;
-    error.value = "";
     try {
       return await navigationRegistry.invoke(expected, scope);
     } catch (cause) {
-      if (scope.isCurrent()) error.value = cause instanceof Error ? cause.message : "Action failed.";
+      if (scope.isCurrent()) {
+        toast.add({ severity: "error", summary: expected.label, detail: cause instanceof Error ? cause.message : "Action failed." });
+      }
       return false;
     } finally {
       if (scope.isCurrent()) busy.value = false;
     }
   }
 
-  return { primary, snapshot, invoke, busy, error };
+  return { primary, snapshot, invoke, busy };
 }

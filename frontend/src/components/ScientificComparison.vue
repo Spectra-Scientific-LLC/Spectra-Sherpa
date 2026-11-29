@@ -43,7 +43,7 @@
             <thead><tr><th scope="col">Measure</th><th scope="col">{{ itemLabel(pair.left_index) }}</th><th scope="col">{{ itemLabel(pair.right_index) }}</th><th scope="col" title="Second run minus first run; matching evaluation evidence required">{{ comparisonDeltaLabel(pair.left_index, pair.right_index) }}</th></tr></thead>
             <tbody><tr v-for="value in metricRows(role, pair)" :key="value.metric">
               <th scope="row">{{ metricLabel(value.metric, role) }}</th>
-              <td>{{ cell(value.left) }}</td><td>{{ cell(value.right) }}</td><td :class="value.preference" :title="value.preference ? `Second run: ${value.preference}${value.metric === 'bias' ? ' (closer to zero is better)' : ''}` : undefined">{{ cell(value.delta) }}<span v-if="value.preference" class="delta-direction"> · {{ value.preference }}</span></td>
+              <td>{{ metricCell(value.metric, value.left, value.decimals) }}</td><td>{{ metricCell(value.metric, value.right, value.decimals) }}</td><td :class="value.preference" :title="value.preference ? `Second run: ${value.preference}${value.metric === 'bias' ? ' (closer to zero is better)' : ''}` : undefined">{{ metricCell(value.metric, value.delta, value.decimals) }}<span v-if="value.preference" class="delta-direction"> · {{ value.preference }}</span></td>
             </tr></tbody>
           </table>
           <details v-if="section.state === 'comparable' && traces(role, pair).length" class="plots" open>
@@ -57,7 +57,7 @@
               <thead><tr><th>Specimen</th><th>Reference</th><th>{{ itemLabel(pair.left_index) }} · prediction</th><th>{{ itemLabel(pair.right_index) }} · prediction</th><th>{{ itemLabel(pair.left_index) }} · residual</th><th>{{ itemLabel(pair.right_index) }} · residual</th></tr></thead>
               <tbody><tr v-for="row in sampleRows(role, pair)" :key="row.id" :class="{ 'selected-row': selection(role, pair).includes(row.id) }">
                 <th scope="row"><button type="button" :aria-pressed="selection(role, pair).includes(row.id)" @click="toggleSample(row.id, role, pair)">{{ row.id }}</button></th>
-                <td>{{ number(row.observed) }}</td><td>{{ number(row.left) }}</td><td>{{ number(row.right) }}</td><td>{{ number(row.observed - row.left) }}</td><td>{{ number(row.observed - row.right) }}</td>
+                <td>{{ formatMeasurement(row.observed, row.decimals) }}</td><td>{{ formatMeasurement(row.left, row.decimals) }}</td><td>{{ formatMeasurement(row.right, row.decimals) }}</td><td>{{ formatMeasurement(row.observed - row.left, row.decimals + 1) }}</td><td>{{ formatMeasurement(row.observed - row.right, row.decimals + 1) }}</td>
               </tr></tbody>
             </table>
             <p>Plots retain all qualified points.</p>
@@ -85,6 +85,7 @@ import { selectedSampleIds } from '@/utils/sampleReview';
 import PlotlyChart from '@/components/PlotlyChart.vue';
 import ScientificBasisHelp from '@/components/ScientificBasisHelp.vue';
 import { comparisonLabel, comparisonDeltaLabel } from '@/utils/comparisonLabel';
+import { columnDecimals, formatMeasurement, formatScientificMetric } from '@/utils/scientificDisplay';
 import { scientificNumber } from '@/utils/scientificEncoding';
 import type { EvidenceComparison, EvaluationRole } from '@/types/scientificComparison';
 const props = defineProps<{ evidence: EvidenceComparison }>();
@@ -105,7 +106,8 @@ function toggleSample(id: string, role: EvaluationRole, pair: Pair) {
 function sampleRows(role: EvaluationRole, pair: Pair) {
   const left = props.evidence.items[pair.left_index].sections[role], right = props.evidence.items[pair.right_index].sections[role];
   const selected = new Set(selection(role, pair));
-  return left.sample_ids.map((id, i) => ({ id, observed: left.observations[i], left: left.predictions[i], right: right.predictions[i] }))
+  const decimals = columnDecimals(left.observations);
+  return left.sample_ids.map((id, i) => ({ id, decimals, observed: left.observations[i], left: left.predictions[i], right: right.predictions[i] }))
     .sort((a, b) => Number(selected.has(b.id)) - Number(selected.has(a.id))).slice(0, 50);
 }
 watch(() => props.evidence, () => { selections.value = {}; });
@@ -134,7 +136,13 @@ function roleHasEvidence(role: EvaluationRole) {
   return props.evidence.items.some(item => item.sections[role] && (item.sections[role].state !== 'unavailable' || Object.keys(item.sections[role].metrics).length > 0));
 }
 const units = (role: EvaluationRole, index: number) => props.evidence.items[index]?.sections[role]?.population.units || 'Not recorded';
-const cell = (value: number | null | undefined) => value == null ? '—' : number(value);
+function metricCell(key: string, value: number | null | undefined, decimals: number): string {
+  const magnitude = Math.abs(value ?? 0);
+  if (value != null && key !== 'r2' && key !== 'q2' && magnitude > 0 && (magnitude < 1e-4 || magnitude >= 1e6)) {
+    return scientificNumber(value);
+  }
+  return formatScientificMetric(key, value, decimals);
+}
 function metricRows(role: EvaluationRole, pair: Pair) {
   const left = props.evidence.items[pair.left_index]?.sections[role]?.metrics || {};
   const right = props.evidence.items[pair.right_index]?.sections[role]?.metrics || {};
@@ -144,13 +152,14 @@ function metricRows(role: EvaluationRole, pair: Pair) {
   const names = [...new Set([...Object.keys(left), ...Object.keys(right), ...Object.keys(qualified?.metric_values || {})])];
   return names.map(metric => {
     const paired = qualified?.metric_values[metric];
-    return { metric, left: paired?.left ?? left[metric], right: paired?.right ?? right[metric],
+    const a = paired?.left ?? left[metric];
+    const b = paired?.right ?? right[metric];
+    return { metric, left: a, right: b, decimals: columnDecimals([a, b], 5),
       delta: qualified?.state === 'comparable' && paired ? paired.right - paired.left : null,
       preference: qualified?.state === 'comparable' && paired ? metricPreference(metric, paired.left, paired.right) : null };
   });
 }
 const count = (n: number | null | undefined) => n == null ? 'Unknown' : String(n);
-const number = (n: number) => Number.isFinite(n) ? scientificNumber(n) : 'Unknown';
 const stateLabel = (s: string) => ({ comparable: 'Comparable', descriptive_only: 'Descriptive only', reevaluation_needed: 'Common evaluation needed', unavailable: 'Unavailable' })[s] || s;
 function metricLabel(metric: string, role: EvaluationRole) {
   if (metric === 'rmse') return ({ calibration: 'RMSEC', training_cv: 'RMSECV', held_out: 'RMSEP', outlier_challenge: 'Challenge RMSE' })[role];
