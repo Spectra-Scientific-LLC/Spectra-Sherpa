@@ -35,6 +35,12 @@ from spectra_sherpa.app.services.inspection_science import (
     authorize_scientific_reader,
     read_scientific_facts,
 )
+from spectra_sherpa.app.services.inspection_templates import (
+    GetTemplateArguments,
+    ListTemplateArguments,
+    get_template,
+    list_templates,
+)
 from spectra_sherpa.app.services.tools.builtin.runs import RunArguments, RunListArguments
 
 MAX_RESPONSE_BYTES = 64 * 1024
@@ -52,6 +58,8 @@ class NodeListArguments(BaseModel):
 ARGUMENT_MODELS = {
     "list_node_types": NodeListArguments,
     "describe_node_type": NodeDescriptionArguments,
+    "list_templates": ListTemplateArguments,
+    "get_template": GetTemplateArguments,
     "describe_dataset": DatasetArguments,
     "inspect_workflow": WorkflowArguments,
     "list_runs": RunListArguments,
@@ -85,6 +93,12 @@ async def _read_inspection(sessions, identity, operation, parsed):
         return await asyncio.to_thread(_node_page, parsed)
     if isinstance(parsed, NodeDescriptionArguments):
         return await asyncio.to_thread(read_node_description, parsed.node_type)
+    if isinstance(parsed, ListTemplateArguments):
+        async with sessions() as session:
+            return await list_templates(session, parsed)
+    if isinstance(parsed, GetTemplateArguments):
+        async with sessions() as session:
+            return await get_template(session, parsed)
     if isinstance(parsed, ComparisonArguments):
         return await read_comparison(sessions, identity, parsed)
     if isinstance(parsed, ScientificArguments):
@@ -167,7 +181,9 @@ class InspectionBridge:
                     await authorize_scientific_reader(session, current, parsed, result)
                 elif isinstance(parsed, (RunArguments, RunListArguments)):
                     await authorize_run_reader(session, current, parsed, result)
-                elif not isinstance(parsed, (NodeListArguments, NodeDescriptionArguments)):
+                elif not isinstance(
+                    parsed, (NodeListArguments, NodeDescriptionArguments, ListTemplateArguments, GetTemplateArguments)
+                ):
                     await authorize_reader(session, current, operation, parsed)
                 self._record(session, current, logged_operation, "success", len(encoded))
                 await session.commit()
