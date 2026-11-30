@@ -129,7 +129,19 @@ def bind_sample_table_supervision(
         raise ValueError("sample-table target selection differs from its target authority")
     verify_target_authority(dataset, authority)
 
-    target_values = _column(table, authority.column, n_samples=dataset.shape[0])
+    if authority.column in table:
+        target_values = _column(table, authority.column, n_samples=dataset.shape[0])
+    else:
+        # Native portable responses need no duplicate target annotation. Resolve
+        # the explicitly named response through the same strict selector used
+        # by ungrouped attachment; the scientific projection binds its values.
+        from spectra_sherpa.app.services.dag.io_contracts import select_exact_target
+
+        context = dataset.target_context
+        if context is None or context.target_type != target_type:
+            raise ValueError("dataset response type does not match the selected target type")
+        response = select_exact_target(dataset, authority.column)
+        target_values = _column({authority.column: response.tolist()}, authority.column, n_samples=dataset.shape[0])
     _uniform_identity_type(target_values, name=target_column)
     if target_type == "categorical":
         if any(not isinstance(value, str) or not value for value in target_values):
