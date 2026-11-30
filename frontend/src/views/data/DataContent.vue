@@ -1248,7 +1248,7 @@
             <RouterLink
               v-for="item in datasetDetails"
               :key="item.id"
-                :to="{ path: '/data', query: { ...route.query, focus: item.id } }"
+              :to="datasetDetailDestination(item.id)"
                 :aria-current="focusedDatasetDetail === item.id ? 'page' : undefined"
             >{{ item.label }}</RouterLink>
           </nav>
@@ -2386,6 +2386,19 @@ const selectedLoadSource = computed(() => {
   if (activeTab.value === TAB_UPLOAD && folderSourceSelected.value) return "folder";
   return DATA_TAB_IDS[activeTab.value];
 });
+function datasetDetailDestination(focus: (typeof datasetDetails)[number]["id"]) {
+  const query: LocationQueryRaw = { ...route.query, section: "my-dataset", focus };
+  delete query.tab;
+  const experimentId = dataStore.activeExperimentId;
+  if (experimentId != null && String(query.experiment ?? query.experimentId) !== String(experimentId)) {
+    query.experiment = String(experimentId);
+    delete query.experimentId;
+    delete query.fileId;
+    delete query.viewId;
+  }
+  return { path: "/data", query };
+}
+
 function datasetViewDestination(id: number) {
   const query: LocationQueryRaw = { ...route.query, section: "my-dataset", viewId: String(id), experiment: dataStore.activeExperimentId };
   delete query.tab;

@@ -895,6 +895,22 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(wrapper.findComponent({ name: "SynthesisPanel" }).exists()).toBe(false);
   });
 
+  it("opens dataset evidence on My Dataset after the upload section retained its URL", async () => {
+    mocks.pro = true;
+    mocks.route.query = { section: "my-dataset" };
+    const wrapper = mountDataContent();
+    await flushPromises();
+    mocks.route.query = { section: "upload", tab: "upload", experiment: "22", fileId: "99" };
+
+    const destination = (wrapper.vm as unknown as {
+      datasetDetailDestination: (focus: string) => unknown;
+    }).datasetDetailDestination("target");
+    expect(destination).toEqual({
+      path: "/data",
+      query: { section: "my-dataset", focus: "target", experiment: "11" },
+    });
+  });
+
   it("renders HITRAN and keeps the Synthetic deep link active on Pro", async () => {
     mocks.pro = true;
     mocks.route.query = { section: "synthesis" };
