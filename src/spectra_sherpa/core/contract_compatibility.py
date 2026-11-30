@@ -1933,6 +1933,15 @@ def stateless_application_predecessor_is_compatible(operation: str, predecessor:
 
 
 @lru_cache(maxsize=1)
+def _v076_reflectance_bindings() -> dict:
+    """Exact pre-reflectance source readers for inert inspection only."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v076_reflectance.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "0cab1a226311f96b08e51e1b21de834f53613dfb41eb7ace17b9d8785200d88b":
+        raise ValueError("trusted v0.7.6 reflectance reader bindings mismatch")
+    return json.loads(raw)
+
+
+@lru_cache(maxsize=1)
 def _v076_point_zip_bindings() -> dict:
     """Exact prior source readers for inert inspection only; no execution alias."""
     raw = files("spectra_sherpa.core").joinpath("contract_readers_v076_point_zip.json").read_bytes()
@@ -1983,6 +1992,15 @@ def _board_reader_bindings() -> dict:
 
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     """Keep historical inspection on its exact preceding consumer identity."""
+    reflectance_record = _v076_reflectance_bindings().get(current.payload["operation_id"])
+    if reflectance_record is not None and reflectance_record["consumer_digest"] == current.digest:
+        previous = NodeExecutionContract.from_dict(reflectance_record["previous"]["payload"])
+        implementation_fields = {"implementation_components", "implementation_digest"}
+        if previous.digest != reflectance_record["previous"]["digest"] or {
+            key: item for key, item in previous.payload.items() if key not in implementation_fields
+        } != {key: item for key, item in current.payload.items() if key not in implementation_fields}:
+            raise ValueError("v0.7.6 reflectance inspection declarations differ")
+        current = previous
     point_record = _v076_point_zip_bindings().get(current.payload["operation_id"])
     if point_record is not None and point_record["consumer_digest"] == current.digest:
         previous = NodeExecutionContract.from_dict(point_record["previous"]["payload"])

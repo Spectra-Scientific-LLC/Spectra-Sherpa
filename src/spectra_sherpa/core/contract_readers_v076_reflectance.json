@@ -1,0 +1,1119 @@
+{
+  "data.collection_load": {
+    "consumer_digest": "5fdc26e14f96a4a0c6b74735f67690c5ced94dc719da2245f734104f687efc1f",
+    "previous": {
+      "digest": "1bdc68e8a59315528dfea2672282abf322dd6d689897f30ddb021367758797b2",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.h5py",
+            "digest": "347d7b481c2b549abd65d288129929b976721845f70468be20821648099aee09"
+          },
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.pandas",
+            "digest": "60d899e003c5acbc08414d371f97f1a8749cd1e98c7a30f68b7930dca0c9cc19"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.core.path_security",
+            "digest": "fc132f1c41461389c0712589f10aa503805326fbc03ed21a49fad9ca19b9032a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.axes",
+            "digest": "fe954c4028426edcbcec916c501c3311e8a358214209ce1e51e938b8001bec2a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.collection_assembly",
+            "digest": "f4607f411e77046cfde5ea154675750e44c9d32a81dc5aaae0a716f1a4937bbe"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.collection_definition",
+            "digest": "39b47a4b92f5aa2c9d67c169fc3600c87a91a24b0c03c82481a07ac2b9e9e126"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.data_roles",
+            "digest": "17f0485cc54b94ddf0da6942e627f63b994cc8ecf10b41a7a466ec0c76c3f1e7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.dataset_view_receipts",
+            "digest": "8f579d319a33ae3fec3d9e0739c244c9bebef1a4a3072feff7001a8a3e5edf11"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.domain_flags",
+            "digest": "5d00423c332180cd12639c2005b690852038dfe9af836f994e3a98f041967462"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.io",
+            "digest": "31eaa70206e4ae2a82875e2890d8da370e13dc86628689dfdea90dcbfb0a0c50"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.jcamp_reader",
+            "digest": "d14cf26bc0108ac48324b4d3f2a2752d8d5d4d0e9b3f47c7c3cbd26edb586a1f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_csv",
+            "digest": "7965182ed59762b40df3de35608db29d1df36f06ac3563c627ce68d8a5067916"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_json",
+            "digest": "1c52aade1d5d48d63d6b56fe13441601ce695e0e6cc17f470d859c17c6472690"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_labels",
+            "digest": "ac35653625c72ca343d529bbfa178cdd53efb961ea1d9ef1933ff3f88c7b042e"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.scientific_values",
+            "digest": "016b631a8b8c2ccfff903c296d5db496a8a5893832f92cec72ae09102254b7d4"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "3b833c7282c90163923629e674f780a8636942ab70251209653cc6ba6bbe3d82"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.synthetic_npz",
+            "digest": "adc811c146f851314f140ad4ff936ebfc6f523b12dd33505b5ffeaf05952c7df"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.workflow_population",
+            "digest": "6a06a756c93635802d38b34311f26bb3bcbc08b00b283356f04c4d756eafcbf2"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.loaders",
+            "digest": "b666407d0f1ce03a9f6eda7127acc742fc45510e9bfcf6d4d56c86af9ff81085"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.sample_preparation",
+            "digest": "4b057e787c4527e179a153e091be8695b3294d6d83520b0e957379ad37b8f092"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.source_contracts",
+            "digest": "09d43e82cf870b806644282a1c3cc2e95720f290025b12646660f800369ef44a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.registered_reference_supervision",
+            "digest": "50f6b553fe2a25023f81d5326a7f584d81ed07a61f653a729d0f0c262995b908"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.sherpa_object",
+            "digest": "70ec94acb93ce5bd0d8c42a5e46af9bbd100e87a8171834d3848742cda81381b"
+          },
+          {
+            "component_id": "spectra_sherpa.core.axis_semantics",
+            "digest": "e8d0b92af6b6581a270ba23489bfa59651348d74e8eeb2821182727f5097aae5"
+          },
+          {
+            "component_id": "spectra_sherpa.core.dimension_roles",
+            "digest": "a93d9dc8e82b76844553499952bc6fbc9a1c27656bbde4462759d8673818abb4"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_manifest",
+            "digest": "0035953e6b98d0731dd5a10277f3d69d74519f88db628edb6d2e04bdd6e3f5de"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_requirements",
+            "digest": "a58ac4f8fee5a16d29d4da69528e0b9cd4265bb23edc7ff98b5eae4c17fdc3fe"
+          },
+          {
+            "component_id": "spectra_sherpa.core.prepared_data",
+            "digest": "b56484b8f71893a3b90074f0d19e2cfa1a49046df49611b053cbf3800602762d"
+          },
+          {
+            "component_id": "spectra_sherpa.core.spectra_meta",
+            "digest": "6ef5e59f8821a186aea757c45ee4c3c3a546f5a5651027194754ee5be76d94d7"
+          },
+          {
+            "component_id": "spectra_sherpa.core.target_authority",
+            "digest": "961d3b97b076b97fa4ae6d261caf413c71776dd0692e9ffcb31331c37c380248"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_errors",
+            "digest": "e985e0900cb848b6a7e8c9fae9fd0bfdd70f8736b07e84a4e4030ae5c625b41c"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_formats",
+            "digest": "3550cbec59bfb5f02a06d3efb143b35d92e2b7d0b0e044e12b40179385b3b15e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.authority",
+            "digest": "8a21260c591f7015344591f582fa205a114fe3f8969c2be383e68b3ab2a54e7e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.base",
+            "digest": "f6f84e1b178f5885c01ff91194647ec52cb32df60c8da9605ad5d6d9e3d58219"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._helpers",
+            "digest": "69fc6ef32dbd81d016d669909f7920a8202fa6ed9ad432a3ce1dc5038c54aea3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._text_limits",
+            "digest": "57c586230f62402781a68dc680a68e00068cb8b4e10796b3e79daa5edb18bfd4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.csv",
+            "digest": "ede5ae1838a98d26252cf4f6c09d3cd2af517978c0d1dca282e42cc490ed4231"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.dso",
+            "digest": "aba7175c7662afd89fa3c771fe2388e58fbca31f1c05dc5a95b17501da1e77fa"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.jcamp",
+            "digest": "59d456eda62910670a5746e39b5f20daa8a0d444d854dd77a152fc9f5314f913"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab",
+            "digest": "40e6c3d175f64027256111e18f078f5bc76890f43c9da502edbcc2301110f76f"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab_v73",
+            "digest": "5dc2f4b3984e973d4232c3689e01fe7406b5dbfc8f8f3bfbd2abef67b21096c4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.numpy",
+            "digest": "68ada3f855a4fa1e65f3e20c730c7ba855f73e945d941a32a1721d603b95b522"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.omnic",
+            "digest": "ed0d1203975b8fe8b457e6a179bef8a749fadad002d499903f78632f034ef76d"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.opus",
+            "digest": "e2ab52514a78219640e8ac6ff27c89809805ffbdd946d5568a9f277730a04eb2"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.process_log",
+            "digest": "cf74ef3c7316035b3b69d69c52be9d889f08fd05eaaac590212cbbcdd3e2b730"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.renishaw_text",
+            "digest": "21509674863949402b15d068eb6ec70e0bf9900c519a4d6dabf5839d1333e9ec"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.sherpa_json",
+            "digest": "a122af11f8fc66a06d913806672f2b07eacc377a1fc9bca752910a9859824f61"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.spc",
+            "digest": "3fa9f9589c8746da8310f1d2305ce64e28d11f6bbe092e47ab5b233762c2cf6e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.virtual_fab",
+            "digest": "08d1b6796e6038db0d888a40ca5b92a8eb6297ce2fb8e19bd752b7aaf3165cc6"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.wdf",
+            "digest": "e6a57e2196010f4a6a7741df1787337d378769f520b7e519f05bd565e117c873"
+          },
+          {
+            "component_id": "spectra_sherpa.io.invariants",
+            "digest": "ab8ee870bc6344ee14f117b108edf6cacc066413111017313a55899edbdc6808"
+          },
+          {
+            "component_id": "spectra_sherpa.io.registry",
+            "digest": "25d3724cddd9e34ee61f855023b156d64f1a448a7d9e4673e52811d84e698868"
+          },
+          {
+            "component_id": "spectra_sherpa.io.selection",
+            "digest": "cfb657557c6d5d09b5e1326941f1915c21f5fd3422a0c982f7ede19263315f1c"
+          },
+          {
+            "component_id": "spectra_sherpa.io.types",
+            "digest": "f0a1bbe4016a359cc217744cc3fda5c6df1366c15a21aebaf0681557c048832b"
+          }
+        ],
+        "implementation_digest": "3e00df71c012609a0bfea15f44c3a31e0b13cb242cdcfba9547dcdce383444a6",
+        "implementation_id": "spectrasherpa.data.collection_load",
+        "implementation_version": "1.2.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "CeCILL-B",
+        "lifecycle_kind": "data_source",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "data.collection_load",
+        "parameter_schema_digest": "7f00ac6264dd1fda4b5b4a9ec030bbc111d8b27c3c4997e4755a00555c800650",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 60
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "h5py",
+            "version": "3.16.0"
+          },
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "pandas",
+            "version": "2.3.3"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "target",
+            "required": false,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "exclusions",
+            "required": false,
+            "type_ref": "spectrasherpa://types/WorkflowPopulation/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "data.file_load": {
+    "consumer_digest": "84e66749b037cdc9d17731855bb941d1dd06dd60200c2b6838aef866c602d01f",
+    "previous": {
+      "digest": "47beec52be40daa9b22040839b2ddec2d6e3dfa757f85ea57edce95c7d70c7df",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.h5py",
+            "digest": "347d7b481c2b549abd65d288129929b976721845f70468be20821648099aee09"
+          },
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.pandas",
+            "digest": "60d899e003c5acbc08414d371f97f1a8749cd1e98c7a30f68b7930dca0c9cc19"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.core.path_security",
+            "digest": "fc132f1c41461389c0712589f10aa503805326fbc03ed21a49fad9ca19b9032a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.axes",
+            "digest": "fe954c4028426edcbcec916c501c3311e8a358214209ce1e51e938b8001bec2a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.data_formats",
+            "digest": "91352913b760ea11fa1bd9307a800fbc2b9e2b115597e2ccd979b890c37f365f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.data_roles",
+            "digest": "17f0485cc54b94ddf0da6942e627f63b994cc8ecf10b41a7a466ec0c76c3f1e7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.domain_flags",
+            "digest": "5d00423c332180cd12639c2005b690852038dfe9af836f994e3a98f041967462"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.io",
+            "digest": "31eaa70206e4ae2a82875e2890d8da370e13dc86628689dfdea90dcbfb0a0c50"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.jcamp_reader",
+            "digest": "d14cf26bc0108ac48324b4d3f2a2752d8d5d4d0e9b3f47c7c3cbd26edb586a1f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_csv",
+            "digest": "7965182ed59762b40df3de35608db29d1df36f06ac3563c627ce68d8a5067916"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_json",
+            "digest": "1c52aade1d5d48d63d6b56fe13441601ce695e0e6cc17f470d859c17c6472690"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.scientific_values",
+            "digest": "016b631a8b8c2ccfff903c296d5db496a8a5893832f92cec72ae09102254b7d4"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "3b833c7282c90163923629e674f780a8636942ab70251209653cc6ba6bbe3d82"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.synthetic_npz",
+            "digest": "adc811c146f851314f140ad4ff936ebfc6f523b12dd33505b5ffeaf05952c7df"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.workflow_population",
+            "digest": "6a06a756c93635802d38b34311f26bb3bcbc08b00b283356f04c4d756eafcbf2"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.file_load_node",
+            "digest": "b21b382c4c7bfc5bdcdf841636d92389bf43dc765dcdc5836ddc095ccd19e7b8"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.sample_table",
+            "digest": "9989fcfe12e56d17e3f4750a16ab48cae2d3574e92082d685195453d7d5aa903"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.sherpa_object",
+            "digest": "70ec94acb93ce5bd0d8c42a5e46af9bbd100e87a8171834d3848742cda81381b"
+          },
+          {
+            "component_id": "spectra_sherpa.core.axis_semantics",
+            "digest": "e8d0b92af6b6581a270ba23489bfa59651348d74e8eeb2821182727f5097aae5"
+          },
+          {
+            "component_id": "spectra_sherpa.core.dimension_roles",
+            "digest": "a93d9dc8e82b76844553499952bc6fbc9a1c27656bbde4462759d8673818abb4"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_manifest",
+            "digest": "0035953e6b98d0731dd5a10277f3d69d74519f88db628edb6d2e04bdd6e3f5de"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_requirements",
+            "digest": "a58ac4f8fee5a16d29d4da69528e0b9cd4265bb23edc7ff98b5eae4c17fdc3fe"
+          },
+          {
+            "component_id": "spectra_sherpa.core.prepared_data",
+            "digest": "b56484b8f71893a3b90074f0d19e2cfa1a49046df49611b053cbf3800602762d"
+          },
+          {
+            "component_id": "spectra_sherpa.core.spectra_meta",
+            "digest": "6ef5e59f8821a186aea757c45ee4c3c3a546f5a5651027194754ee5be76d94d7"
+          },
+          {
+            "component_id": "spectra_sherpa.core.target_authority",
+            "digest": "961d3b97b076b97fa4ae6d261caf413c71776dd0692e9ffcb31331c37c380248"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_errors",
+            "digest": "e985e0900cb848b6a7e8c9fae9fd0bfdd70f8736b07e84a4e4030ae5c625b41c"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_formats",
+            "digest": "3550cbec59bfb5f02a06d3efb143b35d92e2b7d0b0e044e12b40179385b3b15e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.authority",
+            "digest": "8a21260c591f7015344591f582fa205a114fe3f8969c2be383e68b3ab2a54e7e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.base",
+            "digest": "f6f84e1b178f5885c01ff91194647ec52cb32df60c8da9605ad5d6d9e3d58219"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._helpers",
+            "digest": "69fc6ef32dbd81d016d669909f7920a8202fa6ed9ad432a3ce1dc5038c54aea3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._text_limits",
+            "digest": "57c586230f62402781a68dc680a68e00068cb8b4e10796b3e79daa5edb18bfd4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.csv",
+            "digest": "ede5ae1838a98d26252cf4f6c09d3cd2af517978c0d1dca282e42cc490ed4231"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.dso",
+            "digest": "aba7175c7662afd89fa3c771fe2388e58fbca31f1c05dc5a95b17501da1e77fa"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.jcamp",
+            "digest": "59d456eda62910670a5746e39b5f20daa8a0d444d854dd77a152fc9f5314f913"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab",
+            "digest": "40e6c3d175f64027256111e18f078f5bc76890f43c9da502edbcc2301110f76f"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab_v73",
+            "digest": "5dc2f4b3984e973d4232c3689e01fe7406b5dbfc8f8f3bfbd2abef67b21096c4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.numpy",
+            "digest": "68ada3f855a4fa1e65f3e20c730c7ba855f73e945d941a32a1721d603b95b522"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.omnic",
+            "digest": "ed0d1203975b8fe8b457e6a179bef8a749fadad002d499903f78632f034ef76d"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.opus",
+            "digest": "e2ab52514a78219640e8ac6ff27c89809805ffbdd946d5568a9f277730a04eb2"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.process_log",
+            "digest": "cf74ef3c7316035b3b69d69c52be9d889f08fd05eaaac590212cbbcdd3e2b730"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.renishaw_text",
+            "digest": "21509674863949402b15d068eb6ec70e0bf9900c519a4d6dabf5839d1333e9ec"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.sherpa_json",
+            "digest": "a122af11f8fc66a06d913806672f2b07eacc377a1fc9bca752910a9859824f61"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.spc",
+            "digest": "3fa9f9589c8746da8310f1d2305ce64e28d11f6bbe092e47ab5b233762c2cf6e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.virtual_fab",
+            "digest": "08d1b6796e6038db0d888a40ca5b92a8eb6297ce2fb8e19bd752b7aaf3165cc6"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.wdf",
+            "digest": "e6a57e2196010f4a6a7741df1787337d378769f520b7e519f05bd565e117c873"
+          },
+          {
+            "component_id": "spectra_sherpa.io.invariants",
+            "digest": "ab8ee870bc6344ee14f117b108edf6cacc066413111017313a55899edbdc6808"
+          },
+          {
+            "component_id": "spectra_sherpa.io.registry",
+            "digest": "25d3724cddd9e34ee61f855023b156d64f1a448a7d9e4673e52811d84e698868"
+          },
+          {
+            "component_id": "spectra_sherpa.io.selection",
+            "digest": "cfb657557c6d5d09b5e1326941f1915c21f5fd3422a0c982f7ede19263315f1c"
+          },
+          {
+            "component_id": "spectra_sherpa.io.types",
+            "digest": "f0a1bbe4016a359cc217744cc3fda5c6df1366c15a21aebaf0681557c048832b"
+          }
+        ],
+        "implementation_digest": "3c58ac344428b62b61e231e32dae83149ddc4ded3d5a1e7d996942502054b56b",
+        "implementation_id": "spectrasherpa.data.file_load",
+        "implementation_version": "6.1.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "data_source",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "data.file_load",
+        "parameter_schema_digest": "4e50d1168c79c00b75897ba42fbf21bf63af11a1798643d2d72b501a1fdc1845",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 60
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "h5py",
+            "version": "3.16.0"
+          },
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "pandas",
+            "version": "2.3.3"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "target",
+            "required": false,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "sample_table",
+            "required": false,
+            "type_ref": "spectrasherpa://types/SampleTable/2.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "exclusions",
+            "required": false,
+            "type_ref": "spectrasherpa://types/WorkflowPopulation/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "data.load_group": {
+    "consumer_digest": "0511a31ebffbca3e37e7cf315d5f87444e953b84f6cac192cf248cf589599225",
+    "previous": {
+      "digest": "fcb33db7910d74a185ef6471bebb2bedf917e6c453bc970535b3dbdaf026b6fc",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.h5py",
+            "digest": "347d7b481c2b549abd65d288129929b976721845f70468be20821648099aee09"
+          },
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.pandas",
+            "digest": "60d899e003c5acbc08414d371f97f1a8749cd1e98c7a30f68b7930dca0c9cc19"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.core.path_security",
+            "digest": "fc132f1c41461389c0712589f10aa503805326fbc03ed21a49fad9ca19b9032a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.axes",
+            "digest": "fe954c4028426edcbcec916c501c3311e8a358214209ce1e51e938b8001bec2a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.collection_assembly",
+            "digest": "f4607f411e77046cfde5ea154675750e44c9d32a81dc5aaae0a716f1a4937bbe"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.collection_definition",
+            "digest": "39b47a4b92f5aa2c9d67c169fc3600c87a91a24b0c03c82481a07ac2b9e9e126"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.data_roles",
+            "digest": "17f0485cc54b94ddf0da6942e627f63b994cc8ecf10b41a7a466ec0c76c3f1e7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.domain_flags",
+            "digest": "5d00423c332180cd12639c2005b690852038dfe9af836f994e3a98f041967462"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.io",
+            "digest": "31eaa70206e4ae2a82875e2890d8da370e13dc86628689dfdea90dcbfb0a0c50"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.jcamp_reader",
+            "digest": "d14cf26bc0108ac48324b4d3f2a2752d8d5d4d0e9b3f47c7c3cbd26edb586a1f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_csv",
+            "digest": "7965182ed59762b40df3de35608db29d1df36f06ac3563c627ce68d8a5067916"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_json",
+            "digest": "1c52aade1d5d48d63d6b56fe13441601ce695e0e6cc17f470d859c17c6472690"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_labels",
+            "digest": "ac35653625c72ca343d529bbfa178cdd53efb961ea1d9ef1933ff3f88c7b042e"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.scientific_values",
+            "digest": "016b631a8b8c2ccfff903c296d5db496a8a5893832f92cec72ae09102254b7d4"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "3b833c7282c90163923629e674f780a8636942ab70251209653cc6ba6bbe3d82"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.synthetic_npz",
+            "digest": "adc811c146f851314f140ad4ff936ebfc6f523b12dd33505b5ffeaf05952c7df"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.workflow_population",
+            "digest": "6a06a756c93635802d38b34311f26bb3bcbc08b00b283356f04c4d756eafcbf2"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.loaders",
+            "digest": "b666407d0f1ce03a9f6eda7127acc742fc45510e9bfcf6d4d56c86af9ff81085"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.source_contracts",
+            "digest": "09d43e82cf870b806644282a1c3cc2e95720f290025b12646660f800369ef44a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.registered_reference_supervision",
+            "digest": "50f6b553fe2a25023f81d5326a7f584d81ed07a61f653a729d0f0c262995b908"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.sherpa_object",
+            "digest": "70ec94acb93ce5bd0d8c42a5e46af9bbd100e87a8171834d3848742cda81381b"
+          },
+          {
+            "component_id": "spectra_sherpa.core.axis_semantics",
+            "digest": "e8d0b92af6b6581a270ba23489bfa59651348d74e8eeb2821182727f5097aae5"
+          },
+          {
+            "component_id": "spectra_sherpa.core.dimension_roles",
+            "digest": "a93d9dc8e82b76844553499952bc6fbc9a1c27656bbde4462759d8673818abb4"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_manifest",
+            "digest": "0035953e6b98d0731dd5a10277f3d69d74519f88db628edb6d2e04bdd6e3f5de"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_requirements",
+            "digest": "a58ac4f8fee5a16d29d4da69528e0b9cd4265bb23edc7ff98b5eae4c17fdc3fe"
+          },
+          {
+            "component_id": "spectra_sherpa.core.prepared_data",
+            "digest": "b56484b8f71893a3b90074f0d19e2cfa1a49046df49611b053cbf3800602762d"
+          },
+          {
+            "component_id": "spectra_sherpa.core.spectra_meta",
+            "digest": "6ef5e59f8821a186aea757c45ee4c3c3a546f5a5651027194754ee5be76d94d7"
+          },
+          {
+            "component_id": "spectra_sherpa.core.target_authority",
+            "digest": "961d3b97b076b97fa4ae6d261caf413c71776dd0692e9ffcb31331c37c380248"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_errors",
+            "digest": "e985e0900cb848b6a7e8c9fae9fd0bfdd70f8736b07e84a4e4030ae5c625b41c"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_formats",
+            "digest": "3550cbec59bfb5f02a06d3efb143b35d92e2b7d0b0e044e12b40179385b3b15e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.authority",
+            "digest": "8a21260c591f7015344591f582fa205a114fe3f8969c2be383e68b3ab2a54e7e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.base",
+            "digest": "f6f84e1b178f5885c01ff91194647ec52cb32df60c8da9605ad5d6d9e3d58219"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._helpers",
+            "digest": "69fc6ef32dbd81d016d669909f7920a8202fa6ed9ad432a3ce1dc5038c54aea3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._text_limits",
+            "digest": "57c586230f62402781a68dc680a68e00068cb8b4e10796b3e79daa5edb18bfd4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.csv",
+            "digest": "ede5ae1838a98d26252cf4f6c09d3cd2af517978c0d1dca282e42cc490ed4231"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.dso",
+            "digest": "aba7175c7662afd89fa3c771fe2388e58fbca31f1c05dc5a95b17501da1e77fa"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.jcamp",
+            "digest": "59d456eda62910670a5746e39b5f20daa8a0d444d854dd77a152fc9f5314f913"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab",
+            "digest": "40e6c3d175f64027256111e18f078f5bc76890f43c9da502edbcc2301110f76f"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab_v73",
+            "digest": "5dc2f4b3984e973d4232c3689e01fe7406b5dbfc8f8f3bfbd2abef67b21096c4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.numpy",
+            "digest": "68ada3f855a4fa1e65f3e20c730c7ba855f73e945d941a32a1721d603b95b522"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.omnic",
+            "digest": "ed0d1203975b8fe8b457e6a179bef8a749fadad002d499903f78632f034ef76d"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.opus",
+            "digest": "e2ab52514a78219640e8ac6ff27c89809805ffbdd946d5568a9f277730a04eb2"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.process_log",
+            "digest": "cf74ef3c7316035b3b69d69c52be9d889f08fd05eaaac590212cbbcdd3e2b730"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.renishaw_text",
+            "digest": "21509674863949402b15d068eb6ec70e0bf9900c519a4d6dabf5839d1333e9ec"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.sherpa_json",
+            "digest": "a122af11f8fc66a06d913806672f2b07eacc377a1fc9bca752910a9859824f61"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.spc",
+            "digest": "3fa9f9589c8746da8310f1d2305ce64e28d11f6bbe092e47ab5b233762c2cf6e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.virtual_fab",
+            "digest": "08d1b6796e6038db0d888a40ca5b92a8eb6297ce2fb8e19bd752b7aaf3165cc6"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.wdf",
+            "digest": "e6a57e2196010f4a6a7741df1787337d378769f520b7e519f05bd565e117c873"
+          },
+          {
+            "component_id": "spectra_sherpa.io.invariants",
+            "digest": "ab8ee870bc6344ee14f117b108edf6cacc066413111017313a55899edbdc6808"
+          },
+          {
+            "component_id": "spectra_sherpa.io.registry",
+            "digest": "25d3724cddd9e34ee61f855023b156d64f1a448a7d9e4673e52811d84e698868"
+          },
+          {
+            "component_id": "spectra_sherpa.io.selection",
+            "digest": "cfb657557c6d5d09b5e1326941f1915c21f5fd3422a0c982f7ede19263315f1c"
+          },
+          {
+            "component_id": "spectra_sherpa.io.types",
+            "digest": "f0a1bbe4016a359cc217744cc3fda5c6df1366c15a21aebaf0681557c048832b"
+          }
+        ],
+        "implementation_digest": "22b11e3dd875a1b73b4f9aa4e908df5d4af9f5fe17f7ed93ad5b0dbf55d4afa3",
+        "implementation_id": "spectrasherpa.data.load_group",
+        "implementation_version": "6.1.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "CeCILL-B",
+        "lifecycle_kind": "data_source",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "data.load_group",
+        "parameter_schema_digest": "e14235e62e0b58d43ab2308a4b38309a9bae2eaa67c3f06a6c946d772c09f53a",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 60
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "h5py",
+            "version": "3.16.0"
+          },
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "pandas",
+            "version": "2.3.3"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "target",
+            "required": false,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "exclusions",
+            "required": false,
+            "type_ref": "spectrasherpa://types/WorkflowPopulation/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "data.nist_library": {
+    "consumer_digest": "ba71afa99dadd161845436ff1a834463ce348bfe4c6082c8d2cf7af0f8fdd960",
+    "previous": {
+      "digest": "ba71afa99dadd161845436ff1a834463ce348bfe4c6082c8d2cf7af0f8fdd960",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.pandas",
+            "digest": "60d899e003c5acbc08414d371f97f1a8749cd1e98c7a30f68b7930dca0c9cc19"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.core.path_security",
+            "digest": "fc132f1c41461389c0712589f10aa503805326fbc03ed21a49fad9ca19b9032a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.axes",
+            "digest": "fe954c4028426edcbcec916c501c3311e8a358214209ce1e51e938b8001bec2a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.data_roles",
+            "digest": "17f0485cc54b94ddf0da6942e627f63b994cc8ecf10b41a7a466ec0c76c3f1e7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.domain_flags",
+            "digest": "5d00423c332180cd12639c2005b690852038dfe9af836f994e3a98f041967462"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.jcamp_reader",
+            "digest": "d14cf26bc0108ac48324b4d3f2a2752d8d5d4d0e9b3f47c7c3cbd26edb586a1f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.scientific_values",
+            "digest": "016b631a8b8c2ccfff903c296d5db496a8a5893832f92cec72ae09102254b7d4"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "3b833c7282c90163923629e674f780a8636942ab70251209653cc6ba6bbe3d82"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.references",
+            "digest": "17c714b2fe308c77b12b9a921ac48875f156d54c97484c5efe1fd53bd995563a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.source_contracts",
+            "digest": "09d43e82cf870b806644282a1c3cc2e95720f290025b12646660f800369ef44a"
+          },
+          {
+            "component_id": "spectra_sherpa.core.axis_semantics",
+            "digest": "e8d0b92af6b6581a270ba23489bfa59651348d74e8eeb2821182727f5097aae5"
+          },
+          {
+            "component_id": "spectra_sherpa.core.dimension_roles",
+            "digest": "a93d9dc8e82b76844553499952bc6fbc9a1c27656bbde4462759d8673818abb4"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_manifest",
+            "digest": "0035953e6b98d0731dd5a10277f3d69d74519f88db628edb6d2e04bdd6e3f5de"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_requirements",
+            "digest": "a58ac4f8fee5a16d29d4da69528e0b9cd4265bb23edc7ff98b5eae4c17fdc3fe"
+          },
+          {
+            "component_id": "spectra_sherpa.core.target_authority",
+            "digest": "961d3b97b076b97fa4ae6d261caf413c71776dd0692e9ffcb31331c37c380248"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_errors",
+            "digest": "e985e0900cb848b6a7e8c9fae9fd0bfdd70f8736b07e84a4e4030ae5c625b41c"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_formats",
+            "digest": "3550cbec59bfb5f02a06d3efb143b35d92e2b7d0b0e044e12b40179385b3b15e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.base",
+            "digest": "f6f84e1b178f5885c01ff91194647ec52cb32df60c8da9605ad5d6d9e3d58219"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._helpers",
+            "digest": "69fc6ef32dbd81d016d669909f7920a8202fa6ed9ad432a3ce1dc5038c54aea3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._text_limits",
+            "digest": "57c586230f62402781a68dc680a68e00068cb8b4e10796b3e79daa5edb18bfd4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.jcamp",
+            "digest": "59d456eda62910670a5746e39b5f20daa8a0d444d854dd77a152fc9f5314f913"
+          },
+          {
+            "component_id": "spectra_sherpa.io.registry",
+            "digest": "25d3724cddd9e34ee61f855023b156d64f1a448a7d9e4673e52811d84e698868"
+          },
+          {
+            "component_id": "spectra_sherpa.io.types",
+            "digest": "f0a1bbe4016a359cc217744cc3fda5c6df1366c15a21aebaf0681557c048832b"
+          }
+        ],
+        "implementation_digest": "f7aca8d796a06b19064a950045237110550e7cba5ae22f14918c52dc3b7c0e73",
+        "implementation_id": "spectrasherpa.data.nist_library",
+        "implementation_version": "2.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "data_source",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "data.nist_library",
+        "parameter_schema_digest": "9a138d39d79d1818de4647d9b9862dc4298acd1178e3f68194cb07101fa3f200",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 15,
+          "memory_bytes": 536870912,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "pandas",
+            "version": "2.3.3"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  }
+}

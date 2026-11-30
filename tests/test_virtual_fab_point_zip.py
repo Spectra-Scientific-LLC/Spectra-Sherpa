@@ -21,6 +21,7 @@ from spectra_sherpa.io.types import ParserLimits
 def package(*, lots=2, wafers=2, late_type="Rs/Rp"):
     channels = {
         "Psi/Delta": ["psi_deg", "delta_deg"],
+        "R": ["r"],
         "Rs/Rp": ["rs", "rp"],
         "Cos(Delta)/Tan(Psi)": ["cos_delta", "tan_psi"],
         "N/C/S": ["n", "c", "s"],
@@ -41,7 +42,7 @@ def package(*, lots=2, wafers=2, late_type="Rs/Rp"):
             "measurement_step": 6,
             "data_type": late_type,
             "wavelength": {"start_nm": 500.0, "end_nm": 510.0, "spacing_nm": 10.0},
-            "aoi_deg": 65.0,
+            "aoi_deg": 0.0 if late_type == "R" else 65.0,
         },
     ]
     base = {
@@ -328,18 +329,20 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
     from spectra_sherpa.app.services.dag.node_base import node_registry
     from spectra_sherpa.core.contract_compatibility import (
         _v076_point_zip_bindings,
+        _v076_reflectance_bindings,
         previous_board_inspection_reader,
         saved_state_predecessor_is_compatible,
     )
     from spectra_sherpa.execution_contract_vocabulary import NodeExecutionContract
 
-    bindings = _v076_point_zip_bindings()
+    bindings = _v076_reflectance_bindings()
     assert set(bindings) == {"data.file_load", "data.collection_load", "data.load_group", "data.nist_library"}
     for operation, record in bindings.items():
         current = node_registry.get_metadata(operation).resolved_execution_contract()
         assert current.digest == record["consumer_digest"]
         previous = NodeExecutionContract.from_dict(record["previous"]["payload"])
         assert previous.digest == record["previous"]["digest"]
+        assert previous.digest == _v076_point_zip_bindings()[operation]["consumer_digest"]
         ignored = {"implementation_components", "implementation_digest"}
         assert {k: v for k, v in current.as_dict().items() if k not in ignored} == {
             k: v for k, v in previous.as_dict().items() if k not in ignored
@@ -395,3 +398,28 @@ def test_tools_can_change_between_steps_with_stable_wafer_lineage(tmp_path):
     result = builtin_registry.ingest(write_package(tmp_path / "step-tools.zip", manifest, files))
     assert set(result.assets[0].dataset.sample_axis.sample_table["metrology_tool"]) == {"A"}
     assert set(result.assets[-1].dataset.sample_axis.sample_table["metrology_tool"]) == {"B"}
+
+
+def test_normal_reflectance_imports_one_quantity_with_targets_and_genealogy(tmp_path):
+    manifest, files = package(late_type="R")
+    path = write_package(tmp_path / "reflectance.zip", manifest, files)
+    result = builtin_registry.ingest(path)
+    assert [a.asset_id for a in result.assets] == ["step_002_psi_deg", "step_002_delta_deg", "step_006_r"]
+    data = result.assets[-1].dataset
+    assert data.shape == (356, 2)
+    assert data.domain.technique == "reflectance" and data.domain.data_quantity == "r"
+    assert data.units == "1" and data.feature_axis.units == "nm"
+    assert data.target.shape == (356, 3) and data.target_context.target_units == "nm"
+    assert len(set(data.sample_axis.sample_table["wafer_id"])) == 4
+    assert data.extra["virtual_fab.measurement_profile"]["aoi_deg"] == 0.0
+    imported = _members_from_zip(path.name, path.read_bytes(), per_file_limit=16 * 1024 * 1024)
+    assert not imported.refusals and len(imported.members) == 3
+
+
+@pytest.mark.parametrize("angle", [-1, 0.1, 70, 90, True, "0"])
+def test_normal_reflectance_rejects_invalid_or_nonzero_angle(tmp_path, angle):
+    manifest, files = package(late_type="R")
+    manifest["recipe"]["profiles"][1]["aoi_deg"] = angle
+    path = write_package(tmp_path / "invalid-angle.zip", manifest, files)
+    with pytest.raises(UnreadableSpectrumError):
+        builtin_registry.ingest(path)
