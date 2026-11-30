@@ -237,3 +237,19 @@ def test_native_response_grouping_readers_change_only_the_supervision_component(
         assert {k for k in previous_components if previous_components[k] != current_components[k]} == {
             "spectra_sherpa.app.services.dag.supervision_binding"
         }
+
+
+def test_immediately_preceding_stateless_application_plans_remain_admitted():
+    from spectra_sherpa.core.contract_compatibility import _v076_native_response_bindings
+    from spectra_sherpa.core.node_identity import node_contract_digest_is_compatible
+
+    bindings = _v076_native_response_bindings()
+    operations = {entry[0] for entry in bindings["stateless_application"]}
+    assert len(operations) == 13
+    for operation in operations:
+        reader = bindings["readers"][operation]
+        previous = reader["previous"]["digest"]
+        current = reader["consumer_digest"]
+        assert node_contract_digest_is_compatible(operation, previous, current)
+        assert not node_contract_digest_is_compatible(operation, current, previous)
+        assert not node_contract_digest_is_compatible(operation, "f" * 64, current)

@@ -1936,7 +1936,7 @@ def stateless_application_predecessor_is_compatible(operation: str, predecessor:
 def _v076_native_response_bindings() -> dict:
     """Exact prior readers for native-response grouping; no graph execution alias."""
     raw = files("spectra_sherpa.core").joinpath("contract_readers_v076_native_response.json").read_bytes()
-    if hashlib.sha256(raw).hexdigest() != "0ee7795474f7d02c05601399d7119e9f50ef707417a8de6723d330c001378b8f":
+    if hashlib.sha256(raw).hexdigest() != "b664e5b00c6cc01cd932612d56e748e5fc96ed88c3356c2f77b1ab05b941f463":
         raise ValueError("trusted v0.7.6 native response compatibility bindings mismatch")
     return json.loads(raw)
 
