@@ -37,6 +37,17 @@ class FittedStateCustodyCapability:
 
 _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingProxyType(
     {
+        # Grouped native responses only extend supervision admission. Scale's
+        # fitted arrays and calibration-row custody remain unchanged.
+        (
+            "spectra.scale-reference-json.v2",
+            "e7c92ad00d9092e2ff90155f73f76f3cfc1ed387e387fae9bd827d036456c2cd",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.scale-reference-json.v2",
+            contract_digest="e7c92ad00d9092e2ff90155f73f76f3cfc1ed387e387fae9bd827d036456c2cd",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="Named native-response grouping preserves the closed scale state and row custody.",
+        ),
         # Named response units do not change the closed fitted-state arrays.
         (
             "spectrasherpa.model.fitted_pcr/1",

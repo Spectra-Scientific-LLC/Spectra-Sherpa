@@ -112,6 +112,7 @@ def test_custody_capabilities_bind_the_current_registered_execution_contracts() 
             "spectra.scale-reference-json.v2": "98915e1a9f4611f436fdc7102ff77d7d0c50e74ba1913a68c28412780e75d19f",
         }
     )
+    expected["spectra.scale-reference-json.v2"] = "e7c92ad00d9092e2ff90155f73f76f3cfc1ed387e387fae9bd827d036456c2cd"
     assert observed == expected
     for serializer in expected:
         fitted_state_custody_capability(serializer, expected[serializer])
@@ -215,3 +216,24 @@ def test_one_unsafe_member_refuses_the_complete_inventory() -> None:
                 },
             )
         )
+
+
+def test_native_response_grouping_readers_change_only_the_supervision_component():
+    from spectra_sherpa.core.contract_compatibility import _v076_native_response_bindings
+
+    readers = _v076_native_response_bindings()["readers"]
+    assert len(readers) == 21
+    for operation, record in readers.items():
+        current = node_registry.get_metadata(operation).resolved_execution_contract()
+        assert current.digest == record["consumer_digest"]
+        old = record["previous"]["payload"]
+        ignored = {"implementation_components", "implementation_digest"}
+        assert {k: v for k, v in current.as_dict().items() if k not in ignored} == {
+            k: v for k, v in old.items() if k not in ignored
+        }
+        previous_components = {v["component_id"]: v["digest"] for v in old["implementation_components"]}
+        current_components = {v["component_id"]: v["digest"] for v in current.payload["implementation_components"]}
+        assert set(previous_components) == set(current_components)
+        assert {k for k in previous_components if previous_components[k] != current_components[k]} == {
+            "spectra_sherpa.app.services.dag.supervision_binding"
+        }
