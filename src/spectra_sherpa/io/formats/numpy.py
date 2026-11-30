@@ -280,6 +280,16 @@ class NumpyPlugin:
         if prefix.startswith(b"\x93NUMPY"):
             return ProbeResult(self.format_id, "npy", ProbeConfidence.EXACT, ("NPY magic",), len(prefix))
         if prefix.startswith(b"PK\x03\x04"):
+            if source.extension == ".zip":
+                # ZIP magic alone is not NPZ identity when an installed native
+                # ZIP reader owns this extension. Preserve renamed NPZ refusal
+                # when the first local member has NumPy's .npy identity.
+                header = source.read_at(
+                    0, min(source.size_bytes, source.limits.max_probe_bytes, 4096), format_id=self.format_id
+                )
+                name_length = int.from_bytes(header[26:28], "little") if len(header) >= 30 else 0
+                if not name_length or not header[30 : 30 + name_length].endswith(b".npy"):
+                    return ProbeResult(self.format_id, None, ProbeConfidence.NO_MATCH, bytes_inspected=len(header))
             return ProbeResult(self.format_id, "npz", ProbeConfidence.EXACT, ("ZIP local header",), len(prefix))
         return ProbeResult(self.format_id, None, ProbeConfidence.NO_MATCH, bytes_inspected=len(prefix))
 

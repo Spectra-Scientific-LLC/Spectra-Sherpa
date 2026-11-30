@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, codex/v076-virtual-fab-zip]
   # Pull requests run on Ubuntu. Pushes to main (curated publishes and merged
   # public PRs), the weekly run and manual dispatch add Windows and macOS, so
   # every released commit is qualified on all three platforms. The weekly run
