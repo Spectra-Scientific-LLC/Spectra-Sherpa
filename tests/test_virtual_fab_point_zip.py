@@ -321,3 +321,77 @@ def test_sherpa_does_not_parse_reproduction_definitions(tmp_path):
     assert len(result.assets) == 4
     assert all("virtual_fab.recipe" not in asset.dataset.extra for asset in result.assets)
     assert all("virtual_fab.material_models" not in asset.dataset.extra for asset in result.assets)
+
+
+def test_new_source_contracts_preserve_exact_inert_inspection_only():
+    import spectra_sherpa.app.services.dag.nodes  # noqa: F401
+    from spectra_sherpa.app.services.dag.node_base import node_registry
+    from spectra_sherpa.core.contract_compatibility import (
+        _v076_point_zip_bindings,
+        previous_board_inspection_reader,
+        saved_state_predecessor_is_compatible,
+    )
+    from spectra_sherpa.execution_contract_vocabulary import NodeExecutionContract
+
+    bindings = _v076_point_zip_bindings()
+    assert set(bindings) == {"data.file_load", "data.collection_load", "data.load_group", "data.nist_library"}
+    for operation, record in bindings.items():
+        current = node_registry.get_metadata(operation).resolved_execution_contract()
+        assert current.digest == record["consumer_digest"]
+        previous = NodeExecutionContract.from_dict(record["previous"]["payload"])
+        assert previous.digest == record["previous"]["digest"]
+        ignored = {"implementation_components", "implementation_digest"}
+        assert {k: v for k, v in current.as_dict().items() if k not in ignored} == {
+            k: v for k, v in previous.as_dict().items() if k not in ignored
+        }
+        assert previous_board_inspection_reader(current).digest == previous_board_inspection_reader(previous).digest
+        assert not saved_state_predecessor_is_compatible(
+            previous.digest, current.digest, operation_id=operation, serializer="unknown"
+        )
+
+
+@pytest.mark.parametrize("field", ["target_name", "chamber_name", "wafer_sequence", "coordinates"])
+def test_data_section_rejects_cross_step_identity_and_reference_contradictions(tmp_path, field):
+    manifest, files = package(lots=1, wafers=2)
+    if field == "target_name":
+        # Change the data profile and every later reference consistently. It
+        # still contradicts the earlier step's identity for the deposited film.
+        path = write_package(tmp_path / "before.zip", manifest, files)
+        with zipfile.ZipFile(path) as archive:
+            all_files = {name: archive.read(name) for name in archive.namelist()}
+        data = json.loads(all_files["sherpa/manifest.json"])
+        data["profiles"][1]["target_names"][0] = "other_thickness_nm"
+        for record in data["measurements"]:
+            if record["metadata"]["measurement_step"] == "6":
+                record["thickness_targets_nm"]["other_thickness_nm"] = record["thickness_targets_nm"].pop(
+                    "layer_1_thickness_nm"
+                )
+        all_files["sherpa/manifest.json"] = json.dumps(data).encode()
+        envelope = json.loads(all_files["virtual-fab.json"])
+        envelope["sherpa"]["sha256"] = hashlib.sha256(all_files["sherpa/manifest.json"]).hexdigest()
+        all_files["virtual-fab.json"] = json.dumps(envelope).encode()
+        path = tmp_path / "contradiction.zip"
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, raw in all_files.items():
+                archive.writestr(name, raw)
+    else:
+        for record in manifest["measurements"]:
+            row = record["metadata"]
+            if row["measurement_step"] == "6" and row["wafer_sequence"] == "1":
+                if field == "coordinates":
+                    row["measurement_x_mm"] = "0.0"
+                else:
+                    row[field] = "changed" if field == "chamber_name" else "2"
+        path = write_package(tmp_path / "contradiction.zip", manifest, files)
+    with pytest.raises(UnreadableSpectrumError):
+        builtin_registry.ingest(path)
+
+
+def test_tools_can_change_between_steps_with_stable_wafer_lineage(tmp_path):
+    manifest, files = package(lots=1, wafers=1)
+    for record in manifest["measurements"]:
+        if record["metadata"]["measurement_step"] == "6":
+            record["metadata"]["metrology_tool"] = "B"
+    result = builtin_registry.ingest(write_package(tmp_path / "step-tools.zip", manifest, files))
+    assert set(result.assets[0].dataset.sample_axis.sample_table["metrology_tool"]) == {"A"}
+    assert set(result.assets[-1].dataset.sample_axis.sample_table["metrology_tool"]) == {"B"}

@@ -1933,6 +1933,15 @@ def stateless_application_predecessor_is_compatible(operation: str, predecessor:
 
 
 @lru_cache(maxsize=1)
+def _v076_point_zip_bindings() -> dict:
+    """Exact prior source readers for inert inspection only; no execution alias."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v076_point_zip.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "62a4bb84229d76fa46b0d6f6a5dfb9da9f03719e3067b1cfbae69dd24b1fd36a":
+        raise ValueError("trusted v0.7.6 point ZIP reader bindings mismatch")
+    return json.loads(raw)
+
+
+@lru_cache(maxsize=1)
 def _v076_native_response_bindings() -> dict:
     """Exact prior readers for native-response grouping; no graph execution alias."""
     raw = files("spectra_sherpa.core").joinpath("contract_readers_v076_native_response.json").read_bytes()
@@ -1974,6 +1983,15 @@ def _board_reader_bindings() -> dict:
 
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     """Keep historical inspection on its exact preceding consumer identity."""
+    point_record = _v076_point_zip_bindings().get(current.payload["operation_id"])
+    if point_record is not None and point_record["consumer_digest"] == current.digest:
+        previous = NodeExecutionContract.from_dict(point_record["previous"]["payload"])
+        implementation_fields = {"implementation_components", "implementation_digest"}
+        if previous.digest != point_record["previous"]["digest"] or {
+            key: item for key, item in previous.payload.items() if key not in implementation_fields
+        } != {key: item for key, item in current.payload.items() if key not in implementation_fields}:
+            raise ValueError("v0.7.6 point ZIP inspection declarations differ")
+        current = previous
     native_record = _v076_native_response_bindings()["readers"].get(current.payload["operation_id"])
     if native_record is not None and native_record["consumer_digest"] == current.digest:
         previous = NodeExecutionContract.from_dict(native_record["previous"]["payload"])

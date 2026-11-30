@@ -146,6 +146,7 @@ def _profiles(data):
     if not isinstance(values, list) or not 1 <= len(values) <= 12:
         raise ValueError("Expected 1–12 measurement profiles")
     profiles = {}
+    deposited_names = []
     for profile in values:
         _closed(
             profile,
@@ -168,6 +169,9 @@ def _profiles(data):
             )
         ):
             raise ValueError("Invalid deposited-layer target names")
+        if names[: len(deposited_names)] != deposited_names:
+            raise ValueError("Deposited-layer target names change at a later step")
+        deposited_names = names
         count = _integer(profile["measurement_count"], 1, 2000)
         profiles[step] = (profile["data_type"], _grid(profile["wavelength"]), names, count)
     if list(profiles) != sorted(profiles):
@@ -241,6 +245,9 @@ def _datasets(source: BoundedSource, payload: bytes):
         ids = set()
         identities = set()
         wafer_lineage = {}
+        wafer_ordinals = {}
+        step_tools = {}
+        site_positions = {}
         held_thickness = {}
         for record in records:
             _closed(record, ("path", "sha256", "metadata", "thickness_targets_nm"), "measurement")
@@ -279,9 +286,15 @@ def _datasets(source: BoundedSource, payload: bytes):
             x, y = float(row["measurement_x_mm"]), float(row["measurement_y_mm"])
             if not math.isfinite(x) or not math.isfinite(y) or x * x + y * y > 75 * 75:
                 raise ValueError("Invalid wafer coordinates")
-            lineage = (sequence, row["chamber_name"], row["metrology_tool"])
-            if wafer_lineage.setdefault((lot, wafer, step), lineage) != lineage:
+            lineage = (sequence, row["chamber_name"])
+            if wafer_lineage.setdefault((lot, wafer), lineage) != lineage:
                 raise ValueError("Wafer lineage changes across measurements")
+            if wafer_ordinals.setdefault((lot, sequence), wafer) != wafer:
+                raise ValueError("Wafer sequence reused by a different wafer")
+            if step_tools.setdefault((lot, wafer, step), row["metrology_tool"]) != row["metrology_tool"]:
+                raise ValueError("Metrology tool changes within a wafer measurement step")
+            if site_positions.setdefault((lot, wafer, die), (x, y)) != (x, y):
+                raise ValueError("Measurement location changes across steps")
             targets = _closed(record["thickness_targets_nm"], target_names, "thickness targets")
             target_values = [_positive(targets[name]) for name in target_names]
             for name, value in zip(target_names, target_values):
