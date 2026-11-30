@@ -269,7 +269,7 @@ watch(
       props.sources.map((source) => [source.key, choices.value[source.key] ?? []]),
     );
     emit("selection", selection);
-    emit("preview", {});
+    emit("preview", null);
     sampledPreview.value = false;
     try {
       const snapshots = await Promise.all(

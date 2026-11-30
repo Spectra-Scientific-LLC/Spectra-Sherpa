@@ -69,3 +69,37 @@ describe("typed process selection", () => {
     expect(processChoices(processRows("none", wafer()), new Set())).toEqual({ none: [] });
   });
 });
+
+it("keeps four channel/step previews in one package with matching plot counts", async () => {
+  const { processPreviewSources } = await import("@/utils/processSelection");
+  const { buildMultiDatasetOverlay } = await import("@/utils/multiDatasetOverlay");
+  const value = {
+    data_role: "X_spectra",
+    n_samples: 1,
+    n_features: 3,
+    data: [[1, 2, 3]],
+    x_axis: { data: [400, 405, 410], units: "nm", quantity: "wavelength" },
+    y_axis: { labels: ["a"], sample_table: { sample_id: ["a"], specimen_id: ["wafer1"] } },
+    units: "deg",
+    metadata: { is_spectra: true },
+  };
+  const previews = Object.fromEntries(
+    ["step2psi", "step2delta", "step6psi", "step6delta"].map((key) => [
+      key,
+      { dataset_preview: value },
+    ]),
+  );
+  const sources = Object.keys(previews).map((key) => ({
+    key,
+    label: key,
+    ref: { kind: "staged" as const, staging_id: key },
+  }));
+  const result = processPreviewSources(previews as Record<string, DataMatrixResponse>, sources);
+  expect(result).toHaveLength(1);
+  expect(result[0].members).toHaveLength(4);
+  expect(result[0].selectedFileCount).toBe(4);
+  const plot = buildMultiDatasetOverlay(result);
+  expect(plot.error).toBeNull();
+  expect(plot.totalSpectra).toBe(4);
+  expect(plot.traces).toHaveLength(4);
+});

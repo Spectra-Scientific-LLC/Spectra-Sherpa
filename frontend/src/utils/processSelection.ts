@@ -1,3 +1,4 @@
+import type { DatasetPlotSource } from "@/types";
 import type { DataMatrixRef, DataMatrixResponse } from "@/stores/data";
 
 /** Browser view models derived from typed sample axes; never a genealogy declaration. */
@@ -104,4 +105,37 @@ export function processChoices(
     result[row.source].push(row.id);
   }
   return result;
+}
+
+/** Keep native scientific views as members of their actual packaged dataset. */
+export function processPreviewSources(
+  previews: Record<string, DataMatrixResponse> | null,
+  sources: ProcessSource[],
+): DatasetPlotSource[] {
+  if (!previews) return [];
+  const groups = new Map<number, DatasetPlotSource>();
+  for (const source of sources) {
+    const dataset = previews[source.key]?.dataset_preview;
+    if (!dataset) continue;
+    const experimentId = source.ref.kind === "experiment_file" ? source.ref.experiment_id : 0;
+    let group = groups.get(experimentId);
+    if (!group) {
+      group = {
+        experimentId,
+        name: "Process selection",
+        members: [],
+        selectedFileCount: 0,
+        totalFileCount: 0,
+      };
+      groups.set(experimentId, group);
+    }
+    group.members.push({
+      fileId: source.ref.kind === "experiment_file" ? source.ref.file_id : null,
+      fileName: source.label,
+      dataset,
+    });
+    group.selectedFileCount++;
+    group.totalFileCount++;
+  }
+  return [...groups.values()];
 }
