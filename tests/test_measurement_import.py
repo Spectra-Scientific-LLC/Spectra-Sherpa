@@ -57,9 +57,21 @@ def test_join_reorders_by_exact_source_identity_without_mutation_or_predictor_le
     assert result.sample_axis.sample_table["specimen_id"] == [f"{i // 3:04d}" for i in range(12)]
     assert result.sample_axis.sample_table["step"] == ["002"] * 12
     assert result.target_context.target_units == "nm"
-    assert result.provenance.to_list()[-1]["parameters"] == expected.provenance.to_list()[-1]["parameters"]
+    parameters = result.provenance.to_list()[-1]["parameters"]
+    assert parameters == expected.provenance.to_list()[-1]["parameters"]
+    # Inspect data-bearing parameters, not incidental digits in timestamps/hashes.
+    # This closed projection also refuses extra raw reference values in provenance.
+    assert parameters == {
+        "source_scientific_digest": original,
+        "joined_input_sha256": expected.provenance.to_list()[-1]["parameters"]["joined_input_sha256"],
+        "measurement_column": "measurement_id",
+        "specimen_column": "wafer_id",
+        "step_column": "step",
+        "selected_step": "002",
+        "target_column": "thickness",
+        "target_units": "nm",
+    }
     assert "unselected_answer" not in result.sample_axis.sample_table
-    assert "999" not in str(result.provenance.to_list())
     assert source.scientific_digest == original
     assert source.target is None
     artifact = build_export_artifact(result, filename="prepared.json", format="json")
