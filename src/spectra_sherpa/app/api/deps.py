@@ -212,6 +212,9 @@ async def get_current_user(
     api_key: Optional[str] = Depends(api_key_header),
 ) -> User:
     """FastAPI dependency that returns the authenticated user or raises 401."""
+    from spectra_sherpa.app.services.execution_snapshot import mark_api_key_request
+
+    mark_api_key_request(bool(api_key))
     user = await _resolve_user(
         session,
         api_key=api_key,

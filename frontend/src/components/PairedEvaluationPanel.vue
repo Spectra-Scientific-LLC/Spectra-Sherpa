@@ -65,7 +65,7 @@ async function previewProtocol() {
 }
 async function start() {
   error.value = ''; record.value = undefined; status.value = ''; runId.value = undefined; jobId.value = undefined; busy.value = true;
-  try { const { data } = await api.post('/runs/paired-evaluations', payload()); runId.value = data.run_id; jobId.value = data.job_id; await poll(); }
+  try { const { data } = await api.post('/runs/paired-evaluations', payload(), { headers: { 'X-Spectra-Run-Channel': 'ui' } }); runId.value = data.run_id; jobId.value = data.job_id; await poll(); }
   catch (e) { error.value = message(e); busy.value = false; }
 }
 async function poll() {

@@ -35,7 +35,17 @@ def create_server(connection: Connection):
         except BridgeUnavailable as exc:
             return types.CallToolResult(content=[types.TextContent(type="text", text=str(exc))], isError=True)
 
-    return Server("spectra-sherpa-inspection", version=__version__, on_list_tools=list_tools, on_call_tool=call_tool)
+    from spectra_sherpa.mcp.guidance import guidance_prompt_handlers
+
+    list_prompts, get_prompt = guidance_prompt_handlers()
+    return Server(
+        "spectra-sherpa-inspection",
+        version=__version__,
+        on_list_tools=list_tools,
+        on_call_tool=call_tool,
+        on_list_prompts=list_prompts,
+        on_get_prompt=get_prompt,
+    )
 
 
 async def serve(connection: Connection) -> None:

@@ -126,8 +126,13 @@ async def qualify(root: Path) -> dict:
             async with asyncio.timeout(180), stdio_client(params) as (read, write):
                 async with ClientSession(read, write, read_timeout_seconds=35) as client:
                     initialized = await client.initialize()
-                    assert initialized.capabilities.prompts is None
+                    assert initialized.capabilities.prompts is not None
                     assert initialized.capabilities.resources is None
+                    prompts = await client.list_prompts()
+                    assert {prompt.name for prompt in prompts.prompts} == {
+                        "sherpa_calibration_journey",
+                        "sherpa_reading_run_evidence",
+                    }
                     catalog = await client.list_tools()
                     assert {tool.name for tool in catalog.tools} == {
                         "list_node_types",
@@ -274,7 +279,7 @@ async def qualify(root: Path) -> dict:
                     "retained_comparison_after_restart",
                     "retained_scientific_facts_after_restart",
                     "global_privacy_denial",
-                    "no_prompts_or_resources",
+                    "guidance_prompts_without_resources",
                     "write_refusal",
                     "read_after_restart",
                     "revocation_after_restart",

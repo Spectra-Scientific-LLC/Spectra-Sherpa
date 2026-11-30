@@ -138,7 +138,11 @@ def _prepare_definition(template, args):
             raise ValueError("Parameter is not configurable for this template")
         node = by_id[node_id]
         metadata = node_registry.get_metadata(node["node_type"])
-        node["parameters"] = metadata.canonicalize_parameters({**node.get("parameters", {}), **overrides})
+        explicit = {**node.get("parameters", {}), **overrides}
+        validated = metadata.canonicalize_parameters(explicit)
+        # Binding supplies source-derived values such as target names. A
+        # catalog default must not act as a conflicting explicit selection.
+        node["parameters"] = {name: validated[name] for name in explicit}
     request = authority.InstantiateTemplateRequest(
         workflow_name=template.name,
         project_id=args.project_id,

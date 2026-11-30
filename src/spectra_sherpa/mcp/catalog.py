@@ -42,6 +42,9 @@ def build_inspection_registry() -> MCPRegistry:
             raise ValueError("Unregistered inspection interface")
         definition, handler = entry
         registry.register_operation(definition, arguments, handler)
+    from spectra_sherpa.mcp.guidance import register_guidance
+
+    register_guidance(registry)
     return registry
 
 
