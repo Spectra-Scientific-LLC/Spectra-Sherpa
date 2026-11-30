@@ -233,3 +233,42 @@ async def test_governed_lookup_covers_actor_anywhere_and_anyone_in_project(test_
     }
     with pytest.raises(ValueError):
         await prior_use(test_session, tokens=tokens)
+
+
+def labelled(specimens):
+    data = dataset(specimens)
+    data.target = np.arange(len(specimens), dtype=float)
+    return data
+
+
+async def test_batch_assessment_after_training_is_recycled_then_repeated(test_session, test_user, project_id):
+    from spectra_sherpa.app.services.batch_predict import _record_assessment_history
+    from spectra_sherpa.app.services.heldout_history import AssessmentInputs
+
+    await record_run_heldout_history(
+        test_session, await run_row(test_session, test_user, project_id), split(["A", "B"], ["C"])
+    )
+    for expected in ("recycled", "previously_assessed"):
+        batch = await run_row(test_session, test_user, project_id)
+        inputs = AssessmentInputs()
+        inputs.add(labelled(["A", "D"]) if expected == "recycled" else labelled(["D"]))
+        inputs.add(dataset(["E"]))  # prediction-only: no accuracy claim, not recorded
+        await _record_assessment_history(test_session, batch, inputs)
+        assert batch.source_metadata["held_out_history"]["status"] == expected
+    assert inputs.assessed == 1 and inputs.held_out == set(specimen_tokens(dataset(["D"])))
+
+
+async def test_batch_without_reference_values_or_identity_is_not_recorded(test_session, test_user, project_id):
+    from spectra_sherpa.app.services.heldout_history import AssessmentInputs, record_assessment_heldout_history
+
+    batch = await run_row(test_session, test_user, project_id)
+    prediction_only = AssessmentInputs()
+    prediction_only.add(dataset(["A"]))
+    assert await record_assessment_heldout_history(test_session, batch, prediction_only) is None
+    unidentified = AssessmentInputs()
+    data = dataset(["A"], field="label")
+    data.target = np.zeros(1)
+    unidentified.add(data)
+    assert (await record_assessment_heldout_history(test_session, batch, unidentified))["reason"] == (
+        "specimen_identity_unavailable"
+    )

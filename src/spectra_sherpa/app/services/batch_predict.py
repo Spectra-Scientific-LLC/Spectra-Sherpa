@@ -340,6 +340,20 @@ async def execute_workflow_dataset(
     )
 
 
+async def _record_assessment_history(session: AsyncSession, run: Any, assessment: Any) -> None:
+    """Label held-out reuse on the batch run; a recording failure never loses the batch."""
+    from spectra_sherpa.app.services.heldout_history import SCHEMA, record_assessment_heldout_history
+
+    try:
+        async with session.begin_nested():
+            history = await record_assessment_heldout_history(session, run, assessment)
+    except Exception:
+        logger.warning("Held-out history was not recorded for batch run %s", run.id, exc_info=True)
+        history = {"schema": SCHEMA, "status": "not_recorded", "reason": "recording_failed"}
+    if history is not None:
+        run.source_metadata = {**(run.source_metadata or {}), "held_out_history": history}
+
+
 async def run_batch_prediction(
     session: AsyncSession,
     job_id: int,
@@ -422,6 +436,9 @@ async def run_batch_prediction(
 
     await begin_deployment_evidence(run, workflow, files)
     await session.commit()
+    from spectra_sherpa.app.services.heldout_history import AssessmentInputs
+
+    assessment = AssessmentInputs()
     for idx, file_path in enumerate(files):
         start_ms = time.monotonic()
         executor = None
@@ -488,6 +505,7 @@ async def run_batch_prediction(
             )
             session.add(prediction)
             success_count += 1
+            assessment.add(dataset)
 
         except Exception as exc:
             # Roll back any dirty session state before attempting artifact persist
@@ -565,6 +583,7 @@ async def run_batch_prediction(
     }
     run.succeeded_artifact_uids = sorted(all_model_ids) if success_count else []
     run.model_ids = list(run.succeeded_artifact_uids)
+    await _record_assessment_history(session, run, assessment)
     await finalize_deployment_evidence(run)
     await session.commit()
     logger.info(
