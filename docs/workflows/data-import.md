@@ -202,3 +202,22 @@ workflow source. Workflow binding uses the active dataset and its selected view.
 Feature-table previews show pairwise relationships, with distributions on the
 diagonal. Hover points for sample and target identity. Row/feature limits shown
 beside a plot apply to that preview, not the stored dataset.
+
+## Virtual Fab experiment ZIP
+
+Select a generated Virtual Fab experiment ZIP in **Data → Load → Files or ZIP**.
+The native reader presents one dataset for each measurement step and channel,
+combining the selected lots and wafers. Different steps can use different
+wavelength grids and representations. The existing process panel filters by
+material, batch/wafer, processing step, metrology tool and time before adding
+samples to My Dataset. Thickness references remain named targets in nm; wafer
+IDs remain specimen IDs for independent wafer splitting.
+
+Inside the ZIP, `sherpa/` holds one CSV per measurement location and step,
+with wavelength first and all channels on the same grid, plus a manifest of
+targets and selection metadata. Sherpa reads this section directly. The separate
+`reproducibility/` section contains the complete fabrication recipe and optical
+dispersion definitions for reopening the full Virtual Fab workbench. Sherpa does
+not parse that section or expose it as model features or additional controls.
+No generator installation, pyElli dependency or separate conversion is needed.
+The SDK's native ingestion returns the same explicit step/channel assets.
