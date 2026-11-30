@@ -197,6 +197,29 @@ async def _record(session: AsyncSession, run: Any, channel: str, uses: list[tupl
         await session.execute(statement)
 
 
+async def _governed_elsewhere(session: AsyncSession, run: Any) -> bool:
+    from spectra_sherpa.app.core.config import app_config
+
+    return app_config.site_profile == "demo" or (run.id is not None and await _channel(session, run.id) == "mcp")
+
+
+async def _label_and_record(
+    session: AsyncSession, run: Any, development: set[Token], held_out: set[Token]
+) -> dict[str, Any]:
+    if run.project_id is None or run.id is None:
+        return {"schema": SCHEMA, "status": "not_recorded", "reason": "run_scope_unavailable"}
+    rows = await prior_use(session, tokens=development | held_out, project_id=run.project_id)
+    key = _run_key(run)
+    history = assess(held_out, development, (row for row in rows if row.last_run_key != key))
+    channel = await _channel(session, run.id)
+    uses = [("development", token) for token in sorted(development)] + [
+        ("held_out", token) for token in sorted(held_out)
+    ]
+    await _record(session, run, channel, uses)
+    history["channel"] = channel
+    return history
+
+
 async def record_run_heldout_history(
     session: AsyncSession,
     run: Any,
@@ -212,9 +235,7 @@ async def record_run_heldout_history(
     site are governed by their own ledgers, which refuse reuse; they are not
     recorded here twice.
     """
-    from spectra_sherpa.app.core.config import app_config
-
-    if app_config.site_profile == "demo" or (run.id is not None and await _channel(session, run.id) == "mcp"):
+    if await _governed_elsewhere(session, run):
         return None
     try:
         populations = split_populations(raw_outputs, definition)
@@ -223,15 +244,47 @@ async def record_run_heldout_history(
     if populations is None:
         return None
     development, held_out = populations
-    if run.project_id is None or run.id is None:
-        return {"schema": SCHEMA, "status": "not_recorded", "reason": "run_scope_unavailable"}
-    rows = await prior_use(session, tokens=development | held_out, project_id=run.project_id)
-    key = _run_key(run)
-    history = assess(held_out, development, (row for row in rows if row.last_run_key != key))
-    channel = await _channel(session, run.id)
-    uses = [("development", token) for token in sorted(development)] + [
-        ("held_out", token) for token in sorted(held_out)
-    ]
-    await _record(session, run, channel, uses)
-    history["channel"] = channel
+    return await _label_and_record(session, run, development, held_out)
+
+
+class AssessmentInputs:
+    """Held-out specimens of a batch application, collected one input at a time.
+
+    An input with reference values assesses the applied model on its specimens.
+    A prediction-only input makes no accuracy claim and is not recorded.
+    """
+
+    def __init__(self) -> None:
+        self.held_out: set[Token] = set()
+        self.assessed = 0
+        self.unidentified = 0
+
+    def add(self, dataset: object) -> None:
+        if getattr(dataset, "target", None) is None:
+            return
+        tokens = specimen_tokens(dataset)
+        if tokens is None:
+            self.unidentified += 1
+            return
+        self.assessed += 1
+        self.held_out.update(tokens)
+
+
+async def record_assessment_heldout_history(
+    session: AsyncSession, run: Any, inputs: AssessmentInputs
+) -> dict[str, Any] | None:
+    """Label and record a model applied to inputs with reference values; ``None`` if none had any.
+
+    The applied model's development specimens were recorded by the run that
+    trained it, so applying it to them is labelled ``recycled``.
+    """
+    if await _governed_elsewhere(session, run):
+        return None
+    if inputs.unidentified and not inputs.assessed:
+        return {"schema": SCHEMA, "status": "not_recorded", "reason": "specimen_identity_unavailable"}
+    if not inputs.assessed:
+        return None
+    history = await _label_and_record(session, run, set(), inputs.held_out)
+    if inputs.unidentified:
+        history["unidentified_inputs"] = inputs.unidentified
     return history
