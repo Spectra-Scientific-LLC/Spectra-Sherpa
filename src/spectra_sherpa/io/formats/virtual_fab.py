@@ -36,6 +36,7 @@ MAX_FILE = 4 * 1024 * 1024
 MAX_SOURCE = 16 * 1024 * 1024
 CHANNELS = {
     "Psi/Delta": ("psi_deg", "delta_deg"),
+    "R": ("r",),
     "Rs/Rp": ("rs", "rp"),
     "Cos(Delta)/Tan(Psi)": ("cos_delta", "tan_psi"),
     "N/C/S": ("n", "c", "s"),
@@ -156,8 +157,15 @@ def _profiles(data):
         step = _integer(profile["measurement_step"], 2, 24)
         if step % 2 or step in profiles or profile["data_type"] not in CHANNELS:
             raise ValueError("Invalid or repeated metrology profile")
-        if _positive(profile["aoi_deg"]) >= 90:
-            raise ValueError("Invalid angle of incidence")
+        angle = profile["aoi_deg"]
+        if (
+            isinstance(angle, bool)
+            or not isinstance(angle, (float, int))
+            or not math.isfinite(angle)
+            or not 0 <= angle < 90
+            or (profile["data_type"] == "R" and angle != 0)
+        ):
+            raise ValueError("Invalid angle of incidence; R requires AOI = 0")
         names = profile["target_names"]
         if (
             not isinstance(names, list)
@@ -346,8 +354,10 @@ def _datasets(source: BoundedSource, payload: bytes):
                         target_units="nm",
                         target_units_by_name={name: "nm" for name in target_names},
                     ),
-                    domain=DomainContext(technique="ellipsometry", data_quantity=channel),
-                    title=f"Virtual Fab · step {step} · {channel}",
+                    domain=DomainContext(
+                        technique="reflectance" if kind == "R" else "ellipsometry", data_quantity=channel
+                    ),
+                    title=f"Virtual Fab · step {step} · {channel.upper() if kind == 'R' else channel}",
                     units="deg" if kind == "Psi/Delta" else "1",
                     extra={
                         "virtual_fab.schema": SCHEMA,
