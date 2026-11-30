@@ -6451,6 +6451,7 @@ async function showExperimentContents(
       (file) => registeredPackageView(file.file_path) !== null,
     );
     const loadWholeCollection =
+      !explicitViewSelection &&
       preferredFileId == null &&
       !exactSelection &&
       !registeredPackageSelection &&

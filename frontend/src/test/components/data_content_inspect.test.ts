@@ -2222,6 +2222,22 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     returned.unmount();
   });
 
+  it("inspects an explicitly selected process view without assembling incompatible sibling targets", async () => {
+    const first = mocks.dataStore.experimentFiles[0];
+    const second = { ...first, id: 23, file_path: "raw/virtual_fab_step_006_psi_deg.json" };
+    mocks.dataStore.experimentFiles = [first, second];
+    mocks.dataStore.experiments[0].file_count = 2;
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    mocks.dataStore.inspectExperimentRawFiles.mockClear();
+    mocks.dataStore.inspectFile.mockClear();
+    await vm.useOnlyDataView(second);
+    expect(mocks.dataStore.inspectFile).toHaveBeenCalledWith(second.id, second.file_path, 11);
+    expect(mocks.dataStore.inspectExperimentRawFiles).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("makes a heterogeneous registered package view set explicit and narrows it in one action", async () => {
     mocks.dataStore.experiments[0].file_count = 3;
     mocks.dataStore.fileInfo = {
