@@ -1,0 +1,107 @@
+"""Generic guidance served as MCP prompts by every Spectra Sherpa MCP server.
+
+The guidance explains how to use the read operations soundly. It grants no
+authority: every operation still applies its own validation, disclosure and
+admission rules. Licensed pack guidance is delivered separately by Pro.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from spectra_sherpa.mcp.registry import MCPPromptDefinition, MCPRegistry
+
+
+@dataclass(frozen=True)
+class GuidancePrompt:
+    name: str
+    title: str
+    description: str
+    text: str
+
+
+CALIBRATION_JOURNEY = GuidancePrompt(
+    name="sherpa_calibration_journey",
+    title="Plan a sound calibration",
+    description="How to check a planned calibration before anything runs, and how to read the verdicts.",
+    text="""\
+You are helping a scientist plan a multivariate calibration in Spectra Sherpa.
+Spectra Sherpa computes every number; you read, explain and check designs.
+
+1. Discover. Use list_templates and get_template to find an approved procedure,
+   and describe_node_type for any node you need to explain. Quote the
+   template_digest you used, so the plan is tied to one exact template.
+2. Check before running. Call validate_template_request with the proposed data
+   bindings. Report each verdict as given: definition_checks, data_admission,
+   creation_admission and execution_precheck. Name anything listed under
+   not_assessed or withheld as not checked; never present it as passing.
+3. Keep validation honest:
+   - Preprocessing that learns from data (scaling, filters with fitted
+     parameters) must be fitted inside the training data only.
+   - Replicates of one specimen, patient or subject must stay on the same side
+     of every split. If the data declares specimen_id, subject_id or patient_id,
+     the split must respect it.
+   - Cross-validation chooses settings; a held-out set is assessed once, after
+     the model is fixed. Re-using a held-out set to choose settings turns it into
+     development data.
+4. Be explicit about limits. Synthetic or small data, a target with little
+   variation, or groups too few to hold out each limit what a result shows.
+""",
+)
+
+READING_RUN_EVIDENCE = GuidancePrompt(
+    name="sherpa_reading_run_evidence",
+    title="Read run evidence",
+    description="How to explain retained runs, diagnostics and comparisons without overstating them.",
+    text="""\
+You are explaining retained Spectra Sherpa runs to a scientist.
+
+- Use list_runs, get_run, get_results and get_diagnostics for one run, and
+  compare_runs to compare runs. Report numbers exactly as returned.
+- Keep the kinds of evidence apart: cross-validated (development) metrics,
+  held-out metrics, and predictions from an applied model are different
+  evidence. Predictions with no reference values are prediction-only and carry
+  no accuracy claim.
+- A run's held-out history may say the held-out specimens were used in
+  development earlier ("recycled") or were already assessed ("previously
+  assessed"). Then held-out metrics are optimistic or are repeated assessments;
+  say so before quoting them.
+- Differences between runs are not significance tests. Say what changed between
+  them (data, preprocessing, settings) and do not attribute a difference to one
+  change when several changed.
+- If something is withheld, missing or not assessed, say so rather than
+  inferring it.
+""",
+)
+
+GUIDANCE: tuple[GuidancePrompt, ...] = (CALIBRATION_JOURNEY, READING_RUN_EVIDENCE)
+_BY_NAME = {prompt.name: prompt for prompt in GUIDANCE}
+
+
+def register_guidance(registry: MCPRegistry) -> None:
+    for prompt in GUIDANCE:
+        registry.register_prompt(MCPPromptDefinition(name=prompt.name, title=prompt.title))
+
+
+def guidance_prompt_handlers():
+    """``on_list_prompts`` and ``on_get_prompt`` handlers for a low-level MCP server."""
+    import mcp.types as types
+
+    prompts = [
+        types.Prompt(name=prompt.name, title=prompt.title, description=prompt.description, arguments=[])
+        for prompt in GUIDANCE
+    ]
+
+    async def list_prompts(_context, _params):
+        return types.ListPromptsResult(prompts=prompts)
+
+    async def get_prompt(_context, params):
+        prompt = _BY_NAME.get(params.name)
+        if prompt is None:
+            raise ValueError("Unknown prompt")
+        return types.GetPromptResult(
+            description=prompt.description,
+            messages=[types.PromptMessage(role="user", content=types.TextContent(type="text", text=prompt.text))],
+        )
+
+    return list_prompts, get_prompt

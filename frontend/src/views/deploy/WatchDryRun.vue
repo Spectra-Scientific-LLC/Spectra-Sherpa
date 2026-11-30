@@ -33,7 +33,7 @@ function detail(e: unknown): string {
 async function run() {
   if (loading.value || busy.value) return;
   busy.value = true; error.value = ''; receipt.value = null;
-  try { receipt.value = (await api.post(`/deploy/watches/${props.watchId}/dry-run`, { file_name: fileName.value })).data; }
+  try { receipt.value = (await api.post(`/deploy/watches/${props.watchId}/dry-run`, { file_name: fileName.value }, { headers: { 'X-Spectra-Run-Channel': 'ui' } })).data; }
   catch (e) { error.value = detail(e); }
   finally { busy.value = false; }
 }

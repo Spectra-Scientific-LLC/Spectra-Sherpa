@@ -15,7 +15,9 @@ describe('ordinary saved-model dry run', () => {
     vi.mocked(api.post).mockResolvedValue({ data: receipt });
     const view = create(); await flushPromises();
     await view.find('input').setValue('sample.csv'); await view.find('button').trigger('click'); await flushPromises();
-    expect(api.post).toHaveBeenCalledExactlyOnceWith('/deploy/watches/3/dry-run', { file_name: 'sample.csv' });
+    expect(api.post).toHaveBeenCalledExactlyOnceWith(
+      '/deploy/watches/3/dry-run', { file_name: 'sample.csv' }, { headers: { 'X-Spectra-Run-Channel': 'ui' } },
+    );
     expect(view.text()).toContain('2.5'); expect(view.text()).toContain('Saved run #5');
     await view.findAll('button')[1].trigger('click');
     expect(downloadText).toHaveBeenCalledWith(JSON.stringify(receipt, null, 2), 'watch-3-dry-run.json', 'application/json');

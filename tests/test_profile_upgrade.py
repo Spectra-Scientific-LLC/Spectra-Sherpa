@@ -192,7 +192,7 @@ async def test_tracked_profile_gains_report_export_history(tmp_path, monkeypatch
 
         await init_db.init_db()
         with closing(sqlite3.connect(path)) as db:
-            assert db.execute("SELECT version_num FROM alembic_version").fetchone() == ("r8u0w2y4a651",)
+            assert db.execute("SELECT version_num FROM alembic_version").fetchone() == ("e2g7t0f3b763",)
             assert db.execute(
                 "SELECT project.name, report_export.id FROM project LEFT JOIN report_export"
                 " ON report_export.project_id = project.id WHERE project.id = 42"

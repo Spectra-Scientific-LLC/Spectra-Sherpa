@@ -71,6 +71,7 @@ async function predict() {
   try {
     const { data } = await api.post(`/runs/batch/files/${encodeURIComponent(artifact)}`, form, {
       signal: request.signal,
+      headers: { "X-Spectra-Run-Channel": "ui" },
     });
     if (!request.isCurrent()) return;
     const result = await api.get<ExecutionRunSummary>(`/runs/${data.run_id}`, { signal: request.signal });

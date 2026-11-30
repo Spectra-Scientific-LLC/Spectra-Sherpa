@@ -13283,7 +13283,9 @@ export interface operations {
     dry_run_watch_api_v1_deploy_watches__watch_id__dry_run_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Spectra-Run-Channel"?: string | null;
+            };
             path: {
                 watch_id: number;
             };
@@ -17456,7 +17458,9 @@ export interface operations {
     batch_run_artifacts_api_v1_runs_batch_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Spectra-Run-Channel"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -17520,7 +17524,9 @@ export interface operations {
     batch_run_folder_api_v1_runs_batch_folder_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Spectra-Run-Channel"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -17624,7 +17630,9 @@ export interface operations {
     start_api_v1_runs_paired_evaluations_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Spectra-Run-Channel"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -17765,7 +17773,9 @@ export interface operations {
     execute_verification_batch_api_v1_runs_verification_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Spectra-Run-Channel"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -19597,6 +19607,7 @@ export interface operations {
             query?: never;
             header?: {
                 "Idempotency-Key"?: string | null;
+                "X-Spectra-Run-Channel"?: string | null;
             };
             path: {
                 workflow_id: number;

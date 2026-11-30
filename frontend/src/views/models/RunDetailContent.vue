@@ -51,6 +51,9 @@ v-for="link in lineageLinks" :key="link.id"
       <p v-for="warning in baselineWarnings" :key="warning" role="status" class="evidence-gaps">
         <strong>Baseline warning:</strong> {{ warning }}
       </p>
+      <p v-if="heldOutReuse" role="status" class="evidence-gaps">
+        <strong>Held-out reuse:</strong> {{ heldOutReuse }}
+      </p>
       <div v-if="detail.prediction_context" role="note" aria-label="Prediction scope">
         <p v-for="line in predictionScopeLines(detail.prediction_context)" :key="line">{{ line }}</p>
       </div>
@@ -349,6 +352,7 @@ import { useScopedRequest, type ScopedRequestTicket } from '@/composables/useSco
 import { registerProjectScopeReset } from '@/stores/projectScopeRegistry';
 import type { RunLineage } from '@/types';
 import { predictionScopeLines, type PredictionContext } from '@/utils/predictionScope';
+import { heldOutHistoryWarning } from '@/utils/heldOutHistory';
 
 interface Evidence {
   state: string;
@@ -369,6 +373,7 @@ interface Detail {
   lineage?: RunLineage | null;
   population_summary?: unknown;
   prediction_context?: PredictionContext | null;
+  held_out_history?: Record<string, unknown> | null;
   batch?: { batch_id: string; batch_index: number; batch_size: number; execution_mode: string;
     scope_label: string; dataset?: { name: string }; dataset_view?: { name: string }; n_included_samples: number } | null;
   environment_snapshot?: Record<string, unknown> | null;
@@ -472,6 +477,7 @@ const values = shallowRef<Record<string, any>>({});
 const diagnostics = shallowRef<any>(null);
 const nodeFailure = computed(() => typeof diagnostics.value?.error === 'string' ? diagnostics.value.error : null);
 const baselineWarnings = ref<string[]>([]);
+const heldOutReuse = computed(() => heldOutHistoryWarning(detail.value?.held_out_history));
 const descriptors = shallowRef<any>(null);
 const presentations = shallowRef<any>(null);
 const nodeInputs = shallowRef<Record<string, any>>({});
