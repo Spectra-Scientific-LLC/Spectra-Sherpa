@@ -4853,7 +4853,6 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
     await refreshProjectContext();
     activeTab.value = TAB_MY_DATASET;
     persistActiveDataTab();
-    if (processImport) setExperimentPlotSelection(created.id, null);
     await showExperimentContents(created.id);
   } catch (err: unknown) {
     toast.add({
