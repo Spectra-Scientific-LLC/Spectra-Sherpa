@@ -17,6 +17,7 @@ from spectra_sherpa.core.contract_compatibility import (
     _BOARD_RESPONSE_UNIT_PREDECESSORS,
     _PACK_RETENTION_APPLICATION_PREDECESSORS,
     _v075_import_bindings,
+    _v076_native_response_bindings,
     _v075_saved_state_compatibilities,
     inspection_predecessor_catalog,
     pack_retention_inspection_registration,
@@ -107,6 +108,10 @@ def test_exact_contract_changes_preserve_all_scientific_declarations():
 )
 def test_direct_readers_are_closed_and_directional(entry):
     current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()
+    native_reader = _v076_native_response_bindings()["readers"].get(entry.operation_id)
+    if native_reader is not None:
+        assert current.digest == native_reader["consumer_digest"]
+        current = NodeExecutionContract.from_dict(native_reader["previous"]["payload"])
     expected = (
         previous_board_inspection_reader(current) if entry in _PACK_RETENTION_APPLICATION_PREDECESSORS else current
     )
