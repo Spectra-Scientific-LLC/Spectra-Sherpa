@@ -194,4 +194,5 @@ async def test_upload_route_preserves_receipts_and_starts_durable_run(test_user,
         session,
         test_user,
         input_metadata=receipts,
+        started_via="api",
     )

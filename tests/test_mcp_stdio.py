@@ -122,8 +122,16 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
             async with stdio_client(params) as (read, write):
                 async with ClientSession(read, write, read_timeout_seconds=10) as client:
                     initialized = await client.initialize()
-                    assert initialized.capabilities.prompts is None
+                    # Generic guidance is served as prompts; resources stay closed.
+                    assert initialized.capabilities.prompts is not None
                     assert initialized.capabilities.resources is None
+                    prompts = await client.list_prompts()
+                    assert {prompt.name for prompt in prompts.prompts} == {
+                        "sherpa_calibration_journey",
+                        "sherpa_reading_run_evidence",
+                    }
+                    guidance = await client.get_prompt("sherpa_calibration_journey")
+                    assert "validate_template_request" in guidance.messages[0].content.text
                     listing = await client.list_tools()
                     assert {tool.name for tool in listing.tools} == {
                         "list_node_types",

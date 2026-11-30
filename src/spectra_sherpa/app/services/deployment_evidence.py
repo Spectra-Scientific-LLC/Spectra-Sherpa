@@ -5,11 +5,53 @@ from pathlib import Path
 
 from spectra_sherpa.app.models.execution_run import ExecutionRun
 from spectra_sherpa.app.models.workflow import Workflow
+from spectra_sherpa.app.services.execution_snapshot import RunStartChannel, retain_application_snapshot
 from spectra_sherpa.app.services.run_output_retention import retain_run_outputs
 
 
 def file_node(index: int, node_id: str) -> str:
     return f"file_{index}::{node_id}"
+
+
+async def retain_file_application_snapshot(
+    session,
+    run: ExecutionRun,
+    workflow: Workflow,
+    files: list[Path],
+    *,
+    started_via: RunStartChannel,
+    model_digest: str | None = None,
+    observed_file_digest: str | None = None,
+) -> None:
+    """Identify the selected file application while live file reads are in use."""
+    metadata = run.source_metadata or {}
+    graph = {
+        "nodes": [
+            {"id": node.node_id, "type": node.node_type, "parameters": node.parameters} for node in workflow.nodes
+        ],
+        "edges": [
+            [edge.from_node_id, edge.from_output, edge.to_node_id, edge.to_input]
+            for edge in getattr(workflow, "edges", ())
+        ],
+    }
+    await retain_application_snapshot(
+        session,
+        run,
+        operation="file_application",
+        definition={"graph": graph},
+        inputs={
+            "files": [path.name for path in files],
+            "uploads": metadata.get("inputs"),
+            "asset": metadata.get("asset_id"),
+            "canonical_artifact": metadata.get("canonical_artifact_digest"),
+            "canonical_plan": metadata.get("canonical_plan_digest"),
+            "model": model_digest,
+            "observed_file": observed_file_digest,
+            "uncertainty": metadata.get("uncertainty_record_digest"),
+        },
+        started_via=started_via,
+        uncaptured_inputs=("live_input",),
+    )
 
 
 async def begin_deployment_evidence(run: ExecutionRun, workflow: Workflow, files: list[Path]) -> None:

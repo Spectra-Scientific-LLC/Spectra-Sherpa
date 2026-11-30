@@ -21184,6 +21184,22 @@
               "title": "Watch Id",
               "type": "integer"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
+            }
           }
         ],
         "requestBody": {
@@ -28684,6 +28700,24 @@
     "/api/v1/runs/batch": {
       "post": {
         "operationId": "batch_run_artifacts_api_v1_runs_batch_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -28785,6 +28819,24 @@
       "post": {
         "description": "Apply one saved model to files in an authorized server folder.",
         "operationId": "batch_run_folder_api_v1_runs_batch_folder_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -28960,6 +29012,24 @@
     "/api/v1/runs/paired-evaluations": {
       "post": {
         "operationId": "start_api_v1_runs_paired_evaluations_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -29177,6 +29247,24 @@
       "post": {
         "description": "Admit the whole selection first, then persist each pair independently.",
         "operationId": "execute_verification_batch_api_v1_runs_verification_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -32505,6 +32593,22 @@
                 }
               ],
               "title": "Idempotency-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
             }
           }
         ],

@@ -136,7 +136,7 @@ async def test_folder_batch_route_resolves_authorized_files_and_starts_durable_r
     validate_access.assert_awaited_once_with([], None, test_user.id, 17, test_session)
     validate_folder.assert_awaited_once_with(test_session, str(tmp_path), test_user.id)
     discover.assert_called_once_with(str(tmp_path), payload.file_pattern)
-    start.assert_awaited_once_with(payload, binding, files, test_session, test_user)
+    start.assert_awaited_once_with(payload, binding, files, test_session, test_user, started_via="api")
 
 
 @pytest.mark.asyncio
