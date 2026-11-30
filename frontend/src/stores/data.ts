@@ -1112,17 +1112,21 @@ export const useDataStore = defineStore("data", () => {
     };
   };
 
-  const importTrialHitranLibrary = async (
+  const importAcquiredHitranLibrary = async (
     experimentId: number,
     payload: {
       source: "hitran" | "hitran_xsec";
       range_mode: "common" | "widest";
       component_specs: HitranLibrarySelector[];
     },
+    pro: boolean,
   ) => {
     const request = captureMutationScope();
     const account = accountMutation.capture();
-    const response = await api.post("/trial/hitran-library/import", { experiment_id: experimentId, ...payload });
+    const body = { experiment_id: experimentId, ...payload };
+    const response = pro
+      ? await api.post("/commercial/hitran-library/import", body)
+      : await api.post("/trial/hitran-library/import", body);
     await refreshWrittenInventories(account);
     if (request.isCurrent()) await selectExperiment(experimentId);
     return response.data;
@@ -1460,7 +1464,7 @@ export const useDataStore = defineStore("data", () => {
     importRegisteredReference,
     importReferenceDatasets,
     importLibraryDatasets,
-    importTrialHitranLibrary,
+    importAcquiredHitranLibrary,
     exploreCatalogDataset,
     generateDataStory,
     clearCatalogExploration,

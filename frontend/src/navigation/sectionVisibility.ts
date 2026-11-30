@@ -13,7 +13,6 @@ export function useWorkspaceSectionVisibility() {
   ]);
 
   function sectionVisible(id: string): boolean {
-    if (id === "host:data.synthesis") return appMode?.value !== "enterprise" || siteProfile?.value !== "pro";
     if (id.startsWith("host:settings.")) return settingsSectionIds.value.includes(id.slice("host:settings.".length));
     if (id.startsWith("host:deploy.") && appMode?.value === "enterprise") return id === "host:deploy.application";
     if (id === "host:project.audit") {

@@ -418,7 +418,7 @@
       </TabPanel>
 
       <!-- ======================== SYNTHESIS TAB ======================== -->
-      <TabPanel :disabled="qualified">
+      <TabPanel>
         <!-- #header slot is required so the open_synthesis click target
              (used by Sherpa Advisor's action ontology) lives on the tab
              header. Add the `p-tabview-title` class explicitly so the
@@ -430,7 +430,7 @@
         </template>
         <KeepAlive>
           <SynthesisPanel
-            v-if="!qualified && activeTab === TAB_SYNTHESIS"
+            v-if="activeTab === TAB_SYNTHESIS"
             ref="synthesisPanelRef"
             header-action
             @saved="onSynthesisSaved"
@@ -673,11 +673,11 @@
       </TabPanel>
 
       <!-- ======================== LIBRARY TAB ======================== -->
-      <TabPanel :disabled="qualified">
+      <TabPanel>
         <template #header>
           <span class="p-tabview-title" data-action="open_library">Library</span>
         </template>
-        <section v-if="!qualified" class="library-panel">
+        <section class="library-panel">
           <div class="library-toolbar">
             <div class="field compact-field library-database-field">
               <label for="library-source">Database</label>
@@ -2343,13 +2343,14 @@ const dataPrimary = computed<(WorkspacePrimary & { icon: string; target?: string
     section: "load", label: "Add to My Dataset", icon: "pi pi-plus", target: "import_data",
     key: "reference", disabled: importing.value, execute: async () => { await onImportSelectedDatasets(); },
   };
-  if (activeTab.value === TAB_LIBRARY && !qualified.value && selectedLibraryMembers.value.length) return {
+  if (activeTab.value === TAB_LIBRARY && selectedLibraryMembers.value.length) return {
     section: "load", label: libraryImportButtonLabel.value, icon: "pi pi-plus", target: "import_library",
-    key: "library", disabled: importingLibrary.value || hitranLibraryImportActive.value,
+    key: "library", disabled: importingLibrary.value || hitranLibraryImportActive.value || (qualified.value && !availability.value?.write),
     execute: onImportSelectedLibraryDatasets,
   };
-  if (activeTab.value === TAB_SYNTHESIS && !qualified.value && synthesisPanelRef.value?.primary) return {
+  if (activeTab.value === TAB_SYNTHESIS && synthesisPanelRef.value?.primary) return {
     ...synthesisPanelRef.value.primary, section: "synthesis", icon: "pi pi-plus", target: "synthesis_save_dataset",
+    disabled: synthesisPanelRef.value.primary.disabled || (qualified.value && !availability.value?.write),
   };
   if (activeTab.value === TAB_MULTI_WELL && multiWellPanelRef.value?.primary) return {
     ...multiWellPanelRef.value.primary, section: "load", icon: "pi pi-check",
@@ -2376,7 +2377,8 @@ const loadSources = computed(() => [
   { id: "upload", label: "Files or ZIP" },
   { id: "folder", label: "Folder" },
   { id: "import", label: "Reference set" },
-  ...(!qualified.value ? [{ id: "nist", label: "NIST" }, { id: "hitran", label: "HITRAN" }] : []),
+  ...(!qualified.value ? [{ id: "nist", label: "NIST" }] : []),
+  { id: "hitran", label: "HITRAN" },
   { id: "multi-well", label: "Plate" },
 ]);
 const selectedLoadSource = computed(() => {
@@ -2840,11 +2842,11 @@ function clearUploadFileSelection() {
   if (uploadFolderInputRef.value) uploadFolderInputRef.value.value = "";
 }
 
-const librarySourceOptions = [
-  { label: "NIST", value: "nist" },
+const librarySourceOptions = computed(() => [
+  ...(!qualified.value ? [{ label: "NIST", value: "nist" }] : []),
   { label: "HITRAN Line-by-Line", value: "hitran" },
   { label: "HITRAN Absorption X-section", value: "hitran_xsec" },
-];
+]);
 
 let dataDraftHydrating = false;
 let dataDraftPersistTimer: ReturnType<typeof window.setTimeout> | null = null;
@@ -3681,7 +3683,7 @@ const nistLibraryRows = computed<LibraryRow[]>(() =>
   })),
 );
 
-function isHitranLibrarySource(source: LibrarySource): boolean {
+function isHitranLibrarySource(source: LibrarySource): source is Exclude<LibrarySource, "nist"> {
   return source === "hitran" || source === "hitran_xsec";
 }
 
@@ -4693,7 +4695,7 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
     const name = resolvedLibraryDatasetName.value;
     const source = librarySource.value;
     const rangeMode = libraryRangeMode.value;
-    const providerOnly = isDemoMode.value && (source === "hitran" || source === "hitran_xsec");
+    const providerOnly = (isDemoMode.value || qualified.value) && isHitranLibrarySource(source);
     const acquiredSelectors: HitranLibrarySelector[] = [];
     if (providerOnly) {
       for (const entry of selectedRows) {
@@ -4724,9 +4726,9 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
       (entry) => isHitranLibrarySource(entry.source) && entry.component_id,
     );
     const result = providerOnly
-      ? await dataStore.importTrialHitranLibrary(created.id, {
+      ? await dataStore.importAcquiredHitranLibrary(created.id, {
           source, range_mode: rangeMode, component_specs: acquiredSelectors,
-        })
+        }, qualified.value)
       : await importStandardLibrary();
     async function importStandardLibrary() {
       const componentSpecs = hitranRows.map((entry) => {
@@ -5862,7 +5864,7 @@ onMounted(async () => {
     await loadPlottedDatasets();
     if (!ticket.isCurrent()) return;
   }
-  if (!qualified.value && isHitranLibrarySource(librarySource.value)) {
+  if (activeTab.value === TAB_LIBRARY && isHitranLibrarySource(librarySource.value)) {
     void searchHitranLibrary();
   }
 });
@@ -5883,10 +5885,10 @@ watch(
   { immediate: true },
 );
 
-watch(activeTab, (tabIndex) => {
-  if (qualified.value && [TAB_SYNTHESIS, TAB_LIBRARY].includes(tabIndex)) {
-    activeTab.value = TAB_MY_DATASET;
-    return;
+watch([activeTab, qualified], ([tabIndex, pro]) => {
+  if (pro && tabIndex === TAB_LIBRARY && librarySource.value === "nist") {
+    librarySource.value = "hitran";
+    onLibrarySourceChange();
   }
   if (isGuidedExampleSession.value && tabIndex !== TAB_MY_DATASET) {
     activeTab.value = TAB_MY_DATASET;

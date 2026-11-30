@@ -123,7 +123,7 @@ const mocks = vi.hoisted(() => ({
     importReferenceDatasets: vi.fn(),
     importRegisteredReference: vi.fn(),
     importLibraryDatasets: vi.fn(),
-    importTrialHitranLibrary: vi.fn(),
+    importAcquiredHitranLibrary: vi.fn(),
     fetchDataMatrix: vi.fn(),
     exploreCatalogDataset: vi.fn(),
     generateDataStory: vi.fn(),
@@ -893,6 +893,21 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(mocks.dataStore.fetchReferenceCatalog).toHaveBeenCalled();
     expect(mocks.dataStore.fetchCatalog).not.toHaveBeenCalled();
     expect(wrapper.findComponent({ name: "SynthesisPanel" }).exists()).toBe(false);
+  });
+
+  it("renders HITRAN and keeps the Synthetic deep link active on Pro", async () => {
+    mocks.pro = true;
+    mocks.route.query = { section: "synthesis" };
+    const wrapper = mountDataContent();
+    await flushPromises();
+
+    expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("1");
+    expect(wrapper.findComponent({ name: "SynthesisPanel" }).exists()).toBe(true);
+
+    wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 3);
+    await flushPromises();
+    expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("3");
+    expect(wrapper.find(".library-panel").exists()).toBe(true);
   });
 
   it("shows a file inventory refusal without trying to inspect a failed first preview", async () => {
@@ -4419,9 +4434,10 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(params.pressure_atm).toBe(0.5);
   });
 
-  it("imports the exact HITRAN acquisition in Demo when the preview axis differs from the requested bounds", async () => {
-    mocks.demo = true;
-    mocks.dataStore.importTrialHitranLibrary.mockResolvedValueOnce({ imported: 1, files: [55] });
+  it.each([false, true])("imports the exact hosted HITRAN acquisition despite rounded preview bounds (Pro=%s)", async (pro) => {
+    mocks.pro = pro;
+    mocks.demo = !pro;
+    mocks.dataStore.importAcquiredHitranLibrary.mockResolvedValueOnce({ imported: 1, files: [55] });
     const wrapper = mountDataContent();
     await flushPromises();
     const vm = wrapper.vm as unknown as DataContentVm;
@@ -4449,14 +4465,14 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     await flushPromises();
     await vm.onImportSelectedLibraryDatasets();
 
-    expect(mocks.dataStore.importTrialHitranLibrary).toHaveBeenCalledWith(33, {
+    expect(mocks.dataStore.importAcquiredHitranLibrary).toHaveBeenCalledWith(33, {
       source: "hitran",
       range_mode: "widest",
       component_specs: [{
         component_id: "hitran:2", resolution_cm1: 0.1, wavenumber_min: 2321, wavenumber_max: 2369,
         temperature_k: 293, pressure_atm: 1,
       }],
-    });
+    }, pro);
     expect(mocks.dataStore.importLibraryDatasets).not.toHaveBeenCalled();
   });
 
