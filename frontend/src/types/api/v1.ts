@@ -5952,6 +5952,8 @@ export interface components {
              * @default 0
              */
             row_start?: number;
+            /** Sample Ids */
+            sample_ids?: string[] | null;
             /** Source */
             source?: string | null;
             /** Staging Id */
@@ -8873,10 +8875,14 @@ export interface components {
         };
         /** StagedUploadCommitItem */
         StagedUploadCommitItem: {
+            /** Asset Id */
+            asset_id?: string | null;
             /** Overrides */
             overrides?: {
                 [key: string]: unknown;
             } | null;
+            /** Sample Ids */
+            sample_ids?: string[] | null;
             /** Staging Id */
             staging_id: string;
         };

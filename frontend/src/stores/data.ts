@@ -178,7 +178,7 @@ export interface CsvImportPlan {
   decimal?: string | null;
 }
 
-export type DataMatrixRef =
+export type DataMatrixRef = (
   | { kind: "reference"; source: string; name: string; project_id?: number | null; overrides?: PreparedDataOverrides | null }
   | {
       kind: "staged";
@@ -193,7 +193,7 @@ export type DataMatrixRef =
       asset_id?: string | null;
       row_start?: number;
       overrides?: PreparedDataOverrides | null;
-    };
+    }) & { sample_ids?: string[] };
 
 export interface DataMatrixColumnStat {
   label: string;
@@ -240,7 +240,8 @@ export interface DataMatrixResponse {
   dimension_roles?: string[];
   projection_required?: boolean;
   projection_message?: string;
-  dataset_preview?: Record<string, unknown>;
+  dataset_preview?: SherpaDatasetDict;
+  sample_axis?: import("@/utils/datasetAxisSets").DatasetAxisWire;
   x_title: string | null;
   x_units: string | null;
   x_quantity?: string | null;
@@ -847,7 +848,7 @@ export const useDataStore = defineStore("data", () => {
   const commitStagedUploads = async (
     experimentId: number,
     stage: string,
-    files: Array<{ staging_id: string; overrides?: PreparedDataOverrides | null }>,
+    files: Array<Omit<components["schemas"]["StagedUploadCommitItem"], "overrides"> & { overrides?: PreparedDataOverrides | null }>,
   ) => {
     const request = captureMutationScope();
     const account = accountMutation.capture();

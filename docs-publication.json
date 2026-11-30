@@ -120,6 +120,7 @@
     "docs/workflows/multi-well.md",
     "docs/workflows/optimize-saved-result.md",
     "docs/workflows/preprocessing.md",
+    "docs/workflows/process-selection.md",
     "docs/workflows/projects-datasets-runs.md",
     "docs/workflows/references-synthesis.md",
     "docs/workflows/reports-exports.md"

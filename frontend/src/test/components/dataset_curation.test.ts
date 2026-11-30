@@ -362,3 +362,22 @@ describe("dataset curation", () => {
     expect(wrapper.findAll("button").some((b) => b.text().startsWith("Update PCA"))).toBe(false);
   });
 });
+
+it("process inclusion narrows canonical membership and stages a saveable exclusion", async () => {
+  const wrapper = mount(DatasetCurationPanel, { props: { source, autoLoad: true, controlsOnly: true } });
+  await flushPromises();
+  expect(wrapper.vm.includeOnly(["a"])).toBe(true);
+  await flushPromises();
+  expect(wrapper.emitted("selectionChanged")?.at(-1)).toEqual(["exclude"]);
+  await wrapper.vm.saveWith("exclude", "Process subset", "Selected process groups");
+  expect(mocks.post).toHaveBeenCalledWith("/experiments/7/dataset-views/curations", expect.objectContaining({sample_ids:["b"],action:"exclude"}));
+});
+it("process inclusion refuses restoration before staging an unsaveable mixed operation", async () => {
+  const value=context();value.rows[0].included=false;value.rows[0].status="excluded";
+  mocks.post.mockResolvedValue({data:value});
+  const wrapper = mount(DatasetCurationPanel, { props: { source, autoLoad:true, controlsOnly:true } });
+  await flushPromises();
+  expect(wrapper.vm.includeOnly(["a"])).toBe(false);
+  await flushPromises();
+  expect(wrapper.emitted("selectionChanged")?.at(-1)?.[0]).not.toBe("mixed");
+});

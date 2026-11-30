@@ -5,6 +5,15 @@ All notable changes to SpectraSherpa will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.6] - Unreleased
+
+### Added
+
+- Explore recorded material, batch, step, tool and time groups in a native
+  selection matrix during ZIP import and on My Dataset. Save selected rows with
+  aligned spectra, targets and sample metadata; preserve specimen authority.
+
+
 ## [0.7.5] - Unreleased
 
 ### Added

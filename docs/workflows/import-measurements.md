@@ -84,3 +84,12 @@ measurement uncertainty, gauge repeatability or fitness for operational use.
 Record available reference evidence through the measured-sample editor, and
 retain the limitation when it is unavailable. See
 [validation and application](../chemometrics/validation-application.md).
+
+## Explore imported process groups
+
+For a direct portable dataset ZIP, use **Data → Load → Files or ZIP**. The
+[Process selection matrix](process-selection.md) appears when typed metadata
+records multiple processing steps or tools. Select material/batch, step, tool
+and time groups before adding their spectra and aligned targets to My Dataset.
+The same panel supports preliminary exploration on My Dataset; save membership
+through its existing Data Portfolio controls before modeling.

@@ -1817,6 +1817,7 @@ def saved_state_predecessor_is_compatible(
             *_PACK_RETENTION_APPLICATION_PREDECESSORS,
             *_BOARD_RESPONSE_UNIT_PREDECESSORS,
             *_v075_saved_state_compatibilities(),
+            *_v076_native_response_saved_state_compatibilities(),
         )
         if entry.predecessor_digest == predecessor
         and entry.consumer_digest == consumer
@@ -1923,10 +1924,27 @@ def stateless_application_predecessor_is_compatible(operation: str, predecessor:
     return (
         binding in _BOARD_STATELESS_APPLICATION_PREDECESSORS
         or binding in {tuple(entry) for entry in _v075_import_bindings()["stateless_application"]}
+        or binding in {tuple(entry) for entry in _v076_native_response_bindings()["stateless_application"]}
     ) or binding == (
         "preprocess.smooth",
         "4d405cdbf887713619a462b33e9c941a62abcd281176f590415c46bf606507b6",
         "da86321ad34a334b778e3e3632e542fbfb6374f9283bd92c34657f1e79f1b490",
+    )
+
+
+@lru_cache(maxsize=1)
+def _v076_native_response_bindings() -> dict:
+    """Exact prior readers for native-response grouping; no graph execution alias."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v076_native_response.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "b664e5b00c6cc01cd932612d56e748e5fc96ed88c3356c2f77b1ab05b941f463":
+        raise ValueError("trusted v0.7.6 native response compatibility bindings mismatch")
+    return json.loads(raw)
+
+
+def _v076_native_response_saved_state_compatibilities() -> tuple[SavedStateCompatibility, ...]:
+    return tuple(
+        SavedStateCompatibility(operation, predecessor, consumer, serializer)
+        for operation, serializer, predecessor, consumer in _v076_native_response_bindings()["saved_state_application"]
     )
 
 
@@ -1956,6 +1974,15 @@ def _board_reader_bindings() -> dict:
 
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     """Keep historical inspection on its exact preceding consumer identity."""
+    native_record = _v076_native_response_bindings()["readers"].get(current.payload["operation_id"])
+    if native_record is not None and native_record["consumer_digest"] == current.digest:
+        previous = NodeExecutionContract.from_dict(native_record["previous"]["payload"])
+        implementation_fields = {"implementation_components", "implementation_digest"}
+        if previous.digest != native_record["previous"]["digest"] or {
+            key: item for key, item in previous.payload.items() if key not in implementation_fields
+        } != {key: item for key, item in current.payload.items() if key not in implementation_fields}:
+            raise ValueError("v0.7.6 native response inspection declarations differ")
+        current = previous
     import_record = _v075_import_bindings()["readers"].get(current.payload["operation_id"])
     if import_record is not None and import_record["consumer_digest"] == current.digest:
         previous = NodeExecutionContract.from_dict(import_record["previous"]["payload"])

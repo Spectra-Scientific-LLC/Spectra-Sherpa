@@ -47,7 +47,8 @@ def _current():
 
 
 def test_current_node_is_the_exact_reviewed_consumer():
-    assert _current().digest == NEW
+    # Native response grouping changes only the shared supervision component.
+    assert _current().digest == "40e337bff939d07cc802827f302e9933b9403786d28914d2117ef84dd8340e85"
 
 
 @pytest.mark.parametrize("profile_digest", PROFILES)
