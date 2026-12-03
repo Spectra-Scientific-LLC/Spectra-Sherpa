@@ -257,11 +257,14 @@ describe('retained workflow exclusions across run sections', () => {
     await wrapper.get('[aria-label="Download retained row map load"]').trigger('click');
     await flushPromises();
     expect(downloadJson).toHaveBeenCalledWith(expect.objectContaining({ run_id: 42, node_id: 'load', port: 'exclusions', value }), 'run-42-load-exclusions.json');
-    await wrapper.get('[aria-label="Inspect retained source map load"]').trigger('click');
+    await wrapper.get('[aria-label="View excluded observations from load"]').trigger('click');
     await flushPromises();
-    expect(router.currentRoute.value.query).toMatchObject({ view: 'Results', node: 'load', output: 'exclusions' });
+    expect(router.currentRoute.value.query).toMatchObject({ view, node: 'pca' });
     const map = wrapper.get('[aria-label="Retained source exclusion map"]');
     expect(map.text()).toContain('typed-1');
+    expect(map.text()).not.toContain('typed-3');
+    await map.get('input[type=checkbox]').setValue(false);
+    expect(map.text()).toContain('typed-3');
     expect(map.text()).toContain('Result row');
     expect(map.get('.method-context-text').text()).toContain('current workflow edits are not shown');
   });

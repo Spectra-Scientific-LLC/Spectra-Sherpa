@@ -811,7 +811,7 @@ describe("Workflow Store execution state restoration on loadWorkflow", () => {
     expect(store.workflowWarnings).toContain("Server says this edge is incompatible.");
   });
 
-  it("sets stale from the workflow hash and latest-run hash on load", async () => {
+  it.each([true, false, null])("uses the saved-definition verdict (%s) when reopening a run", async matches => {
     const workflowPayload = {
       id: 44,
       name: "Modified since run",
@@ -833,6 +833,7 @@ describe("Workflow Store execution state restoration on loadWorkflow", () => {
 
     const latestRunPayload = {
       integrity_hash: "last-run-hash",
+      matches_current_definition: matches,
       executed_at: "2026-04-10T12:00:00Z",
       node_statuses: {
         data_1: "completed",
@@ -864,10 +865,9 @@ describe("Workflow Store execution state restoration on loadWorkflow", () => {
 
     await store.loadWorkflow(44);
 
-    expect(store.isWorkflowStale).toBe(true);
-    expect(store.workflowWarnings).toContain(
-      "Current graph and retained run identity are different or unverified — results may be stale.",
-    );
+    expect(store.isWorkflowStale).toBe(matches === false);
+    expect(store.restoredDefinitionUnverified).toBe(matches === null);
+    expect(store.workflowWarnings).toEqual([]);
     store.workflowWarnings.push("Server says this edge is incompatible.");
     store.clearWorkflowStale();
     expect(store.isWorkflowStale).toBe(false);

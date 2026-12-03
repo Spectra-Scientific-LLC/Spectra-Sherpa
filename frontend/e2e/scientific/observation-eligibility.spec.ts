@@ -31,8 +31,15 @@ test("source exclusions stay absent; workflow exclusions remain blank inspectabl
   let dialog = await inspect("Load Data", 22);
   // The native control uses the exact source reference; labels only locate the
   // user's intended row, never establish scientific/navigation identity.
-  await dialog.getByRole("button", { name: `Exclude ${eligible[0]}.`, exact: true }).click();
+  await dialog.getByRole("button", { name: `Exclude ${eligible[0]} from the next run.`, exact: true }).click();
   await closeDialog(page);
+  const notice = page.getByText("Inputs or steps changed since the last run. Run again to update results.", { exact: true });
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: viewport.height });
+  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCSS("white-space", "normal");
+  expect(await notice.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(await notice.evaluate(element => element.clientWidth));
+  await page.setViewportSize(viewport);
   const executed = page.waitForResponse(response => response.url().endsWith(`/workflows/${workflow.id}/execute`)
     && response.request().method() === "POST", { timeout: EXECUTION_TIMEOUT_MS });
   await page.locator('[data-action="run_workflow"]').click();
@@ -52,9 +59,21 @@ test("source exclusions stay absent; workflow exclusions remain blank inspectabl
   assertDefaultDisplayMatrix(computedCells, second.results.model_1.scores.data);
   await dialog.screenshot({ path: test.info().outputPath("workflow-excluded-blank-row.png") });
   await expect(blankRow.getByRole("img", { name: "Not used in this result", exact: true })).toBeVisible();
-  await expect(blankRow.getByRole("button", { name: `Restore ${eligible[0]}.`, exact: true })).toBeVisible();
+  await expect(blankRow.getByRole("button", { name: `Restore ${eligible[0]} for the next run.`, exact: true })).toBeVisible();
   await closeDialog(page);
   await page.reload();
   await expect(page.locator(".canvas-container")).toHaveAttribute("aria-busy", "false");
   await inspect("Fit PCA Transform", 21);
+  await closeDialog(page);
+
+  for (const [runId, excluded] of [
+    [first.run_id, [`${name}-02`, `${name}-23`]],
+    [second.run_id, [eligible[0], `${name}-02`, `${name}-23`]],
+  ] as const) {
+    await page.goto(`/runs/${runId}?project=${dataset.project.id}&section=inspect`);
+    await page.getByRole("button", { name: /^View excluded observations from / }).click();
+    const map = page.getByRole("region", { name: "Retained source exclusion map" });
+    await expect(map.locator("tbody tr")).toHaveCount(excluded.length);
+    for (const sample of excluded) await expect(map.getByRole("row").filter({ hasText: sample })).toHaveCount(1);
+  }
 });

@@ -87,8 +87,14 @@
         </template>
     </WorkspacePageHeader>
     <section v-if="workflowStore.workflowExcludedCount" role="status" class="workflow-meta-badge">
-      {{ workflowStore.workflowExcludedCount }} excluded from this workflow
+      {{ workflowStore.workflowExcludedCount }} excluded from the next run
     </section>
+    <p v-if="savedRunIsStale" role="status" class="workflow-run-notice workflow-run-notice--changed">
+      Inputs or steps changed since the last run. Run again to update results.
+    </p>
+    <p v-else-if="workflowStore.restoredDefinitionUnverified" role="status" class="workflow-run-notice">
+      Saved results could not be matched to this workflow. Open the saved run to review its evidence.
+    </p>
     <PromotionFitContext v-if="route.query.promotion_artifact && workflowStore.workflowId" :artifact-uid="String(route.query.promotion_artifact)" :workflow-id="workflowStore.workflowId" :source-run-id="Number(route.query.promotion_source_run) || null" />
 
     <p v-if="workflowContextLoading" role="status" aria-label="Loading workflow">Loading workflow…</p>
@@ -127,11 +133,12 @@
     >
       <i :class="pendingDataSelection ? 'pi pi-clock' : 'pi pi-check-circle'" aria-hidden="true" />
       <div>
-        <strong
+        <strong v-if="pendingDataSelection">{{ linkedDataLabel }}</strong>
+        <span
           >{{ dataSelectionFileCount }} file{{
             dataSelectionFileCount === 1 ? "" : "s"
           }}
-          selected</strong
+          selected</span
         >
         <span>
           From {{ dataSelectionReceipt.datasets.length }} dataset{{
@@ -181,28 +188,12 @@
       </ul>
     </Dialog>
 
-    <section v-show="builderView === 'active-sheet'" class="workflow-view" aria-label="Active Sheet">
-      <h2>Active Sheet</h2>
-      <ol v-if="nodes.length">
-        <li v-for="node in nodes" :key="node.id">{{ node.label || getNodeLabel(node.type) }}</li>
-      </ol>
-      <p v-else>No workflow steps.</p>
-    </section>
-    <section v-show="builderView === 'data-portfolio'" class="workflow-view" aria-label="Workflow workspace context">
-      <h2>Data Portfolio</h2>
-      <strong :title="portfolioName">{{ portfolioName }}</strong>
-      <p v-if="portfolioSummary">{{ portfolioSummary }}</p>
-      <ul v-if="activeWorkflowDataSourceNames.length">
-        <li v-for="name in activeWorkflowDataSourceNames" :key="name">{{ name }}</li>
-      </ul>
-    </section>
     <p v-if="recentlyDeletedSnapshot" class="node-undo-banner" role="status">
       {{ recentlyDeletedSnapshot.label }} deleted
     </p>
 
     <!-- Three-column layout: Toolbar | Canvas | Inspector Sidebar -->
     <div
-v-show="builderView === 'canvas'"
       class="workflow-workspace"
       :style="{ '--inspector-scale': inspectorScale }"
       :class="{
@@ -622,7 +613,7 @@ const edges = computed({
   set: (val) => workflowStore.setEdges(val),
 });
 const hasChanges = computed(() => workflowStore.hasUnsavedChanges);
-const isWorkflowStale = computed(() => workflowStore.isWorkflowStale);
+const savedRunIsStale = computed(() => workflowStore.restoredRunId != null && workflowStore.isWorkflowStale);
 const workflowParameterErrors = computed(() =>
   workflowStore.nodes.flatMap((node) =>
     workflowStore
@@ -1526,7 +1517,7 @@ const runButtonTitle = computed(() => {
   }
   const sheetName = workbookStore.activeSheet?.name;
   const scope = sheetName ? `Run the active sheet "${sheetName}"` : "Run the active sheet";
-  if (isWorkflowStale.value) {
+  if (savedRunIsStale.value) {
     return `${scope} — modified since last execution`;
   }
   return scope;
@@ -2313,17 +2304,12 @@ const openRunHistory = () => {
   void router.push({ path: "/runs", query: { project: projectStore.currentProjectId, tab: "run_history" } });
 };
 
-const builderView = computed(() => {
-  const view = route.query.view;
-  return view === "active-sheet" || view === "data-portfolio" ? view : "canvas";
-});
 const workflowIdentity = computed(() => {
   if (workflowContextLoading.value) return undefined;
   const count = nodes.value.length;
   return [
-    !pendingDataSelection.value && builderView.value !== "data-portfolio" ? portfolioName.value : null,
+    !pendingDataSelection.value ? portfolioName.value : null,
     `${count} step${count === 1 ? "" : "s"}`,
-    isWorkflowStale.value ? "Modified" : null,
     lastExecutionTime.value ? `Last run ${lastExecutionTime.value}` : null,
   ].filter(Boolean).join(" · ");
 });
@@ -2497,7 +2483,7 @@ const onRunClick = async () => {
 };
 
 const releaseRunAction = useWorkspaceNavigation() ? navigationRegistry.register("host", { primaryActions: [{
-  id: "workflow.run", scope: { pageId: "workflow", sectionId: "workflow.builder" },
+  id: "workflow.run", scope: { pageId: "workflow" },
   label: "Run", accelerator: "CmdOrCtrl+Enter",
   available: ({ projectId }) => projectId != null && projectId === projectStore.currentProjectId,
   disabled: () => runDisabled.value,
@@ -2841,8 +2827,15 @@ const onDeleteNode = (nodeId: string) => {
   white-space: nowrap;
 }
 
-.workflow-meta-badge i {
-  font-size: 0.7rem;
+.workflow-run-notice {
+  margin: 0.375rem 0;
+  padding: 0.375rem 0.625rem;
+  border-inline-start: 3px solid var(--surface-border);
+  overflow-wrap: anywhere;
+}
+
+.workflow-run-notice--changed {
+  border-inline-start-color: var(--ss-warning);
 }
 
 .header-actions {
@@ -3243,6 +3236,4 @@ const onDeleteNode = (nodeId: string) => {
   font-weight: 600;
   color: var(--ss-text-strong);
 }
-.workflow-view { width: min(100%, 64rem); padding: 1rem; border-radius: .65rem; background: var(--surface-card); }
-.workflow-view h2 { margin: 0 0 .75rem; font-size: 1rem; }
 </style>

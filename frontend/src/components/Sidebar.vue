@@ -48,16 +48,6 @@ v-else class="nav-child"
                   :class="{ 'nav-child--active': isActiveSection(section) }"
                   :to="workspaceDestination(section.entry.route, route)"
                   @click="emit('navigate')">{{ section.entry.label }}</RouterLink>
-                <ul v-if="isActiveSection(section) && section.views.length" class="nav-views" :aria-label="`${section.entry.label} views`">
-                  <li v-for="view in section.views" :key="view.id">
-                    <RouterLink
-class="nav-child"
-                      :to="workspaceDestination(view.entry.route, route)"
-                      :aria-current="isActiveView(view.entry.route, section.entry.route) ? 'page' : undefined"
-                      :class="{ 'nav-child--active': isActiveView(view.entry.route, section.entry.route) }"
-                      @click="emit('navigate')">{{ view.entry.label }}</RouterLink>
-                  </li>
-                </ul>
               </li>
             </ul>
           </template>
@@ -70,10 +60,10 @@ class="nav-child"
 <script setup lang="ts">
 import { computed } from "vue";
 import { useAuthStore } from "@/stores/auth";
-import { useRoute, type RouteLocationRaw } from "vue-router";
+import { useRoute } from "vue-router";
 import { useAppConfig } from "@/composables/useAppConfig";
 import { useDemoMode } from "@/composables/useDemoMode";
-import { navigationPage, navigationRegistry, routePath, workspaceDestination, workspaceView } from "@/navigation/workspace";
+import { navigationPage, navigationRegistry, routePath, workspaceDestination } from "@/navigation/workspace";
 import { useWorkspaceSectionVisibility } from "@/navigation/sectionVisibility";
 import type { NavSection } from "@/extension-contract/navigation-v1";
 import type { Owned } from "@/navigation/registry";
@@ -105,10 +95,6 @@ function isActiveSection(section: Owned<NavSection>): boolean {
   const target = section.entry.route;
   return routePath(target) === route.path &&
     (typeof target === "string" || !("query" in target) || !target.query?.section || target.query.section === navigationTab(route.query));
-}
-function isActiveView(target: RouteLocationRaw, section: RouteLocationRaw): boolean {
-  const view = workspaceView(target);
-  return view != null && routePath(target) === route.path && view === (route.query.view ?? workspaceView(section));
 }
 function selectLegacySection(id: string): void {
   const item = legacySection(id);
@@ -216,7 +202,6 @@ const navigationGroups = computed(() => {
   padding: 0 0 0.5rem 2.5rem;
   margin: 0;
 }
-.nav-views { list-style: none; padding-inline-start: .65rem; }
 .nav-child {
   text-decoration: none;
   display: block;
@@ -325,7 +310,6 @@ const navigationGroups = computed(() => {
   color: var(--ss-accent);
 }
 .nav-link:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: -2px; }
-.nav-views { list-style: none; padding-inline-start: .65rem; }
 .nav-child {
   text-decoration: none; color: var(--ss-text-secondary); }
 </style>

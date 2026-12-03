@@ -20,7 +20,7 @@ const pages = [
 ] as const;
 
 const pageSections = {
-  data: [["my-dataset", "My Dataset"], ["load", "Load"], ["contents", "Contents"], ["synthesis", "Synthetic"], ["guide", "Guide"]],
+  data: [["my-dataset", "My Dataset"], ["example-datasets", "Example datasets"], ["synthesis", "Synthetic"], ["import-spectra", "Import"], ["multi-well", "Multi-well"]],
   runs: [["run_history", "History"], ["inspect", "Inspect"], ["compare", "Compare"], ["models", "Models"], ["batch", "Batch"]],
   deploy: [["application", "Applications"], ["watches", "Watches"], ["history", "Prediction History"], ["instrument-qc", "Instrument QC"], ["qualification", "Qualification"]],
   report: [["draft", "Draft"], ["exports", "Exports"]],
@@ -34,7 +34,6 @@ navigationRegistry.register("host", {
     { id: "project.overview", pageId: "project", label: "Overview", route: "/project" },
     { id: "project.memory", pageId: "project", label: "Memory map", route: "/project/memory-map" },
     { id: "project.provenance", pageId: "project", label: "Provenance", route: "/project/provenance" },
-    { id: "workflow.builder", pageId: "workflow", label: "Builder", route: { path: "/workflow", query: { view: "canvas" } } },
     { id: "project.audit", pageId: "project", label: "Audit", route: "/audit" },
     ...(["Starter", "Projects", "Archive"] as const).map(label => ({
       id: `dashboard.${label.toLowerCase()}`, pageId: "dashboard", label,
@@ -45,11 +44,6 @@ navigationRegistry.register("host", {
         id: `${pageId}.${id}`, pageId, label, route: { path: `/${pageId}`, query: { section: id } },
       })),
     ),
-  ],
-  views: [
-    { id: "workflow.builder.canvas", sectionId: "workflow.builder", label: "Canvas", route: { path: "/workflow", query: { view: "canvas" } } },
-    { id: "workflow.builder.sheet", sectionId: "workflow.builder", label: "Active Sheet", route: { path: "/workflow", query: { view: "active-sheet" } } },
-    { id: "workflow.builder.portfolio", sectionId: "workflow.builder", label: "Data Portfolio", route: { path: "/workflow", query: { view: "data-portfolio" } } },
   ],
 });
 

@@ -59,9 +59,20 @@ v-for="link in lineageLinks" :key="link.id"
         :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
         :development-run="runRole === 'Development'"
         :can-edit-selection="Boolean(detail.run.workflow_id && detail.run.project_id)" @edit-selection="openWorkflow" />
+      <nav v-if="menuOnly" class="run-views" aria-label="Run views">
+        <RouterLink v-for="item in runViews" :key="item.id" :to="runViewDestination(item.id)"
+          :aria-current="activeRunView === item.id ? 'page' : undefined">{{ item.label }}</RouterLink>
+      </nav>
       <RetainedPopulationSummary
 ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.run.id"
         :labels="nodeLabels" @inspect="inspectPopulationSource" @download="downloadPopulationMap" />
+      <section v-if="populationInspection" class="population-inspection" aria-label="Excluded observations">
+        <button type="button" @click="populationRequests.invalidate()">Close exclusions</button>
+        <p v-if="populationInspection.loading" role="status">Loading saved exclusions…</p>
+        <p v-else-if="populationInspection.error" role="alert">{{ populationInspection.error }}</p>
+        <RetainedPopulationMap v-else :key="populationInspection.nodeId" :value="populationInspection.value"
+          :node-id="populationInspection.nodeId" :node-label="nodeLabels[populationInspection.nodeId]" />
+      </section>
       <p v-if="populationDownloadError" role="status">{{ populationDownloadError }}</p>
       <section class="inspection" :class="{ 'inspection--summary': !inspectingNode }">
         <aside v-if="inspectingNode" aria-label="Saved run nodes">
@@ -625,8 +636,17 @@ const modelSummary = shallowRef<ModelSummary | null>(null);
 const retainedSummaryRecords = shallowRef<Array<{ source: SummarySource; value: unknown }>>([]);
 const summaryError = ref('');
 const populationDownloadError = ref('');
-function inspectPopulationSource(nodeId: string) {
-  void router.replace({ query: { ...route.query, view: 'Results', node: nodeId, output: 'exclusions', presentation: undefined } });
+const populationInspection = ref<{ nodeId: string; loading: boolean; value?: unknown; error?: string } | null>(null);
+async function inspectPopulationSource(nodeId: string) {
+  if (detail.value?.evidence.outputs[nodeId]?.exclusions?.state !== 'exact') return;
+  const request = populationRequests.begin();
+  populationInspection.value = { nodeId, loading: true };
+  try {
+    const value = await read(nodeId, 'exclusions');
+    if (request.isCurrent()) populationInspection.value = { nodeId, loading: false, value };
+  } catch (error) {
+    if (request.isCurrent()) populationInspection.value = { nodeId, loading: false, error: `Saved exclusions unavailable: ${failure(error)}` };
+  }
 }
 async function downloadPopulationMap(nodeId: string) {
   const owner = activeRunTicket;
@@ -782,26 +802,31 @@ const preferredNode = computed(() => {
 const preferredApplicationNode = computed(() => definition.value?.nodes.find(node =>
   node.node_type === "model.load_apply" && detail.value?.evidence.outputs[node.node_id]?.result?.state === "exact",
 )?.node_id);
-watch([retainedNavigationPath, runRole, hasRunSection, heldOutSampleNode, preferredApplicationNode],
-  ([path, role, registered, sampleNode, applicationNode], _, onCleanup) => {
-  if (!path || !registered) return;
-  const nextViews = [
-    ["summary", "Summary"],
-    ["results", "Results"],
-    ...(role === "Application" ? [["predictions", "Predictions"]] : []),
-    ...(sampleNode ? [["samples", "Samples"]] : []),
-    ["steps", "Steps"], ["outputs", "Outputs"], ["provenance", "Provenance"],
-  ];
-  onCleanup(navigationRegistry.register("host", { views: nextViews.map(([id, label]) => ({
-    id: `${navigationScope}.${id}`, sectionId: navigationScope, label,
-    route: { path, query: {
-      section: "inspect", view: id,
-      ...(id === "samples" || id === "predictions"
-        ? { node: id === "predictions" ? applicationNode : sampleNode, presentation: undefined, output: undefined }
-        : {}),
-    } },
-  })) }));
-}, { flush: "post" });
+const runViews = computed(() => [
+  { id: "summary", label: "Summary" },
+  { id: "results", label: "Results" },
+  ...(runRole.value === "Application" ? [{ id: "predictions", label: "Predictions" }] : []),
+  ...(heldOutSampleNode.value ? [{ id: "samples", label: "Samples" }] : []),
+  { id: "steps", label: "Steps" },
+  { id: "outputs", label: "Outputs" },
+  { id: "provenance", label: "Provenance" },
+]);
+const activeRunView = computed(() => String(route.query.view ?? "summary").toLowerCase());
+function runViewDestination(id: string) {
+  const node = id === "predictions" ? preferredApplicationNode.value : id === "samples" ? heldOutSampleNode.value : route.query.node;
+  return { path: route.path, query: { ...route.query, tab: undefined, section: "inspect", view: id, node,
+    presentation: undefined, output: undefined } };
+}
+watch([retainedNavigationPath, hasRunSection, runViews, heldOutSampleNode, preferredApplicationNode],
+  ([path, registered, views, sampleNode, applicationNode], _, onCleanup) => {
+    if (!path || !registered) return;
+    onCleanup(navigationRegistry.register("host", { views: views.map(({ id, label }) => ({
+      id: `${navigationScope}.${id}`, sectionId: navigationScope, label,
+      route: { path, query: { section: "inspect", view: id, presentation: undefined, output: undefined,
+        ...(id === "samples" || id === "predictions" ? { node: id === "predictions" ? applicationNode : sampleNode } : {}),
+      } },
+    })) }));
+  }, { flush: "post" });
 
 const evidenceGaps = computed(() => detail.value?.evidence_gaps ?? []);
 const evidenceGapLabel = (gap: EvidenceGap): string =>
@@ -879,6 +904,7 @@ const nameRequests = useScopedRequest(runIdentity, () => {
 function clearRunEvidence() {
   activeRunTicket = null;
   nodeRequests.invalidate();
+  populationRequests.invalidate();
   nameRequests.invalidate();
   releaseSavedRun();
   cache = new Map();
@@ -888,6 +914,7 @@ function clearRunEvidence() {
   baselineWarnings.value = [];
   runNameDraft.value = '';
 }
+const populationRequests = useScopedRequest(() => runIdentity(), () => { populationInspection.value = null; });
 const runRequests = useScopedRequest(runIdentity, clearRunEvidence);
 registerProjectScopeReset(runRequests.invalidate);
 const retainedIdentity = computed(() => {
@@ -1299,11 +1326,15 @@ watch([() => route.hash, retainedSummaryAnchor, () => detail.value?.run.id, load
   const target = retainedSummaryAnchor.value?.$el;
   if (target instanceof HTMLElement) target.scrollIntoView({ block: 'start' });
 }, { flush: 'post' });
-onBeforeUnmount(() => { runRequests.dispose(); nodeRequests.dispose(); nameRequests.dispose(); cache.clear(); });
+onBeforeUnmount(() => { runRequests.dispose(); nodeRequests.dispose(); populationRequests.dispose(); nameRequests.dispose(); cache.clear(); });
 useWorkspacePrimary('runs', inspectPrimary);
 </script>
 
 <style scoped>
+.run-views { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin-block: .75rem; }
+.run-views a { color: var(--text-color-secondary); padding: .25rem 0; }
+.run-views a[aria-current] { color: var(--primary-color); font-weight: 600; text-decoration: underline; }
+.population-inspection { padding: .75rem; border: 1px solid var(--surface-border); border-radius: .5rem; }
 .run-detail { min-width: 0; container-type: inline-size; overflow-wrap: anywhere; }
 .run-name-editor { margin-block: .5rem; }
 .run-name-editor summary { cursor: pointer; color: var(--text-color-secondary); }

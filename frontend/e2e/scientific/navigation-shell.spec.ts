@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createDataset, instantiate } from "./journeys";
+import { createDataset, instantiate, runWorkflow } from "./journeys";
 
 test("the workspace shell keeps one decision in view across supported widths @smoke", async ({ page, request }) => {
   const fixture = await createDataset(request, "Corn instrument transfer — Long project name for layout", {
@@ -38,7 +38,18 @@ test("Data sections restore the original scoped dataset when navigating back @sm
   await page.goto(`/data?project=${fixture.project.id}&experiment=${fixture.experiment.id}&fileId=${fixture.files[0].id}&tab=my-dataset`);
   const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   await expect(nav.getByRole("button", { name: "My Dataset", exact: true })).toHaveAttribute("aria-current", "true");
-  await nav.getByRole("button", { name: "Load", exact: true }).click();
+  for (const channel of ["Example datasets", "Synthetic", "Import", "Multi-well"]) {
+    await expect(nav.getByRole("button", { name: channel, exact: true })).toBeVisible();
+  }
+  await nav.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page).toHaveURL(/section=upload/);
+  await expect(page.getByRole("radio", { name: "Your computer", exact: true })).toBeChecked();
+  await page.getByRole("radio", { name: "Spectral library", exact: true }).check();
+  await expect(page).toHaveURL(/section=library/);
+  await expect(nav.getByRole("button", { name: "Import", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("combobox", { name: "Spectral source" })).toBeVisible();
+  await expect(page.getByText("Database", { exact: true })).toHaveCount(0);
+  await page.goBack();
   await expect(page).toHaveURL(/section=upload/);
   await page.goBack();
   await expect(nav.getByRole("button", { name: "My Dataset", exact: true })).toHaveAttribute("aria-current", "true");
@@ -50,7 +61,26 @@ test("Data sections restore the original scoped dataset when navigating back @sm
   await expect(page).toHaveURL(/section=upload/);
   await page.goto(`/data?project=${fixture.project.id}&experiment=${fixture.experiment.id}&fileId=${fixture.files[0].id}&section=guide`);
   await expect(page.getByRole("region", { name: "Modelling checks" })).toContainText("150 source samples");
-  await expect(nav.getByRole("button", { name: "Guide", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(nav.getByRole("button", { name: "Guide", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("button", { name: "My Dataset", exact: true })).toHaveAttribute("aria-current", "true");
+  await page.getByRole("button", { name: "Back to My Dataset", exact: true }).click();
+  await expect(page).toHaveURL(/section=my-dataset/);
+});
+
+test("an example dataset opens in My Dataset after being added", async ({ page, request }) => {
+  const fixture = await createDataset(request, "Example destination", { source: "sklearn", name: "iris" });
+  await page.goto(`/data?project=${fixture.project.id}&section=my-dataset`);
+  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+  await nav.getByRole("button", { name: "Example datasets", exact: true }).click();
+  const catalog = page.locator(".ref-group-panel").filter({ hasText: "scikit-learn datasets" });
+  await catalog.getByRole("button", { expanded: false }).click();
+  const wine = catalog.locator(".ref-dataset-item").filter({ hasText: /wine/i });
+  await wine.getByRole("checkbox").check();
+  await page.getByRole("textbox", { name: "Dataset name", exact: true }).fill("Wine example for layout check");
+  await page.getByRole("button", { name: "Add to My Dataset", exact: true }).click();
+  await expect(nav.getByRole("button", { name: "My Dataset", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { name: "Wine example for layout check", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Build workflow", exact: true })).toBeVisible();
 });
 
 test("project and dataset decisions stay usable at all workspace widths", async ({ page, request }) => {
@@ -61,8 +91,8 @@ test("project and dataset decisions stay usable at all workspace widths", async 
     { name: "dashboard", url: "/dashboard?tab=projects", action: "New project" },
     { name: "project", url: `/project?project=${fixture.project.id}`, action: "New workflow" },
     { name: "my-dataset", url: `/data?project=${fixture.project.id}&experiment=${fixture.experiment.id}&fileId=${fixture.files[0].id}&section=my-dataset`, action: "Build workflow" },
-    { name: "load", url: `/data?project=${fixture.project.id}&section=upload`, action: "Choose files" },
-    { name: "contents", url: `/data?project=${fixture.project.id}&section=contents`, action: "Load data" },
+    { name: "load", url: `/data?project=${fixture.project.id}&section=upload`, action: "Choose files or ZIP" },
+    { name: "contents", url: `/data?project=${fixture.project.id}&section=contents`, action: "Import data" },
     { name: "guide", url: `/data?project=${fixture.project.id}&section=guide`, action: "Build workflow" },
   ];
   for (const surface of surfaces) {
@@ -101,17 +131,12 @@ test("Workflow views keep the selected sheet and Settings keeps legacy links", a
   const nav = page.getByRole("navigation", { name: "Workspace navigation" });
   const primary = page.locator(".workspace-page-header").getByRole("button", { name: "Run", exact: true });
   await expect(primary).toBeEnabled();
-  await nav.getByRole("link", { name: "Active Sheet", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Active Sheet", exact: true })).toBeVisible();
-  await nav.getByRole("link", { name: "Data Portfolio", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Data Portfolio", exact: true })).toBeVisible();
-  const query = new URL(page.url()).searchParams;
-  expect(query.get("project_id")).toBe(String(dataset.project.id));
-  expect(query.get("workflow_id")).toBe(String(workflow.id));
-  await page.goBack();
-  await expect(page.getByRole("heading", { name: "Active Sheet", exact: true })).toBeVisible();
-  await page.goBack();
+  for (const label of ["Builder", "Active Sheet", "Data Portfolio"]) {
+    await expect(nav.getByText(label, { exact: true })).toHaveCount(0);
+  }
+  await page.goto(`/workflow?project_id=${dataset.project.id}&workflow_id=${workflow.id}&view=active-sheet`);
   await expect(page.locator(".workflow-workspace")).toBeVisible();
+  await expect(primary).toBeEnabled();
   await page.goto("/settings?tab=api-keys");
   await expect(page.getByRole("heading", { name: "Chat", exact: true, level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "What chat can see", exact: true })).toBeVisible();
@@ -195,12 +220,12 @@ test("desktop menu routes the active project and restores browser-style navigati
   await expect.poll(() => page.locator("main.content").evaluate(main => main.contains(document.activeElement))).toBe(true);
 
   const workflowMenu = await snapshot();
-  const contents = workflowMenu.pages.find(item => item.label === "Data")!.sections.find(item => item.label === "Contents")!;
-  await navigate(workflowMenu.generation, contents.id);
-  await expect(page).toHaveURL(new RegExp(`/data\\?project=${fixture.project.id}&section=contents`));
-  const loadData = page.locator(".workspace-page-header").getByRole("button", { name: "Load data", exact: true });
+  const dataSections = workflowMenu.pages.find(item => item.label === "Data")!.sections;
+  expect(dataSections.map(item => item.label)).not.toContain("Contents");
+  await page.goto(`/data?project=${fixture.project.id}&section=contents`);
+  const loadData = page.locator(".workspace-page-header").getByRole("button", { name: "Import data", exact: true });
   await expect(loadData).toBeVisible();
-  await expect.poll(async () => (await snapshot()).primary?.label).toBe("Load data");
+  await expect.poll(async () => (await snapshot()).primary?.label).toBe("Import data");
   const invokePrimary = (triggeredByAccelerator: boolean) => page.evaluate(accelerator => {
     const current = Reflect.get(window, "__nativeNavigation");
     window.dispatchEvent(new CustomEvent("test-native-command", {
@@ -215,8 +240,8 @@ test("desktop menu routes the active project and restores browser-style navigati
   await invokePrimary(false);
   await expect(page).toHaveURL(/section=upload/);
 
-  await expect.poll(async () => (await snapshot()).primary?.label).toBe("Choose files");
-  const chooseFiles = page.getByRole("button", { name: "Choose files", exact: true });
+  await expect.poll(async () => (await snapshot()).primary?.label).toBe("Choose files or ZIP");
+  const chooseFiles = page.getByRole("button", { name: "Choose files or ZIP", exact: true });
   await page.evaluate(() => Object.defineProperty(navigator, "userActivation", { configurable: true, value: { isActive: false } }));
   await invokePrimary(false);
   await expect(chooseFiles).toBeFocused();
@@ -252,4 +277,37 @@ test("desktop menu routes the active project and restores browser-style navigati
   await page.getByRole("radio", { name: "Sidebar" }).check();
   await expect(nav).toHaveCount(1);
   await expect.poll(async () => (await snapshot())?.menu).toBe(false);
+});
+
+test("checking a saved run and leaving Workflow does not edit its definition", async ({ page, request }) => {
+  const dataset = await createDataset(request, "Inspect without editing", { source: "sklearn", name: "iris" });
+  const workflow = await instantiate(request, dataset, "pca");
+  const result = await runWorkflow(page, workflow, dataset.project);
+  const path = `/api/v1/workflows/${workflow.id}`;
+  const before = await (await request.get(path)).json();
+  const writes: string[] = [];
+  page.on("request", req => {
+    if (["PUT", "PATCH"].includes(req.method()) && new URL(req.url()).pathname === path) writes.push(req.method());
+  });
+
+  const sidebar = page.getByRole("navigation", { name: "Workspace navigation" });
+  await sidebar.getByRole("link", { name: "Runs", exact: true }).click();
+  await expect(page).toHaveURL(/\/runs/);
+  await page.goto(`/runs/${result.run_id}?project=${dataset.project.id}&section=inspect&view=summary`);
+  await expect(sidebar.getByRole("link", { name: "Results", exact: true })).toHaveCount(0);
+  const views = page.getByRole("navigation", { name: "Run views" });
+  await views.getByRole("link", { name: "Steps", exact: true }).click();
+  await expect(views.getByRole("link", { name: "Steps", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: /^View excluded observations from / }).click();
+  await expect(page.getByText("No observations were excluded at this source.")).toBeVisible();
+  await page.getByRole("button", { name: "Close exclusions", exact: true }).click();
+  await sidebar.getByRole("link", { name: "Data", exact: true }).click();
+  await expect(page).toHaveURL(/\/data/);
+  const restored = page.waitForResponse(response => new URL(response.url()).pathname === `${path}/runs/latest`);
+  await sidebar.getByRole("link", { name: "Workflow", exact: true }).click();
+  expect((await (await restored).json()).matches_current_definition).toBe(true);
+  await expect(page.getByText(/Inputs or steps changed since the last run/)).toHaveCount(0);
+  const after = await (await request.get(path)).json();
+  expect(after.integrity_hash).toBe(before.integrity_hash);
+  expect(writes).toEqual([]);
 });

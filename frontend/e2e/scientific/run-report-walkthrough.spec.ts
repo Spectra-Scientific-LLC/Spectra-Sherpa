@@ -137,7 +137,7 @@ test("PLS-DA reopens the held-out specimen ledger and its actual classes", async
   expect(new Set(savedRows.map(row => row.reference)).size).toBe(3);
   await page.goto(`/runs/${result.run_id}?project=${dataset.project.id}&node=eval_1&view=results`);
   await expect(page.locator(".workspace-page-role")).toHaveText("Development");
-  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+  const nav = page.getByRole("navigation", { name: "Run views" });
   await nav.getByRole("link", { name: "Samples", exact: true }).click();
   await expect(page).toHaveURL(/view=samples/);
   const ledger = page.getByRole("region", { name: "Validation ledger", exact: true });

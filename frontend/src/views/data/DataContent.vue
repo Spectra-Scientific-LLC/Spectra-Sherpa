@@ -4,14 +4,37 @@
       ref="dataHeader" :title="dataTitle" :identity="dataIdentity" :actions="dataHeaderMenu"
       :primary-icon="dataPrimary?.icon" :primary-data-action="dataPrimary?.target"
       :primary-guidance-ready="dataPrimary?.target === 'import_data' ? 'import_data' : undefined"
-      :primary-title="showBuildWorkflow ? workflowHandoffTitle : undefined" />
+      :primary-title="showBuildWorkflow ? workflowHandoffTitle : undefined">
+      <template v-if="activeTab === TAB_UPLOAD" #after>
+        <Button
+          label="Choose folder"
+          icon="pi pi-folder-open"
+          outlined
+          :disabled="dataUploadDisabled"
+          @click="openUploadFolderPicker"
+        />
+      </template>
+    </WorkspacePageHeader>
 
-    <section v-if="isLoadSection" class="load-source" aria-label="Source">
-      <label v-for="source in loadSources" :key="source.id">
-        <input name="load-source" type="radio" :checked="selectedLoadSource === source.id" @change="selectLoadSource(source.id)" />
-        {{ source.label }}
+    <Button
+      v-if="activeTab === TAB_CONTENTS || activeTab === TAB_GUIDE"
+      label="Back to My Dataset"
+      icon="pi pi-arrow-left"
+      class="p-button-text p-button-sm"
+      @click="activeTabId = 'my-dataset'"
+    />
+
+    <fieldset v-if="isImportSection" class="import-source">
+      <legend>Import from</legend>
+      <label>
+        <input name="import-source" type="radio" :checked="activeTab === TAB_UPLOAD" @change="activeTabId = 'upload'" />
+        Your computer
       </label>
-    </section>
+      <label>
+        <input name="import-source" type="radio" :checked="activeTab === TAB_LIBRARY" @change="activeTabId = 'library'" />
+        Spectral library
+      </label>
+    </fieldset>
 
     <section
       v-if="workflowSelectionContextRequested"
@@ -99,10 +122,10 @@
       v-model="activeTabId"
       :tab-ids="DATA_TAB_IDS"
       :sections="dataNavigationSections"
-      :labels="{ synthesis: 'Synthetic', library: 'Library' }"
+      :labels="{ synthesis: 'Synthetic', library: 'Spectral library' }"
     >
-      <!-- ======================== IMPORT TAB ======================== -->
-      <TabPanel header="Import">
+      <!-- Example dataset catalog -->
+      <TabPanel header="Example datasets">
         <WorkspaceState v-if="importing" kind="loading" message="Importing and verifying the selected data…" />
         <p v-if="qualified" role="status">
           Import a local catalog reference or select an exact registered file you have acquired.
@@ -426,7 +449,7 @@
              auto-applies for header="…" tabs — without it, the active
              underline sits a couple pixels lower than the others. -->
         <template #header>
-          <span class="p-tabview-title" data-action="open_synthesis">Synthesis</span>
+          <span class="p-tabview-title" data-action="open_synthesis">Synthetic</span>
         </template>
         <KeepAlive>
           <SynthesisPanel
@@ -675,14 +698,15 @@
       <!-- ======================== LIBRARY TAB ======================== -->
       <TabPanel>
         <template #header>
-          <span class="p-tabview-title" data-action="open_library">Library</span>
+          <span class="p-tabview-title" data-action="open_library">Spectral library</span>
         </template>
         <section class="library-panel">
           <div class="library-toolbar">
-            <div class="field compact-field library-database-field">
-              <label for="library-source">Database</label>
+            <div class="field compact-field library-source-field">
+              <label for="library-source">Spectral source</label>
               <Dropdown
                 inputId="library-source"
+                aria-label="Spectral source"
                 v-model="librarySource"
                 :options="librarySourceOptions"
                 optionLabel="label"
@@ -870,7 +894,7 @@
               </template>
             </Column>
             <Column field="resolution" header="Resolution" style="width: 100px" />
-            <Column field="source_label" header="Database" style="width: 110px" />
+            <Column field="source_label" header="Source" style="width: 110px" />
             <Column
               field="file_path"
               header="File"
@@ -2287,13 +2311,13 @@ const datasetDetails = [
 ] as const;
 const focusedDatasetDetail = computed(() => datasetDetails.find(item => item.id === route.query.focus)?.id);
 const dataNavigationSections = [
-  { id: "my-dataset", label: "My Dataset", tabs: ["my-dataset"] },
-  { id: "load", label: "Load", tabs: ["upload", "import", "library", "multi-well"] },
-  { id: "contents", label: "Contents", tabs: ["contents"] },
+  { id: "my-dataset", label: "My Dataset", tabs: ["my-dataset", "contents", "guide"] },
+  { id: "example-datasets", label: "Example datasets", tabs: ["import"] },
   { id: "synthesis", label: "Synthetic", tabs: ["synthesis"] },
-  { id: "guide", label: "Guide", tabs: ["guide"] },
+  { id: "import-spectra", label: "Import", tabs: ["upload", "library"] },
+  { id: "multi-well", label: "Multi-well", tabs: ["multi-well"] },
 ];
-const activeTab = ref(0);
+const activeTab = ref(TAB_MY_DATASET);
 const activeTabId = computed({
   get: () => DATA_TAB_IDS[activeTab.value] ?? "import",
   set: (id: string) => {
@@ -2314,37 +2338,40 @@ function openSourceGuide() {
   }
 }
 const dataHeaderMenu = computed(() => [
-  ...([TAB_SYNTHESIS, TAB_LIBRARY].includes(activeTab.value)
-    ? [{ label: "Guide", icon: "pi pi-book", command: openSourceGuide }] : []),
+  ...(activeTab.value === TAB_MY_DATASET || isImportSection.value
+    ? [{ label: "Loaded files", icon: "pi pi-folder", command: () => { activeTabId.value = "contents"; } }] : []),
+  ...(activeTab.value === TAB_MY_DATASET
+    ? [{ label: "Dataset checks", icon: "pi pi-check-square", command: openSourceGuide }] : []),
+  ...(activeTab.value === TAB_LIBRARY
+    ? [{ label: "Library help", icon: "pi pi-book", command: openSourceGuide }] : []),
 ]);
-const isLoadSection = computed(() => [TAB_IMPORT, TAB_UPLOAD, TAB_LIBRARY, TAB_MULTI_WELL].includes(activeTab.value));
+const isImportSection = computed(() => activeTab.value === TAB_UPLOAD || activeTab.value === TAB_LIBRARY);
 const showBuildWorkflow = computed(() => [TAB_MY_DATASET, TAB_GUIDE].includes(activeTab.value) && !workflowSelectionContextRequested.value);
 const dataHeader = ref<InstanceType<typeof WorkspacePageHeader> | null>(null);
 const dataPrimary = computed<(WorkspacePrimary & { icon: string; target?: string }) | null>(() => {
   if (showBuildWorkflow.value) return {
-    section: activeTab.value === TAB_GUIDE ? "guide" : "my-dataset", label: "Build workflow",
+    section: "my-dataset", label: "Build workflow",
     icon: "pi pi-arrow-right", target: "open_workflow", disabled: workflowHandoffBusy.value, execute: () => goToWorkflow(),
   };
   if (activeTab.value === TAB_CONTENTS) return {
-    section: "contents", label: "Load data", icon: "pi pi-folder-open",
+    section: "my-dataset", label: "Import data", icon: "pi pi-folder-open",
     execute: () => { activeTabId.value = "upload"; },
   };
   if (activeTab.value === TAB_UPLOAD) return {
-    section: "load", label: folderSourceSelected.value ? "Choose folder" : "Choose files",
-    icon: folderSourceSelected.value ? "pi pi-folder-open" : "pi pi-file-import", disabled: dataUploadDisabled.value,
+    section: "import-spectra", label: "Choose files or ZIP",
+    icon: "pi pi-file-import", disabled: dataUploadDisabled.value,
     execute: () => {
       if (window.spectraDesktop && navigator.userActivation?.isActive === false) {
         dataHeader.value?.focusPrimary();
-      } else if (folderSourceSelected.value) openUploadFolderPicker();
-      else openUploadFilesPicker();
+      } else openUploadFilesPicker();
     },
   };
   if (activeTab.value === TAB_IMPORT && selectedRefDatasets.size) return {
-    section: "load", label: "Add to My Dataset", icon: "pi pi-plus", target: "import_data",
+    section: "example-datasets", label: "Add to My Dataset", icon: "pi pi-plus", target: "import_data",
     key: "reference", disabled: importing.value, execute: async () => { await onImportSelectedDatasets(); },
   };
   if (activeTab.value === TAB_LIBRARY && selectedLibraryMembers.value.length) return {
-    section: "load", label: libraryImportButtonLabel.value, icon: "pi pi-plus", target: "import_library",
+    section: "import-spectra", label: libraryImportButtonLabel.value, icon: "pi pi-plus", target: "import_library",
     key: "library", disabled: importingLibrary.value || hitranLibraryImportActive.value || (qualified.value && !availability.value?.write),
     execute: onImportSelectedLibraryDatasets,
   };
@@ -2353,15 +2380,17 @@ const dataPrimary = computed<(WorkspacePrimary & { icon: string; target?: string
     disabled: synthesisPanelRef.value.primary.disabled || (qualified.value && !availability.value?.write),
   };
   if (activeTab.value === TAB_MULTI_WELL && multiWellPanelRef.value?.primary) return {
-    ...multiWellPanelRef.value.primary, section: "load", icon: "pi pi-check",
+    ...multiWellPanelRef.value.primary, section: "multi-well", icon: "pi pi-check",
   };
   return null;
 });
 const dataTitle = computed(() => {
-  if (isLoadSection.value) return "Load data";
-  if (activeTab.value === TAB_CONTENTS) return "Contents";
+  if (activeTab.value === TAB_IMPORT) return "Example datasets";
+  if (isImportSection.value) return "Import spectra";
+  if (activeTab.value === TAB_MULTI_WELL) return "Multi-well acquisition";
+  if (activeTab.value === TAB_CONTENTS) return "Loaded files";
   if (activeTab.value === TAB_SYNTHESIS) return "Synthetic mixtures";
-  if (activeTab.value === TAB_GUIDE) return "Ready to model?";
+  if (activeTab.value === TAB_GUIDE) return "Dataset checks";
   return selectedExperiment.value?.name || dataStore.catalogDatasetInfo?.label || "My Dataset";
 });
 const dataIdentity = computed(() => {
@@ -2371,20 +2400,6 @@ const dataIdentity = computed(() => {
     return [currentPortfolioView.value ? dataPortfolioName.value : undefined, inspectedDatasetShape.value].filter(Boolean).join(" · ");
   }
   return activeSubtabDetail.value || undefined;
-});
-const folderSourceSelected = ref(false);
-const loadSources = computed(() => [
-  { id: "upload", label: "Files or ZIP" },
-  { id: "folder", label: "Folder" },
-  { id: "import", label: "Reference set" },
-  ...(!qualified.value ? [{ id: "nist", label: "NIST" }] : []),
-  { id: "hitran", label: "HITRAN" },
-  { id: "multi-well", label: "Plate" },
-]);
-const selectedLoadSource = computed(() => {
-  if (activeTab.value === TAB_LIBRARY) return librarySource.value === "nist" ? "nist" : "hitran";
-  if (activeTab.value === TAB_UPLOAD && folderSourceSelected.value) return "folder";
-  return DATA_TAB_IDS[activeTab.value];
 });
 function datasetDetailDestination(focus: (typeof datasetDetails)[number]["id"]) {
   const query: LocationQueryRaw = { ...route.query, section: "my-dataset", focus };
@@ -2406,18 +2421,6 @@ function datasetViewDestination(id: number) {
   delete query.fileId;
   delete query.focus;
   return { path: "/data", query };
-}
-function selectLoadSource(id: string) {
-  folderSourceSelected.value = id === "folder";
-  if (id === "nist" || id === "hitran") {
-    if (librarySource.value !== id) {
-      librarySource.value = id;
-      onLibrarySourceChange();
-    }
-    activeTabId.value = "library";
-  } else {
-    activeTabId.value = id === "folder" ? "upload" : id;
-  }
 }
 async function openInventoryFile(file: ExperimentFile): Promise<void> {
   await onInspectFile(file);
@@ -4880,9 +4883,9 @@ function queryNumber(value: unknown): number | null {
 function routeTabIndex(value: unknown): number | null {
   if (typeof value !== "string") return null;
   const normalized = value.trim().toLowerCase();
-  if (normalized === "import") return TAB_IMPORT;
+  if (normalized === "import" || normalized === "example-datasets") return TAB_IMPORT;
   if (normalized === "synthesis") return TAB_SYNTHESIS;
-  if (normalized === "upload" || normalized === "load") return TAB_UPLOAD;
+  if (normalized === "upload" || normalized === "load" || normalized === "import-spectra") return TAB_UPLOAD;
   if (normalized === "contents") return TAB_CONTENTS;
   if (normalized === "guide") return TAB_GUIDE;
   if (normalized === "library") return TAB_LIBRARY;
@@ -7666,14 +7669,14 @@ useWorkspacePrimary("data", dataPrimary);
   font-weight: 600;
 }
 
-.field.library-database-field {
+.field.library-source-field {
   display: flex;
   flex-direction: row;
   align-items: center;
   gap: 0.5rem;
 }
 
-.library-database-field label {
+.library-source-field label {
   margin: 0;
 }
 
@@ -8708,9 +8711,10 @@ useWorkspacePrimary("data", dataPrimary);
     grid-template-columns: 1fr;
   }
 }
-.load-source { display: flex; flex-wrap: wrap; gap: .5rem 1rem; padding: .5rem 0; }
-.load-source label { display: inline-flex; align-items: center; gap: .35rem; }
-.load-source input { accent-color: var(--ss-action); }
+.import-source { display: flex; flex-wrap: wrap; gap: .5rem 1rem; min-width: 0; margin: .5rem 0; padding: .25rem 0; border: 0; }
+.import-source legend { padding: 0; font-weight: 600; }
+.import-source label { display: inline-flex; align-items: center; gap: .35rem; }
+.import-source input { accent-color: var(--ss-action); }
 .data-overview-card { padding: 1rem; margin-block: 1rem; background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: .65rem; }
 .data-overview-card h2 { font-size: 1rem; margin: 0; }
 .data-detail-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }

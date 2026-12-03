@@ -403,7 +403,7 @@
     <div v-if="canConfigureLlm" class="key-section">
       <h3>Saved API Keys</h3>
       <p class="description">
-        API keys currently stored in the database (encrypted).
+        Saved API keys are encrypted.
       </p>
       <div v-if="loading" class="loading-state">
         <i class="pi pi-spin pi-spinner" />

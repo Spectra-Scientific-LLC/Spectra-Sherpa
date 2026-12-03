@@ -35,7 +35,7 @@ for (const alias of ["project", "project_id"]) {
     const second = await createDataset(request, `Copy second ${alias}`, { source: "sklearn", name: "iris" });
     await page.goto(`/data?${alias}=${first.project.id}&tab=upload`);
     await expect(page.locator(".project-value")).toHaveText(first.project.name);
-    await expect(page.locator(".workspace-page-header").getByRole("button", { name: "Choose files", exact: true })).toBeVisible();
+    await expect(page.locator(".workspace-page-header").getByRole("button", { name: "Choose files or ZIP", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Add scientific files", exact: true })).toHaveCount(0);
     await page.locator(".project-dropdown").click();
     await page.getByRole("option", { name: new RegExp(second.project.name) }).click();
@@ -78,21 +78,26 @@ test("workspace sections keep actions and context without duplicate introduction
     ["synthesis", "FTIR Synthesis"],
   ]) {
     await page.goto(`/data?project=${project.id}&tab=${tab}`);
-    await expect(page.getByRole("heading", { name: tab === "synthesis" ? "Synthetic mixtures" : "Load data", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: ({ upload: "Import spectra", import: "Example datasets", library: "Import spectra", "multi-well": "Multi-well acquisition", synthesis: "Synthetic mixtures" } as Record<string, string>)[tab], exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: removed, exact: true })).toHaveCount(0);
     const header = page.locator(".workspace-page-header");
     await expect(header.getByRole("button", { name: "My Dataset", exact: true })).toHaveCount(0);
     await expect(header.getByRole("button", { name: "Workflow", exact: true })).toHaveCount(0);
     if (tab === "upload") {
-      await expect(header.getByRole("button", { name: "Choose files", exact: true })).toBeVisible();
+      await expect(header.getByRole("button", { name: "Choose files or ZIP", exact: true })).toBeVisible();
       await expect(page.getByText("Files, folders or ZIPs.", { exact: true })).toHaveCount(0);
       await testInfo.attach("upload-reduced", { body: await page.screenshot(), contentType: "image/png" });
     }
-    if (tab === "library" || tab === "synthesis") {
-      await expect(page.getByRole("button", { name: "Guide", exact: true })).toBeVisible();
+    if (tab === "library") {
+      await header.getByRole("button", { name: "Actions", exact: true }).click();
+      await expect(page.getByRole("menuitem", { name: "Library help", exact: true })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Loaded files", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
+    if (tab === "synthesis") {
+      await expect(header.getByRole("button", { name: "Guide", exact: true })).toHaveCount(0);
     }
     if (tab === "multi-well") {
-      await expect(page.getByRole("radio", { name: "Plate", exact: true })).toBeChecked();
       await expect(header.locator(".workspace-page-identity")).toContainText("0 wells configured");
       await expect(page.getByRole("button", { name: "Save acquisition plan", exact: true })).toHaveCount(0);
     }
@@ -165,7 +170,7 @@ test("Inspect opens its exact fitted model under Models without promoting it @sm
   expect(await panels.evaluateAll(elements => new Set(elements.map(element => element.getBoundingClientRect().left)).size)).toBe(1);
   await test.info().attach('inspect-sections.png', { body: await page.screenshot(), contentType: 'image/png' });
   await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
-  const nav = page.getByRole("navigation", { name: "Workspace navigation" });
+  const nav = page.getByRole("navigation", { name: "Run views" });
   await nav.getByRole("link", { name: "Steps", exact: true }).click();
   await expect(page).toHaveURL(/view=steps/);
   await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
@@ -202,7 +207,7 @@ test("Inspect opens its exact fitted model under Models without promoting it @sm
   await page.setViewportSize({ width: 1440, height: 1000 });
   const after = await request.get(`/api/v1/models/${encodeURIComponent(uid)}`);
   expect((await after.json()).is_deploy_ready).toBe(model.is_deploy_ready);
-  await nav.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("button", { name: "History", exact: true }).click();
   await expect(page.locator(".workspace-page-header").getByRole("button", { name: "Compare runs", exact: true })).toBeDisabled();
   expect(new URL(page.url()).searchParams.has("artifact")).toBe(false);
 });

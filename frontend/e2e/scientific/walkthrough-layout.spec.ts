@@ -18,8 +18,9 @@ test("project cards and Data controls fit beside expanded navigation @smoke", as
   await page.getByRole("link", { name: "Project", exact: true }).click();
   await expect(page).toHaveURL(/\/project(?:[?#]|$)/);
   await page.getByRole("link", { name: "Data", exact: true }).click();
-  await page.getByRole("button", { name: "Load", exact: true }).click();
-  await page.getByRole("radio", { name: "Files or ZIP", exact: true }).check();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Your computer", exact: true })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Choose folder", exact: true })).toBeVisible();
   const action = page.locator(".upload-action");
   await expect(action).toBeVisible();
   const upload = await action.evaluate(element => {

@@ -74,7 +74,7 @@ describe("native retained PCA View Data", () => {
       expect(controls.map(control => control.props("observationRef"))).toEqual(f.refs);
       expect(controls[0].props("usedInResult")).toBe(false);
       expect(controls[158].props("usedInResult")).toBe(true);
-      expect(controls[158].find("button").attributes("title")).toBe("Restore Sample159.");
+      expect(controls[158].find("button").attributes("title")).toBe("Restore Sample159 for the next run.");
       await controls[0].find("button").trigger("click");
       expect(f.change).toHaveBeenCalledWith([f.refs[0]], false);
       expect(f.inspection.quickPlotNodeOutput.value?.data).toEqual(f.scores.data);
