@@ -483,7 +483,7 @@ it('keeps Application first and changing the selection never rebinds an existing
   expect((w.vm as any).activeTab).toBe('application');
   expect(w.find('[title="Refresh"]').exists()).toBe(false);
   await w.findAll('.application-card')[0].trigger('click'); await flushPromises();
-  expect(w.find('.workspace-context').text()).toContain('Application A');
+  expect(w.find('.workspace-page-header').text()).toContain('Application A');
   expect(w.find('.campaign-validation-star').exists()).toBe(true);
   await w.findAll('.application-card')[1].trigger('click'); await flushPromises();
   expect((w.vm as any).newWatch.artifact_uid).toBe('model-b');
@@ -532,11 +532,11 @@ describe('Deploy subtab pages', () => {
     expect(vm.$route.query.tab).toBe('watches');
     expect((wrapper.get('saved-models-for-deployment-stub').element.closest('[role="tabpanel"]') as HTMLElement).style.display).toBe('none');
     expect(wrapper.text()).toContain('New Watch');
-    expect(wrapper.get('[aria-label="Deployment context"]').text()).toContain('Process new files');
+    expect(wrapper.get('.workspace-page-header').text()).toContain('Process new files');
     await vm.$router.push('/deploy?tab=history'); await flushPromises();
     expect(wrapper.text()).not.toContain('New Watch');
     expect((wrapper.get('saved-models-for-deployment-stub').element.closest('[role="tabpanel"]') as HTMLElement).style.display).toBe('none');
-    expect(wrapper.get('[aria-label="Deployment context"]').text()).toContain('Review predictions');
+    expect(wrapper.get('.workspace-page-header').text()).toContain('Review predictions');
     await vm.$router.push('/deploy?tab=application'); await flushPromises();
     expect(wrapper.find('saved-models-for-deployment-stub').exists()).toBe(true);
     wrapper.unmount();

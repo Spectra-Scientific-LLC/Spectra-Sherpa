@@ -2,7 +2,7 @@
   <section class="project-content">
     <!-- Header --------------------------------------------------------- -->
     <WorkspacePageHeader
-      :title="activeProject?.name || 'Project'" :identity="activeProject?.description || ''"
+      :title="activeProject?.name || 'Project'" :identity="projectIdentity"
       :actions="headerActionItems">
       <template #primary>
         <Button
@@ -77,31 +77,6 @@
         <Button label="Retry" @click="loadObjects(activeProject.id)" />
       </WorkspaceState>
       <!-- Active project header section ----------------------------- -->
-      <section class="current-section">
-        <div class="current-head">
-          <span class="eyebrow">Project</span>
-          <span class="current-time" :title="absoluteTimestamp(activeProject.updated_at)">
-            <RelativeTime :value="activeProject.updated_at" />
-          </span>
-        </div>
-
-        <div class="current-meta">
-          <span v-if="activeProject.technique">{{ activeProject.technique }}</span>
-          <span v-if="activeProject.sample_type">{{ activeProject.sample_type }}</span>
-          <span
-            ><strong>{{ activeProject.experiment_count }}</strong> data</span
-          >
-          <span
-            ><strong>{{ activeProject.workflow_count }}</strong> workflows</span
-          >
-          <span><strong>{{ runTotal ?? "—" }}</strong> runs</span>
-          <span><strong>{{ activeProject.model_count }}</strong> models</span>
-          <span v-for="collection in collections" :key="collection.key"><strong>{{ collection.total }}</strong> {{ collection.label.toLowerCase() }}</span>
-          <span>created <RelativeTime :value="activeProject.created_at" /></span>
-        </div>
-
-
-      </section>
 
       <section v-if="canonicalProjectMetadata" class="canonical-project-panel">
         <div class="canonical-project-panel__copy">
@@ -322,7 +297,7 @@
         </div>
         <div v-for="run in runs" :key="run.id" class="object-row" role="button" tabindex="0"
           @click="openRun(run.id)" @keydown.enter.prevent="openRun(run.id)" @keydown.space.prevent="openRun(run.id)">
-          <div class="object-row__main"><strong>{{ run.name || 'Saved run' }}</strong><small>{{ run.run_kind }}</small></div>
+          <div class="object-row__main"><strong>{{ runIdentityLabel(run) }}</strong><small>{{ runRole(run.run_kind) }}</small></div>
           <span class="object-row__time"><RelativeTime :value="run.executed_at" /></span><span>{{ run.status }}</span>
         </div>
         <p v-if="!runs.length" class="object-empty">{{ objectsLoading ? "Loading runs…" : runTotal === null ? "Runs unavailable." : "No saved runs in this project." }}</p>
@@ -369,7 +344,7 @@
           >
             <span class="dot ready"></span>
             <div class="object-row__main">
-              <strong>{{ model.name }}</strong>
+              <strong>{{ model.display_name || model.name }}</strong>
               <small>{{ modelSubtitle(model) }}</small>
             </div>
             <span
@@ -425,6 +400,7 @@ import { useAdvisorStore } from "@/stores/advisor";
 import { useAppConfig } from "@/composables/useAppConfig";
 import { useProjectAvailability } from "@/composables/useProjectAvailability";
 import { useProjectStore } from "@/stores/project";
+import { runIdentityLabel } from "@/utils/runIdentityLabel";
 import { useWorkflowStore, type WorkflowListItem } from "@/stores/workflow";
 import type {
   ExperimentFile,
@@ -438,6 +414,8 @@ import type {
 interface ModelRow {
   artifact_uid: string;
   name: string;
+  display_name?: string | null;
+  source_run_id?: number | null;
   model_type: string;
   n_features: number;
   n_components: number | null;
@@ -667,13 +645,26 @@ function workflowStageLabel(wf: WorkflowListItem): string {
   return "Draft";
 }
 
+// The header line: what the project is about and when it began; the cards carry the counts.
+const projectIdentity = computed(() => {
+  const project = activeProject.value;
+  if (!project) return "";
+  const created = project.created_at ? new Date(project.created_at) : null;
+  return [project.description, project.technique, project.sample_type,
+    created && !Number.isNaN(created.getTime()) ? `Created ${created.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}` : null,
+  ].filter(Boolean).join(" · ");
+});
+function runRole(kind: string | null | undefined): string {
+  return kind === "training" ? "Development" : kind === "batch_inference" ? "Batch" : kind === "data" ? "Data" : "Other";
+}
 function modelSubtitle(model: ModelRow): string {
-  const parts: string[] = [model.model_type, `${model.n_features} features`];
-  if (model.n_components != null) {
-    parts.push(`${model.n_components} components`);
-  }
+  // Method and size first, as in Runs › Models.
+  const parts: string[] = [String(model.model_type ?? "model").toUpperCase()];
+  if (model.n_components != null) parts.push(`${model.n_components} LV`);
+  if (typeof model.n_features === "number") parts.push(`${model.n_features.toLocaleString()} features`);
   const metric = modelMetricSummary(model.metrics ?? null);
   if (metric) parts.push(metric);
+  if (model.source_run_id != null) parts.push(`from Run #${model.source_run_id}`);
   return parts.join(" · ");
 }
 
@@ -1158,6 +1149,9 @@ function absoluteTimestamp(dateStr: string): string {
   gap: 1rem;
   align-items: start;
 }
+/* Card heads as the Project board draws them: a title and its count, large. */
+.project-overview-grid .object-section__title .eyebrow { font-size: 1rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-color); }
+.project-overview-grid .object-section__title .object-section__count { font-size: 1.4rem; font-weight: 600; color: var(--text-color); background: none; padding: 0; }
 .project-overview-grid > .object-section {
   margin: 0;
   padding: 1rem;

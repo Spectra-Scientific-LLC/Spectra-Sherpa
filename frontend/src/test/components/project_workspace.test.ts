@@ -34,7 +34,8 @@ describe("Project resource workspace", () => {
     const view = mountView(); await flushPromises();
     expect(view.get('[data-testid="project-runs"]').text()).toContain("12");
     expect(view.text()).toContain("Showing 1 of 12 runs");
-    expect(view.text()).toContain("60 models");
+    // Counts live on the cards; the Models card carries the project's model total.
+    expect(view.text()).toContain("60");
     const header = view.findComponent({ name: "WorkspacePageHeader" });
     expect(header.findAllComponents({ name: "Button" }).map(b => b.attributes("label"))).toEqual(expect.arrayContaining(["Edit", "Export"]));
     const button = view.findAllComponents({ name: "Button" }).find(b => b.attributes("label") === "Models")!;
@@ -74,9 +75,9 @@ describe("Project resource workspace", () => {
   });
   it("clears optional collections when their extension is removed", async () => {
     const dispose = installProjectCollections(async () => [{ key: "campaigns", label: "Campaigns", total: 7, to: "/campaigns", items: [{ id: "study-1", title: "Draft study", status: "draft", createdAt: "2026-10-01", to: "/campaigns" }] }]);
-    const view = mountView(); await flushPromises(); expect(view.text()).toContain("7 campaigns");
+    const view = mountView(); await flushPromises(); expect(view.text()).toContain("Campaigns"); expect(view.text()).toContain("7");
     expect(view.get(".collection-summary").attributes("role")).toBeUndefined();
     await view.get(".collection-summary").trigger("click"); expect(mocks.push).not.toHaveBeenCalled();
-    dispose(); await flushPromises(); expect(view.text()).not.toContain("7 campaigns"); view.unmount();
+    dispose(); await flushPromises(); expect(view.text()).not.toContain("Campaigns"); view.unmount();
   });
 });
