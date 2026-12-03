@@ -89,7 +89,6 @@ export function getActionContext() {
 
 const actions = computed(() => contributions.value.filter(available).map(({ key, action }) => ({
   key, label: action.label, icon: action.icon, placement: action.placement,
-  retainedRunRole: action.retainedRunRole,
   disabled: context.value ? action.disabled?.(context.value) === true : true,
 })));
 

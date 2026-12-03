@@ -17,15 +17,16 @@
     </details>
     <Teleport :to="actionsTarget || 'body'" :disabled="!actionsTarget">
       <div class="run-detail__actions" role="group" aria-label="Run actions">
-        <template v-for="action in menuOnly ? [] : headerActions" :key="action.label">
+        <template v-for="action in headerActions" :key="action.label">
           <select v-if="action.items?.length" v-model="producedArtifactUid" class="p-inputtext p-inputtext-sm" aria-label="Fitted model to open">
             <option value="">Choose a fitted model</option><option v-for="item in action.items" :key="item.label" :value="item.label">{{ item.label }}</option>
           </select>
           <Button :label="action.label" :icon="action.icon" :title="action.title" :aria-label="action.ariaLabel || action.label" class="p-button-text p-button-sm" :disabled="action.disabled" @click="action.command?.()" />
         </template>
-        <ContextualActions
-          :show-error="false" :publish-only="menuOnly" :context="!loading && !error && detail && detail.run.project_id === project.currentProjectId && project.currentProjectId != null
+        <Teleport :to="primaryActionsTarget || 'body'" :disabled="!primaryActionsTarget">
+          <ContextualActions :show-error="false" :context="!loading && !error && detail && detail.run.project_id === project.currentProjectId && project.currentProjectId != null
             ? { surface: 'run', projectId: project.currentProjectId, runId: detail.run.id } : null" />
+        </Teleport>
       </div>
     </Teleport>
     <p v-if="contextualError" role="alert">{{ contextualError }}</p>
@@ -38,13 +39,6 @@
         <strong>{{ detail.run.status === 'partial' ? 'Incomplete saved run:' : 'Run issue:' }}</strong>
         {{ detail.error }}
       </p>
-      <nav v-if="lineageLinks.length" class="retained-run-lineage" aria-label="Run lineage">
-        <RouterLink
-v-for="link in lineageLinks" :key="link.id"
-          :to="{ path: `/runs/${link.id}`, query: { project: detail.run.project_id, section: 'inspect' } }">
-          {{ link.role }} · Run #{{ link.id }}
-        </RouterLink>
-      </nav>
       <SavedPairedEvaluation v-if="detail.run.source_type === 'paired_evaluation'" :run-id="detail.run.id" />
       <template v-else>
       <p v-if="summaryError" role="status" class="summary-error">{{ summaryError }}</p>
@@ -59,10 +53,6 @@ v-for="link in lineageLinks" :key="link.id"
         :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
         :development-run="runRole === 'Development'"
         :can-edit-selection="Boolean(detail.run.workflow_id && detail.run.project_id)" @edit-selection="openWorkflow" />
-      <nav v-if="menuOnly" class="run-views" aria-label="Run views">
-        <RouterLink v-for="item in runViews" :key="item.id" :to="runViewDestination(item.id)"
-          :aria-current="activeRunView === item.id ? 'page' : undefined">{{ item.label }}</RouterLink>
-      </nav>
       <RetainedPopulationSummary
 ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.run.id"
         :labels="nodeLabels" @inspect="inspectPopulationSource" @download="downloadPopulationMap" />
@@ -161,10 +151,10 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
           <dt v-if="detail.evidence.reason">Evidence note</dt><dd v-if="detail.evidence.reason">{{ detail.evidence.reason }}</dd>
           <dt>Notes</dt><dd>{{ detail.notes || 'None' }}</dd>
         </dl>
-        <details v-if="!menuOnly || route.query.view === 'provenance'" class="audit-details" :open="route.query.view === 'provenance'">
+        <details class="audit-details" :open="route.query.view === 'provenance'">
           <summary>Recorded evidence</summary>
           <dl>
-            <template v-if="!menuOnly"><dt>Saved workflow revision</dt><dd>{{ detail.integrity_hash || 'Not recorded' }}</dd></template>
+            <dt>Saved workflow revision</dt><dd>{{ detail.integrity_hash || 'Not recorded' }}</dd>
             <dt>Retention</dt><dd>{{ detail.evidence.qualification }}</dd>
             <dt>Executed at (UTC)</dt><dd>{{ detail.run.executed_at }}</dd>
           </dl>
@@ -341,7 +331,6 @@ import RetainedPopulationMap from "@/components/results/RetainedPopulationMap.vu
 /* eslint-disable @typescript-eslint/no-explicit-any -- saved node payloads use the shared scientific renderer contract. */
 import { computed, ref, shallowRef, watch, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { navigationRegistry } from '@/navigation/workspace';
 import Button from 'primevue/button';
 import Panel from 'primevue/panel';
 import ProgressSpinner from 'primevue/progressspinner';
@@ -367,8 +356,6 @@ import { columnDecimals, formatMeasurement } from '@/utils/scientificDisplay';
 import { downloadCsv, downloadJson } from '@/utils/download';
 import { applicationTrustView, retainedNodeTrustView, type ApplicationTrustView } from '@/utils/applicationTrust';
 import ContextualActions from '@/components/ContextualActions.vue';
-import { useWorkspacePrimary, type WorkspacePrimary } from '@/navigation/useWorkspacePrimary';
-import type { NavActionContext } from '@/extension-contract/navigation-v1';
 import { useContextualActions } from '@/composables/useContextualActions';
 import ValidationLedger from '@/components/ValidationLedger.vue';
 import ApplicabilityPlot from '@/components/ApplicabilityPlot.vue';
@@ -382,7 +369,6 @@ import { evidenceScopeLabel, visibleEvidenceGapLabel, type EvidenceGap } from '@
 import { formatTimestamp } from '@/utils/format';
 import { useScopedRequest, type ScopedRequestTicket } from '@/composables/useScopedRequest';
 import { registerProjectScopeReset } from '@/stores/projectScopeRegistry';
-import type { RunLineage } from '@/types';
 import { predictionScopeLines, type PredictionContext } from '@/utils/predictionScope';
 
 interface Evidence {
@@ -401,7 +387,6 @@ interface Definition {
   edges: Array<{ from_node_id: string; to_node_id: string; from_output: string; to_input: string }>;
 }
 interface Detail {
-  lineage?: RunLineage | null;
   population_summary?: unknown;
   prediction_context?: PredictionContext | null;
   batch?: { batch_id: string; batch_index: number; batch_size: number; execution_mode: string;
@@ -443,7 +428,7 @@ const applicationAdvisorAvailable = computed(() => appMode.value !== 'local' &&
   appConfig.value?.advisorContextPolicy !== 'receipt' &&
   (isFeatureEnabled('sherpaAdvisor') || appConfig.value?.siteProfile === 'pro'));
 const emit = defineEmits<{ (event: 'renamed'): void }>();
-const props = defineProps<{ actionsTarget?: HTMLElement | null; menuOnly?: boolean }>();
+const props = defineProps<{ actionsTarget?: HTMLElement | null; primaryActionsTarget?: HTMLElement | null }>();
 const detail = ref<Detail | null>(null);
 const retainedSummaryAnchor = ref<InstanceType<typeof RetainedPopulationSummary> | null>(null);
 const producedArtifactUid = ref('');
@@ -470,27 +455,12 @@ const headerActions = computed<RunAction[]>(() => {
   return actions;
 });
 const { actions: contextualActions, running: contextualRunning, error: contextualError, execute: executeContextualAction } = useContextualActions();
-const inspectPrimary = computed<WorkspacePrimary | null>(() => {
-  const run = detail.value?.run;
-  if (!props.menuOnly || !run || loading.value || error.value || run.project_id !== project.currentProjectId) return null;
-  const available = ({ resource }: Readonly<NavActionContext>) =>
-    resource?.surface === 'run' && resource.runId === run.id;
-  const action = contextualActions.value.find(item => !item.placement);
-  if (action) return {
-    section: 'inspect', key: action.key, label: action.label, available,
-    disabled: contextualRunning.value !== null || action.disabled,
-    execute: () => executeContextualAction(action.key),
-  };
-  return run.workflow_id ? { section: 'inspect', key: 'report', label: 'Add to report', available, execute: openReport } : null;
-});
-const headerMenuActions = computed(() => [...headerActions.value.filter(
-  action => inspectPrimary.value?.key !== 'report' || action.label !== 'Report',
-).map(action => {
+const headerMenuActions = computed(() => [...headerActions.value.map(action => {
   if (!action.items) return action;
   // Opening a submenu is navigation between choices, not an artifact choice.
   const { command: _command, ...submenu } = action;
   return { ...submenu, disabled: !detail.value?.run.project_id };
-}), ...contextualActions.value.filter(action => !action.placement && action.key !== inspectPrimary.value?.key).map(action => ({
+}), ...(props.primaryActionsTarget ? [] : contextualActions.value).map(action => ({
   label: action.label, icon: action.icon, disabled: contextualRunning.value !== null,
   loading: contextualRunning.value === action.key,
   command: () => { void executeContextualAction(action.key); },
@@ -672,20 +642,10 @@ const routedRunViews = {
   samples: "Results",
   predictions: "Results",
 } as const;
-const navigationScope = "runs.inspect";
 const heldOutEvidence = computed(() =>
   [...(modelSummary.value?.regression ?? []), ...(modelSummary.value?.classification ?? [])]
     .filter(row => row.role === "held_out_test"),
 );
-const lineageLinks = computed(() => {
-  const lineage = detail.value?.lineage;
-  if (!lineage) return [];
-  return [
-    ...(lineage.development_run_id != null ? [{ id: lineage.development_run_id, role: "Development" }] : []),
-    ...(lineage.held_out_run_ids ?? []).map(id => ({ id, role: "Held-out evaluation" })),
-    ...(lineage.application_of_run_id != null ? [{ id: lineage.application_of_run_id, role: "Fitted" }] : []),
-  ];
-});
 const hasHeldOutEvidence = computed(() => heldOutEvidence.value.length > 0);
 const evaluationNodeType = /^diagnostics\.(labeled_)?(regression|classification)_evaluator(?:_v2)?$/;
 const heldOutSampleNode = computed(() => {
@@ -698,8 +658,6 @@ const runRole = computed(() => {
   if (saved.prediction_context?.role === "prediction_only" || saved.run.run_kind === "batch_inference") return "Application";
   if (saved.run.source_type === "paired_evaluation") return "Paired evaluation";
   // A development split uses the same metric role as a frozen evaluation.
-  if (saved.lineage?.is_held_out_evaluation
-    || contextualActions.value.some(action => action.retainedRunRole === "held_out_evaluation")) return "Held-out evaluation";
   if (saved.run.run_kind === "training") return "Development";
   if (hasHeldOutEvidence.value) return "Held-out evaluation";
   return undefined;
@@ -739,15 +697,6 @@ const summaryCvBaseline = computed(() => {
   return edges.some(edge => (edge.from_node_id === modelNode || predictorIds.includes(edge.from_node_id))
     && edge.to_node_id === record.nodeId && ["default", "y_pred"].includes(edge.to_input)) ? curve : null;
 });
-function hasRunSection(): boolean {
-  return navigationRegistry.tree().some(({ id, sections }) => id === "host:runs"
-    && sections.some(({ entry }) => entry.id === navigationScope));
-}
-
-function retainedNavigationPath() {
-  const run = detail.value?.run;
-  return run && run.id === Number(route.params.runId) && run.project_id === project.currentProjectId ? route.path : undefined;
-}
 const expandedSections = ref<string[]>([]);
 const inspectingNode = computed(() => expandedSections.value.includes('Results') || expandedSections.value.includes('Validation'));
 function setSectionCollapsed(section: string, collapsed: boolean) {
@@ -802,34 +751,6 @@ const preferredNode = computed(() => {
 const preferredApplicationNode = computed(() => definition.value?.nodes.find(node =>
   node.node_type === "model.load_apply" && detail.value?.evidence.outputs[node.node_id]?.result?.state === "exact",
 )?.node_id);
-const runViews = computed(() => [
-  { id: "summary", label: "Summary" },
-  { id: "results", label: "Results" },
-  ...(runRole.value === "Application" ? [{ id: "predictions", label: "Predictions" }] : []),
-  ...(heldOutSampleNode.value ? [{ id: "samples", label: "Samples" }] : []),
-  { id: "steps", label: "Steps" },
-  { id: "outputs", label: "Outputs" },
-  { id: "provenance", label: "Provenance" },
-]);
-const activeRunView = computed(() => {
-  const requested = typeof route.query.view === "string" ? route.query.view.toLowerCase() : undefined;
-  return runViews.value.some(view => view.id === requested) ? requested : tab.value.toLowerCase();
-});
-function runViewDestination(id: string) {
-  const node = id === "predictions" ? preferredApplicationNode.value : id === "samples" ? heldOutSampleNode.value : route.query.node;
-  return { path: route.path, query: { ...route.query, tab: undefined, section: "inspect", view: id, node,
-    presentation: undefined, output: undefined } };
-}
-watch([retainedNavigationPath, hasRunSection, runViews, heldOutSampleNode, preferredApplicationNode],
-  ([path, registered, views, sampleNode, applicationNode], _, onCleanup) => {
-    if (!path || !registered) return;
-    onCleanup(navigationRegistry.register("host", { views: views.map(({ id, label }) => ({
-      id: `${navigationScope}.${id}`, sectionId: navigationScope, label,
-      route: { path, query: { section: "inspect", view: id, presentation: undefined, output: undefined,
-        ...(id === "samples" || id === "predictions" ? { node: id === "predictions" ? applicationNode : sampleNode } : {}),
-      } },
-    })) }));
-  }, { flush: "post" });
 
 const evidenceGaps = computed(() => detail.value?.evidence_gaps ?? []);
 const evidenceGapLabel = (gap: EvidenceGap): string =>
@@ -1330,13 +1251,9 @@ watch([() => route.hash, retainedSummaryAnchor, () => detail.value?.run.id, load
   if (target instanceof HTMLElement) target.scrollIntoView({ block: 'start' });
 }, { flush: 'post' });
 onBeforeUnmount(() => { runRequests.dispose(); nodeRequests.dispose(); populationRequests.dispose(); nameRequests.dispose(); cache.clear(); });
-useWorkspacePrimary('runs', inspectPrimary);
 </script>
 
 <style scoped>
-.run-views { display: flex; flex-wrap: wrap; gap: .25rem .9rem; margin-block: .75rem; }
-.run-views a { color: var(--text-color-secondary); padding: .25rem 0; }
-.run-views a[aria-current] { color: var(--primary-color); font-weight: 600; text-decoration: underline; }
 .population-inspection { padding: .75rem; border: 1px solid var(--surface-border); border-radius: .5rem; }
 .run-detail { min-width: 0; container-type: inline-size; overflow-wrap: anywhere; }
 .run-name-editor { margin-block: .5rem; }
@@ -1356,7 +1273,6 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .inspection { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
 .inspection.inspection--summary { grid-template-columns: minmax(0, 1fr); }
 aside { border-right: 1px solid var(--surface-border); }
-.retained-run-lineage { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: .75rem; }
 aside button { display: flex; flex-direction: column; width: 100%; text-align: left; border: 0; background: transparent; padding: .65rem; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
 aside button[aria-current] { background: var(--highlight-bg); color: var(--highlight-text-color); }
 small { opacity: .7; }

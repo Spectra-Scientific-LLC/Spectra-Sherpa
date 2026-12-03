@@ -2,9 +2,7 @@
   <section class="data-content">
     <WorkspacePageHeader
       ref="dataHeader" :title="dataTitle" :identity="dataIdentity" :actions="dataHeaderMenu"
-      :primary-icon="dataPrimary?.icon" :primary-data-action="dataPrimary?.target"
-      :primary-guidance-ready="dataPrimary?.target === 'import_data' ? 'import_data' : undefined"
-      :primary-title="showBuildWorkflow ? workflowHandoffTitle : undefined">
+      :primary="dataPrimary">
       <template v-if="activeTab === TAB_UPLOAD" #after>
         <Button
           label="Choose folder"
@@ -15,14 +13,6 @@
         />
       </template>
     </WorkspacePageHeader>
-
-    <Button
-      v-if="activeTab === TAB_CONTENTS || activeTab === TAB_GUIDE"
-      label="Back to My Dataset"
-      icon="pi pi-arrow-left"
-      class="p-button-text p-button-sm"
-      @click="activeTabId = 'my-dataset'"
-    />
 
     <fieldset v-if="isImportSection" class="import-source">
       <legend>Import from</legend>
@@ -1461,44 +1451,6 @@
           </div>
         </div>
       </TabPanel>
-      <TabPanel header="Contents">
-        <section class="data-overview-card" aria-label="Files">
-          <h2>Files</h2>
-          <p v-if="!dataStore.experimentFiles.length">No files in this dataset.</p>
-          <ul v-else class="data-inventory">
-            <li v-for="file in dataStore.experimentFiles" :key="file.id">
-              <button type="button" class="data-file-link" @click="openInventoryFile(file)">{{ dataViewLabel(file) }}</button>
-              <span>{{ formatDatasetFileShape(file) || 'Shape not recorded' }}</span>
-              <RowActions
-:subject="dataViewLabel(file)" :actions="[
-                { label: 'Download', icon: 'pi pi-download', command: () => dataStore.downloadFile(file.id, extractFileName(file.file_path)) },
-                { label: 'Delete', icon: 'pi pi-trash', danger: true, command: () => confirmDeleteFile(file) },
-              ]" />
-            </li>
-          </ul>
-        </section>
-        <section class="data-overview-card" aria-label="Saved selections">
-          <h2>Saved selections</h2>
-          <ul v-if="datasetViews.length" class="data-inventory">
-            <li v-for="view in datasetViews" :key="view.id">
-              <RouterLink :to="datasetViewDestination(view.id)">{{ view.name }}</RouterLink>
-            </li>
-          </ul>
-          <p v-else>No saved selections.</p>
-        </section>
-      </TabPanel>
-      <TabPanel header="Guide">
-        <section class="data-overview-card" aria-label="Modelling checks">
-          <h2>Modelling checks <MethodHelp topic="previewSelection" label="Modelling checks" /></h2>
-          <ul class="data-inventory">
-            <li><strong>Spectra loaded</strong><span>{{ dataStore.fileInfo || dataStore.catalogDatasetInfo ? inspectedDatasetShape : 'Choose a dataset' }}</span></li>
-            <li><strong>Reference values matched</strong><span>{{ guideReferenceStatus }}</span></li>
-            <li><strong>Samples held back</strong><span>Check the workflow split.</span></li>
-            <li><strong>Outliers reviewed</strong><span>Check retained diagnostics in Runs.</span></li>
-            <li><strong>Reference method recorded</strong><span>{{ guideReference?.method?.method_id || 'Not recorded' }}</span></li>
-          </ul>
-        </section>
-      </TabPanel>
     </WorkspaceTabs>
 
     <!-- ======================== DIALOGS ======================== -->
@@ -1655,8 +1607,7 @@ import type {
   SherpaDatasetDict,
 } from "@/types";
 import type { ReferenceDatasetOption } from "@/stores/workflow";
-import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
-import { useWorkspacePrimary, type WorkspacePrimary } from "@/navigation/useWorkspacePrimary";
+import WorkspacePageHeader, { type PagePrimaryAction } from "@/components/workspace/WorkspacePageHeader.vue";
 import RowActions from "@/components/RowActions.vue";
 import WorkspaceTabs from "@/components/workspace/WorkspaceTabs.vue";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
@@ -1711,8 +1662,6 @@ const TAB_UPLOAD = 2;
 const TAB_LIBRARY = 3;
 const TAB_MULTI_WELL = 4;
 const TAB_MY_DATASET = 5;
-const TAB_CONTENTS = 6;
-const TAB_GUIDE = 7;
 
 interface AnalysisStarterDatasetIntent {
   schema_version: "spectra-analysis-starter-dataset-intent/1";
@@ -1818,17 +1767,6 @@ const {
   hydrated: analysisSelectionHydrated, requested: requestedAnalysisSelection,
   status: analysisSelectionStatus,
 } = readinessSelection;
-const guideReference = computed(() => {
-  const evidence = dataStore.fileInfo?.target_context?.reference_value_evidence;
-  return evidence?.target_name === analysisChoice.value.target ? evidence : null;
-});
-const guideReferenceStatus = computed(() => {
-  if (!analysisChoice.value.target) return "Choose a response";
-  const evidence = guideReference.value;
-  if (!evidence) return "Matching evidence unavailable";
-  const missing = evidence.missing_included_count;
-  return missing ? `${evidence.target_name} · ${missing} missing` : `${evidence.target_name} · None missing`;
-});
 function scientificRouteScope(): string {
   const { tab: _tab, section: _section, ...source } = route.query;
   return JSON.stringify(source);
@@ -2301,8 +2239,6 @@ const DATA_TAB_IDS = [
   "library",
   "multi-well",
   "my-dataset",
-  "contents",
-  "guide",
 ] as const;
 const datasetDetails = [
   { id: "target", label: "Targets" },
@@ -2311,7 +2247,7 @@ const datasetDetails = [
 ] as const;
 const focusedDatasetDetail = computed(() => datasetDetails.find(item => item.id === route.query.focus)?.id);
 const dataNavigationSections = [
-  { id: "my-dataset", label: "My Dataset", tabs: ["my-dataset", "contents", "guide"] },
+  { id: "my-dataset", label: "My Dataset", tabs: ["my-dataset"] },
   { id: "example-datasets", label: "Example datasets", tabs: ["import"] },
   { id: "synthesis", label: "Synthetic", tabs: ["synthesis"] },
   { id: "import-spectra", label: "Import", tabs: ["upload", "library"] },
@@ -2329,58 +2265,58 @@ const activeTabId = computed({
 });
 const measuredSamplesRevision = ref(0);
 const isGuidedExampleSession = ref(false);
+function openMyDataset() {
+  activeTabId.value = "my-dataset";
+}
 function openSourceGuide() {
   if (activeTab.value === TAB_LIBRARY) {
     const url = resolveMethodHelpUrl("referenceLibrary");
     if (url) window.open(url, "_blank", "noopener,noreferrer");
   } else {
-    activeTabId.value = "guide";
+    router.push("/documentation");
   }
 }
 const dataHeaderMenu = computed(() => [
-  ...(activeTab.value === TAB_MY_DATASET || isImportSection.value
-    ? [{ label: "Loaded files", icon: "pi pi-folder", command: () => { activeTabId.value = "contents"; } }] : []),
-  ...(activeTab.value === TAB_MY_DATASET
-    ? [{ label: "Dataset checks", icon: "pi pi-check-square", command: openSourceGuide }] : []),
+  ...(activeTab.value === TAB_SYNTHESIS
+    ? [{ label: "Guide", icon: "pi pi-book", command: openSourceGuide }] : []),
   ...(activeTab.value === TAB_LIBRARY
     ? [{ label: "Library help", icon: "pi pi-book", command: openSourceGuide }] : []),
+  ...(activeTab.value !== TAB_MY_DATASET
+    ? [{ label: "My Dataset", icon: "pi pi-arrow-right", command: openMyDataset }] : []),
 ]);
 const isImportSection = computed(() => activeTab.value === TAB_UPLOAD || activeTab.value === TAB_LIBRARY);
-const showBuildWorkflow = computed(() => [TAB_MY_DATASET, TAB_GUIDE].includes(activeTab.value) && !workflowSelectionContextRequested.value);
+const showBuildWorkflow = computed(() => activeTab.value === TAB_MY_DATASET && !workflowSelectionContextRequested.value);
 const dataHeader = ref<InstanceType<typeof WorkspacePageHeader> | null>(null);
-const dataPrimary = computed<(WorkspacePrimary & { icon: string; target?: string }) | null>(() => {
+const dataPrimary = computed<PagePrimaryAction | null>(() => {
   if (showBuildWorkflow.value) return {
-    section: "my-dataset", label: "Build workflow",
-    icon: "pi pi-arrow-right", target: "open_workflow", disabled: workflowHandoffBusy.value, execute: () => goToWorkflow(),
-  };
-  if (activeTab.value === TAB_CONTENTS) return {
-    section: "my-dataset", label: "Import data", icon: "pi pi-folder-open",
-    execute: () => { activeTabId.value = "upload"; },
+    label: "Build workflow", icon: "pi pi-arrow-right", dataAction: "open_workflow",
+    title: workflowHandoffTitle.value, disabled: workflowHandoffBusy.value, run: () => goToWorkflow(),
   };
   if (activeTab.value === TAB_UPLOAD) return {
-    section: "import-spectra", label: "Choose files or ZIP",
-    icon: "pi pi-file-import", disabled: dataUploadDisabled.value,
-    execute: () => {
+    label: "Choose files or ZIP", icon: "pi pi-file-import", disabled: dataUploadDisabled.value,
+    run: () => {
       if (window.spectraDesktop && navigator.userActivation?.isActive === false) {
         dataHeader.value?.focusPrimary();
       } else openUploadFilesPicker();
     },
   };
   if (activeTab.value === TAB_IMPORT && selectedRefDatasets.size) return {
-    section: "example-datasets", label: "Add to My Dataset", icon: "pi pi-plus", target: "import_data",
-    key: "reference", disabled: importing.value, execute: async () => { await onImportSelectedDatasets(); },
+    label: "Add to My Dataset", icon: "pi pi-plus", dataAction: "import_data", guidanceReady: "import_data",
+    disabled: importing.value, run: () => onImportSelectedDatasets(),
   };
   if (activeTab.value === TAB_LIBRARY && selectedLibraryMembers.value.length) return {
-    section: "import-spectra", label: libraryImportButtonLabel.value, icon: "pi pi-plus", target: "import_library",
-    key: "library", disabled: importingLibrary.value || hitranLibraryImportActive.value || (qualified.value && !availability.value?.write),
-    execute: onImportSelectedLibraryDatasets,
+    label: libraryImportButtonLabel.value, icon: "pi pi-plus", dataAction: "import_library",
+    disabled: importingLibrary.value || hitranLibraryImportActive.value || (qualified.value && !availability.value?.write),
+    run: onImportSelectedLibraryDatasets,
   };
-  if (activeTab.value === TAB_SYNTHESIS && synthesisPanelRef.value?.primary) return {
-    ...synthesisPanelRef.value.primary, section: "synthesis", icon: "pi pi-plus", target: "synthesis_save_dataset",
-    disabled: synthesisPanelRef.value.primary.disabled || (qualified.value && !availability.value?.write),
+  const synthesis = synthesisPanelRef.value?.primary;
+  if (activeTab.value === TAB_SYNTHESIS && synthesis) return {
+    label: synthesis.label, icon: "pi pi-plus", dataAction: "synthesis_save_dataset",
+    disabled: synthesis.disabled || (qualified.value && !availability.value?.write), run: synthesis.execute,
   };
-  if (activeTab.value === TAB_MULTI_WELL && multiWellPanelRef.value?.primary) return {
-    ...multiWellPanelRef.value.primary, section: "multi-well", icon: "pi pi-check",
+  const plate = multiWellPanelRef.value?.primary;
+  if (activeTab.value === TAB_MULTI_WELL && plate) return {
+    label: plate.label, icon: "pi pi-check", disabled: plate.disabled, run: plate.execute,
   };
   return null;
 });
@@ -2388,13 +2324,10 @@ const dataTitle = computed(() => {
   if (activeTab.value === TAB_IMPORT) return "Example datasets";
   if (isImportSection.value) return "Import spectra";
   if (activeTab.value === TAB_MULTI_WELL) return "Multi-well acquisition";
-  if (activeTab.value === TAB_CONTENTS) return "Loaded files";
   if (activeTab.value === TAB_SYNTHESIS) return "Synthetic mixtures";
-  if (activeTab.value === TAB_GUIDE) return "Dataset checks";
   return selectedExperiment.value?.name || dataStore.catalogDatasetInfo?.label || "My Dataset";
 });
 const dataIdentity = computed(() => {
-  if (activeTab.value === TAB_CONTENTS) return `${dataStore.experimentFiles.length} files · ${datasetViews.value.length} saved selections`;
   if (activeTab.value === TAB_MY_DATASET) {
     if (!selectedExperiment.value && !dataStore.catalogDatasetInfo) return undefined;
     return [currentPortfolioView.value ? dataPortfolioName.value : undefined, inspectedDatasetShape.value].filter(Boolean).join(" · ");
@@ -2432,7 +2365,7 @@ async function openInventoryFile(file: ExperimentFile): Promise<void> {
 const dataAdvisorScopes = {
   import: ["load", "Import"], synthesis: ["synthesis", "Synthetic"], upload: ["load", "Upload"],
   library: ["load", "Library"], "multi-well": ["explore", "Multi-well"],
-  "my-dataset": ["explore", "My Dataset"], contents: ["explore", "Contents"], guide: ["explore", "Guide"],
+  "my-dataset": ["explore", "My Dataset"],
 } as const satisfies Record<(typeof DATA_TAB_IDS)[number], readonly [string, string]>;
 
 type LibrarySource = "nist" | "hitran" | "hitran_xsec";
@@ -4886,11 +4819,9 @@ function routeTabIndex(value: unknown): number | null {
   if (normalized === "import" || normalized === "example-datasets") return TAB_IMPORT;
   if (normalized === "synthesis") return TAB_SYNTHESIS;
   if (normalized === "upload" || normalized === "load" || normalized === "import-spectra") return TAB_UPLOAD;
-  if (normalized === "contents") return TAB_CONTENTS;
-  if (normalized === "guide") return TAB_GUIDE;
   if (normalized === "library") return TAB_LIBRARY;
   if (normalized === "multi-well" || normalized === "multi_well") return TAB_MULTI_WELL;
-  if (normalized === "inspect" || normalized === "explore") return TAB_MY_DATASET;
+  if (["inspect", "explore", "contents", "guide"].includes(normalized)) return TAB_MY_DATASET;
   if (normalized === "my-dataset" || normalized === "my_dataset" || normalized === "dataset")
     return TAB_MY_DATASET;
   return null;
@@ -5224,8 +5155,6 @@ async function applyRouteDataState(tabChoiceCurrent = navigation.captureTabChoic
     activateDataTab(requestedTab, tabChoiceCurrent);
     if (requestedTab === TAB_MY_DATASET) {
       await applyRouteExploreState(ticket, tabChoiceCurrent, query);
-    } else if (requestedTab === TAB_GUIDE && explicitSelection) {
-      await applyRouteExploreState(ticket, () => false, query);
     } else if (requestedTab === TAB_MULTI_WELL) {
       const experimentId = queryNumber(route.query.experimentId ?? route.query.experiment);
       if (
@@ -7249,7 +7178,6 @@ function formatDatasetFileShape(file: ExperimentFile): string {
 function formatDate(dateStr: string): string {
   return formatTimestamp(dateStr, { seconds: true });
 }
-useWorkspacePrimary("data", dataPrimary);
 </script>
 
 <style scoped>

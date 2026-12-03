@@ -6,7 +6,7 @@ test("a delayed run-list response cannot restore the previous project's results"
   request,
 }) => {
   const first = await createDataset(request, "Iris race", { source: "sklearn", name: "iris" });
-  const second = await createDataset(request, "moisture-nir", undefined, "Moisture project switch");
+  const second = await createDataset(request, "moisture-nir");
   const workflow = await instantiate(request, first, "pca");
   await runWorkflow(page, workflow, first.project);
   let release!: () => void, received!: () => void, fulfilled!: () => void;
@@ -32,7 +32,7 @@ test("a delayed run-list response cannot restore the previous project's results"
     await page.getByRole("link", { name: "Runs", exact: true }).click();
     await intercepted;
     await page.locator(".project-dropdown").click();
-    await page.getByRole("option", { name: second.project.name, exact: true }).click();
+    await page.getByRole("option", { name: new RegExp(second.project.name) }).click();
     await expect(page.locator(".project-value")).toHaveText(second.project.name);
     release();
     await delivered;

@@ -1,17 +1,45 @@
 <template>
   <section class="page-content report-content">
-    <WorkspacePageHeader
-      :title="activeTab === 'exports' ? 'Exports' : reportStore.reportData ? reportTitle : 'Report'"
-      :identity="draftIdentity"
-      :actions="reportHeaderActionItems"
-      :menu-label="reportStore.isReady && activeTab !== 'exports' ? 'Other formats' : 'Actions'"
-      :primary-icon="reportPrimary?.icon"
-    />
+    <!-- Header -->
+    <WorkspacePageHeader title="Report" :actions="reportHeaderActionItems">
+      <template #secondary>
+      <Button
+        v-if="linkedRunId"
+        label="Run"
+        icon="pi pi-arrow-left"
+        class="p-button-sm p-button-text"
+        @click="openLinkedRun"
+      />
+      <Button
+        v-if="canQueryAudit && auditWorkflowId"
+        label="Audit"
+        icon="pi pi-shield"
+        class="p-button-sm p-button-outlined"
+        @click="openWorkflowAudit"
+      />
+      <Menu ref="exportMenuRef" :model="exportMenuItems" :popup="true" />
+      </template>
+      <template v-if="reportStore.isReady" #primary>
+        <Button
+          ref="exportBtnRef"
+          label="Export"
+          icon="pi pi-download"
+          class="p-button-sm"
+          @click="toggleExportMenu"
+        />
+      </template>
+    </WorkspacePageHeader>
+    <WorkspaceContext label="Report context">
+      <WorkspaceContextItem :label="sectionTitle" :value="contextTitle">
+        {{
+          reportStore.reportData
+            ? `${reportStore.reportData.runs?.length || 0} retained runs`
+            : ""
+        }}
+      </WorkspaceContextItem>
+    </WorkspaceContext>
     <div v-if="reportStore.error" class="error-banner" role="alert">{{ reportStore.error }}</div>
-    <p v-if="desktopReport && reportStore.isReady && activeTab !== 'setup'" data-workspace-note>
-      Open the HTML report in a browser and print to PDF.
-    </p>
-    <WorkspaceTabs :model-value="activeTab" :tab-ids="tabIds" :sections="reportNavigationSections" @update:model-value="selectReportSection">
+    <WorkspaceTabs v-model="activeTab" :tab-ids="tabIds">
       <TabPanel header="Setup">
         <p v-if="reportStore.workflowsError" role="alert">
           {{ reportStore.workflowsError }}
@@ -70,6 +98,15 @@
               class="w-full"
             />
           </div>
+          <div class="config-actions">
+            <Button
+              label="Generate Report"
+              icon="pi pi-file"
+              :loading="reportStore.loading"
+              :disabled="!reportStore.selectedWorkflowId"
+              @click="generateReport"
+            />
+          </div>
           <div
             v-if="reportStore.selectedRunIds.length"
             class="selected-runs-chips"
@@ -101,7 +138,7 @@
           Setup has changed; this preview and its exports retain the previously generated report.
         </p>
         <details v-if="reportStore.reportData">
-          <summary>Provenance</summary>
+          <summary>Details</summary>
           <p>
             Workflow {{ reportStore.reportData.workflow_id }} · Runs
             {{ reportStore.reportData.runs?.map((run) => run.id).join(", ") || "None" }}
@@ -202,36 +239,11 @@
           message="Choose inputs in Setup, then generate the report."
         />
       </TabPanel>
-      <TabPanel header="Exports">
-        <p v-if="exportHistoryError" role="alert">{{ exportHistoryError }}</p>
-        <section v-if="exportHistory.length" class="report-export-history" aria-labelledby="recent-exports">
-          <h2 id="recent-exports">Recent exports</h2>
-          <ul>
-            <li v-for="entry in exportHistory" :key="entry.id">
-              <strong>{{ reportFormatLabels[entry.format] }}</strong>
-              <span>{{ entry.workflow_name }}</span>
-              <span v-if="entry.run_ids?.length">{{ entry.run_ids.map(id => `Run #${id}`).join(', ') }}</span>
-              <time :datetime="entry.prepared_at">{{ formatTimestamp(entry.prepared_at) }}</time>
-            </li>
-          </ul>
-        </section>
-        <WorkspaceState v-if="!reportStore.isReady" kind="empty" variant="page" message="Generate a draft to export it." />
-        <section v-else class="report-formats" aria-label="Available formats">
-          <p v-if="historicalExecutableExport" class="execution-export-scope" role="status">
-            Code export follows the current workflow. Export it from Workflow.
-          </p>
-          <Button v-if="!desktopReport" label="Export PDF" icon="pi pi-file-pdf" outlined @click="exportPdf" />
-          <Button
-v-for="item in availableReportFormats" :key="item.label" :label="item.label"
-            :icon="item.icon" :disabled="item.disabled" outlined @click="item.command?.()" />
-        </section>
-      </TabPanel>
     </WorkspaceTabs>
   </section>
 </template>
 
 <script setup lang="ts">
-import { navigationTab } from "@/router/legacyRoutes";
 import MethodHelp from "@/components/MethodHelp.vue";
 /* eslint-disable @typescript-eslint/no-explicit-any -- report view bridges backend report payloads into export-generator types. */
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
@@ -239,6 +251,7 @@ import Dropdown from "primevue/dropdown";
 import Button from "primevue/button";
 import ToggleButton from "primevue/togglebutton";
 import ProgressSpinner from "primevue/progressspinner";
+import Menu from "primevue/menu";
 import { useToast } from "primevue/usetoast";
 import { useRoute, useRouter } from "vue-router";
 
@@ -246,7 +259,8 @@ import MemoryAttribution from "@/components/MemoryAttribution.vue";
 import ReportPreviewFrame from "@/components/ReportPreviewFrame.vue";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
 import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
-import { useWorkspacePrimary, type WorkspacePrimary } from "@/navigation/useWorkspacePrimary";
+import WorkspaceContext from "@/components/workspace/WorkspaceContext.vue";
+import WorkspaceContextItem from "@/components/workspace/WorkspaceContextItem.vue";
 import WorkspaceTabs from "@/components/workspace/WorkspaceTabs.vue";
 import TabPanel from "primevue/tabpanel";
 import { focusSection } from "@/lib/sherpaAttention";
@@ -263,7 +277,6 @@ import {
 } from "@/utils/reportGenerator";
 import { generateMarkdownReport } from "@/utils/reportMarkdownGenerator";
 import { openReportPdfExport } from "@/utils/reportPdf";
-import { formatTimestamp } from "@/utils/format";
 import { downloadBlob, downloadText, downloadJson } from "@/utils/download";
 import api from "@/api/client";
 import type { components } from "@/types/api/v1";
@@ -286,31 +299,22 @@ const auditConfig = computed(() => appConfig.value?.audit);
 const canQueryAudit = computed(() => !["demo", "pro"].includes(appConfig.value?.siteProfile || "")
   && Boolean(auditConfig.value?.localQuery || auditConfig.value?.fullPipeline));
 
-const tabIds = ["setup", "preview", "exports"];
-const reportNavigationSections = [
-  { id: "draft", label: "Draft", tabs: ["setup", "preview"] },
-  { id: "exports", label: "Exports", tabs: ["exports"] },
-];
+const tabIds = ["setup", "preview"];
 const activeTab = ref<string>("setup");
 watch(activeTab, () => {
   if (!tabIds.includes(activeTab.value)) activeTab.value = "setup";
 });
-watch(() => navigationTab(route.query), (section) => {
-  activeTab.value = reportSection(section);
-});
-function selectReportSection(section: string): void {
-  activeTab.value = section;
-  void router.push({ query: { ...route.query, tab: undefined, section } });
-}
-function reportSection(section: unknown): string {
-  if (section === "draft") return reportStore.isReady ? "preview" : "setup";
-  return typeof section === "string" && tabIds.includes(section) ? section : "setup";
-}
-const draftIdentity = computed(() => {
-  if (!reportStore.reportData || activeTab.value === "exports") return undefined;
-  const n = reportStore.reportData.runs?.length ?? 0;
-  return `Draft · ${n} retained run${n === 1 ? "" : "s"}`;
-});
+const sectionTitle = computed(
+  () =>
+    ({ setup: "Setup", preview: "Preview" })[activeTab.value] ||
+    "Setup",
+);
+const contextTitle = computed(() =>
+  activeTab.value === "preview" && reportStore.reportData
+    ? reportTitle.value
+    : reportStore.workflows.find((item) => item.id === reportStore.selectedWorkflowId)?.name ||
+      "No workflow selected",
+);
 const reportTitle = computed(() => {
   const data = reportStore.reportData;
   return data?.runs?.length === 1 ? data.runs[0].name : data?.name || "Report";
@@ -364,6 +368,7 @@ onMounted(() => {
   void syncAdvisorForReport();
 });
 
+const exportMenuRef = ref();
 
 const llmAvailable = computed(() => isFeatureEnabled("sherpaWriteReport"));
 
@@ -509,72 +514,59 @@ const historicalExecutableExport = computed(
     (reportStore.reportData?.runs?.length ?? 0) > 0,
 );
 
+// Export menu
+function toggleExportMenu(event: Event): void {
+  exportMenuRef.value?.toggle(event);
+}
+
 function getExportFilename(ext: string): string {
   const name = reportTitle.value;
   const safe = name.replace(/\s+/g, "_").toLowerCase();
   return `${safe}_report.${ext}`;
 }
 
-const desktopReport = !!window.spectraDesktop;
-const reportPrimary = computed<(WorkspacePrimary & { icon: string }) | null>(() => {
-  if (activeTab.value === "exports") return {
-    section: "exports", label: "Open draft", icon: "pi pi-arrow-left",
-    execute: () => selectReportSection(reportStore.isReady ? "preview" : "setup"),
-  };
-  if (activeTab.value === "setup") return {
-    section: "draft", label: "Generate report", icon: "pi pi-file",
-    disabled: !reportStore.selectedWorkflowId || reportStore.loading, execute: generateReport,
-  };
-  if (!reportStore.isReady) return null;
-  return desktopReport
-    ? { section: "draft", label: "Export HTML", icon: "pi pi-code", execute: exportHtml }
-    : { section: "draft", label: "Export PDF", icon: "pi pi-file-pdf", execute: exportPdf };
-});
-useWorkspacePrimary("report", reportPrimary);
-
-function exportHtml(): void {
-  const html = previewHtml.value;
-  if (!html) return;
-  downloadBlob(new Blob([html], { type: "text/html" }), getExportFilename("html"));
-  recordPreparedExport("html");
-  toast.add({
-    severity: "success",
-    summary: "Exported",
-    detail: "HTML report downloaded",
-    life: 3000,
-  });
-}
-
-function exportPdf(): void {
-  const html = previewHtml.value;
-  if (!html) {
-    toast.add({ severity: "warn", summary: "Generate a report first", detail: "Select the saved runs and generate the report before exporting PDF.", life: 5000 });
-    return;
-  }
-  const opened = openReportPdfExport(html, getExportFilename("pdf"));
-  if (opened) {
-    recordPreparedExport("pdf");
-    toast.add({
-      severity: "success",
-      summary: "PDF Ready",
-      detail: "Use the print dialog to save the report as PDF.",
-      life: 5000,
-    });
-  } else {
-    toast.add({
-      severity: "warn",
-      summary: "Popup Blocked",
-      detail: "Allow popups for SpectraSherpa, then export PDF again.",
-      life: 5000,
-    });
-  }
-}
-
 const exportMenuItems = computed(() => [
+  {
+    label: "PDF",
+    icon: "pi pi-file-pdf",
+    command: () => {
+      const html = previewHtml.value;
+      if (!html) {
+        toast.add({ severity: "warn", summary: "Generate a report first", detail: "Select the saved runs and generate the report before exporting PDF.", life: 5000 });
+        return;
+      }
+      const opened = openReportPdfExport(html, getExportFilename("pdf"));
+      if (opened) {
+        toast.add({
+          severity: "success",
+          summary: "PDF Ready",
+          detail: "Use the print dialog to save the report as PDF.",
+          life: 5000,
+        });
+      } else {
+        toast.add({
+          severity: "warn",
+          summary: "Popup Blocked",
+          detail: "Allow popups for SpectraSherpa, then export PDF again.",
+          life: 5000,
+        });
+      }
+    },
+  },
   {
     label: "HTML Report",
     icon: "pi pi-code",
-    command: exportHtml,
+    command: () => {
+      const html = previewHtml.value;
+      if (!html) return;
+      downloadBlob(new Blob([html], { type: "text/html" }), getExportFilename("html"));
+      toast.add({
+        severity: "success",
+        summary: "Exported",
+        detail: "HTML report downloaded",
+        life: 3000,
+      });
+    },
   },
   {
     label: "Markdown",
@@ -584,7 +576,6 @@ const exportMenuItems = computed(() => [
       if (!data) return;
       const md = generateMarkdownReport(data);
       downloadText(md, getExportFilename("md"), "text/markdown");
-      recordPreparedExport("markdown");
       toast.add({
         severity: "success",
         summary: "Exported",
@@ -603,7 +594,6 @@ const exportMenuItems = computed(() => [
           project_evidence_at_generation: reportStore.projectEvidenceSnapshot },
         getExportFilename("json"),
       );
-      recordPreparedExport("json");
       toast.add({
         severity: "success",
         summary: "Exported",
@@ -632,7 +622,6 @@ const exportMenuItems = computed(() => [
           `${String(resp.data.workflow_name || "workflow").replace(/\s+/g, "_")}.py`,
           "text/x-python",
         );
-        recordPreparedExport("python", workflowId);
       } catch {
         toast.add({
           severity: "error",
@@ -660,7 +649,6 @@ const exportMenuItems = computed(() => [
           `${safeName}_workflow.ipynb`,
           "application/x-ipynb+json",
         );
-        recordPreparedExport("notebook", workflowId);
         toast.add({
           severity: "success",
           summary: "Exported",
@@ -679,66 +667,37 @@ const exportMenuItems = computed(() => [
   },
 ]);
 
-const availableReportFormats = computed(() => exportMenuItems.value.filter(item => item.label && item.command));
 const reportHeaderActionItems = computed(() => [
-  ...(activeTab.value === "preview" ? [{
-    label: "Edit inputs", icon: "pi pi-pencil", command: () => selectReportSection("setup"),
-  }] : []),
-  ...(activeTab.value === "setup" && reportStore.isReady ? [{
-    label: "Open preview", icon: "pi pi-eye", command: () => selectReportSection("preview"),
-  }] : []),
-  ...(linkedRunId.value ? [{ label: "Open source run", icon: "pi pi-arrow-left", command: openLinkedRun }] : []),
+  ...(linkedRunId.value
+    ? [
+        {
+          label: "Run",
+          icon: "pi pi-arrow-left",
+          command: openLinkedRun,
+        },
+      ]
+    : []),
   ...(canQueryAudit.value && auditWorkflowId.value
-    ? [{ label: "Audit", icon: "pi pi-shield", command: openWorkflowAudit }] : []),
-  ...(reportStore.isReady && activeTab.value !== "exports"
-    ? exportMenuItems.value.filter(item => !(desktopReport && activeTab.value === "preview" && item.command === exportHtml))
+    ? [
+        {
+          label: "Audit",
+          icon: "pi pi-shield",
+          command: openWorkflowAudit,
+        },
+      ]
+    : []),
+  ...(reportStore.isReady
+    ? [
+        {
+          label: "Export",
+          icon: "pi pi-download",
+          items: exportMenuItems.value,
+        },
+      ]
     : []),
 ]);
 
 const authStore = useAuthStore();
-type ReportExportEntry = components["schemas"]["ReportExportEntry"];
-const reportFormatLabels: Record<ReportExportEntry["format"], string> = {
-  html: "HTML", pdf: "PDF prepared", markdown: "Markdown", json: "JSON", python: "Python", notebook: "Notebook",
-};
-const exportHistory = ref<ReportExportEntry[]>([]);
-const exportHistoryError = ref("");
-const exportHistoryScope = useScopedRequest(() => [projectStore.currentProjectId, authStore.user?.id, authStore.sessionRevision],
-  () => { exportHistory.value = []; exportHistoryError.value = ""; });
-const refreshExportHistory = useScopedRequest(() => [
-  activeTab.value, projectStore.currentProjectId, authStore.user?.id, authStore.sessionRevision,
-]);
-watch([activeTab, () => projectStore.currentProjectId, () => authStore.sessionRevision], async ([tab, projectId]) => {
-  if (tab !== "exports" || projectId == null) return;
-  const request = refreshExportHistory.begin();
-  try {
-    const { data } = await api.get<ReportExportEntry[]>(`/projects/${projectId}/report-exports`, { signal: request.signal });
-    if (request.isCurrent()) {
-      const merged = new Map([...data, ...exportHistory.value].map(entry => [entry.id, entry]));
-      exportHistory.value = [...merged.values()].sort((a, b) => b.id - a.id).slice(0, 25);
-    }
-  } catch {
-    if (request.isCurrent()) exportHistoryError.value = "Recent exports could not be loaded.";
-  }
-}, { immediate: true });
-
-function recordPreparedExport(format: ReportExportEntry["format"], currentWorkflowId?: number) {
-  const selection = reportStore.generatedSelection;
-  const projectId = projectStore.currentProjectId;
-  const workflowId = currentWorkflowId ?? selection?.workflowId;
-  if (projectId == null || workflowId == null) return;
-  const request = exportHistoryScope.capture();
-  void api.post<ReportExportEntry>(`/projects/${projectId}/report-exports`, {
-    format, workflow_id: workflowId, run_ids: currentWorkflowId == null ? selection?.runIds ?? [] : [],
-  }).then(({ data }) => {
-    if (request.isCurrent()) {
-      exportHistory.value = [data, ...exportHistory.value.filter(entry => entry.id !== data.id)]
-        .sort((a, b) => b.id - a.id).slice(0, 25);
-    }
-  }).catch(() => {
-    if (request.isCurrent()) exportHistoryError.value = "The export was prepared, but its history could not be saved.";
-  });
-}
-
 const reportLinkIdentity = () => [route.fullPath, authStore.user?.id, authStore.sessionRevision];
 const reportLinkRequests = useScopedRequest(reportLinkIdentity);
 const reportProjectRequests = useScopedRequest(() => [...reportLinkIdentity(), projectStore.currentProjectId]);
@@ -807,8 +766,8 @@ onMounted(async () => {
   reportMounted = true;
   await reportStore.fetchWorkflows();
   if (!isCurrent()) return;
-  const section = String(navigationTab(route.query) || "setup");
-  activeTab.value = reportSection(section);
+  const section = String(route.query.tab || "setup");
+  activeTab.value = tabIds.includes(section) ? section : "setup";
   if (
     !Number.isSafeInteger(workflowId) ||
     workflowId < 1 ||
@@ -836,7 +795,7 @@ onMounted(async () => {
   reportStore.selectedRunIds = [runId];
   await reportStore.fetchReportData();
   if (!isCurrent() || reportStore.selectedWorkflowId !== workflowId) return;
-  if (reportStore.isReady && section !== "exports") activeTab.value = "preview";
+  if (reportStore.isReady) activeTab.value = "preview";
   await reportStore.fetchRunsForWorkflow(workflowId);
 });
 </script>
@@ -1038,9 +997,4 @@ onMounted(async () => {
 .w-full {
   width: 100%;
 }
-.report-export-history { padding: 1rem; border: 1px solid var(--surface-border); border-radius: .5rem; background: var(--surface-card); }
-.report-export-history h2 { margin: 0 0 .75rem; font-size: 1rem; }
-.report-export-history ul { list-style: none; margin: 0; padding: 0; }
-.report-export-history li { display: flex; flex-wrap: wrap; gap: .35rem .8rem; overflow-wrap: anywhere; padding: .5rem 0; border-top: 1px solid var(--surface-border); }
-.report-formats { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; }
 </style>

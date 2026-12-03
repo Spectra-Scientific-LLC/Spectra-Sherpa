@@ -10,7 +10,7 @@ test("project cards and Data controls fit beside expanded navigation @smoke", as
   await expect(card).toBeVisible();
   const cardGeometry = await card.evaluate(element => ({ right: element.getBoundingClientRect().right, viewport: innerWidth }));
   expect(cardGeometry.right).toBeLessThanOrEqual(cardGeometry.viewport);
-  const archive = card.getByRole("button", { name: /^More actions for / });
+  const archive = card.getByRole("button", { name: "Archive project", exact: true });
   await archive.focus();
   await expect(archive).toBeInViewport();
   const open = card.getByRole("button", { name: /^(Open|Select) project/ });
