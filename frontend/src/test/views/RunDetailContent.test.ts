@@ -926,7 +926,10 @@ describe("Persistent run inspection", () => {
     });
     const { wrapper } = await open('?project=1&view=Summary');
     expect((wrapper.get('[aria-label="Run name"]').element as HTMLInputElement).value).toBe('PLS — abc12345');
-    expect((wrapper.vm as unknown as { retainedHeader: { title: string } }).retainedHeader.title).toBe('Peak Find + PLS');
+    // The header names the fitted model; the run's sheet label stays in its identity line.
+    const header = (wrapper.vm as unknown as { retainedHeader: { title: string; identity: string } }).retainedHeader;
+    expect(header.title).toBe('PCA 2 components');
+    expect(header.identity).toContain('Peak Find + PLS');
     expect(wrapper.get('.summary').text()).toContain('PLS — abc12345');
     expect(wrapper.get('[aria-label="Workflow: Peak Find + PLS"]').text()).toBe('Workflow');
     wrapper.unmount();

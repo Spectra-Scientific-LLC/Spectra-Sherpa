@@ -1,21 +1,6 @@
 <template>
   <section class="run-detail">
-    <details v-if="detail" class="run-name-editor">
-      <summary>Rename run</summary>
-      <label class="sr-only" for="retained-run-name">Run name</label>
-      <input
-        id="retained-run-name"
-        v-model="runNameDraft"
-        class="run-detail__name"
-        aria-label="Run name"
-        maxlength="255"
-        :disabled="runNameSaving"
-        @blur="saveRunName"
-        @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-      />
-      <p v-if="runNameError" role="alert">{{ runNameError }}</p>
-    </details>
-    <Teleport :to="actionsTarget || 'body'" :disabled="!actionsTarget">
+    <Teleport v-if="!actionsInMenu" :to="actionsTarget || 'body'" :disabled="!actionsTarget">
       <div class="run-detail__actions" role="group" aria-label="Run actions">
         <template v-for="action in headerActions" :key="action.label">
           <select v-if="action.items?.length" v-model="producedArtifactUid" class="p-inputtext p-inputtext-sm" aria-label="Fitted model to open">
@@ -24,10 +9,13 @@
           <Button :label="action.label" :icon="action.icon" :title="action.title" :aria-label="action.ariaLabel || action.label" class="p-button-text p-button-sm" :disabled="action.disabled" @click="action.command?.()" />
         </template>
         <Teleport :to="primaryActionsTarget || 'body'" :disabled="!primaryActionsTarget">
-          <ContextualActions :show-error="false" :context="!loading && !error && detail && detail.run.project_id === project.currentProjectId && project.currentProjectId != null
-            ? { surface: 'run', projectId: project.currentProjectId, runId: detail.run.id } : null" />
+          <ContextualActions :show-error="false" :context="runActionContext" />
         </Teleport>
       </div>
+    </Teleport>
+    <!-- In the Runs page these actions live in its Actions menu; only the contributed primary stays a button. -->
+    <Teleport v-else :to="primaryActionsTarget || 'body'" :disabled="!primaryActionsTarget">
+      <ContextualActions :show-error="false" :context="runActionContext" />
     </Teleport>
     <p v-if="contextualError" role="alert">{{ contextualError }}</p>
     <WorkspaceState v-if="error" kind="error" variant="page" :message="error">
@@ -49,7 +37,7 @@
         <p v-for="line in predictionScopeLines(detail.prediction_context)" :key="line">{{ line }}</p>
       </div>
       <ModelSummaryCard
-:summary="modelSummary" compact display="context"
+:summary="modelSummary" compact display="context" :titled="!actionsInMenu"
         :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
         :development-run="runRole === 'Development'"
         :can-edit-selection="Boolean(detail.run.workflow_id && detail.run.project_id)" @edit-selection="openWorkflow" />
@@ -144,6 +132,9 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
             </div>
           </section>
         </template>
+        <details class="run-provenance" :open="route.query.view === 'provenance' || undefined">
+        <summary>Provenance</summary>
+        <slot name="provenance" />
         <dl>
           <dt>Executed</dt><dd :title="detail.run.executed_at">{{ formatTimestamp(detail.run.executed_at) }}</dd>
           <dt>Recorded run name</dt><dd>{{ detail.run.name }}</dd>
@@ -182,6 +173,7 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
           </template>
           <p v-else>Not recorded for this run. The current server environment is not substituted.</p>
         </section>
+        </details>
         <p v-if="definitionError" role="status">{{ definitionError }}</p>
         <p v-if="applicationError" role="status">{{ applicationError }}</p>
         <section v-if="evidenceGaps.length" class="evidence-gaps" aria-label="Incomplete durable evidence">
@@ -320,6 +312,21 @@ v-else-if="nodeOutput && selectedDefinition && (!validationRows.length || select
         </div>
       </section>
       </template>
+      <details class="run-name-editor">
+        <summary>Rename run</summary>
+        <label class="sr-only" for="retained-run-name">Run name</label>
+        <input
+          id="retained-run-name"
+          v-model="runNameDraft"
+          class="run-detail__name"
+          aria-label="Run name"
+          maxlength="255"
+          :disabled="runNameSaving"
+          @blur="saveRunName"
+          @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+        />
+        <p v-if="runNameError" role="alert">{{ runNameError }}</p>
+      </details>
     </template>
   </section>
 </template>
@@ -428,7 +435,12 @@ const applicationAdvisorAvailable = computed(() => appMode.value !== 'local' &&
   appConfig.value?.advisorContextPolicy !== 'receipt' &&
   (isFeatureEnabled('sherpaAdvisor') || appConfig.value?.siteProfile === 'pro'));
 const emit = defineEmits<{ (event: 'renamed'): void }>();
-const props = defineProps<{ actionsTarget?: HTMLElement | null; primaryActionsTarget?: HTMLElement | null }>();
+const props = defineProps<{ actionsTarget?: HTMLElement | null; primaryActionsTarget?: HTMLElement | null;
+  /** The host lists this run's actions in its own Actions menu. */
+  actionsInMenu?: boolean }>();
+const runActionContext = computed(() => !loading.value && !error.value && detail.value
+  && detail.value.run.project_id === project.currentProjectId && project.currentProjectId != null
+  ? { surface: 'run' as const, projectId: project.currentProjectId, runId: detail.value.run.id } : null);
 const detail = ref<Detail | null>(null);
 const retainedSummaryAnchor = ref<InstanceType<typeof RetainedPopulationSummary> | null>(null);
 const producedArtifactUid = ref('');
@@ -856,14 +868,26 @@ const retainedIdentity = computed(() => {
     buildSha: typeof buildSha === 'string' && /^[a-f\d]{40}$/i.test(buildSha) ? buildSha : null,
   };
 });
+// Names the fitted model the way the design titles a run: targets, method and its size.
+const modelTitle = computed(() => {
+  const summary = modelSummary.value;
+  if (!summary?.model) return null;
+  const targets = [...new Set(summary.regression.map(item => item.target).filter(Boolean))];
+  const size = summary.model.settings.map(([, value]) => value).find(value => /latent variables?$|components?$/.test(value))
+    ?.replace(/ latent variables?$/, " LV");
+  const method = summary.model.method.replace(/ regression$/, "");
+  const target = targets.length > 2 ? `${targets.slice(0, 2).join(", ")} +${targets.length - 2}` : targets.join(", ");
+  return [target, [method, size].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+});
 const retainedHeader = computed(() => {
   const run = detail.value?.run;
   if (!run || !retainedIdentity.value) return undefined;
   const workflow = run.workflow_name && run.workflow_name !== (run.display_name || run.name) ? run.workflow_name : null;
   return {
-    title: run.display_name || run.name,
+    title: modelTitle.value || run.display_name || run.name,
     role: runRole.value,
-    identity: [workflow, run.status === "completed" ? "Completed" : run.status, formatTimestamp(run.executed_at)].filter(Boolean).join(" · "),
+    identity: [`Run #${run.id}`, modelTitle.value ? run.display_name || run.name : null, workflow,
+      run.status === "completed" ? "Completed" : run.status, formatTimestamp(run.executed_at)].filter(Boolean).join(" · "),
   };
 });
 defineExpose({ headerActions: headerMenuActions, retainedIdentity, retainedHeader });
@@ -1256,6 +1280,11 @@ onBeforeUnmount(() => { runRequests.dispose(); nodeRequests.dispose(); populatio
 <style scoped>
 .population-inspection { padding: .75rem; border: 1px solid var(--surface-border); border-radius: .5rem; }
 .run-detail { min-width: 0; container-type: inline-size; overflow-wrap: anywhere; }
+/* Record-keeping sits below the results, collapsed, as the run boards place it. */
+.run-provenance { margin-top: 1rem; padding: .75rem 1rem; border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface-card); }
+.run-provenance > summary { cursor: pointer; font-weight: 600; }
+.run-provenance[open] > summary { margin-bottom: .75rem; }
+.run-detail > .run-name-editor { margin-top: 1rem; }
 .run-name-editor { margin-block: .5rem; }
 .run-name-editor summary { cursor: pointer; color: var(--text-color-secondary); }
 .run-detail__identity { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; overflow-wrap: anywhere; }

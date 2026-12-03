@@ -18,8 +18,8 @@ type RetainedIdentity = { runId: number; projectId: number; workflowSha: string 
 function mountView(realTables = false, identity?: Ref<RetainedIdentity | null>) {
   return mount(ModelsContent, { global: { plugins: [PrimeVue], renderStubDefaultSlot: true,
     stubs: { WorkspaceHeader: true, WorkspaceContext: true, WorkspaceContextItem: identity ? false : true,
-      RunDetailContent: identity ? defineComponent({ setup(_props, { expose }) {
-        expose({ retainedIdentity: identity }); return () => h('div');
+      RunDetailContent: identity ? defineComponent({ setup(_props, { expose, slots }) {
+        expose({ retainedIdentity: identity }); return () => h('div', slots.provenance?.());
       } }) : true,
       BatchRunTab: true, EvidenceComparisonView: true, ComparisonPanel: true, QualificationApplications: true, QualificationPanel: true,
       SavedModelProjectTable: true, SavedModelQualification: true, ModelPromotionReview: true,
@@ -69,9 +69,10 @@ describe("Runs workspace", () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const { view } = inspectionContext(); await flushPromises();
     const items = view.findAll('.workspace-context-item');
-    expect(items).toHaveLength(2);
-    expect(items[0].text()).toContain('Run #42');
-    const item = items[1];
+    // Inspect keeps the run identity in its Provenance disclosure, not in a context strip.
+    expect(items).toHaveLength(1);
+    expect(items[0].attributes('aria-label')).toContain('Run #42');
+    const item = items[0];
     expect(item.text()).toContain(`Workflow SHA ${'a'.repeat(12)}`);
     expect(item.text()).toContain(`Build SHA ${recordedBuild.slice(0, 12)}`);
     expect(item.get('strong').attributes('title')).toBe(`Workflow SHA-256: ${'a'.repeat(64)}`);
@@ -84,16 +85,16 @@ describe("Runs workspace", () => {
   });
   it('hides stale context on route/project changes and when Inspect is left', async () => {
     const { view, identity } = inspectionContext(); await flushPromises();
-    expect(view.findAll('.workspace-context-item')).toHaveLength(2);
-    m.query.project = '2'; await flushPromises();
     expect(view.findAll('.workspace-context-item')).toHaveLength(1);
+    m.query.project = '2'; await flushPromises();
+    expect(view.findAll('.workspace-context-item')).toHaveLength(0);
     m.query.project = '1'; await flushPromises();
     m.params.runId = '43'; await flushPromises();
-    expect(view.findAll('.workspace-context-item')).toHaveLength(1);
+    expect(view.findAll('.workspace-context-item')).toHaveLength(0);
     identity.value = { runId: 43, projectId: 1, workflowSha: 'b'.repeat(64), buildSha: recordedBuild };
-    await flushPromises(); expect(view.findAll('.workspace-context-item')).toHaveLength(2);
+    await flushPromises(); expect(view.findAll('.workspace-context-item')).toHaveLength(1);
     m.project.currentProjectId = 2; await flushPromises();
-    expect(view.findAll('.workspace-context-item')).toHaveLength(1);
+    expect(view.findAll('.workspace-context-item')).toHaveLength(0);
     m.project.currentProjectId = 1; delete m.params.runId; m.query.tab = 'run_history'; await flushPromises();
     expect(view.findAll('.workspace-context-item')).toHaveLength(1);
     view.unmount();
@@ -101,7 +102,7 @@ describe("Runs workspace", () => {
   it('shows missing recorded hashes without substitution and disables copy', async () => {
     const { view } = inspectionContext({ runId: 42, projectId: 1, workflowSha: null, buildSha: null });
     await flushPromises();
-    const item = view.findAll('.workspace-context-item')[1];
+    const item = view.findAll('.workspace-context-item')[0];
     expect(item.text()).toContain('Workflow SHA Not recorded');
     expect(item.text()).toContain('Build SHA Not recorded');
     expect(item.get('button').attributes('disabled')).toBeDefined();

@@ -1,15 +1,10 @@
 <template>
   <section class="models-content">
-    <WorkspacePageHeader title="Runs" :actions="headerActionItems">
+    <WorkspacePageHeader
+      :title="inspectedHeader?.title || 'Runs'" :role="inspectedHeader?.role" :identity="inspectedHeader?.identity"
+      :actions="headerActionItems">
       <template v-if="activeTab === TAB_INSPECT" #primary>
         <div ref="inspectPrimaryActionsTarget" />
-      </template>
-      <template #secondary>
-      <span v-show="activeTab === TAB_INSPECT" ref="inspectActionsTarget" />
-      <Button
-        :label="activeTab === TAB_MODELS ? 'Copy model metadata' : 'Export'" :icon="activeTab === TAB_MODELS ? 'pi pi-copy' : 'pi pi-download'" class="p-button-text p-button-sm"
-        :title="activeTab === TAB_MODELS ? selectedModel ? 'Copy metadata as text; use Project export to transfer the fitted model.' : 'Select a model to copy its metadata.' : undefined"
-        :disabled="!canExportActiveTab" @click="exportActiveTab" />
       </template>
     </WorkspacePageHeader>
 
@@ -24,23 +19,8 @@
     </WorkspaceState>
 
     <template v-else>
-      <WorkspaceContext label="Runs context">
+      <WorkspaceContext v-if="activeTab !== TAB_INSPECT" label="Runs context">
         <WorkspaceContextItem :label="activeSubtabLabel" :value="activeSubtabValue">{{ activeSubtabDetail }}</WorkspaceContextItem>
-        <WorkspaceContextItem
-          v-if="inspectedIdentity"
-          label="Run identity"
-          :value="`Workflow SHA ${inspectedIdentity.workflowSha?.slice(0, 12) || 'Not recorded'}`"
-          :detail="`Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}`"
-          :aria-label="`Run #${inspectedIdentity.runId}; Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}; Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`"
-        >
-          <span class="run-identity-build">
-            <span :title="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`" :aria-label="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`">Build SHA {{ inspectedIdentity.buildSha?.slice(0, 12) || 'Not recorded' }}</span>
-            <Button
-              icon="pi pi-copy" class="p-button-text p-button-sm" title="Copy run identity"
-              :aria-label="`Copy run identity for Run #${inspectedIdentity.runId}`"
-              :disabled="!inspectedIdentity.workflowSha && !inspectedIdentity.buildSha" @click="copyRunIdentity" />
-          </span>
-        </WorkspaceContextItem>
       </WorkspaceContext>
       <label class="runs-section-picker">
         Runs section
@@ -203,7 +183,25 @@
         </TabPanel>
 
         <TabPanel header="Inspect">
-          <RunDetailContent v-if="activeTab === TAB_INSPECT && route.params?.runId" ref="inspectContent" :actions-target="inspectActionsTarget" :primary-actions-target="inspectPrimaryActionsTarget" @renamed="refreshRuns" />
+          <RunDetailContent v-if="activeTab === TAB_INSPECT && route.params?.runId" ref="inspectContent" actions-in-menu :primary-actions-target="inspectPrimaryActionsTarget" @renamed="refreshRuns">
+            <template #provenance>
+            <WorkspaceContextItem
+              v-if="inspectedIdentity"
+              label="Run identity"
+              :value="`Workflow SHA ${inspectedIdentity.workflowSha?.slice(0, 12) || 'Not recorded'}`"
+              :detail="`Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}`"
+              :aria-label="`Run #${inspectedIdentity.runId}; Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}; Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`"
+            >
+              <span class="run-identity-build">
+                <span :title="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`" :aria-label="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`">Build SHA {{ inspectedIdentity.buildSha?.slice(0, 12) || 'Not recorded' }}</span>
+                <Button
+                  icon="pi pi-copy" class="p-button-text p-button-sm" title="Copy run identity"
+                  :aria-label="`Copy run identity for Run #${inspectedIdentity.runId}`"
+                  :disabled="!inspectedIdentity.workflowSha && !inspectedIdentity.buildSha" @click="copyRunIdentity" />
+              </span>
+            </WorkspaceContextItem>
+            </template>
+          </RunDetailContent>
           <WorkspaceState v-else-if="latestInspectionLoading" kind="loading" variant="page" message="Opening the latest run…" />
           <WorkspaceState v-else :kind="latestInspectionError ? 'error' : 'empty'" variant="page" :message="latestInspectionError || 'Choose a run in History.'">
             <Button label="Open History" icon="pi pi-arrow-left" class="p-button-text" @click="activeTabId = 'run_history'" />
@@ -631,7 +629,6 @@ watch(
   { immediate: true },
 );
 const inspectPrimaryActionsTarget = ref<HTMLElement | null>(null);
-const inspectActionsTarget = ref<HTMLElement | null>(null);
 const inspectContent = ref<InstanceType<typeof RunDetailContent> | null>(null);
 const inspectedIdentity = computed(() => {
   const identity = inspectContent.value?.retainedIdentity;
@@ -641,6 +638,7 @@ const inspectedIdentity = computed(() => {
     && (route.query.project == null || Number(route.query.project) === projectStore.currentProjectId)
     ? identity : null;
 });
+const inspectedHeader = computed(() => activeTab.value === TAB_INSPECT && inspectedIdentity.value ? inspectContent.value?.retainedHeader : undefined);
 async function copyRunIdentity() {
   const identity = inspectedIdentity.value;
   if (!identity || (!identity.workflowSha && !identity.buildSha)) return;

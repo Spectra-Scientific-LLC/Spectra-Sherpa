@@ -138,13 +138,11 @@ test("Inspect opens its exact fitted model under Models without promoting it @sm
   const header = page.locator('.workspace-header');
   await expect(inspect.getByRole("button", { name: "Review for promotion", exact: true })).toHaveCount(0);
   await expect(inspect.getByRole("button", { name: "Open model", exact: true })).toHaveCount(0);
-  await expect(header.getByRole('button', { name: 'Back to Runs', exact: true })).toBeVisible();
-  await expect(header.getByRole('button', { name: /^Workflow/ })).toBeVisible();
-  await expect(header.getByRole('button', { name: 'Report', exact: true })).toBeVisible();
-  await expect(header.getByRole('button', { name: 'Open Deploy', exact: true })).toBeVisible();
-  const exportBox = await header.getByRole('button', { name: 'Export', exact: true }).boundingBox();
-  const modelBox = await header.getByRole('button', { name: 'Open model', exact: true }).boundingBox();
-  expect(Math.abs(modelBox!.y + modelBox!.height / 2 - exportBox!.y - exportBox!.height / 2)).toBeLessThanOrEqual(1);
+  // The run's actions sit in the header Actions menu (design: Actions ▾ plus one primary).
+  await header.getByRole('button', { name: 'Actions', exact: true }).click();
+  for (const name of ['History', 'Workflow', 'Report', 'Open Deploy', 'Open model', 'Export'])
+    await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(inspect.locator('.plotly-canvas .main-svg').first()).toBeVisible();
   const panels = inspect.locator('.p-panel');
   expect(await panels.evaluateAll(elements => new Set(elements.map(element => element.getBoundingClientRect().left)).size)).toBe(1);
