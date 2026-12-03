@@ -884,7 +884,7 @@ describe("Persistent run inspection", () => {
     wrapper.unmount();
   });
   it.each(['', '&view=Validation', '&node=source&view=Results'])(
-    'opens retained evaluation evidence by default, preserving explicit node links: %s', async (selection) => {
+    'opens on Summary, preselecting retained evaluation evidence and preserving explicit node links: %s', async (selection) => {
       get.mockImplementation(async (url: string) => {
         if (url.endsWith('/evidence')) return { data: {
           ...structuredClone(fixture), node_statuses: { source: 'completed', model: 'completed', evaluation: 'completed' },
@@ -906,7 +906,9 @@ describe("Persistent run inspection", () => {
       const { wrapper, router } = await open('?project=1' + selection);
       expect(router.currentRoute.value.query.node).toBe(selection.includes('node=source') ? 'source' : 'evaluation');
       expect(wrapper.find('.inspection').exists()).toBe(true);
-      if (!selection || selection.includes('Validation')) {
+      // With no view named, the run opens on its Summary board; the step is still preselected.
+      if (!selection) expect(wrapper.find('.summary').exists()).toBe(true);
+      if (selection.includes('Validation')) {
         expect(wrapper.text()).toContain('4.5');
         expect(wrapper.text()).not.toContain('No scientific output was retained');
       }

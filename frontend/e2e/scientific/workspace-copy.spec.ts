@@ -143,6 +143,9 @@ test("Inspect opens its exact fitted model under Models without promoting it @sm
   for (const name of ['History', 'Workflow', 'Report', 'Open Deploy', 'Open model', 'Export'])
     await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
+  // Inspect opens on the run's Summary board; the step results are one click away.
+  await expect(inspect.getByRole('button', { name: 'Summary', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await inspect.getByRole('button', { name: 'Results', exact: true }).click();
   await expect(inspect.locator('.plotly-canvas .main-svg').first()).toBeVisible();
   const panels = inspect.locator('.p-panel');
   expect(await panels.evaluateAll(elements => new Set(elements.map(element => element.getBoundingClientRect().left)).size)).toBe(1);
@@ -152,7 +155,8 @@ test("Inspect opens its exact fitted model under Models without promoting it @sm
   await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await expect(inspect.getByRole('button', { name: 'Validation', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await inspect.getByRole('button', { name: 'Summary', exact: true }).click();
-  await expect(inspect.getByRole('button', { name: 'Summary', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(inspect.getByRole('button', { name: 'Summary', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await page.setViewportSize({ width: 700, height: 1000 });
   await header.getByRole('button', { name: 'Actions', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Open model', exact: true }).click();
