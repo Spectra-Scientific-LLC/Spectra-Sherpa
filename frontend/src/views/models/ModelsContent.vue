@@ -888,7 +888,9 @@ const selectedRows = computed({
 });
 
 const canSaveRun = computed(
-  () => workflowStore.workflowId != null && workflowStore.lastExecutionResults != null && workflowStore.restoredRunId != null && !workflowStore.isExecuting && !workflowStore.isWorkflowStale,
+  () => workflowStore.workflowId != null && workflowStore.lastExecutionResults != null &&
+    workflowStore.restoredRunId != null && !workflowStore.isExecuting &&
+    !workflowStore.isWorkflowStale && !workflowStore.restoredDefinitionUnverified,
 );
 
 const selectedArtifactUidList = computed(() => [...selectedArtifactUids.value]);

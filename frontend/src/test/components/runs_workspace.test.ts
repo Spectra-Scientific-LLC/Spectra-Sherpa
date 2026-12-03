@@ -2,14 +2,14 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, reactive, ref, type Ref } from "vue";
 import PrimeVue from "primevue/config";
-const m = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), toast: vi.fn(), mode: "local", auth: null as any, push: vi.fn(), replace: vi.fn(), params: {} as Record<string, string>, query: {} as Record<string, string>, runs: null as any, project: null as any }));
+const m = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), toast: vi.fn(), mode: "local", auth: null as any, push: vi.fn(), replace: vi.fn(), params: {} as Record<string, string>, query: {} as Record<string, string>, runs: null as any, project: null as any, workflow: null as any }));
 vi.mock("@/api/client", () => ({ default: { get: m.get, patch: m.patch } }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: m.push, replace: m.replace }), useRoute: () => ({ query: m.query, params: m.params }), RouterLink: { props: ['to'], template: "<a :href=\"to\"><slot /></a>" } }));
 vi.mock("primevue/usetoast", () => ({ useToast: () => ({ add: m.toast }) }));
 vi.mock("@/stores/project", () => ({ useProjectStore: () => m.project }));
 vi.mock("@/stores/runs", () => ({ useRunsStore: () => m.runs }));
 vi.mock("@/stores/auth", () => ({ useAuthStore: () => m.auth }));
-vi.mock("@/stores/workflow", () => ({ useWorkflowStore: () => ({ workflowId: null, nodes: [], edges: [] }) }));
+vi.mock("@/stores/workflow", () => ({ useWorkflowStore: () => m.workflow }));
 vi.mock("@/stores/advisor", () => ({ useAdvisorStore: () => ({ switchScope: vi.fn() }) }));
 vi.mock("@/composables/useAppConfig", () => ({ useAppConfig: () => ({ config: ref({}), appMode: ref(m.mode), isCapabilityDisabled: () => false }) }));
 vi.mock("@/composables/useDemoMode", () => ({ useDemoMode: () => ({ isDemoMode: ref(false) }) }));
@@ -31,12 +31,29 @@ describe("Runs workspace", () => {
   beforeEach(() => {
     vi.clearAllMocks(); localStorage.clear(); m.query = {}; m.params = {}; m.mode = "local";
     m.auth = reactive({ user: { id: 1 }, sessionRevision: 0 });
+    m.workflow = reactive({ workflowId: null, nodes: [], edges: [], lastExecutionResults: null,
+      restoredRunId: null, isExecuting: false, isWorkflowStale: false, restoredDefinitionUnverified: false });
     m.project = { ensureProjectForBrowserTab: vi.fn(), exportingProjectIds: [], currentProjectId: 1, currentProject: { id: 1, name: "Corn" } };
     m.runs = { runs: [], total: 0, selectedRunIds: new Set(), selectedCount: 0, runsLoading: false, comparison: null, loadError: null,
       fetchProjectRuns: vi.fn(), clearSelection: vi.fn(), resetProjectScope: vi.fn(),
       compareCandidates: [], compareCandidatesTotal: 0, compareCandidatesLoading: false, compareCandidatesError: null,
       fetchCompareCandidates: vi.fn() };
     m.get.mockImplementation(async (path: string) => ({ data: path === "/deploy/capabilities" ? { privateBatchUpload: true } : path === "/runs" ? { runs: [], total: 0 } : [] }));
+  });
+  it("prompts to name a run only when its workflow definition is verified", async () => {
+    const view = mountView();
+    await flushPromises();
+    const dialog = () => view.get('[header="Save Execution Run"]');
+    Object.assign(m.workflow, { workflowId: 12, restoredRunId: 42,
+      lastExecutionResults: { historical: true }, restoredDefinitionUnverified: true });
+    await flushPromises();
+    expect(dialog().attributes("visible")).toBe("false");
+
+    Object.assign(m.workflow, { restoredRunId: 43,
+      lastExecutionResults: { current: true }, restoredDefinitionUnverified: false });
+    await flushPromises();
+    expect(dialog().attributes("visible")).toBe("true");
+    view.unmount();
   });
   it('names a model by its cross-validated statistic, read from the stored metric key', async () => {
     m.query.tab = 'artifacts';

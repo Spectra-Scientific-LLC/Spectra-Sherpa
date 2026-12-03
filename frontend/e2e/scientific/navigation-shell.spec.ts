@@ -293,9 +293,10 @@ test("checking a saved run and leaving Workflow does not edit its definition", a
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation" });
   await sidebar.getByRole("link", { name: "Runs", exact: true }).click();
   await expect(page).toHaveURL(/\/runs/);
-  await page.goto(`/runs/${result.run_id}?project=${dataset.project.id}&section=inspect&view=summary`);
+  await page.goto(`/runs/${result.run_id}?project=${dataset.project.id}&section=inspect`);
   await expect(sidebar.getByRole("link", { name: "Results", exact: true })).toHaveCount(0);
   const views = page.getByRole("navigation", { name: "Run views" });
+  await expect(views.getByRole("link", { name: "Results", exact: true })).toHaveAttribute("aria-current", "page");
   await views.getByRole("link", { name: "Steps", exact: true }).click();
   await expect(views.getByRole("link", { name: "Steps", exact: true })).toHaveAttribute("aria-current", "page");
   await page.getByRole("button", { name: /^View excluded observations from / }).click();

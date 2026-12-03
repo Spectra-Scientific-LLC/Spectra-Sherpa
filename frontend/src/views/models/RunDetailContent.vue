@@ -811,7 +811,10 @@ const runViews = computed(() => [
   { id: "outputs", label: "Outputs" },
   { id: "provenance", label: "Provenance" },
 ]);
-const activeRunView = computed(() => String(route.query.view ?? "summary").toLowerCase());
+const activeRunView = computed(() => {
+  const requested = typeof route.query.view === "string" ? route.query.view.toLowerCase() : undefined;
+  return runViews.value.some(view => view.id === requested) ? requested : tab.value.toLowerCase();
+});
 function runViewDestination(id: string) {
   const node = id === "predictions" ? preferredApplicationNode.value : id === "samples" ? heldOutSampleNode.value : route.query.node;
   return { path: route.path, query: { ...route.query, tab: undefined, section: "inspect", view: id, node,
