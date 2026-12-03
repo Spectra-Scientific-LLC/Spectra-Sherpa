@@ -113,7 +113,7 @@ test("Dashboard, Data and Runs preserve workspace flow", async ({ page }) => {
   await runs.getByRole("tab", { name: "History", exact: true }).click();
   await runs.getByRole('row').filter({ hasText: run.name }).getByRole('checkbox').check();
   await runs.getByRole('row').filter({ hasText: secondRun.name }).getByRole('checkbox').check();
-  await runs.getByRole('button', { name: 'Compare (2)', exact: true }).click();
+  await page.locator('.workspace-page-header').getByRole('button', { name: 'Compare 2 runs', exact: true }).click();
   await expect(runs.getByRole('tab', { name: 'Compare', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(runs.locator('.comparison-matrix')).toBeVisible();
   await expect(runs.getByText('Result pairing', { exact: true })).toHaveCount(0);

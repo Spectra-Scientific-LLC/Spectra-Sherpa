@@ -1,25 +1,5 @@
 <template>
   <section aria-label="Scientific comparison" class="scientific-comparison">
-    <Panel header="Summary" toggleable>
-    <p v-for="statement in pairedPopulationStatements" :key="statement" class="population-summary">{{ statement }}</p>
-    <div class="populations">
-      <article v-for="(item, index) in evidence.items" :key="`${item.reference.provider}:${item.reference.id}`">
-        <h4>{{ itemLabel(index) }}</h4>
-        <details><summary>Evidence source</summary>{{ item.reference.kind }} {{ item.reference.id }} · {{ item.reference.provider }}</details>
-        <p>Response: {{ item.population.response || 'Not recorded' }} · Units: {{ item.population.units || 'Not recorded' }}</p>
-        <p v-if="item.population.verification !== 'verified'" class="limitation">Sample matching {{ item.population.verification === 'partial' ? 'is only partly verified' : 'has not been verified' }}.</p>
-        <details><summary>Sample counts and verification</summary>
-          <p>Development: {{ count(item.population.development_count) }} · Held-out: {{ count(item.population.held_out_count) }} · Excluded: {{ count(item.population.excluded_count) }}</p>
-          <p>Population verification: {{ item.population.verification }}</p>
-        </details>
-        <details v-if="item.dataset_use"><summary>Recorded dataset use</summary>
-          <p>{{ item.dataset_use.notice }}</p>
-          <p v-for="(usage, usageIndex) in item.dataset_use.populations" :key="usageIndex">{{ usage.basis }} · Results revealed: {{ usage.results_revealed === true ? 'Yes' : usage.results_revealed === false ? 'No' : 'Unknown' }} · Influenced development: {{ usage.influenced_development === true ? 'Yes' : usage.influenced_development === false ? 'No' : 'Unknown' }}</p>
-        </details>
-        <p v-for="limit in item.population.limitations" :key="limit" class="limitation">{{ limit }}</p>
-      </article>
-    </div>
-    </Panel>
     <Panel header="Results" toggleable>
     <p v-for="verdict in verdicts" :key="verdict" class="comparison-verdict" role="status">{{ verdict }}</p>
     <p v-if="missingRoles.length" class="muted">Unavailable: {{ missingRoles.map(role => labels[role].toLowerCase()).join(', ') }}.</p>
@@ -67,6 +47,26 @@
       </div>
       </Panel>
     </section>
+    </Panel>
+    <Panel header="Populations" toggleable>
+    <p v-for="statement in pairedPopulationStatements" :key="statement" class="population-summary">{{ statement }}</p>
+    <div class="populations">
+      <article v-for="(item, index) in evidence.items" :key="`${item.reference.provider}:${item.reference.id}`">
+        <h4>{{ itemLabel(index) }}</h4>
+        <details><summary>Evidence source</summary>{{ item.reference.kind }} {{ item.reference.id }} · {{ item.reference.provider }}</details>
+        <p>Response: {{ item.population.response || 'Not recorded' }} · Units: {{ item.population.units || 'Not recorded' }}</p>
+        <p v-if="item.population.verification !== 'verified'" class="limitation">Sample matching {{ item.population.verification === 'partial' ? 'is only partly verified' : 'has not been verified' }}.</p>
+        <details><summary>Sample counts and verification</summary>
+          <p>Development: {{ count(item.population.development_count) }} · Held-out: {{ count(item.population.held_out_count) }} · Excluded: {{ count(item.population.excluded_count) }}</p>
+          <p>Population verification: {{ item.population.verification }}</p>
+        </details>
+        <details v-if="item.dataset_use"><summary>Recorded dataset use</summary>
+          <p>{{ item.dataset_use.notice }}</p>
+          <p v-for="(usage, usageIndex) in item.dataset_use.populations" :key="usageIndex">{{ usage.basis }} · Results revealed: {{ usage.results_revealed === true ? 'Yes' : usage.results_revealed === false ? 'No' : 'Unknown' }} · Influenced development: {{ usage.influenced_development === true ? 'Yes' : usage.influenced_development === false ? 'No' : 'Unknown' }}</p>
+        </details>
+        <p v-for="limit in item.population.limitations" :key="limit" class="limitation">{{ limit }}</p>
+      </article>
+    </div>
     </Panel>
     <Panel header="Validation" toggleable :collapsed="true">
       <MethodHelp topic="comparison" label="Comparing results" context="Compare matching populations and evaluation roles. Missing evidence in one role does not invalidate another." />

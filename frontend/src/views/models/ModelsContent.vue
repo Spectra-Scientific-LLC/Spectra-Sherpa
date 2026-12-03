@@ -1,8 +1,8 @@
 <template>
   <section class="models-content">
     <WorkspacePageHeader
-      :title="inspectedHeader?.title || 'Runs'" :role="inspectedHeader?.role" :identity="inspectedHeader?.identity"
-      :actions="headerActionItems">
+      :title="inspectedHeader?.title || compareTitle || (activeTab === TAB_MODELS ? 'Models' : 'Runs')" :role="inspectedHeader?.role" :identity="inspectedHeader?.identity || runsIdentity || modelsIdentity"
+      :actions="headerActionItems" :primary="runsPrimary">
       <template v-if="activeTab === TAB_INSPECT" #primary>
         <div ref="inspectPrimaryActionsTarget" />
       </template>
@@ -19,7 +19,7 @@
     </WorkspaceState>
 
     <template v-else>
-      <WorkspaceContext v-if="activeTab !== TAB_INSPECT" label="Runs context">
+      <WorkspaceContext v-if="activeTab !== TAB_INSPECT && activeTab !== TAB_RUN_HISTORY && activeTab !== TAB_MODELS && !(activeTab === TAB_COMPARE && runsStore.comparison)" label="Runs context">
         <WorkspaceContextItem :label="activeSubtabLabel" :value="activeSubtabValue">{{ activeSubtabDetail }}</WorkspaceContextItem>
       </WorkspaceContext>
       <label class="runs-section-picker">
@@ -51,7 +51,7 @@
           <div v-else class="run-history-panel">
             <div class="run-history-toolbar">
               <div class="run-kind-filter">
-                <label for="run-kind-filter">Kind</label>
+                <label for="run-kind-filter">Role</label>
                 <Dropdown
                   id="run-kind-filter"
                   v-model="runKindFilter"
@@ -61,17 +61,10 @@
                   class="run-kind-dropdown"
                 />
               </div>
-              <span class="run-history-count">
+              <span v-if="filteredRuns.length !== runsStore.total" class="run-history-count">
                 {{ filteredRuns.length }} of {{ runsStore.total }} runs
               </span>
               <Button v-if="usedModelFilter" :label="`Using ${usedModelFilter}`" icon="pi pi-times" class="p-button-text" @click="clearModelFilter" />
-              <Button
-                :label="`Compare (${runsStore.selectedCount})`"
-                icon="pi pi-chart-bar"
-                :disabled="runsStore.selectedCount < 2 || runsStore.selectedCount > 10"
-                :loading="runsStore.comparisonLoading"
-                @click="handleCompareRuns"
-              />
               <Button
                 v-if="runsStore.selectedCount"
                 label="Download project with runs"
@@ -124,7 +117,7 @@
                 </template>
               </Column>
 
-              <Column field="run_kind" header="Kind" sortable style="width: 140px">
+              <Column field="run_kind" header="Role" sortable style="width: 140px">
                 <template #body="{ data }">
                   <Tag
                     :value="formatRunKind(data.run_kind)"
@@ -217,6 +210,7 @@
             :diff="runsStore.comparison.diff"
             :rankable-metrics="runsStore.comparison.rankable_metric_keys"
             :scientific-comparison="runsStore.comparison.scientific_comparison"
+            :show-toolbar="false"
             @back="activeTab = TAB_RUN_HISTORY"
           />
           <WorkspaceState v-else kind="empty" variant="page" message="Select 2–10 runs in History to compare.">
@@ -249,6 +243,7 @@
             />
           </div>
 
+          <div class="models-board">
           <div v-if="filteredModels.length" class="object-list">
             <div
               v-for="model in filteredModels"
@@ -305,13 +300,6 @@
                   class="p-button-sm p-button-text"
                   :disabled="makingApplication"
                   @click="toggleSelectedDeployReady"
-                />
-                <Button
-                  v-if="selectedModel.is_deploy_ready && selectedModel.workflow_version_id"
-                  label="Open Deploy"
-                  icon="pi pi-external-link"
-                  class="p-button-sm p-button-text"
-                  @click="openSelectedModelDeploy"
                 />
               </div>
             </header>
@@ -417,6 +405,7 @@
             />
             <MethodHelp v-else topic="qualification" label="Model qualification" />
           </section>
+          </div>
           </Panel>
           <Panel header="Saved Models" toggleable collapsed class="model-section">
             <SavedModelProjectTable
@@ -552,7 +541,7 @@ import LabelChips from "@/components/LabelChips.vue";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
 import ContextualActions from "@/components/ContextualActions.vue";
 import type { HostActionContext } from "@/extension-contract/v1";
-import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
+import WorkspacePageHeader, { type PagePrimaryAction } from "@/components/workspace/WorkspacePageHeader.vue";
 import RowActions from "@/components/RowActions.vue";
 import { runIdentityLabel } from "@/utils/runIdentityLabel";
 import { focusSection } from "@/lib/sherpaAttention";
@@ -638,6 +627,37 @@ const inspectedIdentity = computed(() => {
     && (route.query.project == null || Number(route.query.project) === projectStore.currentProjectId)
     ? identity : null;
 });
+// History's one decision is comparing the runs ticked below.
+const runsPrimary = computed<PagePrimaryAction | null>(() => activeTab.value === TAB_MODELS ? modelsPrimary.value : activeTab.value !== TAB_RUN_HISTORY ? null : {
+  label: runsStore.selectedCount >= 2 ? `Compare ${runsStore.selectedCount} runs` : "Compare runs",
+  icon: "pi pi-chart-bar",
+  title: runsStore.selectedCount > 10 ? "Choose at most 10 runs." : runsStore.selectedCount < 2 ? "Tick 2 to 10 runs to compare." : undefined,
+  disabled: runsStore.selectedCount < 2 || runsStore.selectedCount > 10,
+  loading: runsStore.comparisonLoading,
+  run: () => handleCompareRuns(),
+});
+// Models' one decision is applying the chosen application model in Deploy.
+const modelsPrimary = computed<PagePrimaryAction | null>(() => {
+  const model = selectedModel.value;
+  if (!model?.is_deploy_ready || !model.workflow_version_id) return null;
+  return { label: "Apply model", icon: "pi pi-send", title: "Open this application model in Deploy.", run: () => openSelectedModelDeploy() };
+});
+const modelsIdentity = computed(() => {
+  if (activeTab.value !== TAB_MODELS || !models.value.length) return undefined;
+  const ready = models.value.filter(model => model.is_deploy_ready).length;
+  return [`${models.value.length} saved`, ready ? `${ready} application${ready === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
+});
+// Compare names what is compared: the shared response and how many runs.
+const compareTitle = computed(() => {
+  const comparison = activeTab.value === TAB_COMPARE ? runsStore.comparison : null;
+  if (!comparison?.runs.length) return undefined;
+  const items = (comparison.scientific_comparison as { items?: Array<{ population?: { response?: string | null } }> } | null)?.items ?? [];
+  const responses = [...new Set(items.map(item => item.population?.response).filter((value): value is string => Boolean(value)))];
+  return [responses.length === 1 ? responses[0] : null, `${comparison.runs.length} runs`].filter(Boolean).join(" · ");
+});
+const runsIdentity = computed(() => activeTab.value !== TAB_RUN_HISTORY || !runsStore.total ? undefined
+  : [`${runsStore.total} run${runsStore.total === 1 ? "" : "s"}`,
+    models.value.length ? `${models.value.length} model${models.value.length === 1 ? "" : "s"}` : null].filter(Boolean).join(" · "));
 const inspectedHeader = computed(() => activeTab.value === TAB_INSPECT && inspectedIdentity.value ? inspectContent.value?.retainedHeader : undefined);
 async function copyRunIdentity() {
   const identity = inspectedIdentity.value;
@@ -655,6 +675,8 @@ async function copyRunIdentity() {
 }
 const headerActionItems = computed(() => [
   ...(activeTab.value === TAB_INSPECT ? inspectContent.value?.headerActions || [] : []),
+  ...(activeTab.value === TAB_COMPARE && runsStore.comparison
+    ? [{ label: "Change runs", icon: "pi pi-arrow-left", command: () => { activeTab.value = TAB_RUN_HISTORY; } }] : []),
   {
     label: activeTab.value === TAB_MODELS ? "Copy model metadata" : "Export",
     icon: activeTab.value === TAB_MODELS ? "pi pi-copy" : "pi pi-download",
@@ -1658,14 +1680,13 @@ async function promotionConfirmed(): Promise<void> {
 }
 
 function modelSubtitle(model: ModelSummary): string {
-  const parts: string[] = [model.model_type, `${model.n_features} feat`];
-  if (model.n_components != null) {
-    parts.push(`${model.n_components} LV`);
-  }
+  // Method, size and result first; node and workflow IDs stay in the model's record.
+  const parts: string[] = [String(model.model_type ?? "model").toUpperCase()];
+  if (model.n_components != null) parts.push(`${model.n_components} LV`);
+  if (typeof model.n_features === "number") parts.push(`${model.n_features.toLocaleString()} features`);
   const metric = modelMetricSummary(model.metrics ?? null);
   if (metric) parts.push(metric);
-  if (model.node_id) parts.push(`node ${model.node_id}`);
-  if (model.workflow_id != null) parts.push(`wf #${model.workflow_id}`);
+  if (model.source_run_id != null) parts.push(`from Run #${model.source_run_id}`);
   return parts.join(" · ");
 }
 
@@ -2151,7 +2172,7 @@ function statusSeverity(status: string): "success" | "danger" | "warning" | "inf
 function formatRunKind(kind: string | null | undefined): string {
   switch (kind) {
     case "training":
-      return "Training";
+      return "Development";
     case "batch_inference":
       return "Batch";
     case "data":
@@ -2515,6 +2536,12 @@ function safeFilename(value: string): string {
 }
 
 .run-kind-filter label,
+/* Run names read as links, as in the History board, not as outlined buttons. */
+.run-name-cell :deep(.p-button-link) { border: 0; padding: 0; background: none; font-weight: 600; text-align: left; }
+/* Models list beside the chosen model's detail, as the Models board lays them out. */
+.models-board { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+.models-board > .object-list, .models-board > .object-empty { flex: 1 1 20rem; min-width: 0; max-width: 100%; }
+.models-board > #selected-model-detail { flex: 999 1 32rem; min-width: 0; margin-top: 0; }
 .run-history-count {
   color: var(--text-color-secondary);
   font-size: 0.8125rem;

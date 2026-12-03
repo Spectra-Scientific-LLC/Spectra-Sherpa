@@ -21,7 +21,7 @@
     <template v-else>
       <section v-if="runs.length === 2" class="comparison-candidates" aria-label="Compared runs">
         <article v-for="(run, index) in runs" :key="run.id">
-          <span class="candidate-letter">{{ index === 0 ? "A" : "B" }}</span>
+          <span class="candidate-letter">{{ index + 1 }}</span>
           <RouterLink :to="{ path: `/runs/${run.id}`, query: { project: run.project_id, section: 'inspect' } }">
             {{ runIdentityLabel(run) }}
           </RouterLink>

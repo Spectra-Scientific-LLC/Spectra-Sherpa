@@ -96,7 +96,8 @@ describe("Runs workspace", () => {
     m.project.currentProjectId = 2; await flushPromises();
     expect(view.findAll('.workspace-context-item')).toHaveLength(0);
     m.project.currentProjectId = 1; delete m.params.runId; m.query.tab = 'run_history'; await flushPromises();
-    expect(view.findAll('.workspace-context-item')).toHaveLength(1);
+    // History states its run count in the header identity line, so it has no context strip.
+    expect(view.findAll('.workspace-context-item')).toHaveLength(0);
     view.unmount();
   });
   it('shows missing recorded hashes without substitution and disables copy', async () => {
@@ -266,7 +267,8 @@ describe("Runs workspace", () => {
     expect(tabs.map(t => t.text())).toEqual(["History", "Inspect", "Compare", "Models", "Batch"]);
     expect(tabs[3].attributes("aria-selected")).toBe("true");
     expect(view.find('[label="Refresh"]').exists()).toBe(false);
-    expect(view.find('workspace-context-item-stub').attributes("label")).toBe("Models");
+    // Models names itself in the page header, so it carries no context strip.
+    expect(view.find('workspace-context-item-stub').exists()).toBe(false);
     view.unmount();
   });
   it("keeps History reachable when artifact loading fails", async () => {
