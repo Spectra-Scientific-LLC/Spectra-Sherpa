@@ -94,4 +94,7 @@ defineExpose({ focusPrimary: () => {
   color: var(--ss-accent);
 }
 .workspace-page-identity { margin: .25rem 0 0; color: var(--text-color-secondary); }
+/* The page's one filled action sits at the right end, after Actions and any companion button. */
+.workspace-page-header :deep(.responsive-header-actions__primary) { order: 3; }
+.workspace-page-header :deep(.responsive-header-actions__after) { order: 2; }
 </style>

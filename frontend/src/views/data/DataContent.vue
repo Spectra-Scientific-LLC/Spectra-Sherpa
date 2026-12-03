@@ -182,7 +182,7 @@
                     @click.stop
                     @update:model-value="toggleRefDataset(ds)"
                   />
-                  <span class="ref-ds-label">{{ ds.label }}</span>
+                  <span class="ref-ds-label">{{ ds.label }}<small v-if="referenceDatasetSummary(ds)" class="ref-ds-meta">{{ referenceDatasetSummary(ds) }}</small></span>
                 </div>
               </Panel>
 
@@ -221,7 +221,7 @@
                     @click.stop
                     @update:model-value="toggleRefDataset(ds)"
                   />
-                  <span class="ref-ds-label">{{ ds.label }}</span>
+                  <span class="ref-ds-label">{{ ds.label }}<small v-if="referenceDatasetSummary(ds)" class="ref-ds-meta">{{ referenceDatasetSummary(ds) }}</small></span>
                 </div>
               </Panel>
 
@@ -260,7 +260,7 @@
                     @click.stop
                     @update:model-value="toggleRefDataset(ds)"
                   />
-                  <span class="ref-ds-label">{{ ds.label }}</span>
+                  <span class="ref-ds-label">{{ ds.label }}<small v-if="referenceDatasetSummary(ds)" class="ref-ds-meta">{{ referenceDatasetSummary(ds) }}</small></span>
                 </div>
               </Panel>
 
@@ -2727,9 +2727,19 @@ let libraryImportPollTimer: ReturnType<typeof window.setInterval> | null = null;
 const selectedRefDatasets = reactive(new Set<string>());
 const previewRefKey = ref<string | null>(null);
 const refOverrides = reactive<Record<string, PreparedDataOverrides>>({});
-const builtinCollapsed = ref(true);
+const builtinCollapsed = ref(false);
 const registeredCollapsed = ref(true);
-const syntheticCollapsed = ref(true);
+// Each example dataset says what it is at a glance: technique, size and responses.
+function referenceDatasetSummary(ds: { technique?: string | null; is_spectra?: boolean | null; file_count?: number | null; files?: unknown[] | null; target_fields?: string[] | null; target_type?: string | null }): string {
+  const count = ds.file_count ?? (Array.isArray(ds.files) && ds.files.length > 1 ? ds.files.length : null);
+  const targets = ds.target_fields?.length ?? 0;
+  return [
+    ds.technique || null,
+    count ? `${count} files` : null,
+    targets ? `${targets} ${ds.target_type === "categorical" ? "label" : ds.target_type === "continuous" ? "continuous target" : "target"}${targets === 1 ? "" : "s"}` : null,
+  ].filter(Boolean).join(" · ");
+}
+const syntheticCollapsed = ref(false);
 const sklearnCollapsed = ref(true);
 const legacyCollapsed = ref(true);
 const importing = ref(false);
@@ -2996,9 +3006,9 @@ function applyDataDraft(raw: unknown): void {
         typeof importDraft.preview_key === "string" ? importDraft.preview_key : null;
       replaceReactiveRecord(refOverrides, importDraft.overrides);
       importDatasetName.value = stringOrEmpty(importDraft.dataset_name);
-      builtinCollapsed.value = importDraft.collapsed?.builtin ?? true;
+      builtinCollapsed.value = importDraft.collapsed?.builtin ?? false;
       registeredCollapsed.value = importDraft.collapsed?.registered ?? true;
-      syntheticCollapsed.value = importDraft.collapsed?.synthetic ?? true;
+      syntheticCollapsed.value = importDraft.collapsed?.synthetic ?? false;
       sklearnCollapsed.value = importDraft.collapsed?.sklearn ?? true;
     }
 
@@ -8254,6 +8264,7 @@ function formatDate(dateStr: string): string {
   border-radius: 0 3px 3px 0;
 }
 
+.ref-ds-meta { display: block; font-size: .75rem; font-weight: 400; color: var(--text-color-secondary); }
 .ref-ds-label {
   font-size: 0.85rem;
   color: var(--ss-text-strong);
