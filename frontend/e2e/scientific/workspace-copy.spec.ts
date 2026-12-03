@@ -85,7 +85,7 @@ test("workspace sections keep actions and context without duplicate introduction
     }
   }
   await page.goto("/runs?tab=batch");
-  await expect(page.getByRole("heading", { name: "Batch", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Batch", exact: true })).toHaveCount(1); // the page title only
   await expect(page.getByRole("radio", { name: "Apply trained model — no refit" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Run workflow — train/evaluate" })).toBeVisible();
   await page.goto("/runs?tab=inspect");

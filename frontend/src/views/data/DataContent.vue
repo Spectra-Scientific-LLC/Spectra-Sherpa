@@ -16,13 +16,13 @@
 
     <fieldset v-if="isImportSection" class="import-source">
       <legend>Import from</legend>
-      <label>
-        <input name="import-source" type="radio" :checked="activeTab === TAB_UPLOAD" @change="activeTabId = 'upload'" />
-        Your computer
+      <label :class="{ selected: activeTab === TAB_UPLOAD }">
+        <span><input name="import-source" type="radio" aria-label="Your computer" :checked="activeTab === TAB_UPLOAD" @change="activeTabId = 'upload'" /> Your computer</span>
+        <small>Files, a ZIP or a folder · CSV, SPC, JCAMP, XLSX</small>
       </label>
-      <label>
-        <input name="import-source" type="radio" :checked="activeTab === TAB_LIBRARY" @change="activeTabId = 'library'" />
-        Spectral library
+      <label :class="{ selected: activeTab === TAB_LIBRARY }">
+        <span><input name="import-source" type="radio" aria-label="Spectral library" :checked="activeTab === TAB_LIBRARY" @change="activeTabId = 'library'" /> Spectral library</span>
+        <small>NIST and HITRAN reference spectra</small>
       </label>
     </fieldset>
 
@@ -8818,9 +8818,13 @@ function formatDate(dateStr: string): string {
   }
 }
 .my-dataset-files-heading { margin: 1.5rem 0 .5rem; font-size: 1rem; font-weight: 600; }
-.import-source { display: flex; flex-wrap: wrap; gap: .5rem 1rem; min-width: 0; margin: .5rem 0; padding: .25rem 0; border: 0; }
-.import-source legend { padding: 0; font-weight: 600; }
-.import-source label { display: inline-flex; align-items: center; gap: .35rem; }
+/* Import sources as cards, each saying what it brings in, as the Load board draws them. */
+.import-source { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .65rem; min-width: 0; margin: .5rem 0 1rem; padding: 0; border: 0; }
+.import-source legend { padding: 0 0 .4rem; font-weight: 600; }
+.import-source label { display: grid; gap: .25rem; padding: .8rem .9rem; border: 1px solid var(--surface-border); border-radius: 10px; background: var(--surface-card); cursor: pointer; }
+.import-source label.selected { border: 2px solid var(--ss-accent); background: var(--ss-accent-faint); }
+.import-source label > span { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; }
+.import-source label small { color: var(--text-color-secondary); font-size: .78rem; }
 .import-source input { accent-color: var(--ss-action); }
 .data-overview-card { padding: 1rem; margin-block: 1rem; background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: .65rem; }
 .data-overview-card h2 { font-size: 1rem; margin: 0; }

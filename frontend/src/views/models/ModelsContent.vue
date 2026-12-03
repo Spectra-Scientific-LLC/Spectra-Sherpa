@@ -1,7 +1,7 @@
 <template>
   <section class="models-content">
     <WorkspacePageHeader
-      :title="inspectedHeader?.title || compareTitle || (activeTab === TAB_MODELS ? 'Models' : 'Runs')" :role="inspectedHeader?.role" :identity="inspectedHeader?.identity || runsIdentity || modelsIdentity"
+      :title="inspectedHeader?.title || compareTitle || (activeTab === TAB_MODELS ? 'Models' : activeTab === TAB_BATCH ? 'Batch' : 'Runs')" :role="inspectedHeader?.role" :identity="inspectedHeader?.identity || runsIdentity || modelsIdentity || (activeTab === TAB_BATCH ? batchTab?.summary : undefined)"
       :actions="headerActionItems" :primary="runsPrimary">
       <template v-if="activeTab === TAB_INSPECT" #primary>
         <div ref="inspectPrimaryActionsTarget" />
@@ -19,7 +19,7 @@
     </WorkspaceState>
 
     <template v-else>
-      <WorkspaceContext v-if="activeTab !== TAB_INSPECT && activeTab !== TAB_RUN_HISTORY && activeTab !== TAB_MODELS && !(activeTab === TAB_COMPARE && runsStore.comparison)" label="Runs context">
+      <WorkspaceContext v-if="activeTab !== TAB_INSPECT && activeTab !== TAB_RUN_HISTORY && activeTab !== TAB_MODELS && activeTab !== TAB_BATCH && !(activeTab === TAB_COMPARE && runsStore.comparison)" label="Runs context">
         <WorkspaceContextItem :label="activeSubtabLabel" :value="activeSubtabValue">{{ activeSubtabDetail }}</WorkspaceContextItem>
       </WorkspaceContext>
       <label class="runs-section-picker">
@@ -425,6 +425,7 @@
 
         <TabPanel header="Batch">
           <BatchRunTab
+            ref="batchTab"
             :artifacts="models"
             @completed="handleBatchCompleted"
           />
@@ -628,7 +629,9 @@ const inspectedIdentity = computed(() => {
     ? identity : null;
 });
 // History's one decision is comparing the runs ticked below.
-const runsPrimary = computed<PagePrimaryAction | null>(() => activeTab.value === TAB_MODELS ? modelsPrimary.value : activeTab.value !== TAB_RUN_HISTORY ? null : {
+const batchTab = ref<InstanceType<typeof BatchRunTab> | null>(null);
+const runsPrimary = computed<PagePrimaryAction | null>(() => activeTab.value === TAB_BATCH ? batchTab.value?.primary ?? null
+  : activeTab.value === TAB_MODELS ? modelsPrimary.value : activeTab.value !== TAB_RUN_HISTORY ? null : {
   label: runsStore.selectedCount >= 2 ? `Compare ${runsStore.selectedCount} runs` : "Compare runs",
   icon: "pi pi-chart-bar",
   title: runsStore.selectedCount > 10 ? "Choose at most 10 runs." : runsStore.selectedCount < 2 ? "Tick 2 to 10 runs to compare." : undefined,

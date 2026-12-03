@@ -63,7 +63,6 @@
       </ul>
       <div class="batch-actions">
         <Button label="Check compatibility" class="p-button-text p-button-sm" :loading="checking" :disabled="!canCheck" @click="checkCompatibility" />
-        <Button label="Run selected combinations" class="p-button-sm" icon="pi pi-play" :loading="submitting" :disabled="!canSubmit" @click="handleSubmit" />
       </div>
       <p v-if="progress" role="status">{{ progress }}</p>
     </section>
@@ -71,7 +70,7 @@
       <h3>Saved batch results</h3>
       <p v-if="!batchReview.scores.length" role="status">{{ batchReview.note }}</p>
       <ul>
-        <li v-for="run in batchRunsWithScores" :key="run.run_id">
+        <li v-for="(run, rank) in batchRunsWithScores" :key="run.run_id" :class="{ 'batch-best': rank === 0 && run.rmse != null }">
           <RouterLink :to="{ path: `/runs/${run.run_id}`, query: { project: batchReview.projectId, section: 'inspect' } }">
             {{ run.label }} · Run #{{ run.run_id }}
           </RouterLink>
@@ -139,7 +138,9 @@ const batchReview = ref<{
 } | null>(null);
 const batchRunsWithScores = computed(() => {
   const scores = new Map(batchReview.value?.scores.map(row => [row.id, row.rmse]));
-  return batchReview.value?.runs.map(run => ({ ...run, rmse: scores.get(run.run_id) })) ?? [];
+  // Best first, as the batch board ranks variants; runs without a score follow.
+  return (batchReview.value?.runs.map(run => ({ ...run, rmse: scores.get(run.run_id) })) ?? [])
+    .sort((left, right) => (left.rmse ?? Number.POSITIVE_INFINITY) - (right.rmse ?? Number.POSITIVE_INFINITY));
 });
 const scoreScale = computed(() => Math.max(...(batchReview.value?.scores.map(row => row.rmse) ?? []), Number.EPSILON));
 const topThree = computed(() => {
@@ -319,6 +320,16 @@ async function reviewBatch(projectId: number, runs: VerificationResponse["result
     review.note = "Ranking requires matching cross-validation evidence.";
   }
 }
+// The page header runs the chosen combinations, as Batch's one filled action.
+const primary = computed(() => ({
+  label: selectedPairs.value.length > 1 ? `Run ${selectedPairs.value.length} combinations` : "Run selected combinations",
+  icon: "pi pi-play", disabled: !canSubmit.value, loading: submitting.value, run: handleSubmit,
+}));
+const summary = computed(() => [
+  mode.value === "apply_model" ? "Apply trained model — no refit" : "Run workflow — train/evaluate",
+  `${selectedPairs.value.length} combination${selectedPairs.value.length === 1 ? "" : "s"} selected`,
+].join(" · "));
+defineExpose({ primary, summary });
 </script>
 
 <style scoped>
@@ -332,6 +343,10 @@ input { accent-color: var(--primary-color); }
 small { display: block; color: var(--text-color-secondary); }
 .batch-combinations ul { list-style: none; padding: 0; }
 .batch-combinations li { padding: .6rem 0; border-bottom: 1px solid var(--surface-border); }
+/* Ranked like the batch board: a bar per variant, the best one emphasised. */
+.batch-combinations li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; }
+.batch-combinations li meter { flex: 1 1 12rem; height: .9rem; }
+.batch-combinations li.batch-best a { font-weight: 600; }
 .batch-error { color: var(--red-600, var(--ss-danger)); }
 .batch-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: .5rem 0; }
 .batch-hint { color: var(--text-color-secondary); }
