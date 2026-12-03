@@ -42,6 +42,19 @@
                   @click="selectSection(section.id)">
                   {{ section.label }}
                 </button>
+                <ul
+                  v-if="activeSections?.selected === section.id && activeSections.views?.length"
+                  class="nav-views" :aria-label="section.label + ' views'">
+                  <li v-for="view in activeSections.views" :key="view.id">
+                    <button
+                      type="button" class="nav-child nav-view"
+                      :class="{ 'nav-child--active': activeSections.view === view.id }"
+                      :aria-current="activeSections.view === view.id ? 'true' : undefined"
+                      @click="selectView(view.id)">
+                      {{ view.label }}
+                    </button>
+                  </li>
+                </ul>
               </li>
             </ul>
           </template>
@@ -74,6 +87,10 @@ const activeSections = computed(() => {
 });
 function hasSections(path: string): boolean {
   return !!activeSections.value?.items.length && (route.path === path || route.path.startsWith(path + "/"));
+}
+function selectView(id: string): void {
+  activeSections.value?.selectView?.(id);
+  emit("navigate");
 }
 function selectSection(id: string): void {
   const entry = activeSections.value;
@@ -214,6 +231,9 @@ const navigationGroups = computed(() => [
 }
 .nav-child--active { border-left-color: var(--primary-color); font-weight: 600; }
 .nav-child:disabled { opacity: 0.5; cursor: not-allowed; }
+/* A section's views sit one step further in, so the hierarchy reads at a glance. */
+.nav-views { list-style: none; margin: 0; padding: 0 0 0 .85rem; }
+.nav-view { font-size: .85em; }
 .nav-child:focus-visible, .nav-expand:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: -2px;

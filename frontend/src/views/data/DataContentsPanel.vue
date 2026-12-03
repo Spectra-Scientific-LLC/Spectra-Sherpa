@@ -555,7 +555,7 @@
           </div>
         </section>
 
-        <section v-show="!focusTarget && !focusEvidence" class="dataset-step" aria-label="Save dataset">
+        <section v-if="$slots['portfolio-definitions']" v-show="!focusTarget && !focusEvidence" class="dataset-step" aria-label="Save dataset">
           <div class="essential-card-heading">
             <span class="essential-card-number">5</span>
             <div>
