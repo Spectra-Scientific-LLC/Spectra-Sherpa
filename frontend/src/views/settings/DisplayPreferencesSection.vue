@@ -53,7 +53,7 @@ const prefs = useDisplayPreferences();
 </script>
 
 <style scoped>
-.display-preferences { padding: 1rem; border: 1px solid var(--surface-border, var(--ss-border)); border-radius: .75rem; }
+.display-preferences { padding: 1.25rem; border: 1px solid var(--surface-border, var(--ss-border)); border-radius: .75rem; background: var(--surface-card, var(--ss-surface)); }
 .display-preferences h3 { margin: 0 0 .25rem; }
 .display-preferences p { margin: 0 0 1rem; color: var(--text-color-secondary, var(--ss-text-muted)); }
 .preference-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; }

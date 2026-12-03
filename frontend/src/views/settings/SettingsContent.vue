@@ -1,6 +1,6 @@
 <template>
   <section class="settings-content">
-    <WorkspacePageHeader title="Settings" />
+    <WorkspacePageHeader :title="settingsTitle" :identity="settingsIdentity" />
     <WorkspaceTabs
 :model-value="activeTab" :tab-ids="settingsTabIds" class="settings-tabs"
       @update:model-value="selectSettingsTab">
@@ -94,6 +94,17 @@ watch([() => route.query.tab, () => route.hash, settingsTabIds], () => {
   const requested = typeof route.query.tab === "string" ? route.query.tab : route.hash?.slice(1);
   activeTab.value = requested && settingsTabIds.value.includes(requested) ? requested : settingsTabIds.value[0];
 }, { immediate: true });
+// The header names the open settings page and the scope its values apply to.
+const SETTINGS_PAGES: Record<string, { title: string; identity: string }> = {
+  preferences: { title: "Preferences", identity: "Your own display, plate and disclosure choices" },
+  "api-keys": { title: "API Keys", identity: "Keys for chat providers, HITRAN and application access · apply to all projects" },
+  integrations: { title: "Integrations", identity: "What leaves this computer · applies to all projects" },
+  data: { title: "Data", identity: "Plate format and display defaults · apply to all projects" },
+  guidance: { title: "Guidance", identity: "How much Sherpa suggests while you work" },
+  storage: { title: "Storage", identity: "Saved run outputs on this computer" },
+};
+const settingsTitle = computed(() => SETTINGS_PAGES[activeTab.value]?.title ?? "Settings");
+const settingsIdentity = computed(() => SETTINGS_PAGES[activeTab.value]?.identity ?? "");
 function selectSettingsTab(tab: string): void {
   activeTab.value = tab;
   void router.replace({ query: { ...route.query, tab }, hash: "" });
@@ -101,6 +112,9 @@ function selectSettingsTab(tab: string): void {
 </script>
 
 <style scoped>
+/* Settings read as a single column of cards, like a form, not a full-width canvas. */
+.settings-tabs :deep(.p-tabview-panel) { display: grid; gap: 1rem; }
+.settings-tabs :deep(.p-tabview-panel) > * { max-width: 860px; }
 .settings-content {
   display: flex;
   flex-direction: column;

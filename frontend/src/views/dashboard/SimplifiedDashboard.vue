@@ -1,7 +1,8 @@
 <template>
   <section class="simplified-dashboard">
     <WorkspacePageHeader
-      title="Dashboard"
+      :title="dashboardTitle"
+      :identity="dashboardIdentity"
       :actions="headerActionItems"
     >
       <template v-if="activeDashboardTab !== 'starter'" #primary>
@@ -13,44 +14,9 @@
         />
       </template>
       <template #secondary>
-      <ProjectImportAction ref="projectImportAction" />
-      <Button
-label="Project" icon="pi pi-arrow-right" iconPos="right"
-        class="p-button-text p-button-sm" @click="router.push('/project')" />
+        <ProjectImportAction ref="projectImportAction" />
       </template>
     </WorkspacePageHeader>
-
-    <WorkspaceContext label="Dashboard context">
-      <WorkspaceContextItem
-        v-if="activeDashboardTab === 'starter'"
-        label="Starter"
-        :value="activeGoalProject ? `${activeGoalProject.name}: ${activeGoalProject.goal_plan?.intent_label}` : ''"
-      />
-      <WorkspaceContextItem
-        v-else
-        :label="activeDashboardTab === 'archive' ? 'Archive' : 'Your Project'"
-        :value="
-          activeDashboardTab === 'archive'
-              ? `${projectStore.archivedProjects.length} archived projects`
-              : projectStore.currentProject?.name || 'Choose a project'
-        "
-      >
-        <template v-if="activeDashboardTab === 'projects'"
-          >{{ projectStore.projects.length }} {{ projectStore.projects.length === 1 ? "project" : "projects" }}</template
-        >
-      </WorkspaceContextItem>
-      <div
-        v-if="activeDashboardTab === 'projects' && projectStore.currentProject"
-        class="current-strip__meta"
-      >
-        <span
-          class="current-strip__time"
-          :title="absoluteTimestamp(projectStore.currentProject.updated_at)"
-        >
-          <RelativeTime :value="projectStore.currentProject.updated_at" />
-        </span>
-      </div>
-    </WorkspaceContext>
 
     <WorkspaceTabs
       :model-value="activeDashboardTab"
@@ -89,16 +55,14 @@ label="Project" icon="pi pi-arrow-right" iconPos="right"
 type="button" class="project-open"
                     :aria-label="`${project.id === projectStore.currentProjectId ? 'Open' : 'Select'} project ${project.name}`"
                     @click="selectProject(project)">{{ project.name }}</button>
-                  <Tag
-                    v-if="project.id === projectStore.currentProjectId"
-                    value="Active"
-                    severity="success"
-                  />
+                  <span v-if="projectKind(project)" class="project-kind">{{ projectKind(project) }}</span>
                 </div>
                 <div class="card-head-right">
-                  <span class="last-touched" :title="absoluteTimestamp(project.updated_at)">
-                    <RelativeTime :value="project.updated_at" />
-                  </span>
+                  <Tag
+                    v-if="project.id === projectStore.currentProjectId"
+                    value="Open"
+                    severity="info"
+                  />
                   <button
                     type="button"
                     class="trash-btn"
@@ -113,17 +77,17 @@ type="button" class="project-open"
               <p v-if="project.description" class="project-description">
                 {{ project.description }}
               </p>
-              <div class="project-metrics">
-                <span
-                  ><strong>{{ project.experiment_count }}</strong> {{ project.experiment_count === 1 ? "dataset" : "datasets" }}</span
-                >
-                <span
-                  ><strong>{{ project.workflow_count }}</strong> {{ project.workflow_count === 1 ? "workflow" : "workflows" }}</span
-                >
-                <span
-                  ><strong>{{ project.model_count }}</strong> {{ project.model_count === 1 ? "model" : "models" }}</span
-                >
+              <div class="project-metrics" aria-label="Project contents">
+                <span><strong>{{ project.experiment_count }}</strong> {{ project.experiment_count === 1 ? "dataset" : "datasets" }}</span>
+                <span><strong>{{ project.workflow_count }}</strong> {{ project.workflow_count === 1 ? "workflow" : "workflows" }}</span>
+                <span><strong>{{ project.model_count }}</strong> {{ project.model_count === 1 ? "model" : "models" }}</span>
               </div>
+              <footer class="project-card-foot">
+                <span>Next: {{ projectNextStep(project) }}</span>
+                <span class="last-touched" :title="absoluteTimestamp(project.updated_at)">
+                  <RelativeTime :value="project.updated_at" />
+                </span>
+              </footer>
             </article>
           </div>
 
@@ -289,8 +253,6 @@ import Button from "primevue/button";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
 import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
 import ProjectImportAction from "@/components/ProjectImportAction.vue";
-import WorkspaceContext from "@/components/workspace/WorkspaceContext.vue";
-import WorkspaceContextItem from "@/components/workspace/WorkspaceContextItem.vue";
 import WorkspaceTabs from "@/components/workspace/WorkspaceTabs.vue";
 import TabPanel from "primevue/tabpanel";
 import Dialog from "primevue/dialog";
@@ -349,6 +311,29 @@ const headerActionItems = computed(() => [
   },
   { label: "Project", icon: "pi pi-arrow-right", command: () => router.push("/project") },
 ]);
+const DASHBOARD_TITLES: Record<string, string> = { starter: "Starter", projects: "Projects", archive: "Archive" };
+const dashboardTitle = computed(() => DASHBOARD_TITLES[activeDashboardTab.value] ?? "Projects");
+const dashboardIdentity = computed(() => {
+  const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+  if (activeDashboardTab.value === "starter") {
+    const goal = activeGoalProject.value;
+    return goal ? `${goal.name} · ${goal.goal_plan?.intent_label ?? ""}`.replace(/ · $/, "") : "Choose a goal to start an analysis";
+  }
+  if (activeDashboardTab.value === "archive") return plural(projectStore.archivedProjects.length, "archived project");
+  const current = projectStore.currentProject;
+  return [plural(projectStore.projects.length, "project"), current ? `${current.name} open` : ""].filter(Boolean).join(" · ");
+});
+/** Technique and sample type read as what the project measures. */
+function projectKind(project: ProjectSummary): string {
+  return [project.technique, project.sample_type].filter(Boolean).join(" · ");
+}
+/** The one next step the project's contents call for. */
+function projectNextStep(project: ProjectSummary): string {
+  if (!project.experiment_count) return "load data";
+  if (!project.workflow_count) return "build a workflow";
+  if (!project.model_count) return "run the workflow";
+  return "apply or report a model";
+}
 const workflowStore = useWorkflowStore();
 const { appMode } = useAppConfig();
 const isLocalMode = computed(() => appMode.value === "local");
@@ -918,7 +903,7 @@ function absoluteTimestamp(dateStr: string): string {
 
 .projects-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
   gap: 1rem;
 }
 
@@ -927,11 +912,11 @@ function absoluteTimestamp(dateStr: string): string {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 1rem 1.25rem;
+  gap: 0.75rem;
+  padding: 1.1rem 1.25rem;
   background: var(--surface-card);
   border: 1px solid var(--surface-border);
-  border-radius: 8px;
+  border-radius: 12px;
   cursor: pointer;
   transition: border-color 0.15s ease;
   user-select: none;
@@ -974,9 +959,22 @@ function absoluteTimestamp(dateStr: string): string {
 
 .title-stack {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
   min-width: 0;
+}
+.project-kind { font-size: 0.8rem; color: var(--text-color-secondary); }
+/* The next step and last change close each card, so the card reads top to bottom. */
+.project-card-foot {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--surface-border);
+  font-size: 0.8rem;
+  color: var(--text-color-secondary);
 }
 
 .title-stack .project-open {

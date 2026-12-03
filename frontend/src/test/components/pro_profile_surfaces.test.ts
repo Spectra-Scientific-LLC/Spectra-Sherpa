@@ -157,7 +157,7 @@ describe("Pro routes with operator-owned configuration", () => {
     mocks.get.mockResolvedValue({ data: [] });
     const titleOf = (view: ReturnType<typeof mount>) => view.get(".workspace-header h1").text();
     const settings = mount(SettingsContent, settingsOptions);
-    expect(titleOf(settings)).toBe("Settings");
+    expect(titleOf(settings)).toBe("Preferences");
     settings.unmount();
     const audit = mount(AuditContent, { global: { stubs: {
       AuditCapabilityStrip: true, AuditFilterChips: true, AuditEventsTable: true,
