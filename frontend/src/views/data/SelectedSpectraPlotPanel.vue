@@ -1,8 +1,8 @@
 <template>
-  <section class="selected-spectra-panel" aria-label="Comparison preview">
+  <section class="selected-spectra-panel" :aria-label="previewTitle">
     <header>
       <div>
-        <h3>Comparison preview <MethodHelp topic="previewSelection" label="Preview and workflow selection" /></h3>
+        <h3>{{ previewTitle }} <MethodHelp topic="previewSelection" label="Preview and workflow selection" /></h3>
         <span v-if="plotFileCount">
           {{ plotFileCount }} file{{ plotFileCount === 1 ? "" : "s" }} ·
           {{ plotDatasetCount }} dataset{{ plotDatasetCount === 1 ? "" : "s" }}
@@ -162,7 +162,7 @@ import {
 import { buildMetadataLineTraces, metadataGroupingState, subsetMetadataGrouping } from "@/utils/sampleMetadataGrouping";
 import SampleMetadataStyleControls from "@/views/workflow-builder/node-detail/panels/SampleMetadataStyleControls.vue";
 import { shouldReverseFeatureAxis } from "@/utils/plotLabels";
-import { CONTINUOUS_COLORSCALE, continuousColor, numericSampleColumns } from "@/utils/continuousColor";
+import { CONTINUOUS_COLORSCALE, continuousColor, numericSampleColumns, targetColumns } from "@/utils/continuousColor";
 
 const props = withDefaults(
   defineProps<{
@@ -460,8 +460,18 @@ const metadataGrouping = computed(() =>
 const numericColumns = computed(() => {
   const dataset = singleDataset.value;
   const table = (dataset?.y_axis as { sample_table?: unknown } | undefined)?.sample_table;
-  return numericSampleColumns(table, dataset?.data.length ?? 0);
+  const rows = dataset?.data.length ?? 0;
+  const columns = numericSampleColumns(table, rows);
+  // A numeric modelling response travels as the dataset target rather than a sample
+  // column (synthetic mixtures carry their concentrations this way); offer it too.
+  if (dataset?.target_context?.target_type !== "categorical") {
+    for (const [name, values] of Object.entries(targetColumns(dataset?.target, dataset?.target_context)))
+      if (!columns.some(column => column.name === name)) columns.push(...numericSampleColumns({ [name]: values }, rows));
+  }
+  return columns;
 });
+// One dataset is its spectra; several are a comparison.
+const previewTitle = computed(() => (props.plotDatasetCount ?? 0) > 1 ? "Spectra comparison" : "Spectra");
 const GRADIENT = "gradient:";
 const sampleColorOptions = computed(() => {
   const gradients = numericColumns.value.map(({ name }) => ({ label: `${name} (gradient)`, value: `${GRADIENT}${name}` }));
