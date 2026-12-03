@@ -8,7 +8,7 @@ test("executed PCA results keep the title clear of tools and export the retained
   const workflow = await instantiate(request, dataset, "pca");
   await page.addInitScript(() => localStorage.setItem("navCollapsed", "false"));
   const result = await runWorkflow(page, workflow, dataset.project);
-  await page.goto(`/runs/${result.run_id}?project=${dataset.project.id}&tab=inspect&node=model_1`);
+  await page.goto(`/runs/${result.run_id}?project=${dataset.project.id}&tab=inspect&node=model_1&view=results`);
   const results = page.getByRole("region", { name: "Results", exact: true });
   const chart = results.locator(".plotly-chart");
   await expect(chart.locator(".gtitle")).toHaveText("PCA Summary");

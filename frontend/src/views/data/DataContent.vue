@@ -6343,6 +6343,8 @@ watch(
     if (tab !== TAB_MY_DATASET || experimentId == null || !fileInfo || fileInfoLoading) return;
     if (autoPreviewedExperimentId.value === experimentId) return;
     autoPreviewedExperimentId.value = experimentId;
+    // An address that names a file or saved selection is the user's own preview choice.
+    if (route.query.fileId != null || route.query.viewId != null) return;
     const experiment = selectedExperiment.value;
     if (!experiment || experiment.id !== experimentId || plottedExperimentIds.value.length) return;
     void onPlotExperimentToggle(experiment, true);

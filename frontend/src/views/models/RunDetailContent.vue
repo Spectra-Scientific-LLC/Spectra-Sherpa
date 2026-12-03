@@ -724,20 +724,12 @@ const routedView = computed(() => {
   }
   return undefined;
 });
-// Whether the address that opened this run named a step; automatic step choices come later.
-const openedOnStep = ref(false);
-watch(() => route.params.runId, () => { openedOnStep.value = typeof route.query.node === "string"; }, { immediate: true });
 const tab = computed(() => {
   if (routedView.value) return routedView.value;
   if (tabs.includes(String(route.query.view))) return String(route.query.view);
-  // Results first: a run opens on its Summary board unless the link named a step.
-  if (!openedOnStep.value) return "Summary";
-  const nodeId = selectedNode.value || preferredNode.value || "";
-  const hasOutput = Object.values(detail.value?.evidence.outputs[nodeId] ?? {}).some(
-    evidence => evidence.state === "exact",
-  );
-  return !hasOutput && detail.value?.evidence.outputs.__diagnostics__?.[nodeId]?.state === "exact"
-    ? "Validation" : "Results";
+  // Results first: a run opens on its Summary board unless the link names a view.
+  // (The page records its own automatic step choice in the address, so a step alone does not count.)
+  return "Summary";
 });
 const selectedNode = computed(() => (typeof route.query.node === "string" ? route.query.node : ""));
 function exportEnvironment() {
