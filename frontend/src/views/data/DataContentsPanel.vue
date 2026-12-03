@@ -3100,10 +3100,9 @@ const DataStorySection = defineComponent({
 
 .global-display-metadata.in-preview {
   border: 0;
-  border-top: 1px solid var(--surface-border);
   border-radius: 0;
-  margin: 0.65rem 0 0;
-  padding: 0.45rem 0 0;
+  margin: 0;
+  padding: 0;
 }
 
 .global-display-metadata.in-preview > summary {

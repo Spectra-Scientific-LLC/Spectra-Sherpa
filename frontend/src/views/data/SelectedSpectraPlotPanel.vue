@@ -53,6 +53,8 @@
         />
       </div>
     </details>
+    <!-- Host-provided plot controls (dataset display settings) sit beside Curve styling. -->
+    <slot name="controls" />
     </div>
 
     <div v-if="plotDatasetsLoading" class="plot-state" role="status">

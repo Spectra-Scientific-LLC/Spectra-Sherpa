@@ -1008,8 +1008,11 @@
                 dataStore.activeFilePath ? extractFileName(dataStore.activeFilePath) : null
               "
               @harmonize="goToWorkflow('preprocess.wavenumber_align')"
-            />
-            <div v-once id="active-dataset-display-settings" class="dataset-display-settings-target" />
+            >
+              <template #controls>
+                <div v-once id="active-dataset-display-settings" class="dataset-display-settings-target" />
+              </template>
+            </SelectedSpectraPlotPanel>
           </div>
           <aside v-if="datasetTargetSummary.rows.length" class="dataset-targets-card" aria-label="Targets">
             <h2>Targets<span v-if="datasetTargetSummary.units"> ({{ datasetTargetSummary.units }})</span></h2>
@@ -8356,11 +8359,12 @@ function formatDate(dateStr: string): string {
 .dataset-targets-card thead th { font-size: .75rem; color: var(--text-color-secondary); font-weight: 600; }
 .dataset-targets-card tr[aria-current] th[scope="row"] { color: var(--ss-accent); }
 
+/* Display Settings sits inline beside Curve styling, clear of the plot toolbar. */
 .dataset-display-settings-target {
-  position: absolute;
-  right: 1rem;
-  top: 5.5rem;
-  z-index: 1;
+  min-width: 0;
+  /* Matches Curve styling's offset so both disclosures share one line. */
+  margin-top: 0.65rem;
+  padding-top: 0.45rem;
 }
 
 /* ---- Upload subtab panel ---- */
