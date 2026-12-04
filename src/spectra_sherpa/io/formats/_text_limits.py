@@ -13,7 +13,8 @@ from __future__ import annotations
 from spectra_sherpa.ingestion_errors import ParserLimitError
 from spectra_sherpa.io.types import ParserLimits
 
-_CSV_WORKING_SET_CEILING_BYTES = 512 * 1024 * 1024
+DEFAULT_CSV_WORKING_SET_BYTES = 768 * 1024 * 1024
+_OTHER_CSV_WORKING_SET_CEILING_BYTES = 512 * 1024 * 1024
 _CSV_FIXED_OVERHEAD_BYTES = 96 * 1024 * 1024
 _CSV_SOURCE_EXPANSION_BYTES_PER_BYTE = 3
 _CSV_BYTES_PER_CELL = 80
@@ -30,12 +31,14 @@ def require_text_working_set(
     fixed_overhead_bytes: int,
     source_expansion_bytes_per_byte: int,
     working_set_ceiling_bytes: int,
+    working_set_limit_bytes: int | None = None,
     limits: ParserLimits,
     format_id: str,
     remediation: str,
 ) -> int:
     """Reject text whose conservative projected parser working set is unsafe."""
-    budget = min(int(limits.max_decoded_bytes), int(working_set_ceiling_bytes))
+    limit = limits.max_decoded_bytes if working_set_limit_bytes is None else working_set_limit_bytes
+    budget = min(limit, working_set_ceiling_bytes)
     projected = (
         int(fixed_overhead_bytes)
         + int(source_bytes) * int(source_expansion_bytes_per_byte)
@@ -56,7 +59,10 @@ def require_csv_working_set(*, source_bytes: int, cell_count: int, limits: Parse
         bytes_per_item=_CSV_BYTES_PER_CELL,
         fixed_overhead_bytes=_CSV_FIXED_OVERHEAD_BYTES,
         source_expansion_bytes_per_byte=_CSV_SOURCE_EXPANSION_BYTES_PER_BYTE,
-        working_set_ceiling_bytes=_CSV_WORKING_SET_CEILING_BYTES,
+        working_set_ceiling_bytes=(
+            DEFAULT_CSV_WORKING_SET_BYTES if format_id == "csv" else _OTHER_CSV_WORKING_SET_CEILING_BYTES
+        ),
+        working_set_limit_bytes=limits.max_csv_working_set_bytes if format_id == "csv" else None,
         limits=limits,
         format_id=format_id,
         remediation=("Split the CSV by samples, remove unused columns, or export the dense numeric matrix as NPY/NPZ."),

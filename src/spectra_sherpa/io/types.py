@@ -54,6 +54,7 @@ class ParserLimits:
     max_blocks: int = 65_536
     max_metadata_bytes: int = 8 * 1024 * 1024
     max_probe_bytes: int = 64 * 1024
+    max_csv_working_set_bytes: int | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -66,6 +67,8 @@ class ParserLimits:
         ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"ParserLimits.{name} must be positive")
+        if self.max_csv_working_set_bytes is not None and self.max_csv_working_set_bytes <= 0:
+            raise ValueError("ParserLimits.max_csv_working_set_bytes must be positive")
         if self.max_probe_bytes > self.max_source_bytes:
             raise ValueError("ParserLimits.max_probe_bytes cannot exceed max_source_bytes")
 

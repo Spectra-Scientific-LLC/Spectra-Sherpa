@@ -122,6 +122,14 @@ set, not complete spectroscopic ingestion. Additional vendor and interchange
 families remain demand-gated, and Thermo Paradigm/OMNICxi containers (`.srsx`,
 `.session`, `.map`, `.mapx`) remain pending with the export guidance above.
 
+## Wide CSV tables
+
+Standard CSV import allows a projected parser working set of up to 768 MiB.
+The estimate includes text and parsed cells, so the download size alone
+does not predict whether a table fits. If a table exceeds the limit, export
+the numeric spectra as NPY or NPZ, or split the CSV by observation while
+preserving the axis and observation IDs.
+
 ## Optional SpectroChemPy Algorithms
 
 > **Installation target.** These guides describe v0.6.4. Commands below install

@@ -630,6 +630,38 @@ def test_csv_working_set_admits_measured_2000_by_1500_envelope() -> None:
     assert projected < 512 * 1024 * 1024
 
 
+def test_csv_registry_defaults_raise_only_csv_working_set(tmp_path: Path, monkeypatch):
+    from spectra_sherpa.io.formats import csv as csv_reader
+
+    original = csv_reader.require_csv_working_set
+    observed = []
+
+    def capture(**kwargs):
+        observed.append(kwargs["limits"])
+        return original(**kwargs)
+
+    monkeypatch.setattr(csv_reader, "require_csv_working_set", capture)
+    path = tmp_path / "samples.csv"
+    path.write_text("sample_id,700,710\na,0.2,0.3\nb,0.4,0.5\n")
+    assert ingest(path).assets[0].dataset.shape == (2, 2)
+    (default,) = set(observed)
+    assert default.max_csv_working_set_bytes == 768 * 1024 * 1024
+    assert default.max_decoded_bytes == ParserLimits().max_decoded_bytes
+
+    cabolike = {"source_bytes": 80_000_000, "cell_count": 3_900_000}
+    assert require_csv_working_set(**cabolike, limits=default, format_id="csv") > 512 * 1024 * 1024
+    with pytest.raises(ParserLimitError):
+        require_csv_working_set(**cabolike, limits=ParserLimits(), format_id="csv")
+    with pytest.raises(ParserLimitError):
+        require_csv_working_set(**cabolike, limits=default, format_id="renishaw-text")
+
+    observed.clear()
+    supplied = ParserLimits(max_decoded_bytes=32 * 1024 * 1024)
+    with pytest.raises(ParserLimitError):
+        ingest(path, limits=supplied)
+    assert observed == [supplied]
+
+
 def test_realistic_1000_by_1500_csv_executes_through_registry(tmp_path: Path) -> None:
     columns = 1500
     path = tmp_path / "realistic-nir.csv"
