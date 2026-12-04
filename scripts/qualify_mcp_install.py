@@ -126,11 +126,20 @@ async def qualify(root: Path) -> dict:
             async with asyncio.timeout(180), stdio_client(params) as (read, write):
                 async with ClientSession(read, write, read_timeout_seconds=35) as client:
                     initialized = await client.initialize()
-                    assert initialized.capabilities.prompts is None
+                    assert initialized.capabilities.prompts is not None
                     assert initialized.capabilities.resources is None
+                    prompts = await client.list_prompts()
+                    assert {prompt.name for prompt in prompts.prompts} == {
+                        "sherpa_calibration_journey",
+                        "sherpa_reading_run_evidence",
+                    }
                     catalog = await client.list_tools()
                     assert {tool.name for tool in catalog.tools} == {
                         "list_node_types",
+                        "describe_node_type",
+                        "list_templates",
+                        "get_template",
+                        "validate_template_request",
                         "describe_dataset",
                         "inspect_workflow",
                         "list_runs",
@@ -142,6 +151,27 @@ async def qualify(root: Path) -> dict:
                     assert catalog.tools[0].annotations.read_only_hint is True
                     first = await client.call_tool("list_node_types", {"limit": 1})
                     assert not first.is_error and len(first.structured_content["items"]) == 1
+                    detail = await client.call_tool("describe_node_type", {"node_type": "model.pca"})
+                    assert not detail.is_error and detail.structured_content["availability"] == "available"
+                    assert detail.structured_content["lifecycle_kind"]
+                    page = await client.call_tool("list_templates", {"limit": 1})
+                    assert not page.is_error and page.structured_content["items"]
+                    starter = page.structured_content["items"][0]
+                    template = await client.call_tool(
+                        "get_template", {"slug": starter["slug"], "template_digest": starter["template_digest"]}
+                    )
+                    assert not template.is_error and template.structured_content["availability"] == "available"
+                    preflight = await client.call_tool(
+                        "validate_template_request",
+                        {
+                            "slug": starter["slug"],
+                            "template_digest": starter["template_digest"],
+                            "project_id": project_id,
+                        },
+                    )
+                    assert not preflight.is_error
+                    assert preflight.structured_content["definition_checks"] == "partial"
+                    assert preflight.structured_content["data_admission"] == "not_assessed"
                     for operation in ("run_workflow", "save_workflow", "export_run", "apply_model"):
                         refused = await client.call_tool(operation, {})
                         assert refused.is_error
@@ -249,7 +279,7 @@ async def qualify(root: Path) -> dict:
                     "retained_comparison_after_restart",
                     "retained_scientific_facts_after_restart",
                     "global_privacy_denial",
-                    "no_prompts_or_resources",
+                    "guidance_prompts_without_resources",
                     "write_refusal",
                     "read_after_restart",
                     "revocation_after_restart",

@@ -94,6 +94,8 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
         _SCIENTIFIC_AUDIT_PREDECESSORS,
         _SCIENTIFIC_AUTHORITY_PREDECESSORS,
         _WORKFLOW_POPULATION_PREDECESSORS,
+        _v071_merge_saved_state_compatibilities,
+        _v075_saved_state_compatibilities,
     )
 
     audited = {entry.operation_id for entry in _SCIENTIFIC_AUDIT_PREDECESSORS}
@@ -148,6 +150,16 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
     current_entries = tuple(
         entry for entry in _CV_LEDGER_APPLICATION_PREDECESSORS if entry.operation_id in custody_operations
     ) + tuple(entry for entry in current_entries if entry.operation_id not in cv_operations)
+    import_entries = _v075_saved_state_compatibilities()
+    import_operations = {entry.operation_id for entry in import_entries}
+    current_entries = tuple(entry for entry in import_entries if entry.operation_id in custody_operations) + tuple(
+        entry for entry in current_entries if entry.operation_id not in import_operations
+    )
+    merge_entries = _v071_merge_saved_state_compatibilities()
+    merge_operations = {entry.operation_id for entry in merge_entries}
+    current_entries = tuple(entry for entry in merge_entries if entry.operation_id in custody_operations) + tuple(
+        entry for entry in current_entries if entry.operation_id not in merge_operations
+    )
     for entry in current_entries:
         current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()
         assert current.digest == entry.consumer_digest

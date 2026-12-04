@@ -1855,6 +1855,9 @@ def saved_state_predecessor_is_compatible(
             *_PACK_RETENTION_APPLICATION_PREDECESSORS,
             *_BOARD_RESPONSE_UNIT_PREDECESSORS,
             *_CV_LEDGER_APPLICATION_PREDECESSORS,
+            *_v075_saved_state_compatibilities(),
+            *_v076_native_response_saved_state_compatibilities(),
+            *_v071_merge_saved_state_compatibilities(),
         )
         if entry.predecessor_digest == predecessor
         and entry.consumer_digest == consumer
@@ -1958,10 +1961,80 @@ _BOARD_STATELESS_APPLICATION_PREDECESSORS = (
 def stateless_application_predecessor_is_compatible(operation: str, predecessor: object, consumer: str) -> bool:
     """Read an exact saved stateless transform for application only."""
     binding = (operation, predecessor, consumer)
-    return binding in _BOARD_STATELESS_APPLICATION_PREDECESSORS or binding == (
+    return (
+        binding in _BOARD_STATELESS_APPLICATION_PREDECESSORS
+        or binding in {tuple(entry) for entry in _v075_import_bindings()["stateless_application"]}
+        or binding in {tuple(entry) for entry in _v076_native_response_bindings()["stateless_application"]}
+    ) or binding == (
         "preprocess.smooth",
         "4d405cdbf887713619a462b33e9c941a62abcd281176f590415c46bf606507b6",
         "da86321ad34a334b778e3e3632e542fbfb6374f9283bd92c34657f1e79f1b490",
+    )
+
+
+@lru_cache(maxsize=1)
+def _v071_merge_bindings() -> dict:
+    """Readers for PLS contracts whose reviewed v0.7.1 and main implementations were merged."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v071_merge.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "210ed3db45f5df0b5c633918a740dd821a95bfcdc1aceea57f73ee52535aa687":
+        raise ValueError("v0.7.1 merge reader declarations differ")
+    return json.loads(raw)
+
+
+def _v071_merge_saved_state_compatibilities() -> tuple[SavedStateCompatibility, ...]:
+    return tuple(
+        SavedStateCompatibility(operation, predecessor, consumer, serializer)
+        for operation, serializer, predecessor, consumer in _v071_merge_bindings()["saved_state_application"]
+    )
+
+
+@lru_cache(maxsize=1)
+def _v076_reflectance_bindings() -> dict:
+    """Exact pre-reflectance source readers for inert inspection only."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v076_reflectance.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "0cab1a226311f96b08e51e1b21de834f53613dfb41eb7ace17b9d8785200d88b":
+        raise ValueError("trusted v0.7.6 reflectance reader bindings mismatch")
+    return json.loads(raw)
+
+
+@lru_cache(maxsize=1)
+def _v076_point_zip_bindings() -> dict:
+    """Exact prior source readers for inert inspection only; no execution alias."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v076_point_zip.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "62a4bb84229d76fa46b0d6f6a5dfb9da9f03719e3067b1cfbae69dd24b1fd36a":
+        raise ValueError("trusted v0.7.6 point ZIP reader bindings mismatch")
+    return json.loads(raw)
+
+
+@lru_cache(maxsize=1)
+def _v076_native_response_bindings() -> dict:
+    """Exact prior readers for native-response grouping; no graph execution alias."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v076_native_response.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "b664e5b00c6cc01cd932612d56e748e5fc96ed88c3356c2f77b1ab05b941f463":
+        raise ValueError("trusted v0.7.6 native response compatibility bindings mismatch")
+    return json.loads(raw)
+
+
+def _v076_native_response_saved_state_compatibilities() -> tuple[SavedStateCompatibility, ...]:
+    return tuple(
+        SavedStateCompatibility(operation, predecessor, consumer, serializer)
+        for operation, serializer, predecessor, consumer in _v076_native_response_bindings()["saved_state_application"]
+    )
+
+
+@lru_cache(maxsize=1)
+def _v075_import_bindings() -> dict:
+    """Exact reviewed readers and directional application pairs; no execution alias."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v075.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "3fd106800d791b624399270fafb68a0023ec3997305783eec0c69500dc9a52e4":
+        raise ValueError("trusted v0.7.5 import compatibility bindings mismatch")
+    return json.loads(raw)
+
+
+def _v075_saved_state_compatibilities() -> tuple[SavedStateCompatibility, ...]:
+    return tuple(
+        SavedStateCompatibility(operation, predecessor, consumer, serializer)
+        for operation, serializer, predecessor, consumer in _v075_import_bindings()["saved_state_application"]
     )
 
 
@@ -1975,6 +2048,51 @@ def _board_reader_bindings() -> dict:
 
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     """Keep historical inspection on its exact preceding consumer identity."""
+    merge_record = _v071_merge_bindings()["readers"].get(current.payload["operation_id"])
+    if merge_record is not None and merge_record["consumer_digest"] == current.digest:
+        previous = NodeExecutionContract.from_dict(merge_record["previous"]["payload"])
+        implementation_fields = {"implementation_components", "implementation_digest"}
+        if previous.digest != merge_record["previous"]["digest"] or {
+            key: item for key, item in previous.payload.items() if key not in implementation_fields
+        } != {key: item for key, item in current.payload.items() if key not in implementation_fields}:
+            raise ValueError("v0.7.1 merge inspection declarations differ")
+        current = previous
+    reflectance_record = _v076_reflectance_bindings().get(current.payload["operation_id"])
+    if reflectance_record is not None and reflectance_record["consumer_digest"] == current.digest:
+        previous = NodeExecutionContract.from_dict(reflectance_record["previous"]["payload"])
+        implementation_fields = {"implementation_components", "implementation_digest"}
+        if previous.digest != reflectance_record["previous"]["digest"] or {
+            key: item for key, item in previous.payload.items() if key not in implementation_fields
+        } != {key: item for key, item in current.payload.items() if key not in implementation_fields}:
+            raise ValueError("v0.7.6 reflectance inspection declarations differ")
+        current = previous
+    point_record = _v076_point_zip_bindings().get(current.payload["operation_id"])
+    if point_record is not None and point_record["consumer_digest"] == current.digest:
+        previous = NodeExecutionContract.from_dict(point_record["previous"]["payload"])
+        implementation_fields = {"implementation_components", "implementation_digest"}
+        if previous.digest != point_record["previous"]["digest"] or {
+            key: item for key, item in previous.payload.items() if key not in implementation_fields
+        } != {key: item for key, item in current.payload.items() if key not in implementation_fields}:
+            raise ValueError("v0.7.6 point ZIP inspection declarations differ")
+        current = previous
+    native_record = _v076_native_response_bindings()["readers"].get(current.payload["operation_id"])
+    if native_record is not None and native_record["consumer_digest"] == current.digest:
+        previous = NodeExecutionContract.from_dict(native_record["previous"]["payload"])
+        implementation_fields = {"implementation_components", "implementation_digest"}
+        if previous.digest != native_record["previous"]["digest"] or {
+            key: item for key, item in previous.payload.items() if key not in implementation_fields
+        } != {key: item for key, item in current.payload.items() if key not in implementation_fields}:
+            raise ValueError("v0.7.6 native response inspection declarations differ")
+        current = previous
+    import_record = _v075_import_bindings()["readers"].get(current.payload["operation_id"])
+    if import_record is not None and import_record["consumer_digest"] == current.digest:
+        previous = NodeExecutionContract.from_dict(import_record["previous"]["payload"])
+        implementation_fields = {"implementation_components", "implementation_digest"}
+        if previous.digest != import_record["previous"]["digest"] or {
+            key: item for key, item in previous.payload.items() if key not in implementation_fields
+        } != {key: item for key, item in current.payload.items() if key not in implementation_fields}:
+            raise ValueError("v0.7.5 inspection reader declarations differ")
+        current = previous
     record = _board_reader_bindings().get(current.payload["operation_id"])
     if record is None or record["consumer_digest"] != current.digest:
         return current

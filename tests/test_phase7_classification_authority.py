@@ -187,7 +187,7 @@ async def test_attach_target_node_uses_exact_sample_table_columns() -> None:
     "mutator,message",
     [
         (lambda table: table["sample_id"].reverse(), "does not exactly match"),
-        (lambda table: table.pop("specimen_id"), "no aligned column"),
+        (lambda table: table.pop("specimen_id"), "dataset response type does not match"),
         (lambda table: table["block"].__setitem__(0, "1"), "one exact scalar"),
         (lambda table: table["specimen_id"].__setitem__(0, None), "missing values"),
     ],

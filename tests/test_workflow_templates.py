@@ -269,6 +269,55 @@ async def test_pls_starter_instantiates_with_csv_training_validation_assignment(
             target_type="continuous",
         )
         scope = {"file_id": source_file.id}
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from spectra_sherpa.app.services.inspection_grants import InspectionIdentity
+    from spectra_sherpa.app.services.inspection_template_validation import (
+        ValidateTemplateArguments,
+        validate_template_request,
+    )
+    from spectra_sherpa.app.services.template_identity import template_digest
+
+    source_file.file_size_bytes = source_path.stat().st_size
+    await test_session.commit()
+    sessions = async_sessionmaker(test_session.bind, expire_on_commit=False)
+    validation_identity = InspectionIdentity(
+        client_id="validation-fixture",
+        actor_id=test_user.id,
+        project_id=project.id,
+        disclosures=frozenset({"metadata", "statistics"}),
+        project_summaries=True,
+    )
+    validation_args = ValidateTemplateArguments.model_validate(
+        {
+            "slug": template.slug,
+            "template_digest": template_digest(template.slug, template.template_data),
+            "project_id": project.id,
+            "data_bindings": {
+                "data_1": {
+                    "experiment_id": experiment.id,
+                    **scope,
+                    "stage": "raw",
+                    "target_authority": authority,
+                },
+            },
+        }
+    )
+    from spectra_sherpa.app.models.data_egress import UserEgressDefaults
+
+    test_session.add(UserEgressDefaults(user_id=test_user.id, allow_llm_context=True))
+    await test_session.commit()
+    checked = await validate_template_request(sessions, validation_identity, validation_args)
+    if selection_scope == "file_ids":
+        assert checked["definition_checks"] == "partial"
+        assert checked["data_admission"] == "partial"
+        assert checked["creation_admission"] == "not_assessed"
+        assert "collection_admission" in checked["not_assessed"]
+        assert checked["issues"] == [{"code": "collection_preview_unavailable", "severity": "warning"}]
+    else:
+        assert checked["definition_checks"] == ("partial" if training_rows == 4 else "passed")
+        assert checked["data_admission"] == ("refused" if training_rows == 4 else "passed")
+    assert not (await test_session.scalars(select(Workflow).where(Workflow.project_id == project.id))).all()
     preview_response = await auth_client.post(
         "/api/v1/workflow-templates/binding-compatibility-preview",
         json={

@@ -1,0 +1,5 @@
+measurement_id,wafer_id,lot_id,site_id,measurement_step,metrology_tool
+measurement-001-01,wafer-001,lot-01,site-01,002,artificial-tool-A
+measurement-001-02,wafer-001,lot-01,site-02,002,artificial-tool-A
+measurement-001-03,wafer-001,lot-01,site-03,002,artificial-tool-A
+measurement-001-04,wafer-001,lot-01,site-04,002,artificial-tool-A

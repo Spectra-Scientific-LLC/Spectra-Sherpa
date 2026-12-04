@@ -206,9 +206,10 @@ def _builtins() -> tuple[FormatPlugin, ...]:
     from spectra_sherpa.io.formats.renishaw_text import PLUGIN as renishaw_text
     from spectra_sherpa.io.formats.sherpa_json import PLUGIN as sherpa_json
     from spectra_sherpa.io.formats.spc import PLUGIN as spc
+    from spectra_sherpa.io.formats.virtual_fab import PLUGIN as virtual_fab
     from spectra_sherpa.io.formats.wdf import PLUGIN as wdf
 
-    return (csv, jcamp, matlab, numpy, omnic, opus, renishaw_text, sherpa_json, spc, wdf)
+    return (csv, jcamp, matlab, numpy, omnic, opus, renishaw_text, sherpa_json, spc, wdf, virtual_fab)
 
 
 builtin_registry = FormatRegistry(_builtins())
@@ -257,6 +258,8 @@ _NATIVE_IMPLEMENTATION_MODULE_NAMES = (
     "spectra_sherpa.io.formats.sherpa_json",
     "spectra_sherpa.io.formats.spc",
     "spectra_sherpa.io.formats.wdf",
+    "spectra_sherpa.io.formats.virtual_fab",
+    "spectra_sherpa.app.services.sherpa_object",
     "spectra_sherpa.io.invariants",
     "spectra_sherpa.io.selection",
     "spectra_sherpa.io.types",

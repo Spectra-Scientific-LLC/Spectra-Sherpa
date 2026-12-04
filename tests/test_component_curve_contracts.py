@@ -8,6 +8,7 @@ import spectra_sherpa.app.services.dag.nodes  # noqa: F401
 from spectra_sherpa.app.services.dag.node_base import node_registry
 from spectra_sherpa.core.contract_compatibility import (
     _PACK_RETENTION_APPLICATION_PREDECESSORS,
+    _v071_merge_saved_state_compatibilities,
     saved_state_predecessor_is_compatible,
 )
 from spectra_sherpa.sdk.fitted_state_custody import (
@@ -128,6 +129,16 @@ def test_exact_application_predecessor_only(operation: str, serializer: str, pre
             "model.fitted_svr": "0a8b05aa349138a0243f5264860464dc531251439bf0f7b99e7962f4121e722b",
             "model.fitted_linear_regression": "5f9070de8c50b67314a999ef4b6a4957b1b5e5a05a1e16e19fd14ed6f2cea6c1",
         }
+    )
+    workflow_consumers.update(
+        {
+            "model.pca": "9ac5149d88be2fc19b2ec55af63c27f78ad6bf21f597d38217b224d48997f15d",
+            "classification.plsda": "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",
+            "model.fitted_pls": "379270579f0fb54374bf6029fd672ee1f710dcdca3de32ba2ec80855ff73471e",
+        }
+    )
+    workflow_consumers.update(
+        {entry.operation_id: entry.consumer_digest for entry in _v071_merge_saved_state_compatibilities()}
     )
     consumer = workflow_consumers.get(operation, current)
     assert node_registry.get_metadata(operation).resolved_execution_contract().digest == consumer

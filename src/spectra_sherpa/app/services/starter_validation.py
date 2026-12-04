@@ -6,12 +6,14 @@ Unknown upstream transformations are explicitly not checked, never simulated.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import numpy as np
 
 from spectra_sherpa.app.lib.workflow_population import source_population_outputs
 from spectra_sherpa.app.services.dag.io_contracts import resolve_target_names
+from spectra_sherpa.app.services.dag.nodes.data.sample_preparation import filter_samples_dataset
 from spectra_sherpa.app.services.dag.nodes.data.split_planner import (
     bind_split_groups,
     materialize_split_outputs,
@@ -114,7 +116,11 @@ def starter_classification_population_refusal(
 
 
 async def preview_starter_validation(
-    nodes: list[dict[str, Any]], edges: list[dict[str, Any]], sources: dict[str, Any]
+    nodes: list[dict[str, Any]],
+    edges: list[dict[str, Any]],
+    sources: dict[str, Any],
+    *,
+    bounded_preview: bool = False,
 ) -> dict[str, Any]:
     """Check source-bound supervised populations before starter persistence."""
     by_id = {str(node["node_id"]): node for node in nodes}
@@ -154,8 +160,13 @@ async def preview_starter_validation(
         source = await source_for(str(edge["from_node_id"]), visiting | {node_id})
         if source is missing:
             return missing
-        filtered = await FilterSamplesNode(node_id, node.get("parameters", {})).execute(X=source)
-        resolved[node_id] = filtered["default"]
+        parameters = node.get("parameters", {})
+        if bounded_preview:
+            params: dict[str, Any] = FilterSamplesNode.metadata.canonicalize_managed_parameters(parameters)
+            resolved[node_id] = filter_samples_dataset(source, node_id=node_id, **params)
+        else:
+            filtered = await FilterSamplesNode(node_id, parameters).execute(X=source)
+            resolved[node_id] = filtered["default"]
         return resolved[node_id]
 
     previews = []
@@ -192,7 +203,8 @@ async def preview_starter_validation(
             require_independent_classification_groups(
                 ds, groups, context, split_method=p["split_method"], validation_goal=p["validation_goal"]
             )
-            plan = plan_train_test_split(
+            plan = await asyncio.to_thread(
+                plan_train_test_split,
                 matrix,
                 labels,
                 method=p["split_method"],

@@ -1,12 +1,15 @@
 [tool.poetry]
 name = "spectra-sherpa"
-version = "0.7.1"
+version = "0.7.0"
 description = "SpectraSherpa — local-first spectroscopy platform for chemometricians"
 authors = ["Spectra Scientific LLC <info@spectrascientific.ai>"]
 readme = "README.md"
 license = "AGPL-3.0"
 packages = [{include = "spectra_sherpa", from = "src"}]
 include = [
+    { path = "src/spectra_sherpa/core/contract_readers_v076_point_zip.json", format = ["sdist", "wheel"] },
+    { path = "src/spectra_sherpa/core/contract_readers_v075.json", format = ["sdist", "wheel"] },
+    { path = "src/spectra_sherpa/core/contract_readers_v071_merge.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/core/contract_predecessors_baseline_cv.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/core/contract_predecessors_baseline_warning.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/core/contract_predecessors_plsda_identity.json", format = ["sdist", "wheel"] },

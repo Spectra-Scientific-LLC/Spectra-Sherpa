@@ -60,7 +60,7 @@ def test_new_history_retains_current_pls_controls_and_has_no_classifier_output_e
     assert not context.predates_preprocessing_expansion
     archived = context.contract("classification.plsda", OLD)
     current = node_registry.get_metadata("classification.plsda").resolved_execution_contract()
-    assert current.digest == "8409cc148280932c5dfbde40f68477b834aceb92f268acc682b23162b9d6a9e2"
+    assert current.digest == "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42"
     assert {k for k in archived.payload if archived.payload[k] != current.payload[k]} == {
         "implementation_components",
         "implementation_digest",

@@ -7,6 +7,7 @@ import stat
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Iterable
 
 from fastapi import UploadFile
@@ -61,8 +62,9 @@ async def admit_scientific_upload_batch(
 ) -> ScientificUploadBatch:
     """Read and expand one bounded browser file/folder/ZIP selection.
 
-    ZIP is a transport container only. Native scientific containers such as
-    NPZ are passed through unchanged to the ingestion registry.
+    Ordinary ZIPs are transport containers. Recognized Virtual Fab ZIPs enter
+    native ingestion as complete packages, then stage their logical assets on
+    the canonical dataset wire. Other native containers such as NPZ pass through.
     """
 
     selected = tuple(uploads)
@@ -178,6 +180,12 @@ def _members_from_zip(
     per_file_limit: int,
 ) -> ScientificUploadBatch:
     try:
+        # Native experiment packages own their manifest before ordinary ZIP
+        # expansion, so provenance/targets cannot be lost as loose CSV files.
+        from spectra_sherpa.io.formats.virtual_fab import is_virtual_fab_archive
+
+        if len(payload) <= 16 * 1024 * 1024 and is_virtual_fab_archive(payload):
+            return _virtual_fab_members(archive_name, payload, per_file_limit=per_file_limit)
         preflight_zip_central_directory(
             payload,
             max_members=MAX_COLLECTION_MEMBERS,
@@ -189,6 +197,8 @@ def _members_from_zip(
         seen_paths: set[str] = set()
         seen_names: set[str] = set()
         with zipfile.ZipFile(io.BytesIO(payload), "r") as archive:
+            if "virtual-fab.json" in archive.namelist():
+                return _virtual_fab_members(archive_name, payload, per_file_limit=per_file_limit)
             for info in archive.infolist():
                 raw_member_name = info.filename
                 source_name = f"{archive_name}:{raw_member_name}"
@@ -240,3 +250,41 @@ def _members_from_zip(
         raise
     except (zipfile.BadZipFile, SherpaObjectError, ValueError, OSError, RuntimeError) as exc:
         raise FileValidationError(f"ZIP archive refused: {exc}") from exc
+
+
+def _virtual_fab_members(archive_name: str, payload: bytes, *, per_file_limit: int) -> ScientificUploadBatch:
+    """Stage native logical step/channel assets through the canonical dataset wire."""
+    import hashlib
+
+    from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+    from spectra_sherpa.io.registry import builtin_registry
+
+    try:
+        with TemporaryDirectory(prefix="sherpa-fab-upload-") as folder:
+            path = Path(folder) / archive_name
+            path.write_bytes(payload)
+            result = builtin_registry.ingest(path)
+        members = []
+        for asset in result.assets:
+            source = result.source_members[0]
+            asset.dataset.extra["virtual_fab.archive"] = {
+                "name": source.name,
+                "sha256": source.sha256,
+                "size_bytes": source.size_bytes,
+                "asset_id": asset.asset_id,
+            }
+            filename = sanitize_filename(
+                f"{Path(archive_name).stem}_{hashlib.sha256(payload).hexdigest()[:12]}_{asset.asset_id}.json"
+            )
+            artifact = build_export_artifact(asset.dataset, filename=filename, format="json")
+            content = str(artifact["content"]).encode("utf-8")
+            if len(content) > per_file_limit:
+                raise FileValidationError("Virtual Fab logical dataset exceeds the per-file size limit")
+            members.append(
+                ScientificUploadMember(
+                    filename=filename, payload=content, source_name=f"{archive_name}:{asset.asset_id}"
+                )
+            )
+        return ScientificUploadBatch(members=tuple(members), refusals=())
+    except Exception as exc:
+        raise FileValidationError(f"Virtual Fab experiment could not be admitted: {exc}") from exc

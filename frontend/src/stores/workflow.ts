@@ -1205,7 +1205,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
         () =>
           api.post(`/workflows/${executingWorkflowId}/execute`, requestPayload, {
             signal,
-            headers: { "Idempotency-Key": newIdempotencyKey() },
+            headers: { "Idempotency-Key": newIdempotencyKey(), "X-Spectra-Run-Channel": "ui" },
           }),
       );
 
@@ -1372,7 +1372,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
           api.post<WorkflowExecuteResponse>(
             `/workflows/${targetWorkflowId}/execute`,
             requestPayload,
-            { headers: { "Idempotency-Key": newIdempotencyKey() } },
+            { headers: { "Idempotency-Key": newIdempotencyKey(), "X-Spectra-Run-Channel": "ui" } },
           ),
       );
       setMirroredStatus("success");
@@ -1429,7 +1429,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
         () =>
           api.post(`/workflows/${executingWorkflowId}/execute`, requestPayload, {
             signal,
-            headers: { "Idempotency-Key": newIdempotencyKey() },
+            headers: { "Idempotency-Key": newIdempotencyKey(), "X-Spectra-Run-Channel": "ui" },
           }),
       );
 

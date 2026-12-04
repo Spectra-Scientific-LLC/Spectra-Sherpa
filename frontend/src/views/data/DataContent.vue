@@ -559,6 +559,11 @@
                   </div>
                 </div>
               </div>
+              <ProcessSelectionPanel
+                :sources="uploadProcessSources" :scope-key="JSON.stringify(dataScopeIdentity())"
+                :disabled="uploading || dataUploadDisabled"
+                @selection="uploadProcessChoice = $event" @preview="uploadProcessPreview = $event"
+              />
               <Panel
                 :toggleable="true"
                 :collapsed="uploadOptionsCollapsed"
@@ -665,17 +670,22 @@
                   label="Add to My Dataset"
                   icon="pi pi-plus"
                   data-action="import_data"
-                  :disabled="dataUploadDisabled || stagedUploadMembers.length === 0"
+                  :disabled="dataUploadDisabled || stagedUploadMembers.length === 0 || uploadProcessChoice !== null && !Object.values(uploadProcessChoice).some(ids => ids.length)"
                   :loading="uploading"
                   @click="onUploadFile"
                 />
               </div>
             </div>
           </div>
+          <SelectedSpectraPlotPanel v-if="uploadProcessChoice !== null"
+            class="source-preview-pane" :plot-datasets="uploadProcessPlots"
+            :plot-dataset-count="uploadProcessPlots.length" :plot-file-count="uploadProcessPlots.reduce((n,source)=>n+source.selectedFileCount,0)"
+            :plot-datasets-loading="uploadProcessPreview === null" :plot-datasets-error="null"
+            :active-experiment-id="null" :active-file-name="null" @harmonize="() => {}" />
           <KeepAlive>
             <DatasetSourcePreview
               :scope-key="JSON.stringify(dataScopeIdentity())"
-              v-if="activeTab === TAB_UPLOAD"
+              v-if="activeTab === TAB_UPLOAD && uploadProcessChoice === null"
               class="source-preview-pane"
               :sourceRef="previewUploadSource"
               :title="previewUploadTitle"
@@ -998,15 +1008,26 @@
             :unavailable-reason="dataStoryUnavailableReason"
           />
 
+          <ProcessSelectionPanel v-if="!focusedDatasetDetail && activeTab === TAB_MY_DATASET"
+            :sources="datasetProcessSources" :allowed-sample-ids="datasetProcessAllowedIds" :scope-key="JSON.stringify(dataScopeIdentity())"
+            :disabled="datasetViewBusy" @selection="datasetProcessChoice = $event"
+            @preview="datasetProcessPreview = $event" />
+          <div v-if="!focusedDatasetDetail && datasetProcessChoice !== null" class="process-portfolio-action">
+            <Button label="Use selection in Data Portfolio" outlined size="small"
+              :disabled="!datasetCurationSource || sampleInclusion.loading || !Object.values(datasetProcessChoice).some(ids=>ids.length)"
+              @click="useProcessPortfolioSelection" />
+            <small>Preview only until you save a Data Portfolio. Select compatible Data Views for modeling.</small>
+            <p v-if="processPortfolioMessage" role="status">{{ processPortfolioMessage }}</p>
+          </div>
           <div v-show="!focusedDatasetDetail" class="dataset-results-board">
           <div class="dataset-preview-shell">
             <SelectedSpectraPlotPanel
               :target-name="analysisChoice.target || null"
-              :plot-datasets="plotDatasetSources"
-              :plot-dataset-count="plottedExperimentIds.length"
-              :plot-file-count="plottedFileCount"
-              :plot-datasets-loading="plotDatasetsLoading"
-              :plot-datasets-error="plotDatasetsError"
+              :plot-datasets="datasetProcessChoice === null ? plotDatasetSources : datasetProcessPlots"
+              :plot-dataset-count="datasetProcessChoice === null ? plottedExperimentIds.length : datasetProcessPlots.length"
+              :plot-file-count="datasetProcessChoice === null ? plottedFileCount : datasetProcessPlots.reduce((n,source)=>n+source.selectedFileCount,0)"
+              :plot-datasets-loading="datasetProcessChoice === null ? plotDatasetsLoading : datasetProcessPreview === null"
+              :plot-datasets-error="datasetProcessChoice === null ? plotDatasetsError : null"
               :active-experiment-id="dataStore.activeExperimentId"
               :active-file-name="
                 dataStore.activeFilePath ? extractFileName(dataStore.activeFilePath) : null
@@ -1604,6 +1625,10 @@
 </template>
 
 <script setup lang="ts">
+import ProcessSelectionPanel from "./ProcessSelectionPanel.vue";
+import type { ProcessChoice, ProcessSource } from "@/utils/processSelection";
+import { processPreviewSources } from "@/utils/processSelection";
+import type { DataMatrixResponse } from "@/stores/data";
 import { navigationTab } from "@/router/legacyRoutes";
 import { useDatasetInspection } from "./composables/useDatasetInspection";
 import { resolveDatasetProject, useDatasetNavigation } from "./composables/useDatasetNavigation";
@@ -3108,6 +3133,36 @@ function defaultLibraryDatasetName(): string {
   ].join("");
   return `Library_${stamp}`;
 }
+
+const processPortfolioMessage = ref("");
+function useProcessPortfolioSelection() {
+  const ids = [...new Set(Object.values(datasetProcessChoice.value ?? {}).flat())];
+  processPortfolioMessage.value = curationPanel.value?.includeOnly(ids)
+    ? "Selection applied to sample inclusion. Name and save the Data Portfolio below."
+    : "Choose compatible Data Views and currently included samples, then wait for sample inclusion to load and try again.";
+}
+const uploadProcessChoice = ref<ProcessChoice | null>(null);
+const datasetProcessChoice = ref<ProcessChoice | null>(null);
+const uploadProcessPreview = ref<Record<string, DataMatrixResponse> | null>(null);
+const datasetProcessPreview = ref<Record<string, DataMatrixResponse> | null>(null);
+const uploadProcessSources = computed<ProcessSource[]>(() => activeTab.value !== TAB_UPLOAD ? [] : stagedUploadMembers.value.map(member => ({
+  key: member.staging_id, label: member.filename,
+  ref: {kind:"staged",staging_id:member.staging_id,asset_id:uploadAssetIds[member.staging_id] ?? null,overrides:uploadOverrides[member.staging_id] ?? null},
+})));
+const datasetProcessAllowedIds = computed(() => {
+  const view = sourcePortfolioView.value;
+  const saved = view ? savedPortfolioInclusion(view.selection) : null;
+  if (saved) return saved.rows.filter(row => row.included).map(row => row.sampleId);
+  return null;
+});
+const datasetProcessSources = computed<ProcessSource[]>(() => {
+  const experiment = dataStore.activeExperimentId;
+  if (activeTab.value !== TAB_MY_DATASET || !experiment || dataStore.experimentFilesLoading) return [];
+  return activeSelectedFiles.value.map(file => ({key:String(file.id),label:extractFileName(file.file_path),
+    ref:{kind:"experiment_file",experiment_id:experiment,file_id:file.id,asset_id:inspectionAssetId.value}}));
+});
+const uploadProcessPlots = computed(() => processPreviewSources(uploadProcessPreview.value, uploadProcessSources.value));
+const datasetProcessPlots = computed(() => processPreviewSources(datasetProcessPreview.value, datasetProcessSources.value));
 
 const uploadDataRoleOptions = [
   { label: "Auto-detect", value: "auto" },
@@ -6530,6 +6585,7 @@ async function showExperimentContents(
       (file) => registeredPackageView(file.file_path) !== null,
     );
     const loadWholeCollection =
+      !explicitViewSelection &&
       preferredFileId == null &&
       !exactSelection &&
       !registeredPackageSelection &&
@@ -6954,6 +7010,14 @@ async function onUploadFile() {
     // Synthesis-style flow: each click creates a new My Dataset with the
     // typed name (or the file name as default), then uploads the file into
     // it. The user no longer has to pre-create a dataset via the dialog.
+    const processImport = uploadProcessChoice.value !== null;
+    const importMembers = stagedUploadMembers.value.filter(member => uploadProcessChoice.value === null || (uploadProcessChoice.value[member.staging_id]?.length ?? 0) > 0);
+    if (!importMembers.length) throw new Error("Select at least one process group.");
+    const importItems = importMembers.map(member => ({
+      staging_id:member.staging_id, overrides:{...(uploadOverrides[member.staging_id] ?? {})},
+      ...(uploadAssetIds[member.staging_id] ? {asset_id:uploadAssetIds[member.staging_id]} : {}),
+      ...(uploadProcessChoice.value?.[member.staging_id] ? {sample_ids:[...uploadProcessChoice.value[member.staging_id]]} : {}),
+    }));
     const name = resolvedUploadDatasetName.value;
     const created = await dataStore.createExperiment(
       name,
@@ -6964,10 +7028,7 @@ async function onUploadFile() {
     await dataStore.commitStagedUploads(
       created.id,
       uploadStage.value,
-      stagedUploadMembers.value.map((member) => ({
-        staging_id: member.staging_id,
-        overrides: uploadOverrides[member.staging_id] ?? null,
-      })),
+      importItems,
     );
     await fetchQuota();
     toast.add({
@@ -6992,6 +7053,7 @@ async function onUploadFile() {
     await Promise.all([dataStore.fetchExperiments(), refreshProjectContext()]);
     activeTab.value = TAB_MY_DATASET;
     persistActiveDataTab();
+    if (processImport) setExperimentPlotSelection(created.id, null);
     await showExperimentContents(created.id);
   } catch (err) {
     console.error("Upload failed:", err);

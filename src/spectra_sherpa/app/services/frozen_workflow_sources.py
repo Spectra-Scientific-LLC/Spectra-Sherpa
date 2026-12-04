@@ -20,6 +20,7 @@ from spectra_sherpa.app.lib.registered_reference_storage import read_registered_
 from spectra_sherpa.app.models.experiment import Experiment
 from spectra_sherpa.app.models.experiment_file import ExperimentFile
 from spectra_sherpa.app.services.collection_definitions import read_collection_definition
+from spectra_sherpa.app.services.dag.proposal_contract import content_digest
 from spectra_sherpa.app.services.dataset_access import require_experiment_access
 from spectra_sherpa.app.services.dataset_source_resolver import ApplicationDatasetSourceResolver, _experiment_path
 from spectra_sherpa.app.services.prepared_data import load_prepared_data_overrides_strict
@@ -43,9 +44,40 @@ class FrozenWorkflowSources:
     """Closed resolver; only explicitly captured identities can be dereferenced."""
 
     def __init__(self, files, collections, views):
-        self._files = files
-        self._collections = collections
-        self._views = views
+        self._files = dict(files)
+        self._collections = dict(collections)
+        self._views = copy.deepcopy(views)
+
+    def execution_input_digests(self) -> dict[str, str]:
+        """Bind bytes and interpretation independently of temporary snapshot paths."""
+        identities = {}
+        for (experiment_id, stage, file_id), file in self._files.items():
+            if file.sha256 is None or file.size_bytes is None:
+                raise ValueError("Frozen execution input has no exact byte identity")
+            identities[f"experiment/{experiment_id}/{stage}/file/{file_id}"] = content_digest(
+                {
+                    "content_sha256": file.sha256,
+                    "size_bytes": file.size_bytes,
+                    "source_name": file.original_file_path,
+                    "prepared": dict(file.prepared_overrides),
+                    "preloaded_asset_id": file.preloaded_asset_id,
+                }
+            )
+        for (experiment_id, stage), collection in self._collections.items():
+            definition = collection.collection_definition_bytes
+            identities[f"experiment/{experiment_id}/{stage}/collection"] = content_digest(
+                {
+                    "file_ids": [file.file_id for file in collection.files],
+                    "collection_definition_sha256": (
+                        hashlib.sha256(definition).hexdigest() if definition is not None else None
+                    ),
+                }
+            )
+        for (experiment_id, selection_id, selection_sha256), selection in self._views.items():
+            identities[f"experiment/{experiment_id}/selection/{selection_id}/{selection_sha256}"] = content_digest(
+                selection
+            )
+        return identities
 
     async def resolve_experiment_file(self, *, experiment_id, file_id, stage):
         try:
@@ -70,9 +102,11 @@ class FrozenWorkflowSources:
         raise ValueError("Library sources are outside the admitted snapshot")
 
 
-def _capture_file(record, root, remaining, reference_remaining):
+def _capture_file(record, root, remaining, reference_remaining, capture_registered_references):
     path = _experiment_path(record.experiment_id, record.file_path)
     reference = read_registered_reference_sidecar(path)
+    if reference is not None and not capture_registered_references:
+        raise ValueError("Registered projection requires explicit execution admission")
     prepared = load_prepared_data_overrides_strict(file_path=str(path)).to_sidecar_dict()
     destination = root / str(record.id) / path.name
     destination.parent.mkdir()
@@ -119,8 +153,27 @@ def _capture_file(record, root, remaining, reference_remaining):
     return replace(captured, preloaded_dataset=dataset, preloaded_asset_id=projection.selected_asset_id), decoded_size
 
 
+def can_freeze_workflow_sources(nodes) -> bool:
+    """Whether a saved graph uses the supported closed experiment resolver."""
+    source_types = {"data.file_load", "data.collection_load"}
+    from spectra_sherpa.app.contracts.scientific_access import QUALIFIED_SCIENTIFIC_NODES
+    from spectra_sherpa.app.services.workflow_access import MODEL_LOAD_NODE_TYPES, TRIAL_SOURCE_NODE_TYPES
+
+    for node in nodes:
+        if node.node_type not in QUALIFIED_SCIENTIFIC_NODES or node.node_type in MODEL_LOAD_NODE_TYPES:
+            return False
+        if node.node_type in TRIAL_SOURCE_NODE_TYPES:
+            if node.node_type not in source_types:
+                return False
+            if not node.parameters.get("experiment_id"):
+                return False
+            if node.node_type == "data.file_load" and not node.parameters.get("file_id"):
+                return False
+    return any(node.node_type in source_types for node in nodes)
+
+
 @asynccontextmanager
-async def freeze_workflow_sources(session, *, nodes, actor_id, project_id):
+async def freeze_workflow_sources(session, *, nodes, actor_id, project_id, capture_registered_references=True):
     """Capture exact file/collection bindings; caller owns admission transaction.
 
     Live access is checked before reading. The eventual caller must compare the
@@ -179,6 +232,7 @@ async def freeze_workflow_sources(session, *, nodes, actor_id, project_id):
                         root,
                         _MAX_BYTES - total,
                         _MAX_DECODED_REFERENCE_BYTES - total_reference_bytes,
+                        capture_registered_references,
                     )
                     total += files[key].size_bytes
                     total_reference_bytes += reference_size

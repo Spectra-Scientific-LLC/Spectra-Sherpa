@@ -5,12 +5,38 @@ All notable changes to SpectraSherpa will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.6] - Unreleased
+
+### Added
+
+- Explore recorded material, batch, step, tool and time groups in a native
+  selection matrix during ZIP import and on My Dataset. Save selected rows with
+  aligned spectra, targets and sample metadata; preserve specimen authority.
+
+
+## [0.7.5] - Unreleased
+
+### Added
+
+- Prepare a single measurement step with separate reference values using
+  `spectra-sherpa prepare-measurements`. Exact measurement-ID joins preserve
+  response units and explicitly map the chosen experimental unit to
+  `specimen_id` for the existing grouped-validation guards. The portable dataset
+  imports into the Workbench; this preparation does not qualify a measurement
+  method or establish independent predictive performance.
+
+### Fixed
+
+- Saved PLS screening limits tolerate only platform floating-point roundoff
+  during replay. Retained limits and predictions stay unchanged; materially
+  inconsistent diagnostic state still refuses application.
+
 ## [0.7.1] - Unreleased
 
 ### Changed
 
-- The workbench uses a consistent sidebar for pages, sections and retained
-  views. Desktop users can use the native menu or choose the sidebar in Settings.
+- The workbench uses one sidebar for pages, sections and retained views, on
+  the web and in the desktop app, which no longer adds a native menu bar.
 - Project, Data, Workflow and Runs show the active data and the next action.
   Runs keeps development, held-out evaluation and application evidence distinct.
 - Report separates drafting from export and keeps the generated report while

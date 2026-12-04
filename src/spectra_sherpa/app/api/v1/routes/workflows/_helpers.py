@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from spectra_sherpa.app.core.request_id import get_request_id
 from spectra_sherpa.app.models.execution_run import ExecutionRun
 from spectra_sherpa.app.services.audit import audit_emitter, build_reproducibility_record
+from spectra_sherpa.app.services.execution_snapshot import RunSnapshotReceipt, retain_execution_snapshot
 from spectra_sherpa.app.services.run_artifact_roles import attempted_artifact_fields
 from spectra_sherpa.app.services.run_environment import build_run_environment_snapshot
 from spectra_sherpa.app.services.saved_execution_admission import RetainCompletedRun
@@ -718,6 +719,22 @@ async def finalize_orphan_reservation_if_running(
         return False
 
 
+async def _record_heldout_history(
+    session: AsyncSession, run_row: ExecutionRun, raw_outputs: dict[str, Any], definition: dict[str, Any] | None
+) -> None:
+    """Label held-out reuse on the run; a recording failure never loses the run."""
+    from spectra_sherpa.app.services.heldout_history import SCHEMA, record_run_heldout_history
+
+    try:
+        async with session.begin_nested():
+            history = await record_run_heldout_history(session, run_row, raw_outputs, definition)
+    except Exception:
+        logger.warning("Held-out history was not recorded for run %s", run_row.id, exc_info=True)
+        history = {"schema": SCHEMA, "status": "not_recorded", "reason": "recording_failed"}
+    if history is not None:
+        run_row.source_metadata = {**(run_row.source_metadata or {}), "held_out_history": history}
+
+
 async def _auto_persist_run(
     session: AsyncSession,
     *,
@@ -749,6 +766,7 @@ async def _auto_persist_run(
     review_provenance_snapshot: dict[str, Any] | None = None,
     source_type: str = "auto",
     retain_completed_run: RetainCompletedRun | None = None,
+    execution_snapshot: RunSnapshotReceipt | None = None,
 ) -> int | None:
     """Persist an auto-saved ``ExecutionRun`` so results survive page refresh.
 
@@ -910,6 +928,10 @@ async def _auto_persist_run(
             session.add(run_row)
 
         await session.flush()
+        if execution_snapshot is not None:
+            await retain_execution_snapshot(session, run_row, execution_snapshot)
+        if run_row.status in {"completed", "partial"} and raw_outputs_for_retention is not None:
+            await _record_heldout_history(session, run_row, raw_outputs_for_retention, definition_for_retention)
 
         if produced_uids:
             from spectra_sherpa.app.models.model_artifact import ModelArtifact

@@ -118,11 +118,13 @@ class TestGoldenDataLoading:
             "sherpa-json",
             "spc",
             "wdf",
+            "virtual-fab",
         }
         assert plugins["csv"].extensions == (".csv", ".tsv", ".txt", ".dat")
         assert plugins["opus"].filename_patterns == ("numeric-extension",)
         assert plugins["renishaw-text"].extensions == (".txt",)
         assert plugins["wdf"].extensions == (".wdf",)
+        assert plugins["virtual-fab"].extensions == (".zip",)
 
     @pytest.mark.parametrize("file_path,metadata", GOLDEN_FILES.items())
     def test_load_reference_file(self, file_path, metadata):

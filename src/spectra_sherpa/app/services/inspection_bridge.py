@@ -21,6 +21,7 @@ from spectra_sherpa.app.services.inspection_grants import (
     InspectionIdentity,
     authenticate_inspection_client,
 )
+from spectra_sherpa.app.services.inspection_nodes import NodeDescriptionArguments, read_node_description
 from spectra_sherpa.app.services.inspection_readers import (
     DatasetArguments,
     WorkflowArguments,
@@ -33,6 +34,17 @@ from spectra_sherpa.app.services.inspection_science import (
     ScientificArguments,
     authorize_scientific_reader,
     read_scientific_facts,
+)
+from spectra_sherpa.app.services.inspection_template_validation import (
+    ValidateTemplateArguments,
+    authorize_template_validation,
+    validate_template_request,
+)
+from spectra_sherpa.app.services.inspection_templates import (
+    GetTemplateArguments,
+    ListTemplateArguments,
+    get_template,
+    list_templates,
 )
 from spectra_sherpa.app.services.tools.builtin.runs import RunArguments, RunListArguments
 
@@ -50,6 +62,10 @@ class NodeListArguments(BaseModel):
 
 ARGUMENT_MODELS = {
     "list_node_types": NodeListArguments,
+    "describe_node_type": NodeDescriptionArguments,
+    "list_templates": ListTemplateArguments,
+    "get_template": GetTemplateArguments,
+    "validate_template_request": ValidateTemplateArguments,
     "describe_dataset": DatasetArguments,
     "inspect_workflow": WorkflowArguments,
     "list_runs": RunListArguments,
@@ -76,6 +92,44 @@ def _node_page(arguments: NodeListArguments) -> dict[str, Any]:
     rows = list_node_types(category=arguments.category)
     end = arguments.offset + arguments.limit
     return {"items": rows[arguments.offset : end], "next_offset": end if end < len(rows) else None}
+
+
+async def read_inspection(sessions, identity, operation, parsed):
+    if isinstance(parsed, NodeListArguments):
+        return await asyncio.to_thread(_node_page, parsed)
+    if isinstance(parsed, NodeDescriptionArguments):
+        return await asyncio.to_thread(read_node_description, parsed.node_type)
+    if isinstance(parsed, ListTemplateArguments):
+        async with sessions() as session:
+            return await list_templates(session, parsed)
+    if isinstance(parsed, ValidateTemplateArguments):
+        return await validate_template_request(sessions, identity, parsed)
+    if isinstance(parsed, GetTemplateArguments):
+        async with sessions() as session:
+            return await get_template(session, parsed)
+    if isinstance(parsed, ComparisonArguments):
+        return await read_comparison(sessions, identity, parsed)
+    if isinstance(parsed, ScientificArguments):
+        return await read_scientific_facts(sessions, identity, parsed)
+    if isinstance(parsed, (RunArguments, RunListArguments)):
+        return await read_run_facts(sessions, identity, parsed)
+    return await read_project_facts(sessions, identity, operation, parsed)
+
+
+async def authorize_inspection_result(session, identity, operation, parsed, result):
+    """Recheck canonical disclosure policy on freshly admitted reader authority."""
+    if isinstance(parsed, ComparisonArguments):
+        await authorize_comparison(session, identity, parsed, result)
+    elif isinstance(parsed, ScientificArguments):
+        await authorize_scientific_reader(session, identity, parsed, result)
+    elif isinstance(parsed, (RunArguments, RunListArguments)):
+        await authorize_run_reader(session, identity, parsed, result)
+    elif isinstance(parsed, ValidateTemplateArguments):
+        await authorize_template_validation(session, identity, parsed)
+    elif not isinstance(
+        parsed, (NodeListArguments, NodeDescriptionArguments, ListTemplateArguments, GetTemplateArguments)
+    ):
+        await authorize_reader(session, identity, operation, parsed)
 
 
 class InspectionBridge:
@@ -106,7 +160,9 @@ class InspectionBridge:
             if "metadata" not in identity.disclosures:
                 raise InspectionRefused("disclosure_denied")
             try:
-                parsed = ARGUMENT_MODELS[operation].model_validate(arguments)
+                from spectra_sherpa.mcp.catalog import inspection_registry
+
+                parsed = inspection_registry().validate_arguments(operation, arguments)
             except ValidationError as exc:
                 raise InspectionRefused("invalid_arguments") from exc
             try:
@@ -115,23 +171,7 @@ class InspectionBridge:
                 raise InspectionRefused("busy") from exc
             # Cancellation cannot kill a Python worker thread. Keep its capacity
             # reserved until it actually exits, even after caller timeout/cancel.
-            task = asyncio.create_task(
-                asyncio.to_thread(_node_page, parsed)
-                if operation == "list_node_types"
-                else (
-                    read_comparison(sessions, identity, parsed)
-                    if isinstance(parsed, ComparisonArguments)
-                    else (
-                        read_scientific_facts(sessions, identity, parsed)
-                        if isinstance(parsed, ScientificArguments)
-                        else (
-                            read_run_facts(sessions, identity, parsed)
-                            if isinstance(parsed, (RunArguments, RunListArguments))
-                            else read_project_facts(sessions, identity, operation, parsed)
-                        )
-                    )
-                )
-            )
+            task = asyncio.create_task(read_inspection(sessions, identity, operation, parsed))
 
             def finished(worker: asyncio.Task) -> None:
                 self._slots.release()
@@ -161,14 +201,7 @@ class InspectionBridge:
                 )
                 if "metadata" not in current.disclosures:
                     raise InspectionRefused("disclosure_denied")
-                if isinstance(parsed, ComparisonArguments):
-                    await authorize_comparison(session, current, parsed, result)
-                elif isinstance(parsed, ScientificArguments):
-                    await authorize_scientific_reader(session, current, parsed, result)
-                elif isinstance(parsed, (RunArguments, RunListArguments)):
-                    await authorize_run_reader(session, current, parsed, result)
-                elif operation != "list_node_types":
-                    await authorize_reader(session, current, operation, parsed)
+                await authorize_inspection_result(session, current, operation, parsed, result)
                 self._record(session, current, logged_operation, "success", len(encoded))
                 await session.commit()
             return result

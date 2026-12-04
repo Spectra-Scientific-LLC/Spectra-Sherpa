@@ -138,3 +138,21 @@ class ExecutionRun(Base):
 
     def __repr__(self) -> str:
         return f"<ExecutionRun(id={self.id}, workflow_id={self.workflow_id}, name='{self.name}')>"
+
+
+class ExecutionRunSnapshot(Base):
+    """Canonical immutable admission evidence linked to a new execution run."""
+
+    __tablename__ = "execution_run_snapshot"
+    __table_args__ = (
+        CheckConstraint("length(snapshot_digest) = 64", name="ck_execution_run_snapshot_digest"),
+        CheckConstraint(
+            "started_via IN ('ui', 'api', 'mcp', 'scheduler')",
+            name="ck_execution_run_snapshot_started_via",
+        ),
+    )
+
+    run_id: Mapped[int] = mapped_column(ForeignKey("execution_run.id", ondelete="CASCADE"), primary_key=True)
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    snapshot_digest: Mapped[str] = mapped_column(String(64))
+    started_via: Mapped[str] = mapped_column(String(16))

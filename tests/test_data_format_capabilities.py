@@ -40,6 +40,7 @@ def test_client_data_formats_disclose_native_pending_boundary():
         ".tsv",
         ".txt",
         ".wdf",
+        ".zip",
     ]
     assert "hasScp" not in config
     assert "installScpCommand" not in config
