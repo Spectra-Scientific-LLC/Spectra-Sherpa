@@ -1,5 +1,10 @@
 """Host logging adapter; shared sinks contain no application configuration imports."""
 
+from importlib.metadata import PackageNotFoundError, version
+from typing import Any
+
+from fastapi import __version__ as fastapi_version
+
 from spectra_sherpa.app.core.config import settings
 from spectra_sherpa.core.diagnostic_logging import (
     REDACTION_RULES as REDACTION_RULES,
@@ -52,3 +57,18 @@ def configure_logging(level: int | None = None) -> None:
             log_file_backup_count=settings.log_file_backup_count,
         ),
     )
+
+
+def fastapi_telemetry_options() -> dict[str, Any]:
+    fastapi_release = tuple(map(int, fastapi_version.split(".")[:2]))
+    if not (0, 142) <= fastapi_release <= (0, 162):
+        return {}
+    try:
+        otel_release = tuple(map(int, version("opentelemetry-api").split(".")[:2]))
+    except PackageNotFoundError:
+        return {}
+    if otel_release < (1, 46):
+        return {}
+    # FastAPI calls get_logger positionally, which OpenTelemetry 1.46 rejects.
+    # Keep app logging, tracing, and metrics available while avoiding that call.
+    return {"telemetry": {"logs": False}}

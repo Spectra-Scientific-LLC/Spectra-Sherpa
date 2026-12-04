@@ -18,6 +18,7 @@ from mcp.client.stdio import stdio_client
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from spectra_sherpa.app.api.v1.routes import inspection as routes
+from spectra_sherpa.app.core.logging import fastapi_telemetry_options
 from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.services.inspection_grants import issue_inspection_credential, revoke_inspection_credential
 
@@ -74,7 +75,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
     )
     await test_session.commit()
     sessions = async_sessionmaker(test_engine, expire_on_commit=False)
-    app = FastAPI()
+    app = FastAPI(**fastapi_telemetry_options())
     app.include_router(routes.router, prefix="/api/v1")
     app.dependency_overrides[routes.inspection_sessions] = lambda: sessions
     monkeypatch.setattr(routes, "is_local", lambda: True)

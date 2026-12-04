@@ -34,7 +34,7 @@ from spectra_sherpa.app.api.v1.api import build_api_router
 from spectra_sherpa.app.contracts.application_lifecycle import ApplicationLifespan, compose_lifespan
 from spectra_sherpa.app.core.app_paths import get_app_data_paths
 from spectra_sherpa.app.core.config import app_config, settings
-from spectra_sherpa.app.core.logging import configure_logging
+from spectra_sherpa.app.core.logging import configure_logging, fastapi_telemetry_options
 from spectra_sherpa.app.core.rate_limit_middleware import RateLimitMiddleware
 from spectra_sherpa.app.core.security import (
     api_key_middleware,
@@ -822,6 +822,7 @@ def create_app(
         docs_url="/api/docs" if publish_api_docs else None,
         redoc_url="/api/redoc" if publish_api_docs else None,
         lifespan=compose_lifespan(core_lifespan, extra_lifespans or ()),
+        **fastapi_telemetry_options(),
     )
     from spectra_sherpa.app.services.ws_action_registry import build_default_ws_action_registry
 
