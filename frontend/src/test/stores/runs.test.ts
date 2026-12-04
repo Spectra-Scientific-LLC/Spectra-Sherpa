@@ -121,4 +121,16 @@ describe("retained output storage recovery", () => {
     vi.mocked(api.post).mockRejectedValue(new Error("invalid evidence inventory"));
     await expect(useRunsStore().reclaimStorage()).rejects.toThrow("invalid evidence inventory");
   });
+  it("keeps runs ticked on another History page and clears them for a different project", async () => {
+    const store = useRunsStore();
+    vi.mocked(api.get).mockResolvedValue({ data: { runs: [{ id: 90 }], total: 120 } });
+    await store.fetchProjectRuns(3, 0);
+    store.toggleRunSelection(90);
+    vi.mocked(api.get).mockResolvedValue({ data: { runs: [{ id: 12 }], total: 120 } });
+    await store.fetchProjectRuns(3, 50);
+    store.toggleRunSelection(12);
+    expect([...store.selectedRunIds].sort((a, b) => a - b)).toEqual([12, 90]);
+    await store.fetchProjectRuns(4, 0);
+    expect(store.selectedCount).toBe(0);
+  });
 });

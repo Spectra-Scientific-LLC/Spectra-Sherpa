@@ -785,26 +785,33 @@ function openSelectedModelWorkflow() {
   } });
 }
 async function openSelectedModelDeploy(): Promise<void> {
-  if (!selectedModel.value) return;
+  // Capture what was chosen; a project, session or selection change while waiting cancels the hand-off.
+  const model = selectedModel.value;
+  const projectId = projectStore.currentProjectId;
+  const actor = authStore.user?.id;
+  const revision = authStore.sessionRevision;
+  if (!model?.is_deploy_ready || !model.workflow_version_id || projectId == null) return;
   let applicationHandle: string | undefined;
   if (!isHostedPro.value) {
     try {
       const { data } = await api.get<Array<{ handle?: string; model_artifact_uid?: string }>>(
         "/deploy/applications",
-        { params: { project_id: projectStore.currentProjectId } },
+        { params: { project_id: projectId } },
       );
-      applicationHandle = data.find((item) => item.model_artifact_uid === selectedModel.value?.artifact_uid)?.handle;
+      applicationHandle = data.find((item) => item.model_artifact_uid === model.artifact_uid)?.handle;
     } catch {
       // Older Workbenches do not expose the release registry; Deploy resolves
       // the legacy artifact query during the rolling-upgrade window.
     }
   }
+  if (selectedModel.value?.artifact_uid !== model.artifact_uid || projectStore.currentProjectId !== projectId
+    || authStore.user?.id !== actor || authStore.sessionRevision !== revision) return;
   await router.push({
     path: "/deploy",
     query: {
-      artifact: selectedModel.value.artifact_uid,
+      artifact: model.artifact_uid,
       ...(applicationHandle ? { application: applicationHandle } : {}),
-      project: projectStore.currentProjectId,
+      project: projectId,
     },
   });
 }
@@ -899,8 +906,13 @@ function runSelectionAccessibility(options: { parent?: { props?: { value?: RunLi
 
 const selectedRows = computed({
   get: () => runsStore.runs.filter((run) => runsStore.selectedRunIds.has(run.id)),
+  // Ticks on this page replace only this page's choices; runs ticked on other pages stay selected.
   set: (rows: RunListItem[]) => {
-    runsStore.selectedRunIds = new Set(rows.map((run) => run.id));
+    const visible = new Set(runsStore.runs.map((run) => run.id));
+    runsStore.selectedRunIds = new Set([
+      ...[...runsStore.selectedRunIds].filter((id) => !visible.has(id)),
+      ...rows.map((run) => run.id),
+    ]);
   },
 });
 
@@ -921,7 +933,7 @@ const applicationActions = useScopedRequest(
 
 const runKindOptions = [
   { label: "All", value: "all" },
-  { label: "Training", value: "training" },
+  { label: "Development", value: "training" },
   { label: "Batch inference", value: "batch_inference" },
   { label: "Data", value: "data" },
   { label: "Other", value: "other" },
@@ -1061,13 +1073,20 @@ function clearRouteQueryParam(name: string): void {
   void router.replace({ query });
 }
 
+/** The Runs tab an address names; v0.7.0 links called it `section`. */
+function runsTabQuery(): string | undefined {
+  const value = route.query.tab ?? route.query.section;
+  const tab = typeof value === "string" ? value : undefined;
+  return tab === "history" ? "run_history" : tab;
+}
+
 function applyRunDeepLink(): void {
   if (route.params?.runId) {
     inspectedRunId.value = String(route.params.runId);
     activeTab.value = TAB_INSPECT;
     return;
   }
-  const linkedTab = MODEL_SUBSCOPES.indexOf(route.query.tab as typeof MODEL_SUBSCOPES[number]);
+  const linkedTab = MODEL_SUBSCOPES.indexOf(runsTabQuery() as typeof MODEL_SUBSCOPES[number]);
   if (linkedTab >= 0) activeTab.value = linkedTab;
   // Back from a run lands on a run-free address, which cannot show Inspect
   // content. Return to the workspace tab instead of an empty Inspect page.
@@ -1101,11 +1120,12 @@ onMounted(async () => {
   }
   projectContextReady = true;
   restoreActiveRunsTab();
-  if (route.query.tab === "models" || route.query.tab === "artifacts") activeTab.value = TAB_MODELS;
-  if (route.query.tab === "compare") activeTab.value = TAB_COMPARE;
-  if (route.query.tab === "batch") activeTab.value = TAB_BATCH;
-  if (route.query.tab === "run_history") activeTab.value = TAB_RUN_HISTORY;
-  const kind = String(route.query.kind || "all");
+  if (runsTabQuery() === "models" || runsTabQuery() === "artifacts") activeTab.value = TAB_MODELS;
+  if (runsTabQuery() === "compare") activeTab.value = TAB_COMPARE;
+  if (runsTabQuery() === "batch") activeTab.value = TAB_BATCH;
+  if (runsTabQuery() === "run_history") activeTab.value = TAB_RUN_HISTORY;
+  // Earlier links named the development role directly.
+  const kind = route.query.kind === "development" ? "training" : String(route.query.kind || "all");
   if (runKindOptions.some(option => option.value === kind)) runKindFilter.value = kind;
   const offset = Number(route.query.offset);
   if (Number.isSafeInteger(offset) && offset >= 0) runOffset.value = offset;
@@ -1123,7 +1143,7 @@ onMounted(async () => {
 });
 
 watch(
-  () => [route.query.artifact, route.query.run, route.query.tab, route.params?.runId] as const,
+  () => [route.query.artifact, route.query.run, runsTabQuery(), route.params?.runId] as const,
   () => {
     applyArtifactDeepLink();
     applyRunDeepLink();
@@ -1134,6 +1154,9 @@ watch(
   () => projectStore.currentProjectId,
   async (projectId, previousProjectId) => {
     ++overviewSelectionRequest;
+    // A delete confirmation belongs to the project it was opened in.
+    showDeleteDialog.value = false;
+    deleteTarget.value = null;
     inspectedRunId.value = null;
     selectedModel.value = null;
     models.value = [];
@@ -1458,10 +1481,12 @@ async function downloadProjectWithRuns(): Promise<void> {
 
 async function handleCompareRuns(): Promise<void> {
   const projectId = projectStore.currentProjectId;
-  if (projectId == null || runsStore.selectedCount < 2) return;
+  if (projectId == null || runsStore.selectedCount < 2 || runsStore.selectedCount > 10) return;
+  // A result that arrives after the user has moved on must not rewrite the page they are on.
+  const origin = route.fullPath;
   try {
     await runsStore.compareProjectRuns(projectId, [...runsStore.selectedRunIds]);
-    if (projectStore.currentProjectId === projectId && runsStore.comparison) {
+    if (projectStore.currentProjectId === projectId && route.fullPath === origin && runsStore.comparison) {
       const query = { ...route.query };
       query.tab = 'compare';
       delete query.evidence;
@@ -1469,6 +1494,7 @@ async function handleCompareRuns(): Promise<void> {
       activeTab.value = TAB_COMPARE;
     }
   } catch (err: any) {
+    if (projectStore.currentProjectId !== projectId || route.fullPath !== origin) return;
     toast.add({
       severity: "error",
       summary: "Compare failed",
@@ -1499,10 +1525,15 @@ function confirmDelete(run: RunListItem): void {
 
 async function handleDelete(): Promise<void> {
   const projectId = projectStore.currentProjectId;
-  if (projectId == null || !deleteTarget.value) return;
+  const target = deleteTarget.value;
+  // Only a run of the open project can be deleted from this list.
+  if (projectId == null || !target || (target.project_id != null && target.project_id !== projectId)) {
+    showDeleteDialog.value = false;
+    return;
+  }
   deleting.value = true;
   try {
-    await runsStore.deleteProjectRun(projectId, deleteTarget.value.id);
+    await runsStore.deleteProjectRun(projectId, target.id);
     showDeleteDialog.value = false;
     toast.add({
       severity: "info",

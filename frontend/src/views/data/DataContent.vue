@@ -986,6 +986,10 @@
       <!-- Persistent dataset collection; all source tabs feed this view. -->
       <TabPanel header="My Dataset" :headerStyle="{ marginLeft: 'auto' }">
         <div class="my-dataset-section">
+          <!-- The sidebar can be collapsed, so a focused view keeps its own way back. -->
+          <button v-if="focusedDatasetDetail" type="button" class="dataset-focus-back" @click="openMyDatasetView('overview')">
+            <i class="pi pi-arrow-left" aria-hidden="true"></i> Back to My Dataset
+          </button>
           <DataStoryCard
             v-show="!focusedDatasetDetail"
             :source-key="dataStorySourceKey"
@@ -1016,12 +1020,12 @@
           </div>
           <div class="dataset-results-side">
           <aside v-if="datasetTargetSummary.rows.length" class="dataset-targets-card" aria-label="Targets">
-            <h2>Targets<span v-if="datasetTargetSummary.units"> ({{ datasetTargetSummary.units }})</span></h2>
+            <h2>Targets</h2>
             <table>
               <thead><tr><th scope="col">Target</th><th scope="col">Min</th><th scope="col">Max</th><th scope="col">Mean</th><th scope="col">SD</th></tr></thead>
               <tbody>
                 <tr v-for="row in datasetTargetSummary.rows" :key="row.name" :aria-current="row.name === analysisChoice.target ? 'true' : undefined">
-                  <th scope="row">{{ row.name }}</th>
+                  <th scope="row">{{ row.name }}<small v-if="row.units" class="dataset-target-units"> ({{ row.units }})</small></th>
                   <td>{{ formatTargetValue(row.min, row) }}</td><td>{{ formatTargetValue(row.max, row) }}</td>
                   <td>{{ formatTargetValue(row.mean, row) }}</td><td>{{ row.sd == null ? "—" : formatTargetValue(row.sd, row) }}</td>
                 </tr>
@@ -1029,7 +1033,7 @@
             </table>
           </aside>
               <SelectionsCard
-                v-if="dataStore.activeExperimentId && selectionsDatasetName"
+                v-if="dataStore.activeExperimentId && selectionsDatasetName && focusedDatasetDetail !== 'samples'"
                 class="dataset-selections-card"
                 :dataset-name="selectionsDatasetName"
                 :total-samples="originalSourceSampleCount ?? null"
@@ -1398,19 +1402,14 @@
                             :title="`Use only ${dataViewLabel(file)} for preview and workflow modeling`"
                             @click.stop="useOnlyDataView(file)"
                           />
-                          <Button
-                            icon="pi pi-download"
-                            class="p-button-text p-button-sm p-button-rounded"
-                            title="Download"
-                            @click.stop="
-                              dataStore.downloadFile(file.id, extractFileName(file.file_path))
-                            "
-                          />
-                          <Button
-                            icon="pi pi-trash"
-                            class="p-button-text p-button-sm p-button-rounded p-button-danger"
-                            title="Delete"
-                            @click.stop="confirmDeleteFile(file)"
+                          <!-- Download and the destructive delete sit in the row's ⋯ menu. -->
+                          <RowActions
+                            :subject="dataViewLabel(file)"
+                            :actions="[
+                              { label: 'Download', icon: 'pi pi-download', command: () => dataStore.downloadFile(file.id, extractFileName(file.file_path)) },
+                              { label: 'Delete', icon: 'pi pi-trash', danger: true, command: () => confirmDeleteFile(file) },
+                            ]"
+                            @click.stop
                           />
                         </div>
                       </div>
@@ -3689,11 +3688,12 @@ function removeSelection(id: number): void {
 // The board's Targets card: each numeric response's range, mean and spread.
 const datasetTargetSummary = computed(() => {
   const info = dataStore.fileInfo;
-  if (!info || info.target_context?.target_type === "categorical") return { rows: [], units: "" };
-  return {
-    rows: targetStatistics(targetColumns(info.target, info.target_context)),
-    units: info.target_context?.target_units ?? "",
-  };
+  if (!info || info.target_context?.target_type === "categorical") return { rows: [] };
+  const context = info.target_context;
+  const rows = targetStatistics(targetColumns(info.target, context));
+  // Each response carries its own recorded unit; a single shared unit applies only to a lone response.
+  return { rows: rows.map(row => ({ ...row,
+    units: context?.target_units_by_name?.[row.name] ?? (rows.length === 1 ? context?.target_units ?? "" : "") })) };
 });
 // One precision per response, from its largest magnitude, so a row reads as a column.
 function formatTargetValue(value: number, row: { min: number; max: number }): string {
@@ -8447,6 +8447,8 @@ function formatDate(dateStr: string): string {
 .dataset-results-board { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
 .dataset-results-side { flex: 1 1 18rem; max-width: 100%; display: grid; gap: 1rem; align-content: start; }
 .dataset-results-side--focus { margin-bottom: 1rem; }
+.dataset-target-units { color: var(--text-color-secondary); font-weight: 400; }
+.dataset-focus-back { align-self: flex-start; display: inline-flex; align-items: center; gap: .4rem; margin-bottom: .75rem; padding: .25rem 0; border: 0; background: none; color: var(--primary-color); font: inherit; cursor: pointer; }
 .dataset-targets-card { flex: 1 1 18rem; max-width: 100%; padding: 1rem; border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface-card); }
 .dataset-targets-card h2 { margin: 0 0 .5rem; font-size: .95rem; font-weight: 600; }
 .dataset-targets-card h2 span { color: var(--text-color-secondary); font-weight: 500; }

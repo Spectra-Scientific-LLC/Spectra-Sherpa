@@ -71,7 +71,7 @@
       <p v-if="!batchReview.scores.length" role="status">{{ batchReview.note }}</p>
       <ul>
         <li v-for="(run, rank) in batchRunsWithScores" :key="run.run_id" :class="{ 'batch-best': rank === 0 && run.rmse != null }">
-          <RouterLink :to="{ path: `/runs/${run.run_id}`, query: { project: batchReview.projectId, section: 'inspect' } }">
+          <RouterLink :to="{ path: `/runs/${run.run_id}`, query: { project: batchReview.projectId, tab: 'inspect' } }">
             {{ run.label }} · Run #{{ run.run_id }}
           </RouterLink>
           <span>{{ run.status }}</span>

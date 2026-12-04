@@ -559,7 +559,7 @@ describe("Persistent run inspection", () => {
     await button.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.path).toBe('/runs');
-    expect(router.currentRoute.value.query).toEqual({ section: 'models', project: '1', artifact: uids.at(-1) });
+    expect(router.currentRoute.value.query).toEqual({ tab: 'models', project: '1', artifact: uids.at(-1) });
     expect(wrapper.text()).not.toContain('Review for promotion');
     expect(patch).not.toHaveBeenCalled();
     wrapper.unmount();
@@ -883,7 +883,7 @@ describe("Persistent run inspection", () => {
     expect(wrapper.text()).not.toContain('Internal execution bookkeeping');
     wrapper.unmount();
   });
-  it.each(['', '&view=Validation', '&node=source&view=Results'])(
+  it.each(['', '&view=Validation', '&node=source&view=Results', '&node=evaluation&presentation=confusion'])(
     'opens on Summary, preselecting retained evaluation evidence and preserving explicit node links: %s', async (selection) => {
       get.mockImplementation(async (url: string) => {
         if (url.endsWith('/evidence')) return { data: {
@@ -908,6 +908,8 @@ describe("Persistent run inspection", () => {
       expect(wrapper.find('.inspection').exists()).toBe(true);
       // With no view named, the run opens on its Summary board; the step is still preselected.
       if (!selection) expect(wrapper.find('.summary').exists()).toBe(true);
+      // A link naming a saved presentation (a classifier's confusion matrix) opens Results, not Summary.
+      if (selection.includes('presentation=')) expect(wrapper.find('.summary').exists()).toBe(false);
       if (selection.includes('Validation')) {
         expect(wrapper.text()).toContain('4.5');
         expect(wrapper.text()).not.toContain('No scientific output was retained');

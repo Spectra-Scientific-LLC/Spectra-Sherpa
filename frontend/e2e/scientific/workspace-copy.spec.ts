@@ -51,6 +51,24 @@ for (const alias of ["project", "project_id"]) {
   });
 }
 
+test("Project Provenance stays with the project its link names", async ({ page, request }) => {
+  const first = await createDataset(request, "Provenance first project", { source: "sklearn", name: "iris" });
+  const second = await createDataset(request, "Provenance second project", { source: "sklearn", name: "iris" });
+  const identity = page.locator(".workspace-page-identity");
+  const verify = page.getByRole("button", { name: "Recheck evidence", exact: true });
+  // Open the second project first, so a link to the first must switch rather than reuse the selection.
+  await page.goto(`/project/provenance?project_id=${second.project.id}`);
+  await expect(identity).toHaveText(second.project.name);
+  await page.goto(`/project/provenance?project_id=${first.project.id}`);
+  await expect(identity).toHaveText(first.project.name);
+  await expect(verify).toBeVisible();
+  await page.reload();
+  await expect(identity).toHaveText(first.project.name);
+  await page.goto(`/project/provenance?project=${second.project.id}&project_id=${first.project.id}`);
+  await expect(page.getByRole("alert")).toHaveText("Project unavailable — invalid project link.");
+  await expect(verify).toHaveCount(0);
+});
+
 test("workspace sections keep actions and context without duplicate introductions", async ({ page, request }, testInfo) => {
   const { project, experiment } = await createDataset(request, "Copy layout", { source: "sklearn", name: "iris" });
   for (const [tab, removed] of [

@@ -91,6 +91,8 @@ export interface HostContextualAction {
   icon?: string;
   surfaces?: readonly HostActionContext["surface"][];
   placement?: "workflow-run";
+  /** Declares an independently authorized role for the retained run. */
+  retainedRunRole?: "held_out_evaluation";
   disabled?(context: Readonly<HostActionContext>): boolean;
   available(context: Readonly<HostActionContext>): boolean;
   execute(context: Readonly<HostActionContext>, signal: AbortSignal): void | Promise<void>;

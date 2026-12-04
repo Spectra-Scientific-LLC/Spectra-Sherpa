@@ -450,7 +450,7 @@ function openProducedModel() {
   const artifacts = run?.produced_artifact_uids || [];
   const uid = artifacts.length === 1 ? artifacts[0] : producedArtifactUid.value;
   if (!run?.project_id || !artifacts.includes(uid)) return;
-  void router.push({ path: '/runs', query: { section: 'models', project: run.project_id, artifact: uid } });
+  void router.push({ path: '/runs', query: { tab: 'models', project: run.project_id, artifact: uid } });
 }
 type RunAction = { label: string; icon?: string; title?: string; ariaLabel?: string; disabled?: boolean; command: () => void; items?: RunAction[] };
 const headerActions = computed<RunAction[]>(() => {
@@ -669,7 +669,9 @@ const runRole = computed(() => {
   if (!saved) return undefined;
   if (saved.prediction_context?.role === "prediction_only" || saved.run.run_kind === "batch_inference") return "Application";
   if (saved.run.source_type === "paired_evaluation") return "Paired evaluation";
-  // A development split uses the same metric role as a frozen evaluation.
+  // A development split uses the same metric role as a frozen evaluation,
+  // so only a contributed role marks a frozen evaluation saved as training.
+  if (contextualActions.value.some(action => action.retainedRunRole === "held_out_evaluation")) return "Held-out evaluation";
   if (saved.run.run_kind === "training") return "Development";
   if (hasHeldOutEvidence.value) return "Held-out evaluation";
   return undefined;
@@ -727,7 +729,9 @@ const routedView = computed(() => {
 const tab = computed(() => {
   if (routedView.value) return routedView.value;
   if (tabs.includes(String(route.query.view))) return String(route.query.view);
-  // Results first: a run opens on its Summary board unless the link names a view.
+  // A link that names a saved presentation (such as a classifier's confusion matrix) asks for that result.
+  if (typeof route.query.presentation === "string" && route.query.presentation) return "Results";
+  // Otherwise results first: a run opens on its Summary board unless the link names a view.
   // (The page records its own automatic step choice in the address, so a step alone does not count.)
   return "Summary";
 });
