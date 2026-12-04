@@ -1,9 +1,10 @@
 <template>
   <div class="synthesis-grid synthesis-grid--source">
     <div class="field">
-      <label for="synth-source">Database</label>
+      <label for="synth-source">Component source</label>
       <Dropdown
         inputId="synth-source"
+        aria-label="Component source"
         :modelValue="settings.source"
         @update:modelValue="edit('source', $event)"
         :options="sourceOptions"

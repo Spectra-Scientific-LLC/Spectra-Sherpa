@@ -10,7 +10,7 @@ test("project cards and Data controls fit beside expanded navigation @smoke", as
   await expect(card).toBeVisible();
   const cardGeometry = await card.evaluate(element => ({ right: element.getBoundingClientRect().right, viewport: innerWidth }));
   expect(cardGeometry.right).toBeLessThanOrEqual(cardGeometry.viewport);
-  const archive = card.getByRole("button", { name: /^More actions for / });
+  const archive = card.getByRole("button", { name: "Archive project", exact: true });
   await archive.focus();
   await expect(archive).toBeInViewport();
   const open = card.getByRole("button", { name: /^(Open|Select) project/ });
@@ -18,8 +18,9 @@ test("project cards and Data controls fit beside expanded navigation @smoke", as
   await page.getByRole("link", { name: "Project", exact: true }).click();
   await expect(page).toHaveURL(/\/project(?:[?#]|$)/);
   await page.getByRole("link", { name: "Data", exact: true }).click();
-  await page.getByRole("button", { name: "Load", exact: true }).click();
-  await page.getByRole("radio", { name: "Files or ZIP", exact: true }).check();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Your computer", exact: true })).toBeChecked();
+  await expect(page.getByRole("button", { name: "Choose folder", exact: true })).toBeVisible();
   const action = page.locator(".upload-action");
   await expect(action).toBeVisible();
   const upload = await action.evaluate(element => {

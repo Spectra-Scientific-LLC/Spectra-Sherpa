@@ -7,10 +7,48 @@
         store or use API keys. Analysis still works; features that need a saved key stay disabled.
       </p>
     </div>
+    <!-- App Authentication Key — local and explicitly composed products only (not enterprise managed-auth) -->
+    <div v-if="isFeatureEnabled('apiTokenSettings')" class="key-section">
+      <div class="section-header">
+        <h3>Application access <MethodHelp topic="applicationAccess" label="Configure application access" /></h3>
+        <span class="badge required">Required</span>
+      </div>
+      <p class="description">
+        Stored in this browser; sent only to your Sherpa backend.
+      </p>
+      <div class="field">
+        <label for="app-key">App API Key</label>
+        <InputText
+          id="app-key"
+          v-model="appApiKey"
+          placeholder="local-key"
+          class="key-input"
+          autocomplete="off"
+        />
+      </div>
+      <div class="actions">
+        <Button
+          label="Save App Key"
+          icon="pi pi-save"
+          :loading="savingApp"
+          :disabled="!appApiKey.trim() || savingApp"
+          @click="saveAppKey"
+        />
+      </div>
+      <div v-if="appMessage" class="message success">
+        <i class="pi pi-check-circle" />
+        {{ appMessage }}
+      </div>
+      <div v-if="appError" class="message error">
+        <i class="pi pi-times-circle" />
+        {{ appError }}
+      </div>
+    </div>
+
     <!-- BYO Chat Config — local/OSS mode only. -->
     <div v-if="appMode === 'local'" class="key-section">
       <div class="section-header">
-        <h3>Model <MethodHelp topic="localChat" label="Configure local chat" /></h3>
+        <h3>BYO Chat <MethodHelp topic="localChat" label="Configure local chat" /></h3>
         <Tag v-if="byoChatConfigured" severity="success" value="Configured" />
         <span v-else class="badge optional">Optional</span>
       </div>
@@ -118,15 +156,14 @@
 
       <div class="actions">
         <Button
-          v-if="!primarySection"
-          label="Save"
+          label="Save LLM Configuration"
           icon="pi pi-save"
           :loading="savingByo"
           :disabled="byoNeedsKey || savingByo || testingByo"
           @click="saveByoChatConfig"
         />
         <Button
-          label="Test connection"
+          label="Test Connection"
           icon="pi pi-bolt"
           class="p-button-outlined"
           :loading="testingByo"
@@ -141,44 +178,6 @@
       <div v-if="byoError" class="message error">
         <i class="pi pi-times-circle" />
         {{ byoError }}
-      </div>
-    </div>
-
-    <!-- App Authentication Key — local and explicitly composed products only (not enterprise managed-auth) -->
-    <div v-if="isFeatureEnabled('apiTokenSettings')" class="key-section">
-      <div class="section-header">
-        <h3>Application access <MethodHelp topic="applicationAccess" label="Configure application access" /></h3>
-        <span class="badge required">Required</span>
-      </div>
-      <p class="description">
-        Stored in this browser; sent only to your Sherpa backend.
-      </p>
-      <div class="field">
-        <label for="app-key">App API Key</label>
-        <InputText
-          id="app-key"
-          v-model="appApiKey"
-          placeholder="local-key"
-          class="key-input"
-          autocomplete="off"
-        />
-      </div>
-      <div class="actions">
-        <Button
-          label="Save App Key"
-          icon="pi pi-save"
-          :loading="savingApp"
-          :disabled="!appApiKey.trim() || savingApp"
-          @click="saveAppKey"
-        />
-      </div>
-      <div v-if="appMessage" class="message success">
-        <i class="pi pi-check-circle" />
-        {{ appMessage }}
-      </div>
-      <div v-if="appError" class="message error">
-        <i class="pi pi-times-circle" />
-        {{ appError }}
       </div>
     </div>
 
@@ -372,8 +371,8 @@
 
       <div class="actions">
         <Button
-          v-if="!isDemoMode && !primarySection"
-          label="Save"
+          v-if="!isDemoMode"
+          label="Save LLM Configuration"
           icon="pi pi-save"
           :loading="savingLlm"
           :disabled="(!llmApiKey.trim() && !isCurrentProviderKeySaved) || savingLlm"
@@ -381,7 +380,7 @@
         />
         <Button
           v-if="hasLlmKey"
-          label="Test connection"
+          label="Test Connection"
           icon="pi pi-bolt"
           class="p-button-outlined"
           :loading="testing"
@@ -403,7 +402,7 @@
     <div v-if="canConfigureLlm" class="key-section">
       <h3>Saved API Keys</h3>
       <p class="description">
-        API keys currently stored in the database (encrypted).
+        Saved API keys are encrypted.
       </p>
       <div v-if="loading" class="loading-state">
         <i class="pi pi-spin pi-spinner" />
@@ -454,9 +453,8 @@ import Tag from "primevue/tag";
 import api from "@/api/client";
 import { readStoredApiKey, writeStoredApiKey } from "@/utils/authStorage";
 import { useAppConfig } from "@/composables/useAppConfig";
-import { useWorkspacePrimary, type WorkspacePrimary } from "@/navigation/useWorkspacePrimary";
 
-const props = defineProps<{ hitranOnly?: boolean; primarySection?: "chat" | "api-keys" }>();
+const props = defineProps<{ hitranOnly?: boolean }>();
 
 // Capability gate: only show the LLM-config surface when the server has
 // announced sherpaAdvisor support. Per /llm-config and /llm/*
@@ -955,17 +953,6 @@ onMounted(async () => {
     await loadByoChatConfig();
   }
 });
-useWorkspacePrimary("settings", computed<WorkspacePrimary | null>(() => {
-  if (props.primarySection === "chat" && appMode.value === "local") return {
-    section: "chat", label: "Save", key: byoProvider.value,
-    disabled: byoNeedsKey.value || savingByo.value || testingByo.value, execute: saveByoChatConfig,
-  };
-  if (props.primarySection === "api-keys" && canConfigureLlm.value) return {
-    section: "api-keys", label: "Save", key: llmProvider.value,
-    disabled: (!llmApiKey.value.trim() && !isCurrentProviderKeySaved.value) || savingLlm.value, execute: saveLlmKey,
-  };
-  return null;
-}));
 </script>
 
 <style scoped>

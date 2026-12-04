@@ -47,15 +47,10 @@ test("Dashboard, Data and Runs preserve workspace flow", async ({ page }) => {
   await page.goto("/dashboard");
   const dashboard = page.locator(".simplified-dashboard");
   await expect(dashboard.getByRole("tab")).toHaveText(["Starter", "Your Project", "Archive", "Storage"]);
+  await expect(dashboard.getByRole("heading", { level: 1 })).toHaveText("Projects");
   const actions = dashboard.locator(".workspace-header .responsive-header-actions__full");
-  const newAnalysis = await actions.getByRole("button", { name: "New Analysis", exact: true }).boundingBox();
-  const projectButton = await actions.getByRole("button", { name: "Project", exact: true }).boundingBox();
-  expect(projectButton!.x).toBeGreaterThan(newAnalysis!.x + newAnalysis!.width);
-  expect(Math.abs(projectButton!.y - newAnalysis!.y)).toBeLessThan(2);
-  await expect(dashboard.locator(".current-strip__time")).toBeVisible();
-  const time = await dashboard.locator(".current-strip__time").boundingBox();
-  const context = await dashboard.locator(".workspace-context").boundingBox();
-  expect(Math.abs(time!.x + time!.width - context!.x - context!.width)).toBeLessThan(2);
+  await expect(actions.getByRole("button", { name: "New Analysis", exact: true })).toBeVisible();
+  await expect(dashboard.locator(".workspace-context")).toHaveCount(0);
   await dashboard.getByRole("tab", { name: "Archive", exact: true }).click();
   await expect(page).toHaveURL(/#archive$/);
   await expect(dashboard.getByText("Archived calibration", { exact: true })).toBeVisible();
@@ -113,7 +108,7 @@ test("Dashboard, Data and Runs preserve workspace flow", async ({ page }) => {
   await runs.getByRole("tab", { name: "History", exact: true }).click();
   await runs.getByRole('row').filter({ hasText: run.name }).getByRole('checkbox').check();
   await runs.getByRole('row').filter({ hasText: secondRun.name }).getByRole('checkbox').check();
-  await runs.getByRole('button', { name: 'Compare (2)', exact: true }).click();
+  await page.locator('.workspace-page-header').getByRole('button', { name: 'Compare 2 runs', exact: true }).click();
   await expect(runs.getByRole('tab', { name: 'Compare', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(runs.locator('.comparison-matrix')).toBeVisible();
   await expect(runs.getByText('Result pairing', { exact: true })).toHaveCount(0);

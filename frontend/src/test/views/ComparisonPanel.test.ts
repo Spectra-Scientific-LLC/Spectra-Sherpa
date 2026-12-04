@@ -48,7 +48,7 @@ describe('Comparison evaluation qualification', () => {
     const eligibility = wrapper.get('[aria-label="Classifier comparison eligibility"]');
     expect(eligibility.text()).toContain('same class definitions and evaluation specimens');
     expect(eligibility.text()).toContain('30 evaluated samples · Observed classes: red, white');
-    expect(eligibility.get('a').attributes('href')).toBe('/runs/1?project=4&section=inspect&node=eval_1&presentation=confusion');
+    expect(eligibility.get('a').attributes('href')).toBe('/runs/1?project=4&tab=inspect&node=eval_1&presentation=confusion');
     expect(wrapper.find('.evaluation-controls, .metric-best, .delta-positive, .delta-negative').exists()).toBe(false);
     expect(wrapper.find('table[aria-label="Recorded measures for Run 1 · Run #1"]').text()).toContain('Accuracy');
     wrapper.unmount();

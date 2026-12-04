@@ -3,7 +3,7 @@
     <p v-if="appConfig?.desktop">Local desktop application. It does not connect to Spectra Scientific services.</p>
     <!-- Data & Privacy -->
     <div class="section">
-      <h3>{{ privacyScope === "chat" ? "What chat can see" : "Data & Privacy" }}</h3>
+      <h3>Data &amp; Privacy</h3>
       <p class="muted-text">Control how your data is shared with external services. Changes take effect immediately.</p>
 
       <div v-if="privacyLoadError" class="message error">
@@ -11,13 +11,12 @@
         {{ privacyLoadError }}
       </div>
 
-      <div class="panel" :class="{ 'integration-cards': privacyScope === 'services' }" v-if="!privacyLoadError">
+      <div class="panel" v-if="!privacyLoadError">
         <div v-if="privacyLoading" class="loading-row">
           <i class="pi pi-spin pi-spinner" /> Loading privacy settings...
         </div>
 
         <template v-else>
-          <template v-if="privacyScope !== 'services'">
           <div class="toggle-row">
             <div class="toggle-info">
               <strong>Enable Chat Access</strong>
@@ -38,8 +37,6 @@
             <InputSwitch v-model="privacyForm.allow_llm_context" :disabled="!contextToggleEnabled" @change="savePrivacy" />
           </div>
 
-          </template>
-          <template v-if="privacyScope !== 'chat'">
           <div class="toggle-row">
             <div class="toggle-info">
               <strong>NIST WebBook Queries</strong>
@@ -78,7 +75,6 @@
             </div>
             <InputSwitch v-model="privacyForm.allow_spectrasherpa_sync" @change="savePrivacy" />
           </div>
-          </template>
         </template>
 
         <div v-if="privacySaveMessage" class="message success">
@@ -92,8 +88,8 @@
       </div>
     </div>
 
-    <InspectionSettingsSection v-if="privacyScope !== 'chat' && appMode === 'local' && !appConfig?.desktop" />
-    <CustomNodesSettingsSection v-if="appMode === 'local' && !appConfig?.desktop && !privacyOnly && !privacyScope" />
+    <InspectionSettingsSection v-if="appMode === 'local' && !appConfig?.desktop" />
+    <CustomNodesSettingsSection v-if="appMode === 'local' && !appConfig?.desktop && !privacyOnly" />
   </div>
 </template>
 <script setup lang="ts">
@@ -107,7 +103,7 @@ import { useDemoMode } from '@/composables/useDemoMode';
 import { getErrorMessage } from '@/utils/errors';
 import InputSwitch from 'primevue/inputswitch';
 
-defineProps<{ privacyOnly?: boolean; privacyScope?: "chat" | "services" }>();
+defineProps<{ privacyOnly?: boolean }>();
 const { appConfig, loadConfig, isFeatureEnabled } = useAppConfig();
 const appMode = computed(() => appConfig.value?.mode);
 const { isDemoMode } = useDemoMode();
@@ -219,10 +215,6 @@ onMounted(async () => {
   max-width: 920px;
   padding: 0;
 }
-
-.integration-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .75rem; }
-.integration-cards .toggle-row { padding: 1rem; border: 1px solid var(--surface-border); border-radius: .6rem; }
-.integration-cards > :not(.toggle-row) { grid-column: 1 / -1; }
 
 .info-callout {
   display: flex;

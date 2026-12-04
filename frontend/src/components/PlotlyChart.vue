@@ -14,8 +14,8 @@
     </div>
     <div v-if="populationActions && selectedObservations.length" class="observation-actions" aria-label="Workflow observation selection">
       <span>{{ selectedObservations.length }} selected</span>
-      <Button label="Exclude selected" size="small" :disabled="!canExclude" @click="changeObservationSelection(true)" />
-      <Button label="Restore selected" size="small" :disabled="!canRestore" @click="changeObservationSelection(false)" />
+      <Button label="Exclude from next run" size="small" :disabled="!canExclude" @click="changeObservationSelection(true)" />
+      <Button label="Restore for next run" size="small" :disabled="!canRestore" @click="changeObservationSelection(false)" />
       <Button label="Clear selection" size="small" text @click="selectedObservations = []" />
       <span v-if="populationError" role="alert">{{ populationError }}</span>
     </div>

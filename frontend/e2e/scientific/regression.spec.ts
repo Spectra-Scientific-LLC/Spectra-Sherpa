@@ -80,17 +80,6 @@ test("Synthetic moisture: PLS preserves held-out identity and response units @sm
   expect(result.results.eval_1.default.n_samples).toBe(heldOut.length);
   // Synthetic response is an exact linear combination, not a provider benchmark.
   expect(result.results.eval_1.default.r2).toBeCloseTo(1, 8);
-  await page.goto(`/runs/${result.run_id}?project=${dataset.project.id}&section=inspect&view=summary`);
-  await expect(page.locator(".workspace-page-role")).toHaveText("Development");
-  const summary = page.getByRole("region", { name: "Model summary" }).first();
-  await expect(summary).toContainText(`Development test split: ${heldOut.length} test samples with retained evaluation.`);
-  await expect(summary).not.toContainText("Held-out evaluation:");
-  const figures = page.getByRole("region", { name: "Moisture retained predictions" });
-  await expect(figures.getByRole("figure", { name: "Predicted versus reference" })).toBeVisible();
-  await expect(figures.getByRole("figure", { name: "Residuals by sample" })).toBeVisible();
-  const rows = await figures.getByRole("region", { name: "Largest residuals" }).locator("tbody tr td:first-child").allTextContents();
-  const largest = [...comparison].sort((a, b) => Math.abs(b.residual) - Math.abs(a.residual)).slice(0, 4);
-  expect(rows).toEqual(largest.map(row => row.sample));
   await page.goto(
     `/report?workflow=${workflow.id}&run=${result.run_id}&project=${dataset.project.id}`,
   );
@@ -105,19 +94,9 @@ test("Synthetic moisture: PLS preserves held-out identity and response units @sm
   await expect(body).not.toContainText("[object Object]");
   const preview = await page.locator('iframe[title="Report preview"]').getAttribute("srcdoc");
   const downloaded = page.waitForEvent("download");
-  const savedExport = page.waitForResponse(response =>
-    response.request().method() === "POST" && response.url().endsWith(`/projects/${dataset.project.id}/report-exports`),
-  );
-  await page.getByRole("button", { name: "Other formats", exact: true }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
   await page.getByRole("menuitem", { name: "HTML Report" }).click();
   expect(await readFile((await (await downloaded).path())!, "utf8")).toBe(preview);
-  expect((await savedExport).status()).toBe(201);
-  await page.goto(`/report?project=${dataset.project.id}&section=exports`);
-  const recentExports = page.getByRole("region", { name: "Recent exports" });
-  await expect(recentExports).toContainText("HTML");
-  await expect(recentExports).toContainText(`Run #${result.run_id}`);
-  await page.reload();
-  await expect(recentExports).toContainText(`Run #${result.run_id}`);
 });
 
 test("Development PLS summary plots only saved training-fold predictions", async ({ request, page }) => {

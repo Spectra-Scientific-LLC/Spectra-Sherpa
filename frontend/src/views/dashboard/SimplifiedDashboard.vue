@@ -1,7 +1,21 @@
 <template>
   <section class="simplified-dashboard">
-    <WorkspacePageHeader :title="dashboardTitle" :identity="dashboardIdentity">
-      <template #secondary><ProjectImportAction /></template>
+    <WorkspacePageHeader
+      :title="dashboardTitle"
+      :identity="dashboardIdentity"
+      :actions="headerActionItems"
+    >
+      <template v-if="activeDashboardTab !== 'starter'" #primary>
+        <Button
+          label="New Analysis"
+          icon="pi pi-bolt"
+          class="p-button-sm"
+          @click="startAnalysisFlow"
+        />
+      </template>
+      <template #secondary>
+        <ProjectImportAction ref="projectImportAction" />
+      </template>
     </WorkspacePageHeader>
 
     <WorkspaceTabs
@@ -18,7 +32,7 @@
           @overview="onStarterOverview"
         />
       </TabPanel>
-      <TabPanel header="Projects">
+      <TabPanel header="Your Project">
         <!-- Primary surface: pick the right project from the user's set.
          Clicking the already-active card jumps into /project; clicking
          an inactive card selects it. One click pattern, two outcomes. -->
@@ -38,53 +52,42 @@
               <div class="project-card-head">
                 <div class="title-stack">
                   <button
-                    type="button" class="project-open"
+type="button" class="project-open"
                     :aria-label="`${project.id === projectStore.currentProjectId ? 'Open' : 'Select'} project ${project.name}`"
                     @click="selectProject(project)">{{ project.name }}</button>
-                  <Tag
-                    v-if="project.id === projectStore.currentProjectId"
-                    value="Active"
-                    severity="success"
-                  />
+                  <span v-if="projectKind(project)" class="project-kind">{{ projectKind(project) }}</span>
                 </div>
                 <div class="card-head-right">
-                  <span class="last-touched" :title="absoluteTimestamp(project.updated_at)">
-                    <RelativeTime :value="project.updated_at" />
-                  </span>
-                  <RowActions
-:subject="project.name" :actions="[
-                    { label: 'Archive project', icon: 'pi pi-box', danger: true, command: () => requestArchive(project) },
-                  ]" />
+                  <Tag
+                    v-if="project.id === projectStore.currentProjectId"
+                    value="Open"
+                    severity="info"
+                  />
+                  <button
+                    type="button"
+                    class="trash-btn"
+                    aria-label="Archive project"
+                    @click.stop="requestArchive(project)"
+                    @keydown.stop
+                  >
+                    <i class="pi pi-box"></i>
+                  </button>
                 </div>
               </div>
               <p v-if="project.description" class="project-description">
                 {{ project.description }}
               </p>
-              <div class="project-metrics">
-                <span
-                  ><strong>{{ project.experiment_count }}</strong> {{ project.experiment_count === 1 ? "dataset" : "datasets" }}</span
-                >
-                <span
-                  ><strong>{{ project.workflow_count }}</strong> {{ project.workflow_count === 1 ? "workflow" : "workflows" }}</span
-                >
-                <span
-                  ><strong>{{ project.model_count }}</strong> {{ project.model_count === 1 ? "model" : "models" }}</span
-                >
+              <div class="project-metrics" aria-label="Project contents">
+                <span><strong>{{ project.experiment_count }}</strong> {{ project.experiment_count === 1 ? "dataset" : "datasets" }}</span>
+                <span><strong>{{ project.workflow_count }}</strong> {{ project.workflow_count === 1 ? "workflow" : "workflows" }}</span>
+                <span><strong>{{ project.model_count }}</strong> {{ project.model_count === 1 ? "model" : "models" }}</span>
               </div>
-              <section v-if="project.target_progress?.length" class="target-progress" aria-label="Recent target activity">
-                <div v-for="target in project.target_progress" :key="JSON.stringify([target.target, target.units])">
-                  <strong>{{ target.target }} <span v-if="target.units">({{ target.units }})</span></strong>
-                  <ul aria-label="Recorded milestones">
-                    <li
-v-for="milestone in targetMilestones" :key="milestone.label"
-                      :class="{ complete: milestone.key === 'selected' || target[milestone.key] }">
-                      <span class="target-progress__segment" aria-hidden="true" />
-                      <span>{{ milestone.label }}</span>
-                      <span class="sr-only">{{ milestone.key === 'selected' || target[milestone.key] ? ' recorded' : ' pending' }}</span>
-                    </li>
-                  </ul>
-                </div>
-              </section>
+              <footer class="project-card-foot">
+                <span>Next: {{ projectNextStep(project) }}</span>
+                <span class="last-touched" :title="absoluteTimestamp(project.updated_at)">
+                  <RelativeTime :value="project.updated_at" />
+                </span>
+              </footer>
             </article>
           </div>
 
@@ -93,20 +96,13 @@ v-for="milestone in targetMilestones" :key="milestone.label"
 
           <!-- Has projects but none match search -->
           <WorkspaceState v-else kind="empty" variant="page" message="No matches." />
-          <section v-if="runningJobs.length" class="dashboard-running" aria-label="Running">
-            <h2>Running</h2>
-            <ul>
-              <li v-for="job in runningJobs" :key="job.id">
-                {{ job.progress_message || 'Job in progress' }}
-                <progress :value="Math.min(Math.max(job.progress, 0), 100)" max="100" aria-label="Job progress" />
-              </li>
-            </ul>
-          </section>
         </div>
 
       </TabPanel>
       <TabPanel header="Archive">
         <div class="projects-section archived-section">
+          <div class="section-header">
+          </div>
           <WorkspaceState v-if="!projectStore.archivedProjects.length" kind="empty" variant="page" message="No archived projects." />
           <div v-else class="projects-grid">
             <div
@@ -124,11 +120,19 @@ v-for="milestone in targetMilestones" :key="milestone.label"
                 {{ project.description }}
               </p>
               <div class="archive-actions">
-                <RowActions
-:subject="project.name" :actions="[
-                  { label: 'Restore project', icon: 'pi pi-replay', command: () => restoreArchived(project) },
-                  { label: 'Permanently delete', icon: 'pi pi-trash', danger: true, command: () => requestDelete(project) },
-                ]" />
+                <Button
+                  label="Restore"
+                  icon="pi pi-replay"
+                  class="p-button-text p-button-sm"
+                  @click="restoreArchived(project)"
+                />
+                <Button
+                  label="Permanently delete"
+                  icon="pi pi-trash"
+                  severity="danger"
+                  class="p-button-text p-button-sm"
+                  @click="requestDelete(project)"
+                />
               </div>
             </div>
           </div>
@@ -139,7 +143,7 @@ v-for="milestone in targetMilestones" :key="milestone.label"
     <Dialog
       v-model:visible="templateGalleryVisible"
       modal
-      header="New project"
+      header="New Analysis"
       :style="{ width: '880px' }"
       class="new-analysis-dialog"
     >
@@ -243,14 +247,11 @@ label="Data → Import" icon="pi pi-upload" class="p-button-text p-button-sm"
 
 <script setup lang="ts">
 import RelativeTime from "@/components/RelativeTime.vue";
-import { computed, onMounted, onScopeDispose, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Button from "primevue/button";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
 import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
-import RowActions from "@/components/RowActions.vue";
-import { navigationRegistry } from "@/navigation/workspace";
-import { useJobStore } from "@/stores/job";
 import ProjectImportAction from "@/components/ProjectImportAction.vue";
 import WorkspaceTabs from "@/components/workspace/WorkspaceTabs.vue";
 import TabPanel from "primevue/tabpanel";
@@ -299,26 +300,40 @@ watch(
 );
 const toast = useToast();
 const projectStore = useProjectStore();
-const jobStore = useJobStore();
-const runningJobs = computed(() => (jobStore.jobs ?? []).filter((job) => job.status === "running"));
-const dashboardTitle = computed(() => ({
-  starter: "Starter", projects: "Projects", archive: "Archive",
-}[activeDashboardTab.value] ?? "Projects"));
+const projectImportAction = ref<InstanceType<typeof ProjectImportAction> | null>(null);
+const headerActionItems = computed(() => [
+  ...(activeDashboardTab.value === "starter" ? [] : [{ label: "New Analysis", icon: "pi pi-bolt", command: startAnalysisFlow }]),
+  {
+    label: "Import Project",
+    icon: "pi pi-upload",
+    disabled: projectImportAction.value?.disabled ?? false,
+    command: () => projectImportAction.value?.triggerImport(),
+  },
+  { label: "Project", icon: "pi pi-arrow-right", command: () => router.push("/project") },
+]);
+const DASHBOARD_TITLES: Record<string, string> = { starter: "Starter", projects: "Projects", archive: "Archive" };
+const dashboardTitle = computed(() => DASHBOARD_TITLES[activeDashboardTab.value] ?? "Projects");
 const dashboardIdentity = computed(() => {
-  if (activeDashboardTab.value === "starter") return activeGoalProject.value?.goal_plan?.intent_label;
-  const archive = activeDashboardTab.value === "archive";
-  const count = (archive ? projectStore.archivedProjects : projectStore.projects).length;
-  const projects = `${count} ${archive ? "archived " : ""}project${count === 1 ? "" : "s"}`;
-  const running = runningJobs.value.length;
-  return archive || !running ? projects : `${projects} · ${running} running`;
+  const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+  if (activeDashboardTab.value === "starter") {
+    const goal = activeGoalProject.value;
+    return goal ? `${goal.name} · ${goal.goal_plan?.intent_label ?? ""}`.replace(/ · $/, "") : "Choose a goal to start an analysis";
+  }
+  if (activeDashboardTab.value === "archive") return plural(projectStore.archivedProjects.length, "archived project");
+  const current = projectStore.currentProject;
+  return [plural(projectStore.projects.length, "project"), current ? `${current.name} open` : ""].filter(Boolean).join(" · ");
 });
-const releaseNewProject = navigationRegistry.register("host", { primaryActions: [{
-  id: "dashboard.new-project", scope: { pageId: "dashboard" },
-  label: "New project", accelerator: "CmdOrCtrl+Enter",
-  available: () => activeDashboardTab.value !== "starter",
-  execute: startAnalysisFlow,
-}] });
-onScopeDispose(releaseNewProject);
+/** Technique and sample type read as what the project measures. */
+function projectKind(project: ProjectSummary): string {
+  return [project.technique, project.sample_type].filter(Boolean).join(" · ");
+}
+/** The one next step the project's contents call for. */
+function projectNextStep(project: ProjectSummary): string {
+  if (!project.experiment_count) return "load data";
+  if (!project.workflow_count) return "build a workflow";
+  if (!project.model_count) return "run the workflow";
+  return "apply or report a model";
+}
 const workflowStore = useWorkflowStore();
 const { appMode } = useAppConfig();
 const isLocalMode = computed(() => appMode.value === "local");
@@ -379,14 +394,6 @@ const sortedProjects = computed<ProjectSummary[]>(() => {
   });
 });
 
-const targetMilestones = [
-  { key: "selected", label: "Target" },
-  { key: "development", label: "Fitted" },
-  { key: "held_out", label: "Held-out" },
-  { key: "applied", label: "Applied" },
-  { key: "reported", label: "Report" },
-] as const;
-
 const filteredProjects = computed<ProjectSummary[]>(() => {
   const needle = projectFilter.value.trim().toLowerCase();
   if (!needle) return sortedProjects.value;
@@ -402,7 +409,8 @@ onMounted(async () => {
   // we have a fresh project list + templates for the "Start New Analysis"
   // flow. Parallel; failures of one don't block the others.
   await Promise.allSettled([
-    projectStore.ensureProjectForBrowserTab().then(() => projectStore.fetchProjects(true)),
+    projectStore.ensureProjectForBrowserTab(),
+    projectStore.fetchProjects(),
     projectStore.fetchArchivedProjects(),
     workflowStore.fetchTemplates(undefined, true),
     workflowStore.fetchCompatibilityMatrix(),
@@ -726,13 +734,6 @@ function absoluteTimestamp(dateStr: string): string {
 </script>
 
 <style scoped>
-.target-progress { display: grid; gap: .75rem; overflow-wrap: anywhere; border-top: 1px solid var(--surface-border); padding-top: .75rem; }
-.target-progress strong span { font-weight: normal; }
-.target-progress ul { margin: .35rem 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; font-size: .7rem; }
-.target-progress li { color: var(--text-color-secondary); }
-.target-progress__segment { display: block; min-height: .25rem; background: var(--surface-border); margin-bottom: .3rem; border-radius: .25rem; }
-.target-progress .complete .target-progress__segment { background: var(--primary-color); }
-
 /*
   Zen pass: restrained ornament, generous whitespace, one accent used only
   for active state + focus rings + the single primary CTA. Type scale and
@@ -902,7 +903,7 @@ function absoluteTimestamp(dateStr: string): string {
 
 .projects-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
   gap: 1rem;
 }
 
@@ -911,11 +912,11 @@ function absoluteTimestamp(dateStr: string): string {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 1rem 1.25rem;
+  gap: 0.75rem;
+  padding: 1.1rem 1.25rem;
   background: var(--surface-card);
   border: 1px solid var(--surface-border);
-  border-radius: 8px;
+  border-radius: 12px;
   cursor: pointer;
   transition: border-color 0.15s ease;
   user-select: none;
@@ -958,9 +959,22 @@ function absoluteTimestamp(dateStr: string): string {
 
 .title-stack {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
   min-width: 0;
+}
+.project-kind { font-size: 0.8rem; color: var(--text-color-secondary); }
+/* The next step and last change close each card, so the card reads top to bottom. */
+.project-card-foot {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--surface-border);
+  font-size: 0.8rem;
+  color: var(--text-color-secondary);
 }
 
 .title-stack .project-open {
@@ -1198,8 +1212,4 @@ function absoluteTimestamp(dateStr: string): string {
     gap: 0.5rem;
   }
 }
-.dashboard-running { margin-block-start: 1rem; }
-.dashboard-running h2 { font-size: 1rem; }
-.dashboard-running ul { list-style: none; display: grid; gap: .5rem; padding: 0; }
-.dashboard-running li { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
 </style>

@@ -112,10 +112,13 @@ export const useRunsStore = defineStore("runs", () => {
     sortBy: RunSortField = "executed_at",
     sortOrder: RunSortOrder = "desc",
   ): Promise<void> {
-    if (listOwner.value !== `project:${projectId}`) projectTotal.value = null;
+    // Selection spans History pages and sorts; only a different project starts it afresh.
+    if (listOwner.value !== `project:${projectId}`) {
+      projectTotal.value = null;
+      clearSelection();
+    }
     listOwner.value = `project:${projectId}`;
     const request = listScope.begin();
-    clearSelection();
     runsLoading.value = true;
     loadError.value = null;
     try {

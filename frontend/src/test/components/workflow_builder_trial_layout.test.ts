@@ -671,9 +671,7 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     expect(handoff.text()).toContain("Choose Analysis Starter to create a workflow using this selection");
     expect(handoff.text()).toContain("block requested for grouping");
     expect(handoff.text()).not.toContain("will be offered");
-    expect(wrapper.get('[aria-label="Workflow workspace context"]').text()).toContain(
-      "Data PortfolioPending: Lavender Essential Oil FTIR Corpus v1",
-    );
+    expect(handoff.text()).toContain("Pending: Lavender Essential Oil FTIR Corpus v1");
     expect(
       wrapper.get('[data-testid="workflow-inspector"]').attributes("data-execution-disabled"),
     ).toBe("true");
@@ -710,9 +708,6 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
 
     expect(wrapper.get('[aria-label="My Dataset selection unavailable"]').text()).toContain(
       "missing, expired, or belongs to another browser tab",
-    );
-    expect(wrapper.get('[aria-label="Workflow workspace context"]').text()).toContain(
-      "Data PortfolioPending selection unavailable",
     );
     expect(
       wrapper.get('[data-testid="workflow-inspector"]').attributes("data-execution-disabled"),
@@ -754,7 +749,7 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
 
     const wineTab = await mountBuilder();
     await flushPromises();
-    expect(wineTab.get('[aria-label="Workflow workspace context"]').text()).toContain(
+    expect(wineTab.get('[aria-label="My Dataset selection"]').text()).toContain(
       "Pending: Wine",
     );
     expect(wineTab.text()).not.toContain("Pending: UV spectra");
@@ -763,7 +758,7 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     routeQuery.selection = "receipt-uv";
     const uvTab = await mountBuilder();
     await flushPromises();
-    expect(uvTab.get('[aria-label="Workflow workspace context"]').text()).toContain(
+    expect(uvTab.get('[aria-label="My Dataset selection"]').text()).toContain(
       "Pending: UV spectra",
     );
     expect(uvTab.text()).not.toContain("Pending: Wine");
@@ -847,7 +842,7 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     expect(projectStore.selectProject).toHaveBeenCalledWith(1);
     expect(wrapper.find('[aria-label="Loading workflow"]').exists()).toBe(false);
     expect(wrapper.find('[aria-label="My Dataset selection unavailable"]').exists()).toBe(false);
-    expect(wrapper.get('[aria-label="Workflow workspace context"]').text()).toContain(
+    expect(wrapper.get('[aria-label="My Dataset selection"]').text()).toContain(
       "Pending: Wine",
     );
     wrapper.unmount();
@@ -858,13 +853,9 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     const wrapper = await mountBuilder();
     await flushPromises();
 
-    const context = wrapper.get('[aria-label="Workflow workspace context"]');
-    expect(context.text()).not.toContain("ProjectIris PCA");
-    expect(context.text()).toContain("Data PortfolioSynthetic Atmospheric FTIR");
-    expect(context.text()).not.toContain("1 dataset bound");
-    expect(context.get("strong").attributes("title")).toBe(
-      "Synthetic Atmospheric FTIR",
-    );
+    const identity = wrapper.get(".workspace-page-identity").text();
+    expect(identity).toBe("Synthetic Atmospheric FTIR · 1 step");
+    expect(wrapper.find('[aria-label="Workflow workspace context"]').exists()).toBe(false);
     wrapper.unmount();
   });
 

@@ -776,7 +776,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(
       wrapper
         .findAll("button")
-        .find((b) => b.text() === "Choose files")!
+        .find((b) => b.text() === "Choose files or ZIP")!
         .attributes("disabled"),
     ).toBeDefined();
     expect(
@@ -801,7 +801,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(
       wrapper
         .findAll("button")
-        .find((b) => b.text() === "Choose files")!
+        .find((b) => b.text() === "Choose files or ZIP")!
         .attributes("disabled"),
     ).toBeDefined();
     rejectAccess(new Error("Network interrupted"));
@@ -820,7 +820,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(
       wrapper
         .findAll("button")
-        .find((b) => b.text() === "Choose files")!
+        .find((b) => b.text() === "Choose files or ZIP")!
         .attributes("disabled"),
     ).toBeUndefined();
     expect(api.get).toHaveBeenLastCalledWith("/commercial/projects/3/availability");
@@ -887,7 +887,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     await flushPromises();
     wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 0);
     await flushPromises();
-    expect(wrapper.text()).toContain("Reference set");
+    expect(wrapper.get("h1").text()).toBe("Example datasets");
     expect(wrapper.text()).toContain("Automatic provider downloads are unavailable");
     expect(wrapper.text()).not.toContain("Reference import unavailable");
     expect(mocks.dataStore.fetchReferenceCatalog).toHaveBeenCalled();
@@ -1168,9 +1168,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       expect(wrapper.find(".synthesis-toolbar").exists()).toBe(false);
       if (tab === "synthesis") {
         const actions = header.getComponent({ name: "ResponsiveHeaderActions" }).props("items");
-        actions.find((action: { label: string }) => action.label === "Guide").command();
-        await flushPromises();
-        expect(wrapper.get("h1").text()).toBe("Ready to model?");
+        expect(actions).not.toContainEqual(expect.objectContaining({ label: "Dataset checks" }));
       }
       wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 5);
       await flushPromises();
@@ -1201,13 +1199,13 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       const wrapper = mountDataContent();
       await flushPromises();
       expect(wrapper.find(".library-header").exists()).toBe(false);
-      expect(wrapper.get(".library-database-field").element.firstElementChild?.textContent).toBe("Database");
+      expect(wrapper.get(".library-source-field").element.firstElementChild?.textContent).toBe("Spectral source");
       expect(wrapper.get(".workspace-page-identity").text()).toContain("2 entries");
       (wrapper.vm as unknown as DataContentVm).librarySearch = "Acetone";
       await flushPromises();
       expect(wrapper.get(".workspace-page-identity").text()).toContain("1 entry");
       const actions = wrapper.getComponent({ name: "ResponsiveHeaderActions" }).props("items");
-      actions.find((action: { label: string }) => action.label === "Guide").command();
+      actions.find((action: { label: string }) => action.label === "Library help").command();
       expect(open).toHaveBeenCalledWith(
         "https://docs.spectrascientific.ai/workflows/references-synthesis/#nist-library",
         "_blank", "noopener,noreferrer",
@@ -1767,20 +1765,25 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     wrapper.unmount();
   });
 
-  it("presents one progressive source chooser instead of separate file, folder, and ZIP buttons", async () => {
+  it("opens the file and folder pickers directly from the same import page", async () => {
     mocks.route.query = { tab: "upload" };
     const wrapper = mountDataContent();
     await flushPromises();
 
-    const actions = wrapper.get(".upload-source-actions");
-    const chooser = wrapper.get(".workspace-page-header");
-    expect(chooser.get("button").text()).toBe("Choose files");
-    const folder = wrapper.get(".load-source").findAll("label").find((item) => item.text() === "Folder")!;
-    await folder.get("input").setValue(true);
-    expect(chooser.get("button").text()).toBe("Choose folder");
-    expect(actions.findAll("button")).toHaveLength(0);
-    expect(wrapper.text()).not.toContain("Files, folders or ZIPs.");
-    expect(actions.findAll('input[type="file"]')).toHaveLength(2);
+    const inputs = wrapper.get(".upload-source-actions").findAll<HTMLInputElement>('input[type="file"]');
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0].attributes("webkitdirectory")).toBeUndefined();
+    expect(inputs[1].attributes("webkitdirectory")).toBeDefined();
+    const files = vi.spyOn(inputs[0].element, "click").mockImplementation(() => {});
+    const folder = vi.spyOn(inputs[1].element, "click").mockImplementation(() => {});
+    const buttons = wrapper.get(".workspace-page-header").findAll("button");
+    await buttons.find(button => button.text() === "Choose files or ZIP")!.trigger("click");
+    expect(files).toHaveBeenCalledOnce();
+    expect(folder).not.toHaveBeenCalled();
+    await buttons.find(button => button.text() === "Choose folder")!.trigger("click");
+    expect(folder).toHaveBeenCalledOnce();
+    expect(files).toHaveBeenCalledOnce();
+    wrapper.unmount();
   });
 
   it("binds the selected dataset and exact file inventory to the definition panel", async () => {

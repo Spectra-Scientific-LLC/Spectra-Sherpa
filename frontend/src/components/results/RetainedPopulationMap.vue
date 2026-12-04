@@ -5,7 +5,9 @@
         context="Recorded when this run executed. Used means included in the Load Data result, before any branch filter; current workflow edits are not shown." /></h3>
     <p v-if="!population">Exclusion map unavailable.</p>
     <template v-else>
-      <div class="retained-map-scroll">
+      <label><input v-model="excludedOnly" type="checkbox" /> Excluded only</label>
+      <p v-if="!filteredRows.length" role="status">No observations were excluded at this source.</p>
+      <div v-else class="retained-map-scroll">
         <table>
           <thead><tr><th>Row</th><th>Sample ID</th><th>Label</th><th title="Included in My Dataset">Dataset</th><th title="Workflow exclusion at execution">Workflow</th><th title="Used in the retained source result">Used</th><th title="Row in the retained source result">Result row</th></tr></thead>
           <tbody><tr v-for="row in pageRows" :key="row.observation_ref">
@@ -15,9 +17,11 @@
           </tr></tbody>
         </table>
       </div>
-      <button type="button" aria-label="Previous observations" :disabled="page === 0" @click="page--">Previous</button>
-      <span> {{ page * 100 + 1 }}–{{ Math.min((page + 1) * 100, population.rows.length) }} of {{ population.rows.length }} </span>
-      <button type="button" aria-label="Next observations" :disabled="(page + 1) * 100 >= population.rows.length" @click="page++">Next</button>
+      <template v-if="filteredRows.length > 100">
+        <button type="button" aria-label="Previous observations" :disabled="page === 0" @click="page--">Previous</button>
+        <span>{{ page * 100 + 1 }}–{{ Math.min((page + 1) * 100, filteredRows.length) }} of {{ filteredRows.length }}</span>
+        <button type="button" aria-label="Next observations" :disabled="(page + 1) * 100 >= filteredRows.length" @click="page++">Next</button>
+      </template>
     </template>
   </section>
 </template>
@@ -28,7 +32,8 @@ import MethodHelp from '@/components/MethodHelp.vue';
 import type { WorkflowPopulation } from '@/utils/workflowPopulation';
 const props = defineProps<{ value: unknown; nodeId: string; nodeLabel?: string }>();
 const page = ref(0);
-watch(() => props.value, () => { page.value = 0; });
+const excludedOnly = ref(true);
+watch([() => props.value, excludedOnly], () => { page.value = 0; });
 // A read-only table of the existing canonical fields, never a reconstructed
 // population or editable workflow action provider. Render only 100 rows at once.
 // Bound matches app/lib/workflow_population.py; alignment follows the retained
@@ -58,7 +63,8 @@ const population = computed(() => {
   if (state.active_count !== active || state.workflow_excluded_count !== excluded) return null;
   return state;
 });
-const pageRows = computed(() => population.value?.rows.slice(page.value * 100, (page.value + 1) * 100) ?? []);
+const filteredRows = computed(() => (population.value?.rows ?? []).filter(row => !excludedOnly.value || !row.included));
+const pageRows = computed(() => filteredRows.value.slice(page.value * 100, (page.value + 1) * 100));
 </script>
 
 <style scoped>

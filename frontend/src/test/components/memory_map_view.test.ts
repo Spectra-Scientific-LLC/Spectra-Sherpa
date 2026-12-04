@@ -62,7 +62,6 @@ function mountView() {
   return mount(MemoryMapView, {
     global: {
       stubs: {
-        WorkspacePageHeader: { template: "<header><slot name='secondary' /></header>" },
         Button: ButtonStub,
         ProgressSpinner: ProgressSpinnerStub,
       },
@@ -107,7 +106,7 @@ describe("MemoryMapView", () => {
     await flushPromises();
 
     expect(wrapper.find(".error-banner").exists()).toBe(false);
-    expect(wrapper.text()).toContain("Advisor memory unavailable");
+    expect(wrapper.text()).toContain("Memory Map unavailable");
   });
 
   it("renders the empty graph state for a project with no memory", async () => {

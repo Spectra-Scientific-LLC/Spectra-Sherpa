@@ -2,7 +2,6 @@
   <header class="topbar">
     <div class="topbar-left">
       <button
-v-if="!nativeNavigation"
         type="button"
         class="nav-collapse-toggle"
         :aria-label="props.navCollapsed ? 'Expand navigation' : 'Collapse navigation'"
@@ -41,7 +40,7 @@ v-if="!nativeNavigation"
       </div>
     </div>
 
-    <nav v-if="!nativeNavigation && projectStore.currentProjectId != null" class="topbar-center" aria-label="Workflow progress">
+    <nav v-if="projectStore.currentProjectId != null" class="topbar-center" aria-label="Workflow progress">
       <RouterLink
         v-for="stage in workflowStages" :key="stage.kind" :to="stage.to"
         class="workflow-stage" :title="stage.detail" :aria-label="`${stage.label}: ${stage.detail}`">
@@ -51,8 +50,7 @@ v-if="!nativeNavigation"
     </nav>
 
     <div class="topbar-right">
-      <Teleport defer :to="nativeNavigation ? '#desktop-status' : 'body'" :disabled="!nativeNavigation">
-      <details class="connection-status" :class="{ 'connection-status--desktop': nativeNavigation }">
+      <details class="connection-status">
         <summary>{{ connectionLabel }}</summary>
         <div class="connection-details">
       <!-- Basic availability; detailed provenance is shown separately. -->
@@ -105,7 +103,6 @@ v-if="!nativeNavigation"
       </div>
         </div>
       </details>
-      </Teleport>
       <Button
         v-if="showChatToggle !== false"
         icon="pi pi-comments"
@@ -180,7 +177,6 @@ const props = defineProps<{
   navCollapsed: boolean;
   chatCollapsed: boolean;
   showChatToggle?: boolean;
-  nativeNavigation?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -796,5 +792,4 @@ const onProjectChange = async () => {
     display: none;
   }
 }
-.connection-status--desktop .connection-details { top: auto; bottom: calc(100% + .4rem); }
 </style>

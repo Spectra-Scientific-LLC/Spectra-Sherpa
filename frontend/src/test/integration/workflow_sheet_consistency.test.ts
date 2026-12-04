@@ -334,7 +334,7 @@ describe("Workflow sheet frontend consistency", () => {
     expect(workflowStore.nodes.find((node) => node.id === "model_1")?.executionState?.status).toBe("completed");
     expect(workbookStore.activeSheet?.executionStatus).toBe("success");
   });
-  it("qualifies retained results as stale when a migration invalidates the live graph hash", async () => {
+  it("marks the saved definition unverified when a migration removes its hash and there is no comparison verdict", async () => {
     const originalGet = vi.mocked(api.get).getMockImplementation()!;
     vi.mocked(api.get).mockImplementation(async (url: string, ...args: unknown[]) => {
       if (url === "/workflows/10") {
@@ -347,11 +347,12 @@ describe("Workflow sheet frontend consistency", () => {
     });
     const workflow = useWorkflowStore();
     await workflow.loadWorkflow(10);
-    expect(workflow.isWorkflowStale).toBe(true);
+    expect(workflow.isWorkflowStale).toBe(false);
+    expect(workflow.restoredDefinitionUnverified).toBe(true);
     expect(workflow.restoredRunId).toBe(42);
     expect(workflow.lastExecutionResults).toEqual({ historical: true });
     expect(workflow.workflowWarnings).toContain("Review classifier validation");
-    expect(workflow.workflowWarnings.some((message) => message.includes("unverified"))).toBe(true);
+    expect(workflow.workflowWarnings).toEqual(["Review classifier validation"]);
   });
 
 });
