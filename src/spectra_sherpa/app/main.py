@@ -6,6 +6,7 @@ import os
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
 from typing import Any, TypeAlias
 from urllib.parse import urlparse
 
@@ -24,6 +25,7 @@ from spectra_sherpa.app.services import custom_nodes as _custom_nodes
 _custom_nodes.initialize_custom_nodes()
 
 from fastapi import APIRouter, FastAPI, Request, WebSocket, WebSocketDisconnect, status
+from fastapi import __version__ as fastapi_version
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -772,6 +774,21 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _fastapi_telemetry_options() -> dict[str, Any]:
+    fastapi_release = tuple(map(int, fastapi_version.split(".")[:2]))
+    if not (0, 142) <= fastapi_release <= (0, 162):
+        return {}
+    try:
+        otel_release = tuple(map(int, version("opentelemetry-api").split(".")[:2]))
+    except PackageNotFoundError:
+        return {}
+    if otel_release < (1, 46):
+        return {}
+    # FastAPI calls get_logger positionally, which OpenTelemetry 1.46 rejects.
+    # Keep app logging, tracing, and metrics available while avoiding that call.
+    return {"telemetry": {"logs": False}}
+
+
 def create_app(
     *,
     api_router: APIRouter | None = None,
@@ -822,6 +839,7 @@ def create_app(
         docs_url="/api/docs" if publish_api_docs else None,
         redoc_url="/api/redoc" if publish_api_docs else None,
         lifespan=compose_lifespan(core_lifespan, extra_lifespans or ()),
+        **_fastapi_telemetry_options(),
     )
     from spectra_sherpa.app.services.ws_action_registry import build_default_ws_action_registry
 

@@ -6049,4 +6049,4 @@ scp = ["setuptools", "spectrochempy"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11.5,<3.13"
-content-hash = "9d1e323cb173bb10812ebfb2b9f33cc1a773342a819f0cf1a7ab04463c662c55"
+content-hash = "f8fe0122a086e3860fe6788cebec25cecc808c6a65d0bf84f0f7d0a820d1cd55"
