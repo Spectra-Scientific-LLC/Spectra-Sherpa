@@ -1,12 +1,16 @@
 import { readFileSync } from "node:fs";
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { createDataset, EXECUTION_TIMEOUT_MS, instantiate, runWorkflow } from "./journeys";
 
 // This is a transport-controlled UI race, not qualification of NIST data or
 // synthesis science. No provider is contacted and no synthetic file is claimed.
-test("editing a synthesis draft keeps its accepted save single-flight and acknowledges the captured name", async ({
-  page, request,
-}) => {
+test("editing a synthesis draft keeps its accepted save single-flight and acknowledges the captured name",
+  async ({ page, request }) => checkSynthesisSave(page, request, false));
+
+test("the synthesis header saves a captured bundle when the current recipe is incomplete",
+  async ({ page, request }) => checkSynthesisSave(page, request, true));
+
+async function checkSynthesisSave(page: Page, request: APIRequestContext, bundle: boolean) {
   const dataset = await createDataset(request, "Iris synthesis destination", { source: "sklearn", name: "iris" });
   const source = "nist_quant_ir";
   const component = {
@@ -52,6 +56,12 @@ test("editing a synthesis draft keeps its accepted save single-flight and acknow
     const save = page.locator('.workspace-page-header [data-action="synthesis_save_dataset"]');
     await expect(save).toBeEnabled();
     await panel.getByLabel("Dataset name", { exact: true }).fill("Captured synthesis");
+    if (bundle) {
+      await panel.getByRole("button", { name: "Add Current to Bundle", exact: true }).click();
+      await expect(panel.getByRole("button", { name: "Remove Captured synthesis from bundle", exact: true })).toBeVisible();
+      await panel.getByRole("button", { name: "Remove Original UI fixture", exact: true }).click();
+      await expect(save).toBeEnabled();
+    }
     await save.click();
     await intercepted;
     await panel.getByLabel("Dataset name", { exact: true }).fill("Next draft");
@@ -59,8 +69,11 @@ test("editing a synthesis draft keeps its accepted save single-flight and acknow
     expect(submitted).toHaveLength(1);
     expect(submitted[0]).toMatchObject({ name: "Captured synthesis", project_id: dataset.project.id });
     release();
-    await expect(page.getByText("Synthetic dataset saved", { exact: true })).toBeVisible();
-    await expect(page.getByText(`Saved "Captured synthesis" in project ${dataset.project.id}`, { exact: true })).toBeVisible();
+    await expect(page.getByText(bundle ? "Synthetic bundle saved" : "Synthetic dataset saved", { exact: true })).toBeVisible();
+    const acknowledgement = bundle
+      ? 'Saved 1 synthetic file(s) into "Captured synthesis"'
+      : `Saved "Captured synthesis" in project ${dataset.project.id}`;
+    await expect(page.getByText(acknowledgement, { exact: true })).toBeVisible();
     await expect(panel.getByLabel("Dataset name", { exact: true })).toHaveValue("Next draft");
     await expect(save).toBeEnabled();
     await expect.poll(() => refreshes).toBeGreaterThan(0);
@@ -69,7 +82,7 @@ test("editing a synthesis draft keeps its accepted save single-flight and acknow
     release();
     await page.unrouteAll({ behavior: "wait" });
   }
-});
+}
 
 async function addMixture(request: APIRequestContext, project: { id: number; name: string }) {
   const created = await request.post("/api/v1/experiments", {
@@ -114,7 +127,8 @@ test("choosing Synthesis during Data bootstrap preserves My Dataset restoration 
     await page.getByRole("button", { name: "Synthetic", exact: true }).click();
     release();
     await expect(page.getByRole("button", { name: "Synthetic", exact: true })).toHaveAttribute("aria-current", "true");
-    await page.getByRole("button", { name: "My Dataset", exact: true }).click();
+    await page.locator(".workspace-header").getByRole("button", { name: "Actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "My Dataset", exact: true }).click();
     const heading = page.locator(".focused-dataset-details > summary");
     await expect(heading).toContainText(dataset.experiment.name);
     await heading.click();

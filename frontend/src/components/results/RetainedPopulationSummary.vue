@@ -12,7 +12,7 @@
         <template v-if="hasRecordedCounts">Sample counts not recorded for {{ labels?.[source.nodeId] || source.nodeId }}.</template>
         <template v-else>Counts unavailable</template>
       </span>
-      <button type="button" :aria-label="`Inspect retained source map ${source.nodeId}`" title="Inspect individual retained decisions" @click="$emit('inspect', source.nodeId)">Map</button>
+      <button v-if="source.available" type="button" :aria-label="`View excluded observations from ${labels?.[source.nodeId] || source.nodeId}`" @click="$emit('inspect', source.nodeId)">View exclusions</button>
       <button v-if="source.available" type="button" :aria-label="`Download retained row map ${source.nodeId}`" title="Download the complete retained map" @click="$emit('download', source.nodeId)">JSON</button>
     </div>
     <MethodHelp v-if="summary?.sources.length" topic="workflowExclusions" label="Recorded exclusions"

@@ -51,7 +51,7 @@ def _require_source(source: str) -> None:
 
 
 async def _attest_spectrum(spectrum, session, user, *, temperature_k, pressure_atm):
-    if app_config.site_profile == "demo":
+    if app_config.site_profile in {"demo", "pro"}:
         return await run_managed_synthesis(
             operation="attest",
             payload=spectrum,
@@ -419,7 +419,7 @@ async def preview_synthesis(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> SynthesisResult:
-    if app_config.site_profile == "demo":
+    if app_config.site_profile in {"demo", "pro"}:
         return await run_managed_synthesis(operation="preview", payload=payload, session=session, user=current_user)
     try:
         return synthesis_service.truncate_result_for_response(synthesis_service.synthesize(payload))
@@ -437,7 +437,7 @@ async def synthesize(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> SynthesisResult:
-    if app_config.site_profile == "demo":
+    if app_config.site_profile in {"demo", "pro"}:
         return await run_managed_synthesis(operation="synthesize", payload=payload, session=session, user=current_user)
     try:
         return synthesis_service.truncate_result_for_response(synthesis_service.synthesize(payload))
@@ -455,7 +455,7 @@ async def save_synthesis(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> SynthesisSaveResponse:
-    if app_config.site_profile == "demo":
+    if app_config.site_profile in {"demo", "pro"}:
         return await run_managed_synthesis(operation="save", payload=payload, session=session, user=current_user)
     try:
         response = await synthesis_service.save_synthesis_result(session, current_user, payload)

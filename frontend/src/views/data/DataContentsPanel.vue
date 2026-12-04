@@ -555,7 +555,7 @@
           </div>
         </section>
 
-        <section v-show="!focusTarget && !focusEvidence" class="dataset-step" aria-label="Save dataset">
+        <section v-if="$slots['portfolio-definitions']" v-show="!focusTarget && !focusEvidence" class="dataset-step" aria-label="Save dataset">
           <div class="essential-card-heading">
             <span class="essential-card-number">5</span>
             <div>
@@ -3100,10 +3100,9 @@ const DataStorySection = defineComponent({
 
 .global-display-metadata.in-preview {
   border: 0;
-  border-top: 1px solid var(--surface-border);
   border-radius: 0;
-  margin: 0.65rem 0 0;
-  padding: 0.45rem 0 0;
+  margin: 0;
+  padding: 0;
 }
 
 .global-display-metadata.in-preview > summary {

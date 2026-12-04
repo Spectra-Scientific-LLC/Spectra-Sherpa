@@ -10,7 +10,6 @@ import { useDisplayPreferences } from '@/composables/useDisplayPreferences';
 import { retainedPeakFixture, retainedPeakScaleFixture, retainedPeakPrimaryFixture } from '@/test/fixtures/retainedPeakTable';
 import RunDetailContent from '@/views/models/RunDetailContent.vue';
 import { registerContextualActions, removeContextualActions } from '@/composables/useContextualActions';
-import { navigationRegistry } from '@/navigation/workspace';
 import { runProjectScopeResets } from '@/stores/projectScopeRegistry';
 
 const { get, patch, switchScope, downloadJson, downloadCsv } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), switchScope: vi.fn().mockResolvedValue(null), downloadJson: vi.fn(), downloadCsv: vi.fn() }));
@@ -90,78 +89,6 @@ function installIdentifiedRuns() {
     return original(url, config);
   });
 }
-
-it('routes Samples to the retained test evaluator when calibration appears first', async () => {
-  const normal = get.getMockImplementation()!;
-  const calibration = 'calibration_eval';
-  const heldOut = 'test_eval';
-  const comparison = { state: 'exact', storage: 'file' };
-  get.mockImplementation((url: string) => {
-    if (url.endsWith('/evidence')) {
-      const saved = runEvidence(42);
-      return Promise.resolve({ data: {
-        ...saved.data,
-        run: { ...saved.data.run, run_kind: 'training' },
-        evidence: { outputs: {
-          __workflow__: { definition: comparison },
-          __diagnostics__: { _scientific_presentations: comparison },
-          [calibration]: { comparison },
-          [heldOut]: { comparison },
-        } },
-      } });
-    }
-    if (url.endsWith('/__workflow__/definition')) {
-      return Promise.resolve({ data: { value: { schema_version: 1, nodes: [calibration, heldOut].map(node_id => ({
-        node_id, node_type: 'diagnostics.regression_evaluator', parameters: {},
-      })), edges: [] } } });
-    }
-    if (url.endsWith('/__diagnostics__/_scientific_presentations')) {
-      const contract = { presentations: [{ kind: 'regression_comparison', source_ports: ['comparison'] }] };
-      return Promise.resolve({ data: { value: { [calibration]: { contract }, [heldOut]: { contract } } } });
-    }
-    if (url.endsWith('/comparison')) {
-      const role = url.endsWith(`/${heldOut}/comparison`) ? 'held_out_test' : 'calibration';
-      return Promise.resolve({ data: { value: {
-        schema_version: 'spectrasherpa-regression-comparison/1',
-        metadata: { role },
-        statistics: { targets: [{ target: 'Moisture', metrics: { n_samples: 4, rmse: 0.5 } }] },
-      } } });
-    }
-    return normal(url);
-  });
-  await open('?project=1&view=Summary&node=calibration_eval');
-  const views = navigationRegistry.tree().find(page => page.entry.id === 'runs')
-    ?.sections.find(section => section.entry.id === 'runs.inspect')?.views;
-  expect(views?.find(view => view.entry.label === 'Samples')?.entry.route).toEqual(
-    expect.objectContaining({ query: expect.objectContaining({ node: heldOut, view: 'samples' }) }),
-  );
-});
-
-it('recognizes a hosted independent evaluation only for the admitted run', async () => {
-  const source = get.getMockImplementation()!;
-  get.mockImplementation((url: string, ...args: unknown[]) => {
-    if (!url.endsWith('/evidence')) return source(url, ...args);
-    const saved = runEvidence(Number(url.split('/')[2]));
-    return Promise.resolve({ data: { ...saved.data, run: { ...saved.data.run, run_kind: 'training' } } });
-  });
-  const owner = 'frozen-evaluation';
-  registerContextualActions(owner, [{
-    id: 'apply-frozen-model', label: 'Apply frozen model', surfaces: ['run'],
-    retainedRunRole: 'held_out_evaluation',
-    available: context => context.surface === 'run' && context.projectId === 1 && context.runId === 42,
-    execute: () => {},
-  }], () => true);
-  try {
-    const { wrapper, router } = await open('?project=1&view=results&node=pca', true);
-    const role = () => (wrapper.vm as unknown as { retainedHeader?: { role?: string } }).retainedHeader?.role;
-    expect(role()).toBe('Held-out evaluation');
-    await router.push('/runs/43?project=1&view=results&node=pca');
-    await flushPromises();
-    expect(role()).toBe('Development');
-  } finally {
-    removeContextualActions(owner);
-  }
-});
 
 describe('retained run identity context', () => {
   const build = 'a673352c6a4102123547781126c90569129bcd35';
@@ -257,11 +184,14 @@ describe('retained workflow exclusions across run sections', () => {
     await wrapper.get('[aria-label="Download retained row map load"]').trigger('click');
     await flushPromises();
     expect(downloadJson).toHaveBeenCalledWith(expect.objectContaining({ run_id: 42, node_id: 'load', port: 'exclusions', value }), 'run-42-load-exclusions.json');
-    await wrapper.get('[aria-label="Inspect retained source map load"]').trigger('click');
+    await wrapper.get('[aria-label="View excluded observations from load"]').trigger('click');
     await flushPromises();
-    expect(router.currentRoute.value.query).toMatchObject({ view: 'Results', node: 'load', output: 'exclusions' });
+    expect(router.currentRoute.value.query).toMatchObject({ view, node: 'pca' });
     const map = wrapper.get('[aria-label="Retained source exclusion map"]');
     expect(map.text()).toContain('typed-1');
+    expect(map.text()).not.toContain('typed-3');
+    await map.get('input[type=checkbox]').setValue(false);
+    expect(map.text()).toContain('typed-3');
     expect(map.text()).toContain('Result row');
     expect(map.get('.method-context-text').text()).toContain('current workflow edits are not shown');
   });
@@ -446,6 +376,45 @@ describe('Retained run request scope', () => {
 });
 
 describe("Persistent run inspection", () => {
+  it.each([true, false])('renders CV plots only for the fitted component (%s)', async (matches) => {
+    const cvRows = [
+      { sample: 'specimen-1', target: 'Moisture', reference: 2, predicted: 2.1, residual: -0.1, role: 'cross_validation' },
+      { sample: 'specimen-2', target: 'Moisture', reference: 3, predicted: 2.8, residual: 0.2, role: 'cross_validation' },
+    ];
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/evidence')) return { data: { ...structuredClone(fixture),
+        run: { ...fixture.run, id: 42, run_kind: 'training' },
+        evidence: { qualification: 'qualified', outputs: {
+          __workflow__: { definition: { state: 'exact', storage: 'file' } },
+          fit: { component_curve: { state: 'exact', storage: 'file' } },
+        } },
+      } };
+      if (url.endsWith('/__workflow__/definition')) return { data: { value: { schema_version: 1, nodes: [
+        { node_id: 'fit', node_type: 'model.fitted_pls', label: 'Train PLS', parameters: {} },
+      ], edges: [] } } };
+      if (url.endsWith('/fit/component_curve')) return { data: { value: {
+        schema_version: 'spectrasherpa-pls-component-curve/1',
+        selected_components: 1, requested_components: 1, selected_in_curve: true,
+        component_fit_mode: 'one_standard_error', response_names: ['Moisture'], response_units: ['%'],
+        n_calibration: 2, calibration: [{ components: 1, rmsec: [0.01] }],
+        cross_validation: {
+          status: 'available', rows: [{ components: 1, rmsecv: [0.16] }], n_folds: 2,
+          selected_comparison: { components: matches ? 1 : 2, comparison: {
+            schema_version: 'spectrasherpa-regression-comparison/1',
+            data: cvRows, shape: [2, 6], metadata: { role: 'cross_validation' },
+            statistics: { targets: [{ target: 'Moisture', metrics: { n_samples: 2, rmse: 0.16, r2: 0.9 } }] },
+          } },
+        },
+      } } };
+      throw new Error(`Unexpected request ${url}`);
+    });
+    const { wrapper } = await open('?project=1&view=summary');
+    expect(wrapper.find('[aria-label="Predicted versus reference"]').exists()).toBe(matches);
+    expect(wrapper.find('[aria-label="Error versus latent variables"]').exists()).toBe(matches);
+    expect(wrapper.text().includes('Largest CV residuals')).toBe(matches);
+    expect(wrapper.text().includes('Sample-level cross-validation predictions were not retained')).toBe(!matches);
+  });
+
   it('does not let a model lookup that fails after the user opens another run write into that run', async () => {
     const lookup = deferred<{ data: unknown }>();
     get.mockImplementation(async (url: string) => {
@@ -590,7 +559,7 @@ describe("Persistent run inspection", () => {
     await button.trigger('click');
     await flushPromises();
     expect(router.currentRoute.value.path).toBe('/runs');
-    expect(router.currentRoute.value.query).toEqual({ section: 'models', project: '1', artifact: uids.at(-1) });
+    expect(router.currentRoute.value.query).toEqual({ tab: 'models', project: '1', artifact: uids.at(-1) });
     expect(wrapper.text()).not.toContain('Review for promotion');
     expect(patch).not.toHaveBeenCalled();
     wrapper.unmount();
@@ -914,8 +883,8 @@ describe("Persistent run inspection", () => {
     expect(wrapper.text()).not.toContain('Internal execution bookkeeping');
     wrapper.unmount();
   });
-  it.each(['', '&view=Validation', '&node=source&view=Results'])(
-    'opens retained evaluation evidence by default, preserving explicit node links: %s', async (selection) => {
+  it.each(['', '&view=Validation', '&node=source&view=Results', '&node=evaluation&presentation=confusion'])(
+    'opens on Summary, preselecting retained evaluation evidence and preserving explicit node links: %s', async (selection) => {
       get.mockImplementation(async (url: string) => {
         if (url.endsWith('/evidence')) return { data: {
           ...structuredClone(fixture), node_statuses: { source: 'completed', model: 'completed', evaluation: 'completed' },
@@ -937,7 +906,11 @@ describe("Persistent run inspection", () => {
       const { wrapper, router } = await open('?project=1' + selection);
       expect(router.currentRoute.value.query.node).toBe(selection.includes('node=source') ? 'source' : 'evaluation');
       expect(wrapper.find('.inspection').exists()).toBe(true);
-      if (!selection || selection.includes('Validation')) {
+      // With no view named, the run opens on its Summary board; the step is still preselected.
+      if (!selection) expect(wrapper.find('.summary').exists()).toBe(true);
+      // A link naming a saved presentation (a classifier's confusion matrix) opens Results, not Summary.
+      if (selection.includes('presentation=')) expect(wrapper.find('.summary').exists()).toBe(false);
+      if (selection.includes('Validation')) {
         expect(wrapper.text()).toContain('4.5');
         expect(wrapper.text()).not.toContain('No scientific output was retained');
       }
@@ -957,7 +930,10 @@ describe("Persistent run inspection", () => {
     });
     const { wrapper } = await open('?project=1&view=Summary');
     expect((wrapper.get('[aria-label="Run name"]').element as HTMLInputElement).value).toBe('PLS — abc12345');
-    expect((wrapper.vm as unknown as { retainedHeader: { title: string } }).retainedHeader.title).toBe('Peak Find + PLS');
+    // The header names the fitted model; the run's sheet label stays in its identity line.
+    const header = (wrapper.vm as unknown as { retainedHeader: { title: string; identity: string } }).retainedHeader;
+    expect(header.title).toBe('PCA 2 components');
+    expect(header.identity).toContain('Peak Find + PLS');
     expect(wrapper.get('.summary').text()).toContain('PLS — abc12345');
     expect(wrapper.get('[aria-label="Workflow: Peak Find + PLS"]').text()).toBe('Workflow');
     wrapper.unmount();

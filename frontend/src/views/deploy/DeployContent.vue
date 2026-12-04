@@ -1,9 +1,23 @@
 <template>
   <section class="page-content deploy-content">
-    <WorkspacePageHeader
-      :title="sectionTitle" :identity="sectionIdentity" :actions="deployHeaderActions"
-      :primary-data-action="activeTab === 'watches' ? 'create_folder_watch' : undefined" />
-    <ContextualActions v-if="!isHostedDeployment && activeTab === 'application'" :context="deployActionContext" publish-only />
+    <WorkspacePageHeader :title="pageTitle" :identity="sectionSubtitle" :actions="headerActionItems">
+      <template v-if="!isHostedDeployment && activeTab === 'application' && selectedApplication?.campaign_validation_recorded" #badge>
+        <span title="Campaign validation evidence recorded; accuracy on new samples is not certified.">★</span>
+      </template>
+      <template v-if="!isHostedDeployment && activeTab === 'application'" #secondary>
+        <ContextualActions :context="deployActionContext" />
+      </template>
+      <template v-if="!isHostedDeployment && activeTab === 'watches'" #primary>
+        <Button
+          label="New Watch"
+          icon="pi pi-plus"
+          class="p-button-sm"
+          data-action="create_folder_watch"
+          @click="showCreateDialog = true"
+        />
+      </template>
+    </WorkspacePageHeader>
+
 
     <SavedModelsForDeployment v-if="isHostedDeployment" />
 
@@ -18,9 +32,8 @@
     </section>
 
     <template v-else>
-      <WorkspaceTabs :model-value="activeTab" :tab-ids="tabIds" @update:model-value="selectDeploySection">
-        <TabPanel header="Applications">
-          <SavedModelsForDeployment />
+      <WorkspaceTabs v-model="activeTab" :tab-ids="tabIds">
+        <TabPanel header="Application">
           <section class="released-applications" aria-labelledby="released-applications-heading">
             <div class="section-heading">
               <div>
@@ -42,7 +55,7 @@
               v-else-if="!applicationList.length"
               kind="empty"
               icon="pi pi-box"
-              message="Save a fitted model or import an application package to get started."
+              message="No fitted applications yet — save a fitted model or import a package."
             />
             <div v-else class="application-list" role="list">
               <button
@@ -74,7 +87,7 @@
           </section>
 
           <details v-if="selectedApplication">
-            <summary>Provenance</summary>
+            <summary>Details</summary>
             <p v-if="selectedApplication.source_run_id">
               Source run {{ selectedApplication.source_run_id }}
             </p>
@@ -83,12 +96,25 @@
               selectedApplication.artifact_digest
             }}</code>
           </details>
-          <Button
-v-if="selectedApplication" label="Open qualification" icon="pi pi-check-circle" text
-            @click="selectDeploySection('qualification')" />
+          <details v-if="selectedApplication && appMode === 'local'">
+            <summary>Optional qualification and evidence</summary>
+            <QualificationPanel
+              :workflow-id="selectedApplication.workflow_id"
+              :canonical-artifact-id="selectedApplication.canonical_artifact_id"
+              :project-id="projectStore.currentProjectId"
+            />
+          </details>
+          <QualificationPanel
+            v-else-if="selectedApplication"
+            :workflow-id="selectedApplication.workflow_id"
+            :canonical-artifact-id="selectedApplication.canonical_artifact_id"
+            :project-id="projectStore.currentProjectId"
+          />
+          <!-- Applications first; the models they come from follow. -->
+          <SavedModelsForDeployment />
         </TabPanel>
         <!-- ======================== FOLDER WATCHES TAB ======================== -->
-        <TabPanel header="Watches">
+        <TabPanel header="Folder Watches">
           <WorkspaceState
             v-if="deployStore.loading && deployStore.watches.length === 0"
             kind="loading"
@@ -249,22 +275,6 @@ v-if="selectedApplication" label="Open qualification" icon="pi pi-check-circle" 
               </template>
             </Column>
           </DataTable>
-          <section v-if="recentWatchPredictions.length" class="watch-recent" aria-label="Recent watch predictions">
-            <h2>Recent predictions</h2>
-            <DataTable :value="recentWatchPredictions" data-key="id" size="small">
-              <Column field="watchName" header="Watch" />
-              <Column header="Run">
-                <template #body="{ data }">
-                  <RouterLink :to="{ path: `/runs/${data.id}`, query: { project: data.project_id, section: 'inspect' } }">
-                    {{ runIdentityLabel(data) }}
-                  </RouterLink>
-                </template>
-              </Column>
-              <Column field="status" header="Status" />
-              <Column header="Files"><template #body="{ data }">{{ getBatchFileCount(data) }}</template></Column>
-              <Column header="When"><template #body="{ data }"><RelativeTime :value="data.executed_at" /></template></Column>
-            </DataTable>
-          </section>
         </TabPanel>
 
         <!-- ======================== PREDICTION HISTORY TAB ======================== -->
@@ -436,30 +446,6 @@ v-if="selectedApplication" label="Open qualification" icon="pi pi-check-circle" 
               </div>
             </template>
           </DataTable>
-        </TabPanel>
-        <TabPanel header="Instrument QC">
-          <WorkspaceState v-if="deployStore.watchesError" kind="error" :message="deployStore.watchesError">
-            <Button label="Retry" @click="syncOperationalState" />
-          </WorkspaceState>
-          <WorkspaceState v-else-if="deployStore.loading" kind="loading" message="Loading watches…" />
-          <WorkspaceState v-else-if="!deployStore.watches.length" kind="empty" message="Create a watch before adding instrument checks." />
-          <div v-else class="deploy-view">
-            <label for="instrument-qc-watch">Folder watch</label>
-            <Dropdown
-input-id="instrument-qc-watch" v-model="sectionQcWatchId" :options="deployStore.watches"
-              option-label="name" option-value="id" placeholder="Choose a watch" />
-            <InstrumentQCPanel
-v-if="sectionQcWatchId !== null && deployStore.watches.some(watch => watch.id === sectionQcWatchId)"
-              ref="sectionQcPanel" :key="sectionQcWatchId" :watch-id="sectionQcWatchId" />
-          </div>
-        </TabPanel>
-        <TabPanel header="Qualification">
-          <QualificationPanel
-v-if="selectedApplication" ref="qualificationPanel" :workflow-id="selectedApplication.workflow_id"
-            :canonical-artifact-id="selectedApplication.canonical_artifact_id" :project-id="projectStore.currentProjectId" />
-          <WorkspaceState v-else kind="empty" message="Choose an application to review its qualification.">
-            <Button label="Open applications" text @click="selectDeploySection('application')" />
-          </WorkspaceState>
         </TabPanel>
       </WorkspaceTabs>
     </template>
@@ -645,7 +631,6 @@ v-if="selectedApplication" ref="qualificationPanel" :workflow-id="selectedApplic
 </template>
 
 <script setup lang="ts">
-import { navigationTab } from "@/router/legacyRoutes";
 import MethodHelp from "@/components/MethodHelp.vue";
 import RelativeTime from "@/components/RelativeTime.vue";
 /* eslint-disable @typescript-eslint/no-explicit-any -- deployment run payloads are backend-shaped and vary by execution status. */
@@ -653,7 +638,6 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, reactive } from "vue"
 import { useRoute, useRouter } from "vue-router";
 import PredictionUncertaintyEditor from "./PredictionUncertaintyEditor.vue";
 import InstrumentQCPanel from "./InstrumentQCPanel.vue";
-import { runIdentityLabel } from "@/utils/runIdentityLabel";
 import WatchDryRun from "./WatchDryRun.vue";
 import QualificationPanel from "./QualificationPanel.vue";
 import SavedValue from "@/views/models/SavedValue.vue";
@@ -677,8 +661,6 @@ import { useToast } from "primevue/usetoast";
 import SavedModelsForDeployment from "./SavedModelsForDeployment.vue";
 import LabelChips from "@/components/LabelChips.vue";
 import ContextualActions from "@/components/ContextualActions.vue";
-import { useContextualActions } from "@/composables/useContextualActions";
-import { useWorkspacePrimary, type WorkspacePrimary } from "@/navigation/useWorkspacePrimary";
 import { useAdvisorStore } from "@/stores/advisor";
 import { useDeployStore } from "@/stores/deploy";
 import { useProjectStore } from "@/stores/project";
@@ -695,35 +677,26 @@ const projectStore = useProjectStore();
 const advisorStore = useAdvisorStore();
 const { appMode } = useAppConfig();
 const qcWatchId = ref<number | null>(null);
-const sectionQcWatchId = ref<number | null>(null);
 const dryRunWatchId = ref<number | null>(null);
 const qcSnapshot = ref<Record<string, unknown> | null>(null);
 const isHostedDeployment = computed(() => appMode?.value === "enterprise");
-const sectionQcPanel = ref<InstanceType<typeof InstrumentQCPanel> | null>(null);
-const recentWatchPredictions = computed(() => {
-  const watches = new Map(deployStore.watches.map(watch => [watch.id, watch.folder_path]));
-  return deployStore.deployRuns.flatMap(run => {
-    const watchId = run.source_metadata?.watch_id;
-    const watchName = typeof watchId === "number" ? watches.get(watchId) : undefined;
-    return run.source_type === "folder_watch" && watchName ? [{ ...run, watchName }] : [];
-  }).sort((a, b) => Date.parse(b.executed_at) - Date.parse(a.executed_at)).slice(0, 5);
-});
-const qualificationPanel = ref<InstanceType<typeof QualificationPanel> | null>(null);
 
-const tabIds = ["application", "watches", "history", "instrument-qc", "qualification"] as const;
+const tabIds = ["application", "watches", "history"] as const;
 const activeTab = ref<string>("application");
-const sectionTitle = computed(() => isHostedDeployment.value ? "Applications" : ({
-  application: "Applications", watches: "Watches", history: "Prediction History",
-  "instrument-qc": "Instrument QC", qualification: "Qualification",
-})[activeTab.value] || "Applications");
-const sectionIdentity = computed(() => {
-  if (isHostedDeployment.value) return undefined;
-  if (activeTab.value === "qualification") return selectedApplication.value?.name;
-  if (activeTab.value === "watches" && !deployStore.loading) {
-    const n = deployStore.watches.length;
-    return `${n} folder watch${n === 1 ? "" : "es"}`;
-  }
-  return undefined;
+const sectionTitle = computed(
+  () =>
+    isHostedDeployment.value ? "Application" : ({ application: "Application", watches: "Folder Watches", history: "Prediction History" })[
+      activeTab.value
+    ] || "Application",
+);
+// The header names what each tab shows, as the Deploy board titles it.
+const pageTitle = computed(() => isHostedDeployment.value ? "Applications"
+  : ({ application: "Applications", watches: "Folder watches", history: "Prediction history" } as Record<string, string>)[activeTab.value] ?? "Deploy");
+const sectionSubtitle = computed(() => {
+  if (isHostedDeployment.value) return "Review saved models for Workbench deployment";
+  if (activeTab.value === "watches") return "Process new files with a fitted application";
+  if (activeTab.value === "history") return "Review predictions from folder watches";
+  return selectedApplication.value?.name || "Review and select a fitted application";
 });
 const applicationError = ref("");
 let mounted = false;
@@ -836,14 +809,10 @@ function deployTab(value: unknown): string {
   if (tab === "jobs") return "history";
   return tabIds.includes(tab as (typeof tabIds)[number]) ? tab : "application";
 }
-watch(() => navigationTab(route.query), value => { activeTab.value = deployTab(value); }, { immediate: true });
-function selectDeploySection(section: string): void {
-  if (isHostedDeployment.value) return;
-  void router.push({ query: { ...route.query, tab: undefined, section } });
-}
+watch(() => route.query.tab, value => { activeTab.value = deployTab(value); }, { immediate: true });
 watch(activeTab, value => {
-  if (!isHostedDeployment.value && deployTab(navigationTab(route.query)) !== value) {
-    void router.replace({ query: { ...route.query, tab: undefined, section: value } });
+  if (!isHostedDeployment.value && deployTab(route.query.tab) !== value) {
+    void router.replace({ query: { ...route.query, tab: value } });
   }
 });
 
@@ -855,35 +824,6 @@ const deployActionContext = computed(() => {
     ? { surface: "deploy" as const, projectId, applicationHandle }
     : null;
 });
-const { actions: deployActions, running: deployActionRunning, execute: executeDeployAction } = useContextualActions();
-const deployPrimary = computed<WorkspacePrimary | null>(() => {
-  if (isHostedDeployment.value) return null;
-  if (activeTab.value === "watches") return {
-    section: "watches", label: "New watch", disabled: deployStore.loading || deployStore.applicationsLoading,
-    execute: () => { showCreateDialog.value = true; },
-  };
-  if (activeTab.value === "instrument-qc" && sectionQcPanel.value) return {
-    section: "instrument-qc", label: "Record instrument check", disabled: !sectionQcPanel.value.canRecord(),
-    execute: () => sectionQcPanel.value?.record(),
-  };
-  if (activeTab.value === "qualification" && qualificationPanel.value) return {
-    section: "qualification", label: "Start qualification", disabled: !qualificationPanel.value.canStart(),
-    execute: () => qualificationPanel.value?.start(),
-  };
-  if (activeTab.value !== "application" || !deployActionContext.value) return null;
-  const action = deployActions.value.find(item => !item.placement);
-  return action ? {
-    section: "application", key: action.key, label: action.label, disabled: action.disabled || deployActionRunning.value !== null,
-    available: ({ resource }) => resource?.surface === "deploy" &&
-      resource.applicationHandle === deployActionContext.value?.applicationHandle,
-    execute: () => executeDeployAction(action.key),
-  } : null;
-});
-const deployHeaderActions = computed(() => !isHostedDeployment.value && activeTab.value === "application"
-  ? deployActions.value.filter(action => !action.placement && action.key !== deployPrimary.value?.key).map(action => ({
-    label: action.label, icon: action.icon, disabled: action.disabled || deployActionRunning.value !== null,
-    command: () => { void executeDeployAction(action.key); },
-  })) : []);
 function selectApplication(applicationId: string): void {
   selectedApplicationId.value = applicationId;
   const application = applicationList.value.find((item) => item.application_id === applicationId);
@@ -892,15 +832,6 @@ function selectApplication(applicationId: string): void {
       application.canonical_artifact_id != null
         ? `canonical:${application.canonical_artifact_id}`
         : application.artifact_uid;
-}
-function openQualifiedRuns() {
-  void router.push({
-    path: "/runs",
-    query: {
-      ...(projectStore.currentProjectId ? { project: projectStore.currentProjectId } : {}),
-      section: "run_history",
-    },
-  });
 }
 function inspectPrediction(prediction: BatchPredictionResult, projectId: number | null) {
   const nodes = prediction.retained_node_ids || [];
@@ -1048,6 +979,20 @@ function requestedApplicationId(): string | null {
 
 // Watch CRUD state
 const showCreateDialog = ref(false);
+const headerActionItems = computed(() => {
+  if (isHostedDeployment.value || activeTab.value !== "watches") return [];
+  return [
+    {
+      label: "New Watch",
+      visible: true,
+      disabled: deployStore.loading || deployStore.applicationsLoading,
+      icon: "pi pi-plus",
+      command: () => {
+        showCreateDialog.value = true;
+      },
+    },
+  ];
+});
 const creating = ref(false);
 const nativeFolderPicker = window.spectraDesktop?.chooseWatchFolder;
 const choosingFolder = ref(false);
@@ -1147,7 +1092,6 @@ watch(
     showCreateDialog.value = false;
     newWatch.artifact_uid = null;
     qcWatchId.value = null;
-    sectionQcWatchId.value = null;
     dryRunWatchId.value = null;
     selectedPrediction.value = null;
     deployStore.resetProjectScope?.();
@@ -1404,7 +1348,6 @@ function statusSeverity(status: string): "success" | "danger" | "warning" | "inf
   return "info";
 }
 
-useWorkspacePrimary("deploy", deployPrimary);
 </script>
 
 <style scoped>
@@ -1496,9 +1439,10 @@ useWorkspacePrimary("deploy", deployPrimary);
   font-weight: 600;
 }
 
+/* Applications as a full-width list of cards, the page's main content. */
 .application-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
   gap: 0.75rem;
   margin-top: 1rem;
 }
@@ -1634,5 +1578,4 @@ useWorkspacePrimary("deploy", deployPrimary);
 }
 
 
-.deploy-view { display: grid; gap: .75rem; max-width: 64rem; }
 </style>

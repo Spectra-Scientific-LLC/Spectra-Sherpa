@@ -12,6 +12,7 @@ import spectra_sherpa.app.services.dag.nodes  # noqa: F401
 from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
 from spectra_sherpa.app.services.dag.node_base import node_registry
 from spectra_sherpa.core.contract_compatibility import (
+    _v071_merge_bindings,
     _v075_import_bindings,
     _v076_native_response_bindings,
     previous_board_inspection_reader,
@@ -27,13 +28,19 @@ def test_exact_readers_preserve_all_scientific_declarations():
     assert bindings["baseline_public_revision"] == "90ee59001adcc1d08242371f950a7df59f779db8"
     for operation, entry in bindings["readers"].items():
         current = node_registry.get_metadata(operation).resolved_execution_contract()
+        consumer = current.digest
+        merge_reader = _v071_merge_bindings()["readers"].get(operation)
+        if merge_reader is not None:
+            assert current.digest == merge_reader["consumer_digest"]
+            consumer = merge_reader["parents"]["main"]
         native_reader = _v076_native_response_bindings()["readers"].get(operation)
         if native_reader is not None:
             assert current.digest == native_reader["consumer_digest"]
             current = NodeExecutionContract.from_dict(native_reader["previous"]["payload"])
+            consumer = current.digest
         previous = NodeExecutionContract.from_dict(entry["previous"]["payload"])
         assert previous.digest == entry["previous"]["digest"]
-        assert current.digest == entry["consumer_digest"]
+        assert consumer == entry["consumer_digest"]
         omitted = {"implementation_digest", "implementation_components"}
         assert {k: v for k, v in previous.payload.items() if k not in omitted} == {
             k: v for k, v in current.payload.items() if k not in omitted

@@ -15,7 +15,11 @@ from spectra_sherpa.app.services.dag.validation_graph import ValidationGraphErro
 from spectra_sherpa.app.types import type_registry
 from spectra_sherpa.core.contract_compatibility import (
     _BOARD_RESPONSE_UNIT_PREDECESSORS,
+    _CV_LEDGER_APPLICATION_PREDECESSORS,
+    _CV_LEDGER_FITTED_READERS,
     _PACK_RETENTION_APPLICATION_PREDECESSORS,
+    _v071_merge_bindings,
+    _v071_merge_saved_state_compatibilities,
     _v075_import_bindings,
     _v075_saved_state_compatibilities,
     _v076_native_response_bindings,
@@ -103,24 +107,35 @@ def test_exact_contract_changes_preserve_all_scientific_declarations():
     (
         *_PACK_RETENTION_APPLICATION_PREDECESSORS,
         *_BOARD_RESPONSE_UNIT_PREDECESSORS,
+        *_CV_LEDGER_APPLICATION_PREDECESSORS,
         *_v075_saved_state_compatibilities(),
+        *_v071_merge_saved_state_compatibilities(),
     ),
 )
 def test_direct_readers_are_closed_and_directional(entry):
     current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()
+    # A contract merged from two reviewed parents keeps each parent's exact registrations.
+    merge_reader = _v071_merge_bindings()["readers"].get(entry.operation_id)
+    reviewed = {current.digest}
+    if merge_reader is not None:
+        assert current.digest == merge_reader["consumer_digest"]
+        reviewed |= set(merge_reader["parents"].values())
     native_reader = _v076_native_response_bindings()["readers"].get(entry.operation_id)
     if native_reader is not None:
         assert current.digest == native_reader["consumer_digest"]
-        current = NodeExecutionContract.from_dict(native_reader["previous"]["payload"])
-    expected = (
-        previous_board_inspection_reader(current) if entry in _PACK_RETENTION_APPLICATION_PREDECESSORS else current
-    )
-    if entry in _BOARD_RESPONSE_UNIT_PREDECESSORS:
+        reviewed.add(native_reader["previous"]["digest"])
+    if entry in _PACK_RETENTION_APPLICATION_PREDECESSORS:
+        assert previous_board_inspection_reader(current).digest == entry.consumer_digest
+    elif entry in _BOARD_RESPONSE_UNIT_PREDECESSORS:
+        prior, consumer, _ = _CV_LEDGER_FITTED_READERS[entry.operation_id]
+        assert prior == entry.consumer_digest
+        assert consumer in reviewed
         imported = _v075_import_bindings()["readers"].get(entry.operation_id)
         if imported is not None:
-            assert current.digest == imported["consumer_digest"]
-            expected = NodeExecutionContract.from_dict(imported["previous"]["payload"])
-    assert expected.digest == entry.consumer_digest
+            assert imported["consumer_digest"] in reviewed
+            assert imported["previous"]["digest"] == entry.consumer_digest
+    else:
+        assert entry.consumer_digest in reviewed
     args = dict(operation_id=entry.operation_id, serializer=entry.serializer)
     assert saved_state_predecessor_is_compatible(entry.predecessor_digest, entry.consumer_digest, **args)
     assert not saved_state_predecessor_is_compatible(entry.consumer_digest, entry.predecessor_digest, **args)

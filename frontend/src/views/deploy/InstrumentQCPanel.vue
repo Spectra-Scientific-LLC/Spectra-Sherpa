@@ -11,17 +11,13 @@
       <ul><li v-for="reason in history.snapshot.reasons" :key="reason">{{ reason }}</li></ul>
       <p v-if="history.snapshot.calculation.due_at">Next control due: {{ history.snapshot.calculation.due_at }}</p>
       <p v-if="history.snapshot.policy">Instrument: {{ history.snapshot.policy.instrument_id }} · Material: {{ history.snapshot.policy.control_material_id }} · Lot: {{ history.snapshot.policy.control_material_lot }} · Policy: {{ history.snapshot.policy.policy_version }}</p>
-      <figure v-for="plot in controlPlots" :key="plot.name" class="control-chart">
-        <figcaption>{{ plot.name }} · Check standard</figcaption>
-        <PlotlyChart :data="plot.data" :layout="plot.layout" />
-      </figure>
       <details><summary>Exact evaluated policy, residuals and evidence</summary><pre>{{ JSON.stringify(history.snapshot, null, 2) }}</pre></details>
       <article v-for="event in history.events" :key="event.event_id">
         <strong>{{ event.kind }} — {{ event.event_id }}</strong>
         <p>Observed: {{ event.occurred_at }} · Recorded: {{ event.recorded_at }}</p>
         <details><summary>Retained event</summary><pre>{{ JSON.stringify(event, null, 2) }}</pre></details>
       </article>
-      <details ref="entry">
+      <details>
         <summary>Append a control, maintenance or review record</summary>
         <p>Records are immutable. Check the ID, time and values before appending.</p>
         <label>Record type <select v-model="kind"><option value="policy">Declare policy</option><option value="control">Control observation</option><option value="maintenance">Maintenance</option><option value="recovery">Failure recovery acknowledgement</option><option value="revalidation">Post-maintenance revalidation</option></select></label>
@@ -36,67 +32,17 @@
 <script setup lang="ts">
 import { newIdempotencyKey } from "@/utils/idempotency";
 import MethodHelp from "@/components/MethodHelp.vue";
-import PlotlyChart from "@/components/PlotlyChart.vue";
-import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
-import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { onMounted, onBeforeUnmount, ref, watch } from "vue";
 import api from "@/api/client";
 const props = defineProps<{ watchId: number }>();
 type History = {snapshot: Record<string, any>; events: Record<string, any>[]; last_event_digest: string | null; application_refusal: string | null};
 const history = ref<History | null>(null);
-const controlPlots = computed(() => {
-  const snapshot = history.value?.snapshot;
-  const policy = snapshot?.policy;
-  const identity = policy?.reference_method?.response_identity;
-  if (!identity || !Array.isArray(identity.names) || !Array.isArray(snapshot?.events)) return [];
-  const controls = (snapshot.events as History["events"]).filter(event => event.kind === "control"
-    && event.payload?.policy_digest === snapshot.policy_digest
-    && event.payload.control_material_id === policy.control_material_id
-    && event.payload.control_material_lot === policy.control_material_lot
-    && Date.parse(event.occurred_at) < Date.parse(policy.control_material_expires_at))
-    .sort((a, b) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at));
-  return (identity.names as string[]).flatMap((name, index) => {
-    const assigned = policy.assigned_values?.[index];
-    const limit = policy.absolute_residual_limits?.[index];
-    const unit = identity.units?.[index];
-    if (typeof unit !== "string" || !Number.isFinite(assigned) || !Number.isFinite(limit) || limit <= 0) return [];
-    const points = controls.flatMap(event => {
-      const measured = event.payload.measured_values?.[index];
-      if (!Number.isFinite(measured)) return [];
-      return [{ when: event.occurred_at as string, residual: measured - assigned }];
-    });
-    if (!points.length) return [];
-    return [{
-      name,
-      data: [{ type: "scatter", mode: "lines+markers", x: points.map(point => point.when),
-        y: points.map(point => point.residual), name: "Check standard" }],
-      layout: {
-        height: 310, xaxis: { title: "Observation time", type: "date" },
-        yaxis: { title: `Measured − assigned (${unit})`, zeroline: true },
-        margin: { l: 75, r: 24, t: 18, b: 62 },
-        shapes: [-limit, limit].map(value => ({
-          type: "line", xref: "paper", yref: "y", x0: 0, x1: 1, y0: value, y1: value,
-          line: { color: SCIENTIFIC_COLORS.threshold, dash: "dash" },
-          label: { text: "Declared tolerance" },
-        })),
-      },
-    }];
-  });
-});
 const kind = ref("control");
 const eventId = ref(newIdempotencyKey());
 const occurredAt = ref("");
 const payloadText = ref("");
 const error = ref("");
 const busy = ref(false);
-const entry = ref<HTMLDetailsElement | null>(null);
-defineExpose({
-  canRecord: () => !!history.value && !history.value.application_refusal && !busy.value,
-  record: () => {
-    if (!entry.value) return;
-    entry.value.open = true;
-    entry.value.querySelector("select")?.focus();
-  },
-});
 let timer: ReturnType<typeof setInterval> | null = null;
 const syncEvidence = () => { if (!busy.value && !document.hidden) void refresh(); };
 onMounted(() => { window.addEventListener("focus", syncEvidence); timer = setInterval(syncEvidence, 15000); });
@@ -134,6 +80,4 @@ watch(() => props.watchId, () => { generation += 1; request += 1; history.value 
 <style scoped>
 label { display: block; margin: .75rem 0; } textarea { display: block; width: 100%; } pre { white-space: pre-wrap; max-height: 24rem; overflow: auto; }
 article { margin-top: 1rem; border-top: 1px solid var(--surface-border); } button { margin: .3rem; }
-.control-chart { margin: 1rem 0; min-width: 0; }
-.control-chart figcaption { font-weight: 600; }
 </style>

@@ -17,6 +17,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   pro: false,
+  demo: false,
   route: { path: "/data", query: {} as Record<string, string> },
   routerPush: vi.fn(),
   routerReplace: vi.fn(),
@@ -122,6 +123,7 @@ const mocks = vi.hoisted(() => ({
     importReferenceDatasets: vi.fn(),
     importRegisteredReference: vi.fn(),
     importLibraryDatasets: vi.fn(),
+    importAcquiredHitranLibrary: vi.fn(),
     fetchDataMatrix: vi.fn(),
     exploreCatalogDataset: vi.fn(),
     generateDataStory: vi.fn(),
@@ -176,8 +178,8 @@ vi.mock("primevue/usetoast", () => ({
 
 vi.mock("@/composables/useAppConfig", () => ({
   useAppConfig: () => ({
-    appMode: { value: mocks.pro ? "enterprise" : "local" },
-    siteProfile: { value: mocks.pro ? "pro" : "local" },
+    appMode: { value: mocks.pro || mocks.demo ? "enterprise" : "local" },
+    siteProfile: { value: mocks.demo ? "demo" : mocks.pro ? "pro" : "local" },
     isFeatureEnabled: () => true,
     isCapabilityDisabled: (capability: string) => mocks.disabledCapabilities.has(capability),
   }),
@@ -530,6 +532,8 @@ type DataContentVm = {
   selectRegisteredReferenceFile: (dataset: Record<string, unknown>) => void;
   onRegisteredReferenceSelection: (event: Event) => Promise<void>;
   onImportSelectedLibraryDatasets: () => Promise<void>;
+  loadLibrarySpectrum: (entry: Record<string, unknown>) => Promise<void>;
+  addLibraryToBasket: (entry: Record<string, unknown>) => void;
   onAddAllVisibleNistToBasket: () => void;
   librarySpectrumParams: (entry: Record<string, unknown>) => Record<string, string | number>;
   persistDataDraftNow: () => void;
@@ -651,6 +655,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
 
   beforeEach(() => {
     mocks.pro = false;
+    mocks.demo = false;
     vi.clearAllMocks();
     localStorage.clear();
     sessionStorage.clear();
@@ -771,7 +776,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(
       wrapper
         .findAll("button")
-        .find((b) => b.text() === "Choose files")!
+        .find((b) => b.text() === "Choose files or ZIP")!
         .attributes("disabled"),
     ).toBeDefined();
     expect(
@@ -796,7 +801,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(
       wrapper
         .findAll("button")
-        .find((b) => b.text() === "Choose files")!
+        .find((b) => b.text() === "Choose files or ZIP")!
         .attributes("disabled"),
     ).toBeDefined();
     rejectAccess(new Error("Network interrupted"));
@@ -815,7 +820,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(
       wrapper
         .findAll("button")
-        .find((b) => b.text() === "Choose files")!
+        .find((b) => b.text() === "Choose files or ZIP")!
         .attributes("disabled"),
     ).toBeUndefined();
     expect(api.get).toHaveBeenLastCalledWith("/commercial/projects/3/availability");
@@ -882,12 +887,43 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     await flushPromises();
     wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 0);
     await flushPromises();
-    expect(wrapper.text()).toContain("Reference set");
+    expect(wrapper.get("h1").text()).toBe("Example datasets");
     expect(wrapper.text()).toContain("Automatic provider downloads are unavailable");
     expect(wrapper.text()).not.toContain("Reference import unavailable");
     expect(mocks.dataStore.fetchReferenceCatalog).toHaveBeenCalled();
     expect(mocks.dataStore.fetchCatalog).not.toHaveBeenCalled();
     expect(wrapper.findComponent({ name: "SynthesisPanel" }).exists()).toBe(false);
+  });
+
+  it("opens dataset evidence on My Dataset after the upload section retained its URL", async () => {
+    mocks.pro = true;
+    mocks.route.query = { section: "my-dataset" };
+    const wrapper = mountDataContent();
+    await flushPromises();
+    mocks.route.query = { section: "upload", tab: "upload", experiment: "22", fileId: "99" };
+
+    const destination = (wrapper.vm as unknown as {
+      datasetDetailDestination: (focus: string) => unknown;
+    }).datasetDetailDestination("target");
+    expect(destination).toEqual({
+      path: "/data",
+      query: { section: "my-dataset", focus: "target", experiment: "11" },
+    });
+  });
+
+  it("renders HITRAN and keeps the Synthetic deep link active on Pro", async () => {
+    mocks.pro = true;
+    mocks.route.query = { section: "synthesis" };
+    const wrapper = mountDataContent();
+    await flushPromises();
+
+    expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("1");
+    expect(wrapper.findComponent({ name: "SynthesisPanel" }).exists()).toBe(true);
+
+    wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 3);
+    await flushPromises();
+    expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("3");
+    expect(wrapper.find(".library-panel").exists()).toBe(true);
   });
 
   it("shows a file inventory refusal without trying to inspect a failed first preview", async () => {
@@ -1132,9 +1168,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       expect(wrapper.find(".synthesis-toolbar").exists()).toBe(false);
       if (tab === "synthesis") {
         const actions = header.getComponent({ name: "ResponsiveHeaderActions" }).props("items");
-        actions.find((action: { label: string }) => action.label === "Guide").command();
-        await flushPromises();
-        expect(wrapper.get("h1").text()).toBe("Ready to model?");
+        expect(actions).not.toContainEqual(expect.objectContaining({ label: "Dataset checks" }));
       }
       wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 5);
       await flushPromises();
@@ -1165,13 +1199,13 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       const wrapper = mountDataContent();
       await flushPromises();
       expect(wrapper.find(".library-header").exists()).toBe(false);
-      expect(wrapper.get(".library-database-field").element.firstElementChild?.textContent).toBe("Database");
+      expect(wrapper.get(".library-source-field").element.firstElementChild?.textContent).toBe("Spectral source");
       expect(wrapper.get(".workspace-page-identity").text()).toContain("2 entries");
       (wrapper.vm as unknown as DataContentVm).librarySearch = "Acetone";
       await flushPromises();
       expect(wrapper.get(".workspace-page-identity").text()).toContain("1 entry");
       const actions = wrapper.getComponent({ name: "ResponsiveHeaderActions" }).props("items");
-      actions.find((action: { label: string }) => action.label === "Guide").command();
+      actions.find((action: { label: string }) => action.label === "Library help").command();
       expect(open).toHaveBeenCalledWith(
         "https://docs.spectrascientific.ai/workflows/references-synthesis/#nist-library",
         "_blank", "noopener,noreferrer",
@@ -1731,20 +1765,25 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     wrapper.unmount();
   });
 
-  it("presents one progressive source chooser instead of separate file, folder, and ZIP buttons", async () => {
+  it("opens the file and folder pickers directly from the same import page", async () => {
     mocks.route.query = { tab: "upload" };
     const wrapper = mountDataContent();
     await flushPromises();
 
-    const actions = wrapper.get(".upload-source-actions");
-    const chooser = wrapper.get(".workspace-page-header");
-    expect(chooser.get("button").text()).toBe("Choose files");
-    const folder = wrapper.get(".load-source").findAll("label").find((item) => item.text() === "Folder")!;
-    await folder.get("input").setValue(true);
-    expect(chooser.get("button").text()).toBe("Choose folder");
-    expect(actions.findAll("button")).toHaveLength(0);
-    expect(wrapper.text()).not.toContain("Files, folders or ZIPs.");
-    expect(actions.findAll('input[type="file"]')).toHaveLength(2);
+    const inputs = wrapper.get(".upload-source-actions").findAll<HTMLInputElement>('input[type="file"]');
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0].attributes("webkitdirectory")).toBeUndefined();
+    expect(inputs[1].attributes("webkitdirectory")).toBeDefined();
+    const files = vi.spyOn(inputs[0].element, "click").mockImplementation(() => {});
+    const folder = vi.spyOn(inputs[1].element, "click").mockImplementation(() => {});
+    const buttons = wrapper.get(".workspace-page-header").findAll("button");
+    await buttons.find(button => button.text() === "Choose files or ZIP")!.trigger("click");
+    expect(files).toHaveBeenCalledOnce();
+    expect(folder).not.toHaveBeenCalled();
+    await buttons.find(button => button.text() === "Choose folder")!.trigger("click");
+    expect(folder).toHaveBeenCalledOnce();
+    expect(files).toHaveBeenCalledOnce();
+    wrapper.unmount();
   });
 
   it("binds the selected dataset and exact file inventory to the definition panel", async () => {
@@ -4428,6 +4467,48 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     });
     expect(params.temperature_k).toBe(310);
     expect(params.pressure_atm).toBe(0.5);
+  });
+
+  it.each([false, true])("imports the exact hosted HITRAN acquisition despite rounded preview bounds (Pro=%s)", async (pro) => {
+    mocks.pro = pro;
+    mocks.demo = !pro;
+    mocks.dataStore.importAcquiredHitranLibrary.mockResolvedValueOnce({ imported: 1, files: [55] });
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    vm.librarySource = "hitran";
+    vm.libraryWavenumberMin = 2321;
+    vm.libraryWavenumberMax = 2369;
+    await flushPromises();
+    const row = {
+      key: "hitran:2", source: "hitran", component_id: "hitran:2",
+      compound_name: "Carbon dioxide", source_label: "HITRAN LBL",
+    };
+    vi.mocked(api.post).mockResolvedValueOnce({
+      data: {
+        spectrum: { ...row, name: "Carbon dioxide", wavenumber: [2321.0012, 2368.9012], intensity: [0.1, 0.2] },
+      },
+    });
+    await vm.loadLibrarySpectrum(row);
+    vm.addLibraryToBasket(row);
+    expect(vm.selectedLibraryRows[row.key].frozen_settings).toMatchObject({
+      wavenumber_min: 2321.0012, wavenumber_max: 2368.9012,
+      acquisition: { wavenumber_min: 2321, wavenumber_max: 2369 },
+    });
+
+    vm.libraryWavenumberMax = 2400;
+    await flushPromises();
+    await vm.onImportSelectedLibraryDatasets();
+
+    expect(mocks.dataStore.importAcquiredHitranLibrary).toHaveBeenCalledWith(33, {
+      source: "hitran",
+      range_mode: "widest",
+      component_specs: [{
+        component_id: "hitran:2", resolution_cm1: 0.1, wavenumber_min: 2321, wavenumber_max: 2369,
+        temperature_k: 293, pressure_atm: 1,
+      }],
+    }, pro);
+    expect(mocks.dataStore.importLibraryDatasets).not.toHaveBeenCalled();
   });
 
   it("sends HITRAN line-by-line temperature and pressure when importing to My Dataset", async () => {

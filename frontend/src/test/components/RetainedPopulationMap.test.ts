@@ -22,13 +22,16 @@ it('shows excluded rows and original identities across bounded pages without bor
   const wrapper = mount(RetainedPopulationMap, { props: { value, nodeId: 'load' }, global: {
     provide: { 'workflow-population-actions': { resolve } },
   } });
+  expect(wrapper.findAll('tbody tr')).toHaveLength(1);
+  expect(wrapper.get('tbody tr').text()).toContain('typed-200');
+  await wrapper.get('input[type=checkbox]').setValue(false);
   expect(wrapper.findAll('tbody tr')).toHaveLength(100);
   expect(wrapper.text()).not.toContain('downstream computation');
   expect(wrapper.get('.method-context-text').text()).toContain('before any branch filter');
   expect(wrapper.find('tbody tr').text()).toContain('typed-0');
   expect(wrapper.find('tbody tr').findAll('td')[4].text()).toBe('—');
-  await wrapper.findAll('button')[1].trigger('click');
-  await wrapper.findAll('button')[1].trigger('click');
+  await wrapper.get('[aria-label="Next observations"]').trigger('click');
+  await wrapper.get('[aria-label="Next observations"]').trigger('click');
   expect(wrapper.findAll('tbody tr')).toHaveLength(2);
   const excluded = wrapper.find('tbody tr').findAll('td').map(cell => cell.text());
   expect(excluded).toEqual(['201', 'typed-200', 'duplicate', 'Included', 'Excluded', '⊗', '—']);
@@ -110,7 +113,8 @@ it('accepts overlapping source/workflow exclusions without adding their counts t
 
 it('removes previously displayed rows when a replacement retained map is inconsistent', async () => {
   const wrapper = mount(RetainedPopulationMap, { props: { value: fixture(), nodeId: 'load' } });
-  await wrapper.findAll('button')[1].trigger('click');
+  await wrapper.get('input[type=checkbox]').setValue(false);
+  await wrapper.get('[aria-label="Next observations"]').trigger('click');
   const inconsistent = fixture();
   inconsistent.rows[201].included = false;
   await wrapper.setProps({ value: inconsistent });

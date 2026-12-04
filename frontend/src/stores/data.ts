@@ -32,6 +32,8 @@ import type {
   ReferenceDatasetOption,
 } from "@/stores/workflow";
 
+export type HitranLibrarySelector = components["schemas"]["LibraryComponentSpec"];
+
 type StoryObject = Record<string, unknown>;
 const LAST_ACTIVE_EXPERIMENT_PREFIX = "spectra_sherpa_last_experiment";
 
@@ -1111,6 +1113,26 @@ export const useDataStore = defineStore("data", () => {
     };
   };
 
+  const importAcquiredHitranLibrary = async (
+    experimentId: number,
+    payload: {
+      source: "hitran" | "hitran_xsec";
+      range_mode: "common" | "widest";
+      component_specs: HitranLibrarySelector[];
+    },
+    pro: boolean,
+  ) => {
+    const request = captureMutationScope();
+    const account = accountMutation.capture();
+    const body = { experiment_id: experimentId, ...payload };
+    const response = pro
+      ? await api.post("/commercial/hitran-library/import", body)
+      : await api.post("/trial/hitran-library/import", body);
+    await refreshWrittenInventories(account);
+    if (request.isCurrent()) await selectExperiment(experimentId);
+    return response.data;
+  };
+
   const importLibraryDatasets = async (
     experimentId: number,
     payload:
@@ -1443,6 +1465,7 @@ export const useDataStore = defineStore("data", () => {
     importRegisteredReference,
     importReferenceDatasets,
     importLibraryDatasets,
+    importAcquiredHitranLibrary,
     exploreCatalogDataset,
     generateDataStory,
     clearCatalogExploration,

@@ -1,6 +1,6 @@
 <template>
   <section class="provenance-page">
-    <WorkspacePageHeader title="Provenance" :identity="summary?.project_name ?? projectStore.currentProject?.name" />
+    <WorkspacePageHeader title="Provenance" :identity="summary?.project_name ?? projectStore.currentProject?.name" :primary="recheckPrimary" />
 
     <p v-if="projectAdmissionError" role="alert" class="error-note">{{ projectAdmissionError }}</p>
     <p v-else-if="projectStore.currentProjectId == null" class="empty-note">Select a project to see its evidence.</p>
@@ -59,12 +59,11 @@
 </template>
 
 <script setup lang="ts">
-import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
+import WorkspacePageHeader, { type PagePrimaryAction } from "@/components/workspace/WorkspacePageHeader.vue";
 import { useRoute } from "vue-router";
 import { useScopedRequest } from "@/composables/useScopedRequest";
-import { navigationRegistry } from "@/navigation/workspace";
 import MethodHelp from "@/components/MethodHelp.vue";
-import { computed, onScopeDispose, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import api from "@/api/client";
 import { useProjectStore } from "@/stores/project";
 import { availabilityDetail, availabilityState, useProjectProvenanceStore, type ProjectProvenanceRecord } from "@/stores/projectProvenance";
@@ -103,7 +102,7 @@ const choiceError = ref<string | null>(null);
 let choiceGeneration = 0;
 
 function datasetLink(experimentId: number, viewId?: number) {
-  return { path: "/data", query: { section: "my-dataset", experiment: String(experimentId), viewId: viewId == null ? "default" : String(viewId) } };
+  return { path: "/data", query: { tab: "my-dataset", experiment: String(experimentId), viewId: viewId == null ? "default" : String(viewId) } };
 }
 
 function workflowLink(workflowId: number) {
@@ -125,14 +124,10 @@ async function refresh(): Promise<void> {
   await Promise.all([store.refresh(id), loadChoices(id)]);
 }
 
-const releasePrimary = navigationRegistry.register("host", { primaryActions: [{
-  id: "project.verify", scope: { pageId: "project", sectionId: "project.provenance" },
-  label: "Recheck evidence", accelerator: "CmdOrCtrl+Enter",
-  available: ({ projectId }) => !projectAdmissionError.value && projectId != null && projectId === projectStore.currentProjectId,
-  disabled: () => store.loading,
-  execute: refresh,
-}] });
-onScopeDispose(releasePrimary);
+// The page's one decision: check the open project's evidence again.
+const recheckPrimary = computed<PagePrimaryAction | null>(() =>
+  projectAdmissionError.value || projectStore.currentProjectId == null ? null
+    : { label: "Recheck evidence", icon: "pi pi-refresh", loading: store.loading, run: refresh });
 
 async function loadChoices(projectId: number): Promise<void> {
   const generation = ++choiceGeneration;

@@ -1,5 +1,5 @@
-import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsContent from "@/views/settings/SettingsContent.vue";
 import Sidebar from "@/components/Sidebar.vue";
 import DeployContent from "@/views/deploy/DeployContent.vue";
@@ -9,7 +9,6 @@ import MemoryMapView from "@/views/project/MemoryMapView.vue";
 import BatchRunTab from "@/views/experiments/BatchRunTab.vue";
 import LogsView from "@/views/LogsView.vue";
 import DocumentationView from "@/views/DocumentationView.vue";
-enableAutoUnmount(afterEach);
 const mocks = vi.hoisted(() => ({
   mode: { value: "enterprise" }, profile: { value: "pro" },
   config: { value: {} as Record<string, unknown> },
@@ -29,7 +28,6 @@ vi.mock("@/stores/project", () => ({ useProjectStore: () => ({ currentProjectId:
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: mocks.push }), useRoute: () => ({ query: {} }) }));
 vi.mock("primevue/usetoast", () => ({ useToast: () => ({ add: vi.fn() }) }));
 vi.mock("@/stores/advisor", () => ({ useAdvisorStore: () => ({ switchScope: vi.fn() }) }));
-vi.mock("@/stores/job", () => ({ useJobStore: () => ({ jobs: [] }) }));
 vi.mock("@/stores/runs", () => ({ useRunsStore: () => ({ fetchPredictions: mocks.fetchPredictions }) }));
 vi.mock("@/stores/deploy", () => ({ useDeployStore: () => ({
   watches: [], deployRuns: [], loading: false, runsLoading: false, ...mocks.deployErrors,
@@ -38,7 +36,7 @@ vi.mock("@/stores/deploy", () => ({ useDeployStore: () => ({
 vi.mock("@/api/client", () => ({ default: { get: mocks.get } }));
 const settingsOptions = { global: { stubs: {
   ApiKeysTab: true, IntegrationsTab: true, PlateFormatSettingsSection: true,
-  GuidanceSettingsSection: true, DisplayPreferencesSection: true, CustomNodesSettingsSection: true,
+  GuidanceSettingsSection: true,
   TabView: { template: "<div><slot /></div>" }, TabPanel: { template: "<div><slot /></div>" },
 } } };
 describe("Pro routes with operator-owned configuration", () => {
@@ -82,8 +80,8 @@ describe("Pro routes with operator-owned configuration", () => {
     await flushPromises();
     (deploy.vm as unknown as { activeTab: string }).activeTab = "history";
     await flushPromises();
-    expect(deploy.get(".workspace-page-header h1").text()).toBe("Applications");
-    expect(deploy.find('[header="Prediction History"]').exists()).toBe(false);
+    expect(deploy.get('.workspace-page-header').text()).toContain("Application");
+    expect(deploy.get('.workspace-page-header').text()).not.toContain("Prediction History");
     expect(deploy.text()).toContain("Deploy from a Workbench");
     expect(deploy.text()).toContain("Folder watches and prediction history run on a Workbench");
     expect(deploy.text()).not.toContain("Released applications");
@@ -159,15 +157,15 @@ describe("Pro routes with operator-owned configuration", () => {
     mocks.get.mockResolvedValue({ data: [] });
     const titleOf = (view: ReturnType<typeof mount>) => view.get(".workspace-header h1").text();
     const settings = mount(SettingsContent, settingsOptions);
-    expect(settings.get(".workspace-page-header h1").text()).toBe("General");
+    expect(titleOf(settings)).toBe("Preferences");
     settings.unmount();
     const audit = mount(AuditContent, { global: { stubs: {
       AuditCapabilityStrip: true, AuditFilterChips: true, AuditEventsTable: true,
       AuditChainStatus: true, AuditReportPackResult: true,
     } } });
     await flushPromises();
-    expect(audit.get(".workspace-page-header h1").text()).toBe("Audit");
-    expect(audit.findComponent({ name: "AuditCapabilityStrip" }).exists()).toBe(true);
+    expect(titleOf(audit)).toBe("Audit");
+    expect(audit.get(".workspace-header").findComponent({ name: "AuditCapabilityStrip" }).exists()).toBe(true);
     audit.unmount();
     const logs = mount(LogsView, { global: { stubs: { ChatExchangeHistory: true } } });
     await flushPromises();

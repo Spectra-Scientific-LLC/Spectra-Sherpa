@@ -3,7 +3,7 @@
     <template v-if="display !== 'details'">
     <header class="model-summary__header">
       <div>
-        <h3>{{ summary.model?.method ?? "Model summary" }}</h3>
+        <h3 v-if="titled">{{ summary.model?.method ?? "Model summary" }}</h3>
         <p v-if="summary.model?.settings.length" class="model-summary__settings">
           <span v-for="[label, value] in summary.model.settings" :key="label" :title="label">{{ value }}</span>
         </p>
@@ -24,10 +24,14 @@ v-for="line in (display === 'context' ? headline : [])" :key="line.target" class
             <span class="model-summary__name">{{ item.r2Name }}</span>
             <strong>{{ item.r2 }}</strong>
           </span>
+          <span v-if="item.bias != null" class="model-summary__tile">
+            <span class="model-summary__name">{{ item.role === 'cross_validation' ? 'Bias (CV)' : 'Bias (test)' }}</span>
+            <strong>{{ item.bias }} <small v-if="line.unit">{{ line.unit }}</small></strong>
+          </span>
         </template>
       </p>
     </header>
-    <p v-if="summary.preprocessing.length" class="model-summary__pretreatment">
+    <p v-if="showMethod && summary.preprocessing.length" class="model-summary__pretreatment">
       <span class="model-summary__label">Method</span>
       {{ summary.preprocessing.join(" → ") }}
     </p>
@@ -35,7 +39,7 @@ v-for="line in (display === 'context' ? headline : [])" :key="line.target" class
     <p v-if="calibrationOnly" class="model-summary__caution" role="note">
       Calibration fit only; no retained CV or test predictions.
     </p>
-    <p v-if="summary.componentSelection || summary.plsdaComponentSelection || heldOutCount != null"
+    <p v-if="heldOutCount != null || (!developmentRun && (summary.componentSelection || summary.plsdaComponentSelection))"
       class="model-summary__design" role="note">
       {{ developmentRun ? 'Development test split:' : 'Held-out evaluation:' }}
       <template v-if="developmentRun && heldOutCount != null">{{ heldOutCount }} test samples with retained evaluation.</template>
@@ -225,7 +229,9 @@ import { computed } from "vue";
 import { columnDecimals, evaluationRoleLabel, formatScientificMetric, scientificScalar, scientificErrorMetricLabel, scientificProtocolLabel } from "@/utils/scientificDisplay";
 import { r2Name, rmseName, SUMMARY_ROLES, type ClassificationStatistics, type ComponentSelectionResponse, type ModelSummary, type RegressionStatistics, type SummaryRole } from "@/utils/modelSummary";
 
-const props = withDefaults(defineProps<{ summary: ModelSummary | null; canEditSelection?: boolean; evidenceSubset?: boolean; compact?: boolean; developmentRun?: boolean; display?: 'full' | 'context' | 'details' }>(), { display: 'full' });
+const props = withDefaults(defineProps<{ summary: ModelSummary | null; canEditSelection?: boolean; evidenceSubset?: boolean; compact?: boolean; developmentRun?: boolean; showMethod?: boolean; display?: 'full' | 'context' | 'details';
+  /** False when the page header already names the model. */
+  titled?: boolean }>(), { display: 'full', showMethod: true, titled: true });
 const emit = defineEmits<{ 'edit-selection': [] }>();
 
 const compactWarnings = computed(() => {
@@ -333,6 +339,7 @@ const headline = computed(() => regressionTables.value.map((table) => {
       rmse: show(column.rmse),
       r2Name: column.role === "cross_validation" ? "Q²" : r2Name(column.role),
       r2: column.r2 == null ? null : formatScientificMetric("r2", column.r2),
+      bias: column.role === "calibration" || column.bias == null ? null : formatScientificMetric("bias", column.bias),
     })),
   };
 }).filter((line) => line.items.length));
@@ -378,6 +385,12 @@ function classificationCvMessage(reason: string | null): string {
 .model-summary__design, .model-summary__legend { color: var(--text-color-secondary); font-size: .85rem; }
 .model-summary__headline, .model-summary__legend { display: flex; flex-wrap: wrap; gap: .5rem; }
 .model-summary__tile { display: grid; gap: .25rem; padding: .55rem .75rem; border: 1px solid var(--surface-border); border-radius: .5rem; }
+/* Run boards lead with the role's headline numbers, as large tiles. */
+.model-summary__headline:has(.model-summary__tile) { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: .75rem; width: 100%; }
+.model-summary__headline .model-summary__tile { padding: .85rem 1rem; border-radius: 12px; background: var(--surface-card); }
+.model-summary__headline .model-summary__name { font-size: .75rem; color: var(--text-color-secondary); }
+.model-summary__headline .model-summary__tile strong { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow-wrap: normal; }
+.model-summary__headline .model-summary__tile small { font-size: .8rem; font-weight: 500; color: var(--text-color-secondary); }
 .model-summary__legend span + span::before { content: '·'; padding-right: .5rem; }
 .model-summary__curve { margin: .5rem 0; max-width: 42rem; }
 .model-summary__curve figcaption { font-size: .85rem; }

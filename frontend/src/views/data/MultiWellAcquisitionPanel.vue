@@ -871,6 +871,13 @@ watch(() => props.syncRefreshRevision, loadMeasuredRows);
   gap: 1rem;
   min-width: 0;
 }
+/* On wide screens the plate (the plan's result) sits beside the steps that fill it. */
+@media (min-width: 1200px) {
+  .plan-sections { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: auto auto 1fr; grid-auto-rows: auto; align-items: start; }
+  .plan-sections > .plan-section { grid-column: 1; }
+  .plan-sections > .plate-section { grid-column: 2; grid-row: 1 / span 3; }
+  .plan-sections > .plan-section:nth-of-type(n + 5) { grid-column: 1 / -1; }
+}
 .plan-controls,
 .actions,
 .title-row,

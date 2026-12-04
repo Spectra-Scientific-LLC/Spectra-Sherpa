@@ -1,5 +1,9 @@
 # Picomatch audit disposition — November 17, 2026
 
+**Closed December 3, 2026.** GitHub withdrew GHSA-fc5q-39xc-vjpf on
+November 18, 2026, and npm audit no longer reports it. The exception has been
+removed from every audit policy; the record below is kept for history.
+
 GHSA-fc5q-39xc-vjpf affects Picomatch through 4.0.7. Attacker-controlled
 single-branch repeated extglob patterns can cause exponential regular-expression
 backtracking in Node.js. The installed versions remain vulnerable. npm's latest

@@ -35,8 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The workbench uses a consistent sidebar for pages, sections and retained
-  views. Desktop users can use the native menu or choose the sidebar in Settings.
+- The workbench uses one sidebar for pages, sections and retained views, on
+  the web and in the desktop app, which no longer adds a native menu bar.
 - Project, Data, Workflow and Runs show the active data and the next action.
   Runs keeps development, held-out evaluation and application evidence distinct.
 - Report separates drafting from export and keeps the generated report while

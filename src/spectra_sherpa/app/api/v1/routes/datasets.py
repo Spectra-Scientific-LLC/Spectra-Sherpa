@@ -59,6 +59,7 @@ from spectra_sherpa.app.services.prepared_data import (
     apply_dataset_prepared_data_overrides,
     load_prepared_data_overrides,
     save_prepared_data_overrides,
+    sidecar_path,
 )
 from spectra_sherpa.app.services.synthesis import SynthesisError
 
@@ -804,6 +805,58 @@ def _library_spectrum_for_saved_file(
     )
 
 
+async def stage_library_spectra(
+    *,
+    session: AsyncSession,
+    experiment_id: int,
+    spectra: list[_LibrarySpectrum],
+    range_mode: str,
+    written_paths: list[Path],
+) -> list[ExperimentFile]:
+    """Stage canonical library files for a caller-owned publication transaction."""
+    if not spectra:
+        raise HTTPException(status_code=400, detail="No library spectra selected")
+    x_grid, aligned = _library_common_grid(spectra, range_mode=range_mode)
+
+    raw_dir = experiment_dir(experiment_id) / "raw"
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    created: list[ExperimentFile] = []
+
+    for spectrum, y_values in zip(spectra, aligned, strict=True):
+        spectrum, y_values = _library_spectrum_for_saved_file(spectrum, y_values)
+        base_name = sanitize_filename(f"library_{spectrum.source}_{spectrum.name}.csv")
+        destination = _unique_destination_path(raw_dir, base_name)
+        written_paths.append(destination)
+        _write_library_csv(destination, x=x_grid, y=y_values, spectrum=spectrum)
+        written_paths.append(sidecar_path(file_path=str(destination.resolve()), source=None, name=None))
+        save_prepared_data_overrides(
+            PreparedDataOverrides(
+                title=spectrum.name,
+                x_title=spectrum.x_title,
+                x_units=spectrum.x_units,
+                y_title=spectrum.y_title,
+                y_units=spectrum.y_units,
+                data_role="X_spectra",
+            ),
+            file_path=str(destination.resolve()),
+        )
+
+        rel_path = destination.relative_to(experiment_dir(experiment_id)).as_posix()
+        created.append(
+            await add_experiment_file(
+                session=session,
+                experiment_id=experiment_id,
+                stage="raw",
+                file_path=rel_path,
+                file_size_bytes=destination.stat().st_size,
+                file_type="csv",
+                flush_only=True,
+            )
+        )
+
+    return created
+
+
 async def _write_library_spectra_to_experiment(
     *,
     session: AsyncSession,
@@ -811,47 +864,15 @@ async def _write_library_spectra_to_experiment(
     spectra: list[_LibrarySpectrum],
     range_mode: str,
 ) -> list[ExperimentFile]:
-    if not spectra:
-        raise HTTPException(status_code=400, detail="No library spectra selected")
-    x_grid, aligned = _library_common_grid(spectra, range_mode=range_mode)
-
-    raw_dir = experiment_dir(experiment_id) / "raw"
-    raw_dir.mkdir(parents=True, exist_ok=True)
     copied: list[Path] = []
-    created: list[ExperimentFile] = []
-
     try:
-        for spectrum, y_values in zip(spectra, aligned, strict=True):
-            spectrum, y_values = _library_spectrum_for_saved_file(spectrum, y_values)
-            base_name = sanitize_filename(f"library_{spectrum.source}_{spectrum.name}.csv")
-            destination = _unique_destination_path(raw_dir, base_name)
-            _write_library_csv(destination, x=x_grid, y=y_values, spectrum=spectrum)
-            copied.append(destination)
-            save_prepared_data_overrides(
-                PreparedDataOverrides(
-                    title=spectrum.name,
-                    x_title=spectrum.x_title,
-                    x_units=spectrum.x_units,
-                    y_title=spectrum.y_title,
-                    y_units=spectrum.y_units,
-                    data_role="X_spectra",
-                ),
-                file_path=str(destination.resolve()),
-            )
-
-            rel_path = destination.relative_to(experiment_dir(experiment_id)).as_posix()
-            created.append(
-                await add_experiment_file(
-                    session=session,
-                    experiment_id=experiment_id,
-                    stage="raw",
-                    file_path=rel_path,
-                    file_size_bytes=destination.stat().st_size,
-                    file_type="csv",
-                    flush_only=True,
-                )
-            )
-
+        created = await stage_library_spectra(
+            session=session,
+            experiment_id=experiment_id,
+            spectra=spectra,
+            range_mode=range_mode,
+            written_paths=copied,
+        )
         await session.commit()
     except FileValidationError as exc:
         await session.rollback()

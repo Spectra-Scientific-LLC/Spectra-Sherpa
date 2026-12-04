@@ -1,10 +1,10 @@
 <template>
   <section class="settings-content">
-    <WorkspacePageHeader :title="settingsTitles[activeTab] || 'Settings'" :identity="settingsIdentity" />
+    <WorkspacePageHeader :title="settingsTitle" :identity="settingsIdentity" />
     <WorkspaceTabs
 :model-value="activeTab" :tab-ids="settingsTabIds" class="settings-tabs"
       @update:model-value="selectSettingsTab">
-    <TabPanel v-if="isManaged" header="General">
+    <TabPanel v-if="isManaged" header="Preferences">
     <!-- Hosted Pro exposes personal disclosure and acquisition preferences. -->
     <div v-if="isHostedPro" class="demo-region">
       <div class="demo-notice" role="status">
@@ -42,38 +42,15 @@
     </div>
 
     </TabPanel>
-      <TabPanel v-if="!isManaged" header="General">
-        <section class="navigation-setting">
-          <fieldset>
-            <legend>Navigation</legend>
-            <label><input
-name="navigation-mode" type="radio" :checked="navigationMode === 'menu-bar'"
-              :disabled="!hasNativeNavigation" @change="setNavigationMode('menu-bar')" /> Menu bar</label>
-            <label><input
-name="navigation-mode" type="radio" :checked="navigationMode === 'sidebar'"
-              @change="setNavigationMode('sidebar')" /> Sidebar</label>
-          </fieldset>
-        </section>
-        <PlateFormatSettingsSection />
-        <DisplayPreferencesSection />
-      </TabPanel>
-      <TabPanel v-if="!isManaged" header="Compute">
-        <ComputeSettingsBoard v-if="activeTab === 'compute' && appMode === 'local'" />
-        <dl v-else-if="appMode !== 'local'" class="compute-status" aria-label="Current work">
-          <dt>Running jobs</dt><dd>{{ runningJobs }}</dd>
-          <dt>Queued jobs</dt><dd>{{ queuedJobs }}</dd>
-        </dl>
-      </TabPanel>
-      <TabPanel v-if="!isManaged" :header="appMode === 'local' ? 'Chat' : 'API Keys'">
-        <ApiKeysTab :primary-section="activeTab === 'chat' || activeTab === 'api-keys' ? activeTab : undefined" />
-        <div v-if="appMode === 'local'" id="settings-chat-privacy" />
+      <TabPanel v-if="!isManaged" header="API Keys">
+        <ApiKeysTab />
       </TabPanel>
       <TabPanel v-if="!isManaged" header="Integrations">
-        <div v-if="appMode === 'local'" id="settings-service-privacy" />
-        <IntegrationsTab v-else />
+        <IntegrationsTab />
       </TabPanel>
-      <TabPanel v-if="canEditCustomNodes" header="Custom nodes">
-        <CustomNodesSettingsSection />
+      <TabPanel v-if="!isManaged" header="Data">
+        <PlateFormatSettingsSection />
+        <DisplayPreferencesSection />
       </TabPanel>
       <TabPanel v-if="!isManaged && showGuidanceSettings" header="Guidance">
         <GuidanceSettingsSection />
@@ -82,22 +59,11 @@ name="navigation-mode" type="radio" :checked="navigationMode === 'sidebar'"
         <RetainedStorageRecovery />
       </TabPanel>
     </WorkspaceTabs>
-    <Teleport
-v-if="!isManaged && appMode === 'local'" defer
-      :to="activeTab === 'chat' ? '#settings-chat-privacy' : '#settings-service-privacy'">
-      <IntegrationsTab :privacy-scope="activeTab === 'chat' ? 'chat' : 'services'" />
-    </Teleport>
   </section>
 </template>
 
 <script setup lang="ts">
-import { navigationTab } from "@/router/legacyRoutes";
 import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
-import CustomNodesSettingsSection from "./CustomNodesSettingsSection.vue";
-import { hasNativeNavigation, navigationMode, setNavigationMode } from "@/navigation/mode";
-import { useWorkspaceSectionVisibility } from "@/navigation/sectionVisibility";
-import { useJobStore } from "@/stores/job";
-import ComputeSettingsBoard from "./ComputeSettingsBoard.vue";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import WorkspaceTabs from "@/components/workspace/WorkspaceTabs.vue";
@@ -113,38 +79,42 @@ import { useDemoMode } from "@/composables/useDemoMode";
 
 const route = useRoute();
 const router = useRouter();
-const activeTab = ref("general");
+const activeTab = ref("api-keys");
 const { isDemoMode } = useDemoMode();
-const { appMode, siteProfile } = useAppConfig();
+const { appMode, siteProfile, isFeatureEnabled } = useAppConfig();
 const isHostedPro = computed(() => appMode.value === "enterprise" && siteProfile?.value === "pro");
 const isManaged = computed(() => isHostedPro.value || isDemoMode.value);
-const { settingsSectionIds: settingsTabIds, customNodes: canEditCustomNodes, guidance: showGuidanceSettings } = useWorkspaceSectionVisibility();
-const jobStore = useJobStore();
-const runningJobs = computed(() => (jobStore.jobs ?? []).filter(job => job.status === "running").length);
-const queuedJobs = computed(() => (jobStore.jobs ?? []).filter(job => job.status === "pending").length);
-const settingsTitles: Record<string, string> = {
-  general: "General", compute: "Compute", chat: "Chat", "api-keys": "API Keys",
-  integrations: "Integrations", "custom-nodes": "Custom nodes", guidance: "Guidance", storage: "Storage",
-};
-const settingsIdentity = computed(() => activeTab.value === "chat" ? "Used by chat and Data Story" : undefined);
-watch([() => navigationTab(route.query), () => route.hash, settingsTabIds], () => {
-  const tab = navigationTab(route.query);
-  const requested = typeof tab === "string" ? tab : route.hash?.slice(1);
-  const selected = requested === "preferences" || requested === "data" ? "general"
-    : requested === "api-keys" && appMode.value === "local" ? "chat" : requested;
-  activeTab.value = selected && settingsTabIds.value.includes(selected) ? selected : settingsTabIds.value[0];
+const showGuidanceSettings = computed(
+  () => appMode.value !== "local" && isFeatureEnabled("sherpaGuidance"),
+);
+const settingsTabIds = computed(() => isManaged.value ? ["preferences", "storage"] : [
+  "api-keys", "integrations", "data", ...(showGuidanceSettings.value ? ["guidance"] : []), "storage",
+]);
+watch([() => route.query.tab, () => route.hash, settingsTabIds], () => {
+  const requested = typeof route.query.tab === "string" ? route.query.tab : route.hash?.slice(1);
+  activeTab.value = requested && settingsTabIds.value.includes(requested) ? requested : settingsTabIds.value[0];
 }, { immediate: true });
+// The header names the open settings page and the scope its values apply to.
+const SETTINGS_PAGES: Record<string, { title: string; identity: string }> = {
+  preferences: { title: "Preferences", identity: "Your own display, plate and disclosure choices" },
+  "api-keys": { title: "API Keys", identity: "Keys for chat providers, HITRAN and application access · apply to all projects" },
+  integrations: { title: "Integrations", identity: "What leaves this computer · applies to all projects" },
+  data: { title: "Data", identity: "Plate format and display defaults · apply to all projects" },
+  guidance: { title: "Guidance", identity: "How much Sherpa suggests while you work" },
+  storage: { title: "Storage", identity: "Saved run outputs on this computer" },
+};
+const settingsTitle = computed(() => SETTINGS_PAGES[activeTab.value]?.title ?? "Settings");
+const settingsIdentity = computed(() => SETTINGS_PAGES[activeTab.value]?.identity ?? "");
 function selectSettingsTab(tab: string): void {
   activeTab.value = tab;
-  const { tab: _legacy, ...query } = route.query;
-  void router.push({ query: { ...query, section: tab }, hash: "" });
+  void router.replace({ query: { ...route.query, tab }, hash: "" });
 }
 </script>
 
 <style scoped>
-.compute-status { display: grid; grid-template-columns: max-content auto; gap: .5rem 1rem; }
-.compute-status dd { margin: 0; }
-
+/* Settings read as a single column of cards, like a form, not a full-width canvas. */
+.settings-tabs :deep(.p-tabview-panel) { display: grid; gap: 1rem; }
+.settings-tabs :deep(.p-tabview-panel) > * { max-width: 860px; }
 .settings-content {
   display: flex;
   flex-direction: column;
@@ -267,7 +237,4 @@ function selectSettingsTab(tab: string): void {
   padding: 1.5rem 0;
   background: transparent;
 }
-.navigation-setting fieldset { display: flex; flex-wrap: wrap; gap: .75rem 1rem; border: 1px solid var(--surface-border); border-radius: .65rem; }
-.navigation-setting label { display: inline-flex; align-items: center; gap: .35rem; }
-.navigation-setting input { accent-color: var(--ss-action); }
 </style>
