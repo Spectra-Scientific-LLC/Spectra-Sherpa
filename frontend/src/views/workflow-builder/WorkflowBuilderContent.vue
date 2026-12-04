@@ -343,7 +343,6 @@ import RetainedGraphView from "@/components/RetainedGraphView.vue";
 import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
 import PromotionFitContext from "@/components/PromotionFitContext.vue";
 import { portfolioDetail } from "@/utils/dataPortfolio";
-import { formatTimestamp } from "@/utils/format";
 import VersionHistoryDialog from "@/components/VersionHistoryDialog.vue";
 import TemplatePickerDialog from "@/components/TemplatePickerDialog.vue";
 import { useAppConfig } from "@/composables/useAppConfig";

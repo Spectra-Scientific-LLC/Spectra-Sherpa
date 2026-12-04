@@ -1066,12 +1066,6 @@ async function applyArtifactDeepLink(): Promise<void> {
   await selectOverviewModel(uid);
 }
 
-function clearRouteQueryParam(name: string): void {
-  if (!(name in route.query)) return;
-  const query = { ...route.query };
-  delete query[name];
-  void router.replace({ query });
-}
 
 /** The Runs tab an address names; v0.7.0 links called it `section`. */
 function runsTabQuery(): string | undefined {
@@ -1937,43 +1931,6 @@ function collectMetricScalars(
   }
 }
 
-function collectMetricValues(
-  value: unknown,
-  out: Record<string, number | number[]>,
-  depth = 0,
-): void {
-  if (depth > 5 || !value || typeof value !== "object" || Array.isArray(value)) return;
-  const record = regressionMetricPresentation(value as Record<string, unknown>);
-  const canonical = flattenClassificationMetricsContract(record);
-  if (canonical) {
-    for (const [key, candidate] of Object.entries(canonical)) out[key] ??= candidate;
-    return;
-  }
-  let hasCanonicalChild = false;
-  for (const childKey of ["metrics", "classification_metrics"]) {
-    const childMetrics = flattenClassificationMetricsContract(record[childKey]);
-    if (childMetrics) {
-      for (const [key, candidate] of Object.entries(childMetrics)) out[key] ??= candidate;
-      hasCanonicalChild = true;
-    }
-  }
-  for (const [key, candidate] of Object.entries(record)) {
-    if (hasCanonicalChild && AMBIGUOUS_CLASSIFICATION_KEYS.has(key)) continue;
-    if (!METRIC_KEY_SET.has(key) || key in out) continue;
-    if (typeof candidate === "number" && Number.isFinite(candidate)) {
-      out[key] = candidate;
-    } else if (
-      Array.isArray(candidate) &&
-      candidate.length > 0 &&
-      candidate.every((item) => typeof item === "number" && Number.isFinite(item))
-    ) {
-      out[key] = candidate as number[];
-    }
-  }
-  for (const key of METRIC_NESTED_KEYS) {
-    collectMetricValues(record[key], out, depth + 1);
-  }
-}
 
 type MetricCategory =
   | "classification"
@@ -2050,91 +2007,8 @@ const RUN_HISTORY_CATEGORY_PRIORITY: MetricCategory[] = [
   "data",
 ];
 
-function inferMetricCategory(
-  nodeId: string,
-  metrics: Record<string, unknown>,
-  values: Record<string, number | number[]>,
-): MetricCategory {
-  const hint = [
-    nodeId,
-    metrics.type,
-    metrics.output_type,
-    metrics.model_type,
-    metrics.task_type,
-  ]
-    .filter((value) => typeof value === "string")
-    .join(" ")
-    .toLowerCase();
-  const hasAny = (keys: string[]) => keys.some((key) => key in values);
 
-  if (
-    /classification|classifier|plsda|simca|knn|lda|qda|logistic/.test(hint) ||
-    hasAny(["cv_accuracy", "train_accuracy", "accuracy", "balanced_accuracy", "f1", "f1_macro", "cv_f1_macro"])
-  ) {
-    return "classification";
-  }
-  if (
-    /selection|cars|ipls|interval|variable/.test(hint) ||
-    hasAny(["n_selected", "best_rmsecv", "mean_n_selected", "selection_stability", "best_interval"])
-  ) {
-    return "selection";
-  }
-  if (/cluster|hca|kmeans/.test(hint) || hasAny(["silhouette_score", "n_clusters", "inertia"])) {
-    return "clustering";
-  }
-  if (
-    /regression|calibration|pls|pcr|svr|linear/.test(hint) ||
-    hasAny(["r2_cv", "r2_test", "r2", "rmsecv", "rmse", "q2", "mae"])
-  ) {
-    return "regression";
-  }
-  if (
-    /pca|mcr|als|nmf|ica|efa|decomposition|scores|loadings/.test(hint) ||
-    hasAny(["explained_variance_ratio", "explained_variance", "reconstruction_error", "n_outliers"])
-  ) {
-    return "decomposition";
-  }
-  return "data";
-}
 
-function metricCategoryRank(category: MetricCategory): number {
-  const idx = RUN_HISTORY_CATEGORY_PRIORITY.indexOf(category);
-  return idx === -1 ? RUN_HISTORY_CATEGORY_PRIORITY.length : idx;
-}
-
-function orderedMetricEntriesForRunHistory(
-  nodeId: string,
-  metrics: Record<string, unknown>,
-): Array<[string, string, number | number[]]> {
-  const values: Record<string, number | number[]> = {};
-  collectMetricValues(metrics, values);
-  const category = inferMetricCategory(nodeId, metrics, values);
-  const seen = new Set<string>();
-  const entries: Array<[string, string, number | number[]]> = [];
-  for (const { key, label } of RUN_HISTORY_METRIC_ORDER[category]) {
-    if (
-      category === "decomposition" &&
-      key === "explained_variance_ratio" &&
-      "cumulative_variance" in values
-    ) {
-      continue;
-    }
-    if (key in values) {
-      entries.push([key, label, values[key]]);
-      seen.add(key);
-    }
-  }
-  for (const { key, label } of METRIC_PRIORITY) {
-    if (!seen.has(key) && key in values) {
-      entries.push([key, label, values[key]]);
-      seen.add(key);
-    }
-  }
-  for (const [key, value] of Object.entries(values)) {
-    if (!seen.has(key)) entries.push([key, key, value]);
-  }
-  return entries;
-}
 
 function extractMetrics(
   results: Record<string, unknown>,
@@ -2218,76 +2092,9 @@ function formatRunKind(kind: string | null | undefined): string {
   }
 }
 
-function hasInvalidModelNumber(model: ModelSummary): boolean {
-  if (!Number.isFinite(model.n_features)) return true;
-  if (model.n_components != null && !Number.isFinite(model.n_components)) return true;
-  return containsInvalidNumber(model.metrics);
-}
 
-function containsInvalidNumber(value: unknown): boolean {
-  if (typeof value === "number") return !Number.isFinite(value);
-  if (Array.isArray(value)) return value.some((item) => containsInvalidNumber(item));
-  if (value && typeof value === "object") {
-    return Object.values(value as Record<string, unknown>).some((item) => containsInvalidNumber(item));
-  }
-  return false;
-}
 
-function formatMetricsPreview(
-  summary: Record<string, Record<string, unknown>>,
-): string {
-  const qualifications = Object.values(summary).filter(value => value && typeof value === "object").map(regressionMetricQualification).filter(Boolean);
-  const candidates: Array<{
-    rank: number;
-    nodeIndex: number;
-    metricIndex: number;
-    key: string;
-    label: string;
-    value: number | number[];
-  }> = [];
-  Object.entries(summary).forEach(([nodeId, metrics], nodeIndex) => {
-    if (typeof metrics !== "object" || !metrics) return;
-    const values: Record<string, number | number[]> = {};
-    collectMetricValues(metrics, values);
-    const category = inferMetricCategory(nodeId, metrics, values);
-    if (category === "data") return;
-    orderedMetricEntriesForRunHistory(nodeId, metrics).forEach(([key, label, value], metricIndex) => {
-      candidates.push({
-        rank: metricCategoryRank(category),
-        nodeIndex,
-        metricIndex,
-        key,
-        label,
-        value,
-      });
-    });
-  });
-  const parts = candidates
-    .sort((a, b) => (
-      a.rank - b.rank ||
-      a.nodeIndex - b.nodeIndex ||
-      a.metricIndex - b.metricIndex
-    ))
-    .slice(0, 3)
-    .map(({ key, label, value }) => `${label}=${formatRunHistoryMetricValue(key, value)}`);
-  if (qualifications.length) parts.push(qualifications[0] as string);
-  return parts.length > 0 ? parts.join(", ") : "—";
-}
 
-function formatRunHistoryMetricValue(key: string, value: number | number[]): string {
-  if (Array.isArray(value)) {
-    if (key === "explained_variance_ratio") {
-      const total = value.reduce((sum, item) => sum + item, 0);
-      return `${(total * 100).toFixed(1)}%`;
-    }
-    if (key === "cumulative_variance") {
-      return value.length ? `${(value[value.length - 1] * 100).toFixed(1)}%` : "—";
-    }
-    return value.length ? formatMetric(value[0]) : "—";
-  }
-  // Same rounding as the artifact detail panel; counts stay whole.
-  return Number.isInteger(value) ? String(value) : formatMetricValue(value);
-}
 
 function safeFilename(value: string): string {
   return value

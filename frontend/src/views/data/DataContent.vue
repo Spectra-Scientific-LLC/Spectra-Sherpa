@@ -1693,7 +1693,6 @@ import RowActions from "@/components/RowActions.vue";
 import WorkspaceTabs from "@/components/workspace/WorkspaceTabs.vue";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
 import ContextualActions from "@/components/ContextualActions.vue";
-import MethodHelp from "@/components/MethodHelp.vue";
 import { resolveMethodHelpUrl } from "@/utils/documentation";
 import PlotSelectionCheckbox from "@/components/data/PlotSelectionCheckbox.vue";
 import DataContentsPanel from "./DataContentsPanel.vue";
@@ -2441,17 +2440,6 @@ function datasetDetailDestination(focus: (typeof datasetDetails)[number]["id"]) 
   return { path: "/data", query };
 }
 
-function datasetViewDestination(id: number) {
-  const query: LocationQueryRaw = { ...route.query, section: "my-dataset", viewId: String(id), experiment: dataStore.activeExperimentId };
-  delete query.tab;
-  delete query.experimentId;
-  delete query.fileId;
-  delete query.focus;
-  return { path: "/data", query };
-}
-async function openInventoryFile(file: ExperimentFile): Promise<void> {
-  await onInspectFile(file);
-}
 
 // R3 — Sherpa Advisor scope routing for the Data tab.  The UI now has
 // clearer Data workspace tabs, while the server still owns the stable

@@ -12,8 +12,8 @@ import spectra_sherpa.app.services.dag.nodes  # noqa: F401
 from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
 from spectra_sherpa.app.services.dag.node_base import node_registry
 from spectra_sherpa.core.contract_compatibility import (
-    _v075_import_bindings,
     _v071_merge_bindings,
+    _v075_import_bindings,
     _v076_native_response_bindings,
     previous_board_inspection_reader,
     saved_state_predecessor_is_compatible,

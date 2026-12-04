@@ -1,5 +1,4 @@
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
-import { scientificNumber } from "@/utils/scientificEncoding";
 /**
  * Renderer-neutral scientific plot projections shared by every workbench
  * surface. Node adapters supply typed scientific values; these builders own

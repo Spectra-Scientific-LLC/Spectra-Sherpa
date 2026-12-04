@@ -833,15 +833,6 @@ function selectApplication(applicationId: string): void {
         ? `canonical:${application.canonical_artifact_id}`
         : application.artifact_uid;
 }
-function openQualifiedRuns() {
-  void router.push({
-    path: "/runs",
-    query: {
-      ...(projectStore.currentProjectId ? { project: projectStore.currentProjectId } : {}),
-      tab: "run_history",
-    },
-  });
-}
 function inspectPrediction(prediction: BatchPredictionResult, projectId: number | null) {
   const nodes = prediction.retained_node_ids || [];
   if (nodes.length) {
