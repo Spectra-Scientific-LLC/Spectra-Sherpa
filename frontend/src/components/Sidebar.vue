@@ -9,14 +9,14 @@
         <div v-if="group.id === 'secondary'" class="nav-separator"></div>
         <div
           v-for="item in group.items"
-          :key="item.id"
+          :key="item.to"
           class="nav-group"
-          :class="{ 'nav-group--sections': hasSections(item.id) }"
+          :class="{ 'nav-group--sections': hasSections(item.to) }"
         >
           <RouterLink
             class="nav-link"
-            :class="{ secondary: group.id === 'secondary', 'nav-dimmed': item.dimInDemo && isDemoMode, 'router-link-active': activePage?.id === item.id }"
-            :to="workspaceDestination(item.route, route)"
+            :class="{ secondary: group.id === 'secondary', 'nav-dimmed': item.dimInDemo && isDemoMode }"
+            :to="item.to"
             :title="item.dimInDemo && isDemoMode ? 'Managed by administrator' : item.label"
             :aria-label="item.label"
             @click="emit('navigate')"
@@ -24,7 +24,7 @@
             <i :class="item.icon" aria-hidden="true"></i>
             <span v-if="!collapsed" class="nav-label">{{ item.label }}</span>
           </RouterLink>
-          <template v-if="hasSections(item.id)">
+          <template v-if="hasSections(item.to)">
             <button
               v-if="collapsed" type="button" class="nav-expand"
               :aria-label="'Expand ' + item.label + ' sections'" :title="'Expand ' + item.label + ' sections'"
@@ -32,22 +32,29 @@
               <i class="pi pi-angle-right" aria-hidden="true"></i>
             </button>
             <ul v-else class="nav-children" :aria-label="item.label + ' sections'">
-              <li v-for="section in activePageSections" :key="section.id">
+              <li v-for="section in activeSections?.items" :key="section.id">
                 <button
-v-if="legacySection(section.entry.id)"
                   type="button" class="nav-child"
-                  :class="{ 'nav-child--active': isActiveSection(section) }"
-                  :aria-current="isActiveSection(section) ? 'true' : undefined"
-                  :aria-controls="legacySection(section.entry.id)?.panelId"
-                  :disabled="legacySection(section.entry.id)?.disabled"
-                  @click="selectLegacySection(section.entry.id)">
-                  {{ section.entry.label }}
+                  :class="{ 'nav-child--active': activeSections?.selected === section.id }"
+                  :aria-current="activeSections?.selected === section.id ? 'true' : undefined"
+                  :aria-controls="section.panelId"
+                  :disabled="section.disabled"
+                  @click="selectSection(section.id)">
+                  {{ section.label }}
                 </button>
-                <RouterLink
-v-else class="nav-child"
-                  :class="{ 'nav-child--active': isActiveSection(section) }"
-                  :to="workspaceDestination(section.entry.route, route)"
-                  @click="emit('navigate')">{{ section.entry.label }}</RouterLink>
+                <ul
+                  v-if="activeSections?.selected === section.id && activeSections.views?.length"
+                  class="nav-views" :aria-label="section.label + ' views'">
+                  <li v-for="view in activeSections.views" :key="view.id">
+                    <button
+                      type="button" class="nav-child nav-view"
+                      :class="{ 'nav-child--active': activeSections.view === view.id }"
+                      :aria-current="activeSections.view === view.id ? 'true' : undefined"
+                      @click="selectView(view.id)">
+                      {{ view.label }}
+                    </button>
+                  </li>
+                </ul>
               </li>
             </ul>
           </template>
@@ -63,11 +70,7 @@ import { useAuthStore } from "@/stores/auth";
 import { useRoute } from "vue-router";
 import { useAppConfig } from "@/composables/useAppConfig";
 import { useDemoMode } from "@/composables/useDemoMode";
-import { navigationPage, navigationRegistry, routePath, workspaceDestination } from "@/navigation/workspace";
-import { useWorkspaceSectionVisibility } from "@/navigation/sectionVisibility";
-import type { NavSection } from "@/extension-contract/navigation-v1";
-import type { Owned } from "@/navigation/registry";
-import { navigationTab } from "@/router/legacyRoutes";
+import { usePrimaryNavigation } from "@/composables/usePrimaryNavigation";
 import { useWorkspaceNavigation } from "@/composables/useWorkspaceNavigation";
 
 defineProps<{
@@ -82,53 +85,58 @@ const activeSections = computed(() => {
   const entry = navigation?.entry.value;
   return entry?.path === route.path ? entry : null;
 });
-const activePage = computed(() => navigationPage(route.path));
-function hasSections(id: string): boolean {
-  return activePage.value?.id === id && activePageSections.value.length > 0;
+function hasSections(path: string): boolean {
+  return !!activeSections.value?.items.length && (route.path === path || route.path.startsWith(path + "/"));
 }
-function legacySection(id: string) {
-  return activeSections.value?.items.find((item) => `${activePage.value?.entry.id}.${item.id}` === id);
+function selectView(id: string): void {
+  activeSections.value?.selectView?.(id);
+  emit("navigate");
 }
-function isActiveSection(section: Owned<NavSection>): boolean {
-  const item = legacySection(section.entry.id);
-  if (item) return item.id === activeSections.value?.selected;
-  const target = section.entry.route;
-  return routePath(target) === route.path &&
-    (typeof target === "string" || !("query" in target) || !target.query?.section || target.query.section === navigationTab(route.query));
-}
-function selectLegacySection(id: string): void {
-  const item = legacySection(id);
-  if (!item || item.disabled) return;
-  activeSections.value?.select(item.id);
+function selectSection(id: string): void {
+  const entry = activeSections.value;
+  if (!entry?.items.some((item) => item.id === id && !item.disabled)) return;
+  entry.select(id);
   emit("navigate");
 }
 
 const { isDemoMode } = useDemoMode();
 const { appMode, siteProfile } = useAppConfig();
-const { sectionVisible } = useWorkspaceSectionVisibility();
-const activePageSections = computed(() => {
-  const page = activePage.value;
-  if (!page) return [];
-  const sections = page.sections.filter(({ id }) => sectionVisible(id));
-  const published = activeSections.value;
-  if (!published) return sections;
-  return published.items.flatMap(item => {
-    const section = sections.find(({ entry }) => entry.id === `${page.entry.id}.${item.id}`);
-    return section ? [section] : [];
-  });
+const { items: contributedMainNavItems } = usePrimaryNavigation();
+
+const mainNavItems = [
+  { label: "Dashboard", to: "/dashboard", icon: "pi pi-home" },
+  { label: "Project", to: "/project", icon: "pi pi-folder" },
+  { label: "Data", to: "/data", icon: "pi pi-database" },
+  { label: "Workflow", to: "/workflow", icon: "pi pi-sitemap" },
+  { label: "Runs", to: "/runs", icon: "pi pi-history" },
+  { label: "Deploy", to: "/deploy", icon: "pi pi-cloud-upload" },
+  { label: "Report", to: "/report", icon: "pi pi-file-edit" },
+];
+
+const visibleMainNavItems = computed(() => {
+  const result = [...mainNavItems];
+  for (const item of contributedMainNavItems.value) {
+    const duplicate = result.findIndex((existing) => existing.to === item.to);
+    if (duplicate >= 0) result.splice(duplicate, 1);
+    const insertion = item.before
+      ? result.findIndex((existing) => existing.to === item.before)
+      : -1;
+    result.splice(insertion >= 0 ? insertion : result.length, 0, item);
+  }
+  return result;
 });
-const secondary = new Set(["logs", "settings", "documentation"]);
-const navigationGroups = computed(() => {
-  const showLogs = !(appMode.value === "enterprise" && (siteProfile?.value === "pro" ||
-    (siteProfile?.value === "demo" && (!auth.user?.capabilities?.admin || auth.user?.is_active === false))));
-  const items = navigationRegistry.tree()
-    .filter((page) => page.id !== "host:logs" || showLogs)
-    .map((page) => ({ ...page.entry, id: page.id, dimInDemo: page.id === "host:settings" }));
-  return [
-    { id: "main", items: items.filter((page) => !secondary.has(page.id.slice(5)) || !page.id.startsWith("host:")) },
-    { id: "secondary", items: items.filter((page) => page.id.startsWith("host:") && secondary.has(page.id.slice(5))) },
-  ];
-});
+
+const secondaryNavItems = computed(() => [
+  ...(appMode.value === "enterprise" && (siteProfile?.value === "pro" ||
+    (siteProfile?.value === "demo" && (!auth.user?.capabilities?.admin || auth.user?.is_active === false))) ? [] :
+    [{ label: "Logs", to: "/logs", icon: "pi pi-list", dimInDemo: false }]),
+  { label: "Settings", to: "/settings", icon: "pi pi-sliders-h", dimInDemo: true },
+  { label: "Documentation", to: "/documentation", icon: "pi pi-book", dimInDemo: false },
+]);
+const navigationGroups = computed(() => [
+  { id: "main", items: visibleMainNavItems.value.map((item) => ({ ...item, dimInDemo: false })) },
+  { id: "secondary", items: secondaryNavItems.value },
+]);
 </script>
 
 <style scoped>
@@ -175,7 +183,7 @@ const navigationGroups = computed(() => {
   margin: 0;
   font-size: 1.05rem;
   font-weight: 600;
-  line-height: 1.1;
+  white-space: nowrap;
   color: var(--ss-accent);
 }
 
@@ -203,7 +211,6 @@ const navigationGroups = computed(() => {
   margin: 0;
 }
 .nav-child {
-  text-decoration: none;
   display: block;
   width: 100%;
   padding: 0.55rem 0.75rem;
@@ -224,6 +231,9 @@ const navigationGroups = computed(() => {
 }
 .nav-child--active { border-left-color: var(--primary-color); font-weight: 600; }
 .nav-child:disabled { opacity: 0.5; cursor: not-allowed; }
+/* A section's views sit one step further in, so the hierarchy reads at a glance. */
+.nav-views { list-style: none; margin: 0; padding: 0 0 0 .85rem; }
+.nav-view { font-size: .85em; }
 .nav-child:focus-visible, .nav-expand:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: -2px;
@@ -310,6 +320,5 @@ const navigationGroups = computed(() => {
   color: var(--ss-accent);
 }
 .nav-link:focus-visible { outline: 2px solid var(--ss-accent); outline-offset: -2px; }
-.nav-child {
-  text-decoration: none; color: var(--ss-text-secondary); }
+.nav-child { color: var(--ss-text-secondary); }
 </style>

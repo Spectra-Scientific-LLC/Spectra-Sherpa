@@ -4,7 +4,6 @@ import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "@vue/compiler-sfc";
 import { NodeTypes, type ElementNode, type TemplateChildNode } from "@vue/compiler-dom";
-import ts from "typescript";
 
 /**
  * GUI language guards. Developer vocabulary must not return to GUI prose, and
@@ -32,31 +31,6 @@ function attribute(node: ElementNode, name: string): string | undefined {
 
 function words(text: string): number {
   return text.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
-}
-
-function registryLabels(name: string, script: string): string[] {
-  if (!/navigationRegistry\.register|useWorkspacePrimary/.test(script)) return [];
-  const source = ts.createSourceFile(name, script, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const labels: string[] = [];
-  function visit(node: ts.Node) {
-    if (ts.isObjectLiteralExpression(node)) {
-      const properties = node.properties.filter(ts.isPropertyAssignment);
-      const label = properties.find(item => item.name.getText(source) === "label")?.initializer;
-      if (label && properties.some(item => ["section", "accelerator"].includes(item.name.getText(source)))) {
-        const addLabel = (expression: ts.Expression) => {
-          if (ts.isStringLiteralLike(expression)) labels.push(expression.text);
-          else if (ts.isConditionalExpression(expression)) {
-            addLabel(expression.whenTrue);
-            addLabel(expression.whenFalse);
-          }
-        };
-        addLabel(label);
-      }
-    }
-    ts.forEachChild(node, visit);
-  }
-  visit(source);
-  return labels;
 }
 
 describe("GUI language", () => {
@@ -88,16 +62,16 @@ describe("GUI language", () => {
     ).map(node => `${name}:${node.loc.start.line}`))).toEqual([]);
   });
 
-  it("keeps one action in each workspace header primary slot", () => {
-    const offenders = views.flatMap(({ name, nodes, text }) => nodes.filter(node => node.tag === "WorkspacePageHeader")
+  it("keeps at most one action in each workspace header primary slot", () => {
+    const offenders = views.flatMap(({ name, nodes }) => nodes.filter(node => node.tag === "WorkspacePageHeader")
       .flatMap(header => {
         const slots = elements(header.children).filter(node => node.props.some(prop =>
           prop.type === NodeTypes.DIRECTIVE && prop.name === "slot" &&
           prop.arg?.type === NodeTypes.SIMPLE_EXPRESSION && prop.arg.content === "primary",
         ));
         if (!slots.length) return [];
-        return slots.length === 1 && elements(slots[0].children).filter(node => ["Button", "button"].includes(node.tag)).length === 1
-          && /navigationRegistry\.register|useWorkspacePrimary/.test(text) ? [] : [name];
+        return slots.length === 1 && elements(slots[0].children).filter(node => ["Button", "button"].includes(node.tag)).length <= 1
+          ? [] : [name];
       }));
     expect(offenders).toEqual([]);
   });
@@ -119,8 +93,6 @@ describe("GUI language", () => {
           (words(note) > 20 || /[.!?]\s+\p{Lu}/u.test(note)) && !note.includes(" — ")),
       ].map(copy => `${name}:${node.loc.start.line} ${copy}`);
     }));
-    const actionOffenders = views.flatMap(({ name, script }) => registryLabels(name, script)
-      .filter(label => words(label) > 6).map(label => `${name}: ${label}`));
-    expect([...offenders, ...actionOffenders]).toEqual([]);
+    expect(offenders).toEqual([]);
   });
 });

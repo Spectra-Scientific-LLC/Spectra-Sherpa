@@ -412,6 +412,8 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
         constrain: "domain",
       },
       showlegend: groups.length > 1,
+      // Beneath the square plot area, so the populations' key does not shrink it.
+      legend: { orientation: "h", x: 0, xanchor: "left", y: -0.22, yanchor: "top" },
     }, false),
   };
 }

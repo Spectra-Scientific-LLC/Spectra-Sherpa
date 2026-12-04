@@ -21,8 +21,8 @@
     <template v-else>
       <section v-if="runs.length === 2" class="comparison-candidates" aria-label="Compared runs">
         <article v-for="(run, index) in runs" :key="run.id">
-          <span class="candidate-letter">{{ index === 0 ? "A" : "B" }}</span>
-          <RouterLink :to="{ path: `/runs/${run.id}`, query: { project: run.project_id, section: 'inspect' } }">
+          <span class="candidate-letter">{{ index + 1 }}</span>
+          <RouterLink :to="{ path: `/runs/${run.id}`, query: { project: run.project_id, tab: 'inspect' } }">
             {{ runIdentityLabel(run) }}
           </RouterLink>
           <span v-if="run.executed_at">{{ formatTimestamp(run.executed_at) }}</span>
@@ -37,7 +37,7 @@
         <p role="status">Classifier ranking is unavailable here. A like-for-like comparison requires the same class definitions and evaluation specimens.</p>
         <ul>
           <li v-for="{ run, evaluator, evaluation } in classifierRuns" :key="run.id">
-            <RouterLink :to="{ path: `/runs/${run.id}`, query: { project: run.project_id, section: 'inspect', node: evaluator?.node_id, presentation: evaluator ? 'confusion' : undefined } }">
+            <RouterLink :to="{ path: `/runs/${run.id}`, query: { project: run.project_id, tab: 'inspect', node: evaluator?.node_id, presentation: evaluator ? 'confusion' : undefined } }">
               {{ runIdentityLabel(run) }} — {{ evaluator ? 'inspect saved classifier evaluation' : 'inspect saved run' }}
             </RouterLink>
             <span v-if="evaluation"> · {{ evaluation.n_samples }} evaluated samples · Observed classes: {{ evaluation.observed_labels.join(', ') }}</span>

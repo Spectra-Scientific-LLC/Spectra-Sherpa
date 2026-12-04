@@ -1,7 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import PrimeVue from "primevue/config";
-import ToastService from "primevue/toastservice";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { describe, expect, it, vi } from "vitest";
 import SettingsContent from "@/views/settings/SettingsContent.vue";
@@ -42,7 +41,7 @@ describe("Settings Storage", () => {
     await router.isReady();
     const wrapper = mount(SettingsContent, {
       global: {
-        plugins: [pinia, PrimeVue, ToastService, router],
+        plugins: [pinia, PrimeVue, router],
         stubs: {
           ApiKeysTab: true,
           IntegrationsTab: true,
@@ -67,8 +66,8 @@ describe("Settings Storage", () => {
     expect(wrapper.text()).toContain("Removed 1 unreferenced files");
     await tabs[0].trigger("click");
     await flushPromises();
-    expect(router.currentRoute.value.query.section).toBe(
-      "general",
+    expect(router.currentRoute.value.query.tab).toBe(
+      profile === "local" ? "api-keys" : "preferences",
     );
     wrapper.unmount();
   });

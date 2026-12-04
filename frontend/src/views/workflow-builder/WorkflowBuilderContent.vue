@@ -341,8 +341,6 @@ import WorkbookSheetTabs from "@/components/WorkbookSheetTabs.vue";
 import ProjectUnavailable from "@/views/ProjectUnavailable.vue";
 import RetainedGraphView from "@/components/RetainedGraphView.vue";
 import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
-import { navigationRegistry } from "@/navigation/workspace";
-import { useWorkspaceNavigation } from "@/composables/useWorkspaceNavigation";
 import PromotionFitContext from "@/components/PromotionFitContext.vue";
 import { portfolioDetail } from "@/utils/dataPortfolio";
 import { formatTimestamp } from "@/utils/format";
@@ -2482,14 +2480,6 @@ const onRunClick = async () => {
   }
 };
 
-const releaseRunAction = useWorkspaceNavigation() ? navigationRegistry.register("host", { primaryActions: [{
-  id: "workflow.run", scope: { pageId: "workflow" },
-  label: "Run", accelerator: "CmdOrCtrl+Enter",
-  available: ({ projectId }) => projectId != null && projectId === projectStore.currentProjectId,
-  disabled: () => runDisabled.value,
-  execute: (_, signal) => { if (!signal.aborted) return onRunClick(); },
-}] }) : undefined;
-onUnmounted(() => releaseRunAction?.());
 
 
 const executeWorkbook = async () => {

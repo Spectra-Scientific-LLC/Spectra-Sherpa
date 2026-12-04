@@ -38,7 +38,7 @@ const selectedTab = (view: ReturnType<typeof mount>) =>
 describe("Runs → retained exclusions → Back", () => {
   beforeEach(() => {
     vi.clearAllMocks(); localStorage.clear();
-    m.project = reactive({ ensureProjectForBrowserTab: vi.fn(), exportingProjectIds: [], currentProjectId: 1, currentProject: { id: 1, name: "Corn" } });
+    m.project = reactive({ ensureProjectForBrowserTab: vi.fn(), currentProjectId: 1, currentProject: { id: 1, name: "Corn" } });
     m.runs = reactive({ runs: [], total: 0, selectedRunIds: new Set([41, 42]), selectedCount: 2, runsLoading: false,
       comparison: { runs: [], metric_keys: [], diff: {} }, loadError: null, fetchProjectRuns: vi.fn(), clearSelection: vi.fn() });
     m.get.mockImplementation(async (path: string) => ({ data: path === "/runs" ? { runs: [], total: 0 } : [] }));
@@ -85,7 +85,7 @@ describe("Runs → retained exclusions → Back", () => {
     const { router, view } = await mountAt("/runs?tab=models");
     await router.push("/runs?tab=inspect");
     await flushPromises();
-    expect(router.currentRoute.value.fullPath).toBe("/runs/43?section=inspect");
+    expect(router.currentRoute.value.fullPath).toBe("/runs/43?tab=inspect");
     expect(selectedTab(view)).toBe("Inspect");
     expect(m.get).toHaveBeenCalledWith("/runs", expect.objectContaining({
       params: expect.objectContaining({ project_id: 1, limit: 1 }),

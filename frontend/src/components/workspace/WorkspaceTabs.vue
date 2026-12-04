@@ -2,7 +2,7 @@
 import { cloneVNode, defineComponent, Fragment, h, onBeforeUnmount, onMounted, onUpdated, useId, watch, type PropType, type VNode } from "vue";
 import { useRoute } from "vue-router";
 import TabView from "primevue/tabview";
-import { useWorkspaceNavigation, type WorkspaceNavigationItem } from "@/composables/useWorkspaceNavigation";
+import { useWorkspaceNavigation, type WorkspaceNavigationItem, type WorkspaceNavigationView } from "@/composables/useWorkspaceNavigation";
 
 interface SectionGroup { id: string; label: string; tabs: readonly string[] }
 
@@ -20,8 +20,11 @@ export default defineComponent({
     // Custom visual headers can supply a plain-text navigation label.
     sections: { type: Array as PropType<readonly SectionGroup[]>, default: () => [] },
     labels: { type: Object as PropType<Record<string, string>>, default: () => ({}) },
+    // Views inside the selected tab, shown one level below it in the sidebar.
+    views: { type: Array as PropType<readonly WorkspaceNavigationView[]>, default: () => [] },
+    view: { type: String, default: undefined },
   },
-  emits: { "update:modelValue": (_id: string) => true },
+  emits: { "update:modelValue": (_id: string) => true, "update:view": (_id: string) => true },
   setup(props, { slots, emit }) {
     const navigation = useWorkspaceNavigation();
     const route = navigation ? useRoute() : undefined;
@@ -47,6 +50,10 @@ export default defineComponent({
           const target = targets.find(({ group }) => group.id === id)?.target;
           if (target) select(target.id);
         } : select,
+        ...(props.views.length ? {
+          views: props.views.map(({ id, label }) => ({ id, label })), view: props.view,
+          selectView: (id: string) => { if (props.views.some((item) => item.id === id)) emit("update:view", id); },
+        } : {}),
       });
     };
     onMounted(publish);

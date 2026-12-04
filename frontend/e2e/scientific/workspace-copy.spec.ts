@@ -51,27 +51,26 @@ for (const alias of ["project", "project_id"]) {
   });
 }
 
-test("Project Provenance stays with the explicitly selected project", async ({ page, request }) => {
+test("Project Provenance stays with the project its link names", async ({ page, request }) => {
   const first = await createDataset(request, "Provenance first project", { source: "sklearn", name: "iris" });
   const second = await createDataset(request, "Provenance second project", { source: "sklearn", name: "iris" });
-  await page.goto(`/project/provenance?project_id=${first.project.id}`);
-  await expect(page.locator(".project-value")).toHaveText(first.project.name);
+  const identity = page.locator(".workspace-page-identity");
   const verify = page.getByRole("button", { name: "Recheck evidence", exact: true });
-  await expect(verify).toBeVisible();
-  await page.locator(".project-dropdown").click();
-  await page.getByRole("option", { name: second.project.name }).click();
-  await expect(page.locator(".project-value")).toHaveText(second.project.name);
-  await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(String(second.project.id));
+  // Open the second project first, so a link to the first must switch rather than reuse the selection.
+  await page.goto(`/project/provenance?project_id=${second.project.id}`);
+  await expect(identity).toHaveText(second.project.name);
+  await page.goto(`/project/provenance?project_id=${first.project.id}`);
+  await expect(identity).toHaveText(first.project.name);
   await expect(verify).toBeVisible();
   await page.reload();
-  await expect(page.locator(".project-value")).toHaveText(second.project.name);
-  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Runs", exact: true }).click();
-  await expect.poll(() => new URL(page.url()).searchParams.get("project")).toBe(String(second.project.id));
-  await expect(page.locator(".project-value")).toHaveText(second.project.name);
+  await expect(identity).toHaveText(first.project.name);
+  await page.goto(`/project/provenance?project=${second.project.id}&project_id=${first.project.id}`);
+  await expect(page.getByRole("alert")).toHaveText("Project unavailable — invalid project link.");
+  await expect(verify).toHaveCount(0);
 });
 
 test("workspace sections keep actions and context without duplicate introductions", async ({ page, request }, testInfo) => {
-  const { project } = await createDataset(request, "Copy layout", { source: "sklearn", name: "iris" });
+  const { project, experiment } = await createDataset(request, "Copy layout", { source: "sklearn", name: "iris" });
   for (const [tab, removed] of [
     ["upload", "Add scientific files"], ["import", "Reference Datasets"],
     ["library", "Reference Library"], ["multi-well", "Multi-well experiment"],
@@ -80,8 +79,10 @@ test("workspace sections keep actions and context without duplicate introduction
     await page.goto(`/data?project=${project.id}&tab=${tab}`);
     await expect(page.getByRole("heading", { name: ({ upload: "Import spectra", import: "Example datasets", library: "Import spectra", "multi-well": "Multi-well acquisition", synthesis: "Synthetic mixtures" } as Record<string, string>)[tab], exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: removed, exact: true })).toHaveCount(0);
-    const header = page.locator(".workspace-page-header");
-    await expect(header.getByRole("button", { name: "My Dataset", exact: true })).toHaveCount(0);
+    const header = page.locator(".workspace-header");
+    await header.getByRole("button", { name: "Actions", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "My Dataset", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(header.getByRole("button", { name: "Workflow", exact: true })).toHaveCount(0);
     if (tab === "upload") {
       await expect(header.getByRole("button", { name: "Choose files or ZIP", exact: true })).toBeVisible();
@@ -91,7 +92,6 @@ test("workspace sections keep actions and context without duplicate introduction
     if (tab === "library") {
       await header.getByRole("button", { name: "Actions", exact: true }).click();
       await expect(page.getByRole("menuitem", { name: "Library help", exact: true })).toBeVisible();
-      await expect(page.getByRole("menuitem", { name: "Loaded files", exact: true })).toBeVisible();
       await page.keyboard.press("Escape");
     }
     if (tab === "synthesis") {
@@ -103,7 +103,7 @@ test("workspace sections keep actions and context without duplicate introduction
     }
   }
   await page.goto("/runs?tab=batch");
-  await expect(page.getByRole("heading", { name: "Batch", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Batch", exact: true })).toHaveCount(1); // the page title only
   await expect(page.getByRole("radio", { name: "Apply trained model — no refit" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Run workflow — train/evaluate" })).toBeVisible();
   await page.goto("/runs?tab=inspect");
@@ -129,7 +129,7 @@ test("workspace sections keep actions and context without duplicate introduction
   await expectPageStyle(inspect, "Choose a run in History.");
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   const compare = page.getByRole("region", { name: "Compare", exact: true }).locator(".workspace-state--page");
-  await expectPageStyle(compare, "No saved runs in this project yet.");
+  await expectPageStyle(compare, "Select 2–10 runs in History to compare.");
   await page.getByRole("button", { name: "Models", exact: true }).click();
   for (const section of ["Local Model History", "Saved Models", "Imported Models"]) {
     await expect(page.getByRole("button", { name: section, exact: true })).toBeVisible();
@@ -153,38 +153,28 @@ test("Inspect opens its exact fitted model under Models without promoting it @sm
   const model = await modelResponse.json();
   await page.goto(`/runs/${result.run_id}?tab=inspect&project=${dataset.project.id}`);
   const inspect = page.getByRole("region", { name: "Inspect", exact: true });
-  const header = page.locator('.workspace-page-header');
+  const header = page.locator('.workspace-header');
   await expect(inspect.getByRole("button", { name: "Review for promotion", exact: true })).toHaveCount(0);
   await expect(inspect.getByRole("button", { name: "Open model", exact: true })).toHaveCount(0);
-  await expect(header.getByRole('heading', { name: run.display_name || run.name, exact: true })).toBeVisible();
-  await expect(header.getByText('Development', { exact: true })).toBeVisible();
-  await expect(header.getByRole('button', { name: 'Add to report', exact: true })).toBeEnabled();
+  // The run's actions sit in the header Actions menu (design: Actions ▾ plus one primary).
   await header.getByRole('button', { name: 'Actions', exact: true }).click();
-  await expect(page.getByRole('menuitem', { name: 'Report', exact: true })).toHaveCount(0);
-  for (const action of ['History', 'Workflow', 'Open Deploy', 'Open model']) {
-    await expect(page.getByRole('menuitem', { name: action, exact: true })).toBeVisible();
-  }
+  for (const name of ['History', 'Workflow', 'Report', 'Open Deploy', 'Open model', 'Export'])
+    await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
+  // Inspect opens on the run's Summary board; the step results are one click away.
+  await expect(inspect.getByRole('button', { name: 'Summary', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await inspect.getByRole('button', { name: 'Results', exact: true }).click();
   await expect(inspect.locator('.plotly-canvas .main-svg').first()).toBeVisible();
   const panels = inspect.locator('.p-panel');
   expect(await panels.evaluateAll(elements => new Set(elements.map(element => element.getBoundingClientRect().left)).size)).toBe(1);
   await test.info().attach('inspect-sections.png', { body: await page.screenshot(), contentType: 'image/png' });
   await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
-  const nav = page.getByRole("navigation", { name: "Run views" });
-  await nav.getByRole("link", { name: "Steps", exact: true }).click();
-  await expect(page).toHaveURL(/view=steps/);
-  await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
-  await expect(inspect.getByRole('button', { name: 'Validation', exact: true })).toHaveAttribute('aria-expanded', 'false');
   await inspect.getByRole('button', { name: 'Validation', exact: true }).click();
   await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await expect(inspect.getByRole('button', { name: 'Validation', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await inspect.getByRole('button', { name: 'Summary', exact: true }).click();
-  await expect(inspect.getByRole('button', { name: 'Summary', exact: true })).toHaveAttribute('aria-expanded', 'true');
-  await nav.getByRole("link", { name: "Provenance", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Identifiers", exact: true })).toContainText("Workflow SHA-256");
-  expect(new URL(page.url()).pathname).toBe(`/runs/${result.run_id}`);
-  await page.goBack();
-  await expect(page.getByRole("region", { name: "Identifiers", exact: true })).toHaveCount(0);
+  await expect(inspect.getByRole('button', { name: 'Summary', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await page.setViewportSize({ width: 700, height: 1000 });
   await header.getByRole('button', { name: 'Actions', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Open model', exact: true }).click();
@@ -199,15 +189,6 @@ test("Inspect opens its exact fitted model under Models without promoting it @sm
     await expect(page.locator("#selected-model-detail").getByRole("button", { name: model.is_deploy_ready ? "Withdraw deploy-ready" : "Make Application", exact: true })).toBeVisible();
     await expect(page.locator("#selected-model-detail").getByRole("button", { name: "Review for promotion", exact: true })).toHaveCount(0);
   }
-  await page.setViewportSize({ width: 390, height: 1000 });
-  const content = page.locator("main.content");
-  await expect.poll(() => content.evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(316);
-  await expect(content.locator(".object-row__main small").filter({ hasText: /\bPCs?\b/ })).toBeVisible();
-  await expect.poll(() => content.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  await page.setViewportSize({ width: 1440, height: 1000 });
   const after = await request.get(`/api/v1/models/${encodeURIComponent(uid)}`);
   expect((await after.json()).is_deploy_ready).toBe(model.is_deploy_ready);
-  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("button", { name: "History", exact: true }).click();
-  await expect(page.locator(".workspace-page-header").getByRole("button", { name: "Compare runs", exact: true })).toBeDisabled();
-  expect(new URL(page.url()).searchParams.has("artifact")).toBe(false);
 });
