@@ -18,6 +18,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import Response
 
 from spectra_sherpa.app.api.error_details import has_storage_cause, validation_or_storage_detail
+from spectra_sherpa.app.core.logging import fastapi_telemetry_options
 from spectra_sherpa.app.core.mode_policy import is_loopback
 from spectra_sherpa.app.core.security import get_client_host
 from spectra_sherpa.app.db.session import async_session
@@ -190,6 +191,7 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url=None,
     lifespan=lifespan,
+    **fastapi_telemetry_options(),
 )
 
 
