@@ -37,6 +37,9 @@ def _get_bool(name: str, default: bool) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "y", "on"}
 
 
+RUN_OUTPUT_FORMAT_MAX_BYTES = 32 * 1024 * 1024
+
+
 def _get_retention_limit(name: str, maximum: int, *, default: int | None = None) -> int:
     value = _get_int(name, maximum if default is None else default)
     if not 0 < value <= maximum:
@@ -94,8 +97,9 @@ class Settings:
     parallel_threshold: int = _get_int("PARALLEL_THRESHOLD", 100)  # min spectra to enable multi-core preprocessing
     max_export_size_mb: int = _get_int("MAX_EXPORT_SIZE_MB", 1024)
     run_output_retention_enabled: bool = _get_bool("RUN_OUTPUT_RETENTION_ENABLED", True)
-    run_output_max_bytes: int = _get_retention_limit("RUN_OUTPUT_MAX_BYTES", 16 * 1024 * 1024)
-    run_output_run_max_bytes: int = _get_retention_limit("RUN_OUTPUT_RUN_MAX_BYTES", 64 * 1024 * 1024)
+    run_output_max_values: int = _get_retention_limit("RUN_OUTPUT_MAX_VALUES", 3_000_000)
+    run_output_max_bytes: int = _get_retention_limit("RUN_OUTPUT_MAX_BYTES", RUN_OUTPUT_FORMAT_MAX_BYTES)
+    run_output_run_max_bytes: int = _get_retention_limit("RUN_OUTPUT_RUN_MAX_BYTES", 96 * 1024 * 1024)
     run_output_user_max_bytes: int = _get_retention_limit(
         "RUN_OUTPUT_USER_MAX_BYTES", 1024 * 1024 * 1024, default=512 * 1024 * 1024
     )

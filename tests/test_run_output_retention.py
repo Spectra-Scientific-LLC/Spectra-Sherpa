@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pytest
 
+from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
 from spectra_sherpa.app.schemas.run_evidence import RunEvidence
 from spectra_sherpa.app.services import run_output_retention as retention
 from spectra_sherpa.app.services.serialization import serialize_result
@@ -242,7 +243,7 @@ def test_previews_and_nonfinite_values_are_not_called_exact():
 
 def test_quota_and_materialization_limits_fail_before_publication(monkeypatch):
     with pytest.raises(ValueError, match="materialization"):
-        retention.admit_retained_value(np.zeros(retention.MAX_OUTPUT_VALUES + 1))
+        retention.admit_retained_value(np.zeros(retention.settings.run_output_max_values + 1))
     monkeypatch.setattr(retention, "USER_BYTES_LIMIT", 10)
     with pytest.raises(ValueError, match="quota"):
         retention.retain_output(1, [1, 2])
@@ -376,6 +377,14 @@ def test_full_projection_retains_matrix_and_sample_labels():
     assert value["metadata"]["sample_labels"] == dataset.sample_axis.labels
     assert value["metadata"]["feature_names"] == dataset.feature_axis.labels
     assert value["metadata"]["api_serialization"]["mode"] == "full"
+
+
+def test_retain_wide_scientific_matrix_exceeds_former_cell_and_byte_ceilings():
+    dataset = SherpaDataset(np.random.default_rng(17).normal(size=(640, 1600)))
+    evidence = RunEvidence.model_validate(retention.retain_run_outputs(1, {"source": dataset}, {}))
+    output = evidence.outputs["source"]["default"]
+    assert output.byte_count is not None and output.byte_count > 16 * 1024 * 1024
+    np.testing.assert_array_equal(retention.read_output(1, output)["data"], dataset.X)
 
 
 def test_nonfinite_dataset_wire_is_explicitly_reduced():
@@ -715,7 +724,8 @@ def test_typed_outlier_evaluation_is_retained_and_nonfinite_is_reduced(nonfinite
     assert restored == expected
 
 
-def test_ascii_artifact_is_charged_by_encoded_size_not_six_times_its_length():
+def test_ascii_artifact_is_charged_by_encoded_size_not_six_times_its_length(monkeypatch):
+    monkeypatch.setattr(retention, "OUTPUT_BYTES_LIMIT", 16 * 1024 * 1024)
     text = "sample,value\n" + "sample,1.23456789\n" * 200_000
     assert len(text) * 6 > retention.OUTPUT_BYTES_LIMIT
     evidence = retention.retain_output(1, {"csv": text})
@@ -828,5 +838,5 @@ def test_account_capacity_can_increase_without_relaxing_output_budgets(monkeypat
     assert retention.retained_results_usage(1)["usedBytes"] == existing_usage + saved.byte_count
     with pytest.raises(ValueError, match="user quota"):
         retention.retain_output(2, {"value": 42})
-    assert retention.OUTPUT_BYTES_LIMIT == 16 * mib
-    assert retention.RUN_BYTES_LIMIT == 64 * mib
+    assert retention.OUTPUT_BYTES_LIMIT == 32 * mib
+    assert retention.RUN_BYTES_LIMIT == 96 * mib

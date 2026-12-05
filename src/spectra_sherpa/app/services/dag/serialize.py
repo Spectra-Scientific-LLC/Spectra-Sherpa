@@ -22,6 +22,7 @@ from typing import Any, Callable, Dict
 
 import numpy as np
 
+from spectra_sherpa.app.core.config import settings
 from spectra_sherpa.app.lib.collection_assembly import validate_lossless_sample_table_wire
 from spectra_sherpa.app.lib.domain_flags import infer_is_spectra
 from spectra_sherpa.app.lib.sample_labels import clean_sample_labels
@@ -681,7 +682,7 @@ def admit_retained_value(value: Any, *, max_values: int = 500_000, max_bytes: in
 
 
 def _retained_dataset_projection(dataset: SherpaDataset) -> Dict[str, Any]:
-    admit_retained_value(dataset)
+    admit_retained_value(dataset, max_values=settings.run_output_max_values, max_bytes=settings.run_output_max_bytes)
     result = dataset.to_dict(include_extra=True)
     result["scientific_projection"] = dataset.scientific_projection(include_data=False, include_sample_table=False)
     result["manifest"] = dataset.manifest.model_dump(mode="json")
