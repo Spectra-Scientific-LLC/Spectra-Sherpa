@@ -136,9 +136,9 @@ def classification_facts(run, evidence: RunEvidence):
                 continue
             if item.state != "exact" or item.storage != "file" or not item.byte_count:
                 continue
-            if item.byte_count > 16 * 1024 * 1024:
-                raise ValueError("Retained classification output exceeds inspection budget")
             try:
+                if item.byte_count > 16 * 1024 * 1024:
+                    raise ValueError("Retained classification output exceeds inspection budget")
                 value = read_output(run.user_id, item)
             except (ValueError, OSError, TypeError):
                 gaps.append(

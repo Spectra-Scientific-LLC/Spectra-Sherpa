@@ -22,15 +22,15 @@ from typing import Any
 
 from spectra_sherpa.app.core.config import settings
 from spectra_sherpa.app.schemas.run_evidence import OutputEvidence, RunEvidence
+from spectra_sherpa.core.scientific_output_limits import RETAINED_OUTPUT_MAX_BYTES
 
 logger = logging.getLogger(__name__)
 
 FORMAT_VERSION = 1
-FORMAT_OUTPUT_BYTES_LIMIT = 16 * 1024 * 1024
+FORMAT_OUTPUT_BYTES_LIMIT = RETAINED_OUTPUT_MAX_BYTES
 OUTPUT_BYTES_LIMIT = settings.run_output_max_bytes
 RUN_BYTES_LIMIT = settings.run_output_run_max_bytes
 USER_BYTES_LIMIT = settings.run_output_user_max_bytes
-MAX_OUTPUT_VALUES = 1_000_000
 _read_budget: ContextVar[list[int] | None] = ContextVar("retained_read_budget", default=None)
 
 
@@ -73,7 +73,7 @@ def admit_retained_value(value: Any) -> None:
     """Apply configured storage limits to the shared materialization guard."""
     from spectra_sherpa.app.services.dag.serialize import admit_retained_value as admit
 
-    admit(value, max_values=MAX_OUTPUT_VALUES, max_bytes=OUTPUT_BYTES_LIMIT)
+    admit(value, max_values=settings.run_output_max_values, max_bytes=OUTPUT_BYTES_LIMIT)
 
 
 @contextmanager
