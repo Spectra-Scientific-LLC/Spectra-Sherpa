@@ -17,6 +17,7 @@ from spectra_sherpa.ingestion_errors import (
 )
 from spectra_sherpa.ingestion_formats import matches_filename, pending_format_for
 from spectra_sherpa.io.base import BoundedSource, FormatPlugin
+from spectra_sherpa.io.formats._text_limits import DEFAULT_CSV_WORKING_SET_BYTES
 from spectra_sherpa.io.invariants import (
     INGESTION_AUTHORITY_SCHEMA,
     INGESTION_INVARIANTS,
@@ -131,7 +132,7 @@ class FormatRegistry:
         limits: ParserLimits | None = None,
         parser_options: Mapping[str, str] | None = None,
     ) -> IngestionResult:
-        active_limits = limits or ParserLimits()
+        active_limits = limits or ParserLimits(max_csv_working_set_bytes=DEFAULT_CSV_WORKING_SET_BYTES)
         with BoundedSource(path, limits=active_limits) as source:
             plugin, probe = self.select(source)
             if parser_options is None:
