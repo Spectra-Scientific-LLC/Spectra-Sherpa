@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import shutil
 import stat
@@ -25,6 +26,9 @@ import numpy as np
 from spectra_sherpa.app.lib.axes import FeatureAxis, SampleAxis
 from spectra_sherpa.app.lib.collection_assembly import prepared_data_digest, source_collection_manifest
 from spectra_sherpa.app.lib.reference_artifacts import (
+    DIRECT_REFERENCE_CONTRACTS,
+    ECOSIS_CSV_CONTRACT,
+    NATIVE_CATEGORICAL_CONTRACTS,
     ReferenceArtifactRegistry,
     ReferenceArtifactRegistryError,
     load_reference_artifact_registry,
@@ -46,7 +50,8 @@ from spectra_sherpa.app.lib.sherpa_dataset import (
     TargetContext,
 )
 from spectra_sherpa.io import ingest
-from spectra_sherpa.io.types import ParserLimits
+from spectra_sherpa.io.reference_pilots import OPUS_CONTRACT, PILOT_READERS
+from spectra_sherpa.io.types import IngestionResult, ParserLimits
 from spectra_sherpa.sdk.dataset_identity import public_dataset_digest
 
 PORTABLE_REFERENCE_SCHEMA = "spectra-sherpa-external-reference/2"
@@ -81,7 +86,7 @@ def _axis_for_analysis_profile(
     semantics from the axis class alone.
     """
 
-    if analysis.get("primary_role") == "X_features":
+    if analysis.get("primary_role") == "X_features" or axis_payload.get("quantity") == "index":
         return FeatureAxis.model_validate(axis_payload)
     return SpectralAxis.model_validate(axis_payload)
 
@@ -94,8 +99,8 @@ class MaterializedReferenceProjection:
     portable_reference: Mapping[str, Any]
 
 
-def reference_source_projection_digest(data: Any) -> str:
-    """Hash one target-free numeric projection independently of metadata."""
+def reference_source_projection_digest(data: Any, *, labels: Any = None) -> str:
+    """Hash a numeric projection with its native class labels, when present."""
 
     values = np.asarray(data, dtype="<f8", order="C")
     if values.ndim != 2 or not np.isfinite(values).all():
@@ -104,6 +109,9 @@ def reference_source_projection_digest(data: Any) -> str:
     digest.update(_SOURCE_PROJECTION_DIGEST_VERSION)
     digest.update(np.asarray(values.shape, dtype="<i8").tobytes(order="C"))
     digest.update(values.tobytes(order="C"))
+    if labels is not None:
+        digest.update(b"\0categorical\0")
+        digest.update(json.dumps(np.asarray(labels).tolist(), ensure_ascii=False, separators=(",", ":")).encode())
     return digest.hexdigest()
 
 
@@ -213,7 +221,7 @@ def materialize_reference_projection(
     """Verify, natively parse, and project one registered reference artifact.
 
     ``persist_member_to`` is for a managed workspace that must retain the
-    admitted native source after deleting the selected archive.  The exact
+    admitted native source after deleting the selected provider file.  The exact
     registered member is copied only after its native scientific projection
     has passed every authority check; a partial destination is removed on any
     copy failure.
@@ -229,10 +237,14 @@ def materialize_reference_projection(
 
     with tempfile.TemporaryDirectory(prefix="spectra-reference-") as directory:
         private_root = Path(directory)
-        snapshot = private_root / "selected-reference.zip"
-        _snapshot_verified_artifact(Path(source_path), snapshot, artifact)
-        member_path = private_root / "registered-member.mat"
-        _extract_verified_member(snapshot, member_path, member)
+        member_path = private_root / f"registered-member{Path(member['path']).suffix}"
+        if artifact["media_type"] == "application/zip":
+            snapshot = private_root / "selected-reference.zip"
+            _snapshot_verified_artifact(Path(source_path), snapshot, artifact)
+            _extract_verified_member(snapshot, member_path, member)
+        else:
+            _snapshot_verified_artifact(Path(source_path), member_path, artifact)
+            _verify_registered_member(member_path, member)
         materialized = _materialize_verified_member(member_path, projection, artifact, member)
         if persist_member_to is not None:
             _persist_verified_member(member_path, Path(persist_member_to), member)
@@ -260,6 +272,33 @@ def materialize_reference_member(
     return _materialize_verified_member(path, projection, artifact, member, limits=limits)
 
 
+def _bind_ecosis_csv(source_dataset: SherpaDataset, *, format_id: str) -> None:
+    if format_id != "csv":
+        raise ReferenceMaterializationError("registered EcoSIS source is not a native CSV table")
+    labels = source_dataset.sample_axis.labels if source_dataset.sample_axis is not None else None
+    if labels is None or len(labels) != len(set(labels)):
+        raise ReferenceMaterializationError("registered EcoSIS observations lack unique publisher IDs")
+    properties = source_dataset.meta.get("properties", {})
+    fields = ("Site", "LMA_gDW_m2", "LMA_QC", "Column_Units")
+    if any(field not in properties or len(properties[field]) != len(labels) for field in fields):
+        raise ReferenceMaterializationError("registered EcoSIS source properties do not align with observations")
+    if set(properties["Column_Units"]) != {"Percent"}:
+        raise ReferenceMaterializationError("registered EcoSIS intensity units differ from their authority")
+    # The native CSV reader uses NaN for blank property cells. A collection
+    # carries the entire property table, so normalize every column before
+    # binding its scientific identity and serializing the selected fields.
+    properties = {
+        field: [
+            None if isinstance(value, (float, np.floating)) and not np.isfinite(value) else value for value in values
+        ]
+        for field, values in properties.items()
+    }
+    source_dataset.meta["properties"] = properties
+    table = {field: properties[field] for field in fields}
+    source_dataset.sample_axis = SampleAxis(labels=labels, sample_table={"sample_id": list(labels), **table})
+    source_dataset.units = "percent transmittance"
+
+
 def _materialize_verified_member(
     member_path: Path,
     projection: Mapping[str, Any],
@@ -271,8 +310,37 @@ def _materialize_verified_member(
     """Apply scientific authorities after exact member-byte admission."""
 
     contract = str(projection["native_reader_contract"])
-    result = ingest(member_path, limits=limits) if limits is not None else ingest(member_path)
+    reader = PILOT_READERS.get(contract)
+    if reader is not None:
+        bounds = limits or ParserLimits()
+        shape = (int(projection["n_samples"]), int(projection["n_features"]))
+        elements = shape[0] * shape[1]
+        if (
+            member_path.stat().st_size > bounds.max_source_bytes
+            or elements > bounds.max_decoded_elements
+            or elements * 8 > bounds.max_decoded_bytes
+        ):
+            raise ReferenceMaterializationError("registered reference exceeds configured parser limits")
+        try:
+            dataset = reader(member_path, str(projection["object_name"]), shape)
+        except (ValueError, KeyError, OSError) as exc:
+            raise ReferenceMaterializationError("registered source does not match its qualified native layout") from exc
+        return _finish_source_projection(dataset, projection, artifact, member)
 
+    result = ingest(member_path, limits=limits) if limits is not None else ingest(member_path)
+    if contract == OPUS_CONTRACT and result.format_id != "opus":
+        raise ReferenceMaterializationError("registered OPUS source is not a native OPUS file")
+
+    return _project_registry_assets(result, projection, artifact, member)
+
+
+def _project_registry_assets(
+    result: IngestionResult,
+    projection: Mapping[str, Any],
+    artifact: Mapping[str, Any],
+    member: Mapping[str, Any],
+) -> MaterializedReferenceProjection:
+    contract = str(projection["native_reader_contract"])
     assets = {asset.asset_id: asset for asset in result.assets}
     object_name = projection["object_name"]
     target_object_name = projection["target_object_name"]
@@ -286,6 +354,8 @@ def _materialize_verified_member(
         spatial_asset = assets.get(f"{object_name}:image-cube")
         if spatial_asset is not None:
             spatial_dataset = spatial_asset.dataset
+    if contract == ECOSIS_CSV_CONTRACT:
+        _bind_ecosis_csv(source_dataset, format_id=result.format_id)
     if contract == "spectrasherpa.matlab-process-log/1":
         if source_dataset.source_identity.source_format != "matlab-process-log":
             raise ReferenceMaterializationError("registered reference source object is not a native MATLAB process log")
@@ -584,7 +654,13 @@ def _finish_source_projection(
     data = np.asarray(source_dataset.X, dtype=np.float64)
     if data.ndim != 2 or data.shape != (projection["n_samples"], projection["n_features"]):
         raise ReferenceMaterializationError("registered reference source shape differs from its authority")
-    if not hmac.compare_digest(reference_source_projection_digest(data), projection["scientific_sha256"]):
+    native_target = projection["native_reader_contract"] in NATIVE_CATEGORICAL_CONTRACTS
+    if native_target and (
+        source_dataset.target is None or source_dataset.target_context.selected_target != projection["target_name"]
+    ):
+        raise ReferenceMaterializationError("native categorical labels disagree with the reference projection")
+    observed = reference_source_projection_digest(data, labels=source_dataset.target if native_target else None)
+    if not hmac.compare_digest(observed, projection["scientific_sha256"]):
         raise ReferenceMaterializationError("registered reference scientific content differs from its authority")
     axis = source_dataset.get_feature_axis()
     values = (
@@ -629,7 +705,7 @@ def _finish_source_projection(
     effective_analysis = dict(projection["analysis"])
     if package_view is not None:
         effective_analysis = _analysis_profile_for_package_view(projection, package_view)
-        if spatial_dataset is None:
+        if spatial_dataset is None and projection["native_reader_contract"] not in DIRECT_REFERENCE_CONTRACTS:
             sample_axis_payload = (
                 dataset.sample_axis.model_dump(mode="python") if dataset.sample_axis is not None else {}
             )
@@ -813,6 +889,8 @@ def _analysis_profile_for_package_view(
 ) -> dict[str, Any]:
     annotation_table = package_view["annotation_table"]
     if annotation_table is None:
+        if projection["native_reader_contract"] in DIRECT_REFERENCE_CONTRACTS:
+            return dict(projection["analysis"])
         if projection["analysis"]["primary_role"] == "X_hsi":
             # Image row/column coordinates, image_size, and image_include are
             # the pixel authority. A 3-D cube has no 1-D sample table with

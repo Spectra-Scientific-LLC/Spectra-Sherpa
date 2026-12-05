@@ -82,6 +82,16 @@ honored. No PARAFAC analysis starter is included in 0.6.0.
   Use the provider link on the card, then return to **Import downloaded file**.
   SpectraSherpa does not retrieve or redistribute the source and admits the
   reviewed reference only after exact size and SHA-256 verification.
+- **NASA FFT leaf transmittance (UV/Vis/NIR)** provides 765 spectra from 350 to 2500 nm
+  with site and leaf mass annotations. Download the original EcoSIS CSV from the
+  card and choose **Import downloaded file**. The reference opens for exploration
+  with its publisher sample IDs and site labels. Dataset by Shawn P. Serbin and
+  Philip A. Townsend (2014). [EcoSIS dataset record](https://ecosis.org/#result/3ac9c116-7507-4916-aa10-b49d0c21c5eb).
+- **Hawaii avocado cultivars (NIR)** contains 199 fruit-averaged spectra with original fruit IDs and cultivar labels. Use the original `OO_All199_ave_SNV.xlsx` workbook. Source by P. Liang (2024). [Dryad dataset](https://datadryad.org/dataset/doi:10.5061/dryad.98sf7m0rj).
+- **ECOSTRESS lunar soils (thermal IR)** brings together 17 original JHU lunar soil reflectance files on the same wavelength axis. Source by the ECOSTRESS Spectral Library. [JPL library](https://speclib.jpl.nasa.gov/library).
+- **B7 and B10 (FTIR/mid-IR)** preserves the sample and reference channels from 29 qualified Bruker OPUS recordings. Source by Abdull Manap, Baharim and Shamsudin (2024). [Mendeley Data V1](https://data.mendeley.com/datasets/d7sx7bf2hk/1).
+- **K-cymrite (Raman)** contains the original ROD 1000679 spectrum at 488 nm excitation. Source by Kanzaki, Xue, Amalberti and Zhang. [Raman Open Database record](https://solsa.crystallography.net/rod/1000679.html). [Original ROD file preserved by FAIRmat](https://raw.githubusercontent.com/FAIRmat-NFDI/pynxtools-raman/d43a0f3e7bc6d57c4f0ecd731baff42bb246d0be/examples/database/rod/rod_file_1000679.rod).
+- **EthanolLevel** uses the two original `.ts` files with four class labels, the publisher's TRAIN/TEST partitions and an indexed feature axis. Select both views, bind `source_partition` under Groups, and use Group Holdout with `TEST` as the held-out group. [Zenodo archive](https://zenodo.org/records/11190985).
 - **OES Datasets** — optical-emission process-monitoring data.
 - **Scikit-learn Datasets** — tabular feature-table datasets for non-spectroscopic examples.
 

@@ -42,7 +42,8 @@ describe("local BYO Data Story", () => {
   it("summarizes every parsed sample row without forwarding row-level values", () => {
     const message = localStoryMessage({
       ...source,
-      y_axis: { sample_table: {
+      metadata: { labels: ["S1"], sample_labels: ["S2"], curation_sample_ids: ["S3"] },
+      y_axis: { labels: ["S4"], alternate_label_sets: { raw: ["S5"] }, sample_table: {
         block: ["B1", "B1", "B2", "B2"],
         specimen_id: ["S1", "S2", "S3", "S4"],
         acquisition_order: [1, 2, 3, 4],
@@ -53,7 +54,9 @@ describe("local BYO Data Story", () => {
     expect(message).toContain('"distinct":4');
     expect(message).toContain('"mean":2.5');
     expect(message).not.toContain('"sample_table"');
-    expect(message).not.toContain('"S1"');
+    for (const token of ["S1", "S2", "S3", "S4", "S5"]) {
+      expect(message).not.toContain(JSON.stringify(token));
+    }
   });
 
   it("does not forward user filters or active analysis choices with source metadata", () => {
