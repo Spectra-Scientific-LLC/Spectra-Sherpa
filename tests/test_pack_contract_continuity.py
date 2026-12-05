@@ -47,6 +47,9 @@ CHANGED = {
     "data.load_group": "570b9fc19fa5c57973db2bc4581d244c608c6833df28c30534658fe5c01b3e1e",
     "data.nist_library": "528651c6627f2082f580cee4349bc63d73d9e31bfde13ac2d0f7ad23c2be7373",
     "data.synthetic_curve": "964ed0896e6a81b185e514876abef565d5e2d5906d8fda0344f3e161f61985b4",
+    # The outlier presentation guard changes the shared diagnostics module.
+    "diagnostics.cross_validation": "ff7e8434746ef7f06cd03b97663ac7f8e672fbdc4d739ec85b60ff61876caac6",
+    "diagnostics.outliers": "6df9e039210f1b13c2065c5503dec87940215a497248b2ce2d09e129cc9b6d86",
     "diagnostics.labeled_regression_evaluator": "779a67294b03730c740771ab3c6911899430ba69d5c6b1befdaa719968334924",
     "model.apply_fitted_linear_regression": "68c62ab73f3c5becfe36744a7ff5a538c5d0a82c6dcd9ce4a805cb498c5f3f56",
     "model.apply_fitted_pcr": "dee5dd3ffcf96da7cf0c380017142de516490732c9c44e666a32b4cbfed7918f",

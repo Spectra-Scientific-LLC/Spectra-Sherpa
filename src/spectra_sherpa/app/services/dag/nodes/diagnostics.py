@@ -209,6 +209,10 @@ def _outlier_dispatch(pca_result: Any, *, confidence_level: Any = 0.95) -> tuple
     confidence = _canonical_outlier_parameters({"confidence_level": confidence_level})["confidence_level"]
     if not isinstance(pca_result, Mapping):
         raise ValueError("input must be a fitted PCA decomposition result")
+    # Guard the display scores before materializing any numeric input.
+    presentation_limits.require_bounded_presentation(
+        pca_result.get("scores"), surface="PCA outlier diagnostics", max_values=500_000
+    )
     required = {"model", "scores", "n_components", "n_observations", "eigenvalues", "_internal"}
     missing = sorted(required - set(pca_result))
     if missing:
@@ -229,11 +233,6 @@ def _outlier_dispatch(pca_result: Any, *, confidence_level: Any = 0.95) -> tuple
     if n_components < 1 or n_observations <= n_components:
         raise ValueError("Hotelling T-squared requires n_observations greater than n_components")
 
-    # Bound the presentation by the per-observation results rather than the
-    # fitted-space spectra consumed by the numerical calculation.
-    presentation_limits.require_bounded_presentation(
-        pca_result["scores"], surface="PCA outlier diagnostics", max_values=500_000
-    )
     t2 = hotelling_t2_per_sample(scores, eigenvalues=eigenvalues)
     t2_limit = pca_numerics.hotelling_t2_limit(n_observations, n_components, confidence)
     if not np.isfinite(t2).all() or not np.isfinite(t2_limit):
