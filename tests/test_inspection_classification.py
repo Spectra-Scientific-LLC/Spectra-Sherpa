@@ -182,6 +182,22 @@ async def test_missing_classification_file_reports_gap_not_zero(scientific_run):
     assert str(retention._user_directory(user.id)) not in json.dumps(result)
 
 
+async def test_wide_retained_default_does_not_hide_classification_metrics(scientific_run):  # noqa: F811
+    from spectra_sherpa.app.services.dag.nodes.classification.core_utils import classification_metrics_contract
+
+    # This exact retained output exceeds the bounded inspection read, but
+    # carries no classification contract. Keep the other node's metrics.
+    wide = np.full((640, 1600), 0.12345678912345678)
+    await persist(scientific_run, "source", {"default": wide.tolist()})
+    assert scientific_run[2]["outputs"]["source"]["default"]["state"] == "exact"
+    assert scientific_run[2]["outputs"]["source"]["default"]["byte_count"] > 16 * 1024 * 1024
+    contract = classification_metrics_contract(classes=["A", "B"], train_metrics={"accuracy": 0.5})
+    facts = await persist(scientific_run, "classifier", {"metrics": contract})
+    result = await call(facts, "get_results", {"run_id": facts[2][0].id})
+    assert result["classification_results"][0]["splits"]["train"]["accuracy"] == 0.5
+    assert [(gap["node_id"], gap["port"]) for gap in result["classification_read_gaps"]] == [("source", "default")]
+
+
 @pytest.mark.parametrize("bad", [True, 1.1, -0.1])
 async def test_malformed_classification_metric_cannot_be_disclosed(scientific_run, bad):  # noqa: F811
     from spectra_sherpa.app.services.inspection_bridge import InspectionRefused
