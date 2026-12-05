@@ -20,13 +20,14 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
-from spectra_sherpa.app.core.config import RUN_OUTPUT_FORMAT_MAX_BYTES, settings
+from spectra_sherpa.app.core.config import settings
 from spectra_sherpa.app.schemas.run_evidence import OutputEvidence, RunEvidence
+from spectra_sherpa.core.scientific_output_limits import RETAINED_OUTPUT_MAX_BYTES
 
 logger = logging.getLogger(__name__)
 
 FORMAT_VERSION = 1
-FORMAT_OUTPUT_BYTES_LIMIT = RUN_OUTPUT_FORMAT_MAX_BYTES
+FORMAT_OUTPUT_BYTES_LIMIT = RETAINED_OUTPUT_MAX_BYTES
 OUTPUT_BYTES_LIMIT = settings.run_output_max_bytes
 RUN_BYTES_LIMIT = settings.run_output_run_max_bytes
 USER_BYTES_LIMIT = settings.run_output_user_max_bytes

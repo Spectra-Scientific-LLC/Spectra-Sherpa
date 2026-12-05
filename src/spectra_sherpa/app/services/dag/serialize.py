@@ -22,7 +22,6 @@ from typing import Any, Callable, Dict
 
 import numpy as np
 
-from spectra_sherpa.app.core.config import settings
 from spectra_sherpa.app.lib.collection_assembly import validate_lossless_sample_table_wire
 from spectra_sherpa.app.lib.domain_flags import infer_is_spectra
 from spectra_sherpa.app.lib.sample_labels import clean_sample_labels
@@ -32,6 +31,7 @@ from spectra_sherpa.app.lib.sherpa_dataset import (
     _slice_observation_axis,
 )
 from spectra_sherpa.app.services.dag.transport import reject_spectrochempy_transport
+from spectra_sherpa.core.scientific_output_limits import RETAINED_OUTPUT_MAX_BYTES, RETAINED_OUTPUT_MAX_VALUES
 
 # Scientist-facing workflow responses are previews, not bulk array transport.
 # Full typed values remain available through the registered dataset handle.
@@ -682,7 +682,7 @@ def admit_retained_value(value: Any, *, max_values: int = 500_000, max_bytes: in
 
 
 def _retained_dataset_projection(dataset: SherpaDataset) -> Dict[str, Any]:
-    admit_retained_value(dataset, max_values=settings.run_output_max_values, max_bytes=settings.run_output_max_bytes)
+    admit_retained_value(dataset, max_values=RETAINED_OUTPUT_MAX_VALUES, max_bytes=RETAINED_OUTPUT_MAX_BYTES)
     result = dataset.to_dict(include_extra=True)
     result["scientific_projection"] = dataset.scientific_projection(include_data=False, include_sample_table=False)
     result["manifest"] = dataset.manifest.model_dump(mode="json")
