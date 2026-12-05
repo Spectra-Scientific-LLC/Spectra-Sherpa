@@ -343,11 +343,6 @@ def registered_reference_catalog(
             "provider": artifact["provider"],
             "provider_page": artifact["provider_page"],
             "download_url": artifact["download_url"],
-            "provider_filename": (
-                projection["member_path"]
-                if projection["native_reader_contract"] in DIRECT_REFERENCE_CONTRACTS
-                else None
-            ),
             "attribution": artifact["attribution"],
             "no_endorsement": artifact["no_endorsement"],
             "admission": "exact_user_acquired_file",
@@ -363,6 +358,8 @@ def registered_reference_catalog(
             "target_fields": analysis["target_fields"],
             "analysis_profile": analysis,
         }
+        if projection["native_reader_contract"] in DIRECT_REFERENCE_CONTRACTS:
+            option["provider_filename"] = projection["member_path"]
         if package_view is not None:
             view_projection = package_view(projection["projection_id"], registry=package_registry)
             if view_projection is not None:

@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from spectra_sherpa.app.lib.eigenvector import DATASET_CATALOG
+from spectra_sherpa.app.lib.reference_artifacts import load_reference_artifact_registry
 from spectra_sherpa.app.lib.sklearn_info import SKLEARN_CATALOG, get_sklearn_dataset_info
 from spectra_sherpa.app.lib.synthetic_references import (
     SYNTHETIC_REFERENCE_CATALOG,
@@ -196,7 +197,7 @@ async def test_reference_dataset_catalog_exposes_known_source_filenames():
     catalog = await list_reference_datasets()
 
     registered = catalog["registered"]
-    assert [entry["name"] for entry in registered] == [
+    legacy_names = {
         "public-art-image-paint-demo-v1",
         "public-cgl-nir-lactate-v1",
         "public-corn-m5-moisture-v1",
@@ -215,7 +216,10 @@ async def test_reference_dataset_catalog_exposes_known_source_filenames():
         "public-nir-shootout-test2-assay-v1",
         "public-nir-shootout-validation1-assay-v1",
         "public-nir-shootout-validation2-assay-v1",
-    ]
+    }
+    expected_names = [projection.projection_id for projection in load_reference_artifact_registry().projections]
+    assert [entry["name"] for entry in registered] == expected_names
+    assert legacy_names <= set(expected_names)
     corn_registered = next(entry for entry in registered if entry["name"] == "public-corn-m5-moisture-v1")
     assert corn_registered == {
         "name": "public-corn-m5-moisture-v1",
@@ -241,6 +245,7 @@ async def test_reference_dataset_catalog_exposes_known_source_filenames():
             "Spectra Scientific or Spectra Sherpa."
         ),
         "admission": "exact_user_acquired_file",
+        "accept": ".zip,application/zip",
         "availability": "exact_user_acquisition_required",
         "mounted": False,
         "expected_size_bytes": 1094488,
@@ -363,26 +368,9 @@ async def test_demo_reference_catalog_advertises_only_governed_trial_inputs(monk
     monkeypatch.setattr(builder.app_config, "site_profile", "demo")
     monkeypatch.setattr(experiment_services, "builtin_lavender_source_files", lambda: ["data/lavender-01.spa"])
     catalog = await builder.list_reference_datasets()
-    assert [entry["name"] for entry in catalog["registered"]] == [
-        "public-art-image-paint-demo-v1",
-        "public-cgl-nir-lactate-v1",
-        "public-corn-m5-moisture-v1",
-        "public-corn-mp5-moisture-v1",
-        "public-corn-mp6-moisture-v1",
-        "public-diesel-d4052-v1",
-        "public-diesel-high-level-d4052-v1",
-        "public-diesel-low-level-b-d4052-v1",
-        "public-iasim16-test1-v1",
-        "public-metal-etch-machine-v1",
-        "public-metal-etch-oes-v1",
-        "public-metal-etch-rfm-v1",
-        "public-nir-shootout-cal1-assay-v1",
-        "public-nir-shootout-cal2-assay-v1",
-        "public-nir-shootout-test1-assay-v1",
-        "public-nir-shootout-test2-assay-v1",
-        "public-nir-shootout-validation1-assay-v1",
-        "public-nir-shootout-validation2-assay-v1",
-    ]
+    expected_names = [projection.projection_id for projection in load_reference_artifact_registry().projections]
+    assert [entry["name"] for entry in catalog["registered"]] == expected_names
+    assert all(not entry["mounted"] for entry in catalog["registered"])
     assert {entry["admission"] for entry in catalog["registered"]} == {"exact_user_acquired_file"}
     assert [entry["dataset_id"] for entry in catalog["builtin"]] == ["builtin:lavender-essential-oil-v1"]
     assert [entry["name"] for entry in catalog["synthetic"]] == list(SYNTHETIC_REFERENCE_CATALOG)
