@@ -283,7 +283,7 @@
                   </span>
                 </template>
                 <p class="reference-acquisition-help" role="status">
-                  Download the provider’s ZIP, then choose “Import downloaded file”.
+                  Download the provider’s file, then choose “Import downloaded file”.
                 </p>
                 <article
                   v-for="ds in userAcquiredReferenceDatasets"
@@ -294,6 +294,7 @@
                     <div>
                       <strong>{{ ds.label }}</strong>
                       <small>{{ conciseTechnicalSummary(ds) }}</small>
+                      <small v-if="ds.attribution">{{ ds.attribution }}</small>
                     </div>
                   </div>
                   <div class="registered-reference-card__actions">
@@ -305,6 +306,12 @@
                       :aria-label="`${ds.label}: provider page (opens in a new tab)`"
                       >Provider page</a
                     >
+                    <a
+                      v-if="ds.accept === '.rod' && ds.download_url"
+                      :href="ds.download_url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >Download original file</a>
                     <Button
                       label="Import downloaded file"
                       icon="pi pi-file-import"
@@ -314,6 +321,14 @@
                       @click="selectRegisteredReferenceFile(ds)"
                     />
                   </div>
+                  <details v-if="requiredProviderFiles[ds.name]?.length > 1">
+                    <summary>{{ requiredProviderFiles[ds.name].length }} required source files</summary>
+                    <ul>
+                      <li v-for="[filename, url] in requiredProviderFiles[ds.name]" :key="filename">
+                        <a :href="url" target="_blank" rel="noopener noreferrer">{{ filename }}</a>
+                      </li>
+                    </ul>
+                  </details>
                   <small
                     v-if="registeredImportState[ds.name]?.message"
                     class="registered-reference-card__status"
@@ -327,7 +342,6 @@
                   ref="registeredReferenceInputRef"
                   class="visually-hidden-file-input"
                   type="file"
-                  accept=".zip,application/zip"
                   multiple
                   aria-hidden="true"
                   tabindex="-1"
@@ -1697,6 +1711,7 @@ import { resolveMethodHelpUrl } from "@/utils/documentation";
 import PlotSelectionCheckbox from "@/components/data/PlotSelectionCheckbox.vue";
 import DataContentsPanel from "./DataContentsPanel.vue";
 import DataStoryCard from "./DataStoryCard.vue";
+import { MAX_DATA_STORY_VIEWS } from "@/lib/dataStoryFacts";
 import { combinedViewsExplanation, registeredViewRelation } from "@/utils/packageViewRelations";
 import SelectedSpectraPlotPanel from "./SelectedSpectraPlotPanel.vue";
 import DatasetCurationPanel from "@/components/DatasetCurationPanel.vue";
@@ -3349,6 +3364,10 @@ const activeSelectedFiles = computed(() => {
 // The story describes the complete source collection, never the subset checked
 // for a plot or a curated workflow view.
 const dataStoryFiles = computed(() => originalSourceFiles.value);
+const dataStoryPackageTooLarge = computed(() =>
+  typeof activeExperimentMetadata.value?.reference_package_id === "string" &&
+  dataStoryFiles.value.length > MAX_DATA_STORY_VIEWS,
+);
 const storyContentsReadyFor = ref<SherpaDatasetDict | null>(null);
 const sourceStoryInspection = ref<{
   views?: SherpaDatasetDict[];
@@ -3357,6 +3376,7 @@ const sourceStoryInspection = ref<{
   dataset: SherpaDatasetDict;
 } | null>(null);
 const dataStoryInspectedSource = computed(() => {
+  if (dataStoryPackageTooLarge.value) return null;
   const retainedViews = retainedCompletePackage(dataStore.fileInfo, completeSourceScope());
   if (retainedViews) return { source_views: retainedViews };
   const saved = sourceStoryInspection.value;
@@ -3372,6 +3392,9 @@ function completeSourceScope(): string {
     dataStore.activeExperimentId, originalSourceFilesKey.value]);
 }
 const dataStoryUnavailableReason = computed(() => {
+  if (dataStoryPackageTooLarge.value) {
+    return `Data Story supports up to ${MAX_DATA_STORY_VIEWS} views. This package has ${dataStoryFiles.value.length}.`;
+  }
   if (!dataStore.fileInfo || dataStore.fileInfoLoading || plotDatasetsLoading.value ||
       dataStoryInspectedSource.value) return null;
   return "A complete, unfiltered source inspection is unavailable for this view.";
@@ -4366,6 +4389,18 @@ function filesForStage(stage: string): ExperimentFile[] {
 
 // --- Reference dataset selection ---
 
+const requiredProviderFiles = computed(() => {
+  const packages = new Map<string, Map<string, string>>();
+  for (const dataset of dataStore.referenceCatalog?.registered ?? []) {
+    const id = dataset.dataset_package?.package_id;
+    if (!id || !dataset.provider_filename || !dataset.download_url) continue;
+    const files = packages.get(id) ?? new Map<string, string>();
+    files.set(dataset.provider_filename, dataset.download_url);
+    packages.set(id, files);
+  }
+  return Object.fromEntries(Array.from(packages, ([id, files]) => [id, Array.from(files.entries())]));
+});
+
 const visibleRegisteredReferences = computed<ReferenceDatasetOption[]>(() => {
   const registered = dataStore.referenceCatalog?.registered ?? [];
   const packages = new Set<string>();
@@ -4391,7 +4426,9 @@ const visibleRegisteredReferences = computed<ReferenceDatasetOption[]>(() => {
                   ? "Six NIR data views span calibration, test, and validation cohorts on two instruments, with Weight, Hardness, and Assay annotations; calibration instrument 1 starts selected."
                   : packaged.package_id === "eigenvector-metal-etch-v1"
                     ? "Three complementary process views contain 21 machine-sensor variables, 129 OES wavelengths, and 71 RF-monitor variables; OES starts selected and cross-view row alignment is not assumed."
-                    : dataset.technical_summary,
+                    : dataset.provider_filename && dataset.accept !== ".csv,text/csv"
+                      ? packaged.package_description
+                      : dataset.technical_summary,
       },
     ];
   });
@@ -4624,6 +4661,7 @@ function selectRegisteredReferenceFile(dataset: ReferenceDatasetOption): void {
   pendingRegisteredReference.value = dataset;
   if (registeredReferenceInputRef.value) {
     registeredReferenceInputRef.value.value = "";
+    registeredReferenceInputRef.value.accept = dataset.accept || ".zip,application/zip";
     registeredReferenceInputRef.value.click();
   }
 }
@@ -6644,7 +6682,11 @@ async function showExperimentContents(
     if (!sourceCurrent()) return false;
     // Inspect registered views independently: a source package may have
     // incompatible feature spaces or repeated specimens across instruments.
-    if (registeredPackageSelection && selectedStage === originalSourceFiles.value[0]?.stage) {
+    if (
+      registeredPackageSelection &&
+      selectedStage === originalSourceFiles.value[0]?.stage &&
+      sourceFiles.length <= MAX_DATA_STORY_VIEWS
+    ) {
       try {
         const views: SherpaDatasetDict[] = [];
         for (const file of sourceFiles) {

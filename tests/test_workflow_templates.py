@@ -1273,6 +1273,7 @@ async def test_compatibility_matrix_returns_one_decision_for_every_registered_re
     test_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ):
+    from spectra_sherpa.app.lib.reference_artifacts import load_reference_artifact_registry
     from spectra_sherpa.app.services import experiments as experiment_services
 
     monkeypatch.setattr(experiment_services, "builtin_lavender_source_files", lambda: ["data/fixture.spa"])
@@ -1292,11 +1293,18 @@ async def test_compatibility_matrix_returns_one_decision_for_every_registered_re
     assert response.status_code == 200
     payload = response.json()
     assert payload["schema_version"] == "spectra-sherpa-reference-template-matrix/1"
-    assert payload["dataset_count"] == 26
+    label = "builtin:lavender-essential-oil-v1"
+    actual_ids = {
+        dataset.get("dataset_id") or f"{dataset['source']}:{dataset['name']}" for dataset in payload["datasets"]
+    }
+    registry = load_reference_artifact_registry()
+    assert {identity for identity in actual_ids if identity.startswith("registered:")} == {
+        f"registered:{projection.projection_id}" for projection in registry.projections
+    }
+    assert payload["dataset_count"] == len(payload["datasets"]) == len(actual_ids)
     assert payload["template_count"] == 1
-    assert payload["pair_count"] == 26
-    assert len(payload["datasets"]) == 26
-    assert payload["datasets"][0]["dataset_id"] == "builtin:lavender-essential-oil-v1"
+    assert payload["pair_count"] == len(payload["matrix"]) == len(actual_ids)
+    assert payload["datasets"][0]["dataset_id"] == label
     assert {dataset.get("dataset_id") for dataset in payload["datasets"]} >= {
         "synthetic:Synthetic_atmospheric-6",
         "synthetic:Library_atmospheric-9",
@@ -1306,14 +1314,14 @@ async def test_compatibility_matrix_returns_one_decision_for_every_registered_re
         "sklearn:wine",
         "sklearn:breast_cancer",
     }
-    assert len(payload["matrix"]) == 26
+    assert {row["dataset_id"] for row in payload["matrix"]} == actual_ids
     assert {item["template_slug"] for item in payload["matrix"]} == {"compatibility_matrix_template"}
     assert all(item["status"] in {"compatible", "needs_input", "incompatible", "pending"} for item in payload["matrix"])
 
     monkeypatch.setattr(experiment_services, "builtin_lavender_source_files", lambda: [])
     unavailable = (await auth_client.get("/api/v1/workflow-templates/compatibility-matrix")).json()
-    assert unavailable["dataset_count"] == unavailable["pair_count"] == 25
-    assert all(item.get("dataset_id") != "builtin:lavender-essential-oil-v1" for item in unavailable["datasets"])
+    assert unavailable["dataset_count"] == unavailable["pair_count"] == len(actual_ids) - 1
+    assert {row["dataset_id"] for row in unavailable["matrix"]} == actual_ids - {label}
 
 
 @pytest.mark.asyncio

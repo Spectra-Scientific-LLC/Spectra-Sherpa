@@ -2289,7 +2289,7 @@ def _registered_reference_dataset_options() -> list[dict[str, Any]]:
 
     from spectra_sherpa.app.lib.reference_artifacts import registered_reference_catalog
 
-    return registered_reference_catalog()
+    return registered_reference_catalog(site_profile=app_config.site_profile)
 
 
 def _builtin_dataset_options() -> list[dict[str, Any]]:

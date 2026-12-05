@@ -3532,7 +3532,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       const wrapper = mountDataContent();
       await flushPromises();
       expect(wrapper.get(".reference-acquisition-help").text()).toContain(
-        "Download the provider’s ZIP",
+        "Download the provider’s file",
       );
       expect(wrapper.get(".reference-acquisition-help").text()).toContain("Import downloaded file");
       const providerLinks = wrapper.findAll('a[aria-label$="provider page (opens in a new tab)"]');
@@ -3549,6 +3549,54 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       wrapper.unmount();
     },
   );
+
+  it("offers the exact provider CSV with its citation", async () => {
+    mocks.dataStore.referenceCatalog.registered = [
+      {
+        source: "registered",
+        name: "ecosis-leaf",
+        label: "NASA FFT leaf transmittance",
+        provider_page: "https://ecosis.org/",
+        attribution: "Serbin and Townsend (2014), EcoSIS.",
+        accept: ".csv,text/csv",
+      },
+    ];
+    const wrapper = mountDataContent();
+    try {
+      await flushPromises();
+      const card = wrapper.get(".registered-reference-card");
+      expect(card.text()).toContain("Serbin and Townsend (2014), EcoSIS.");
+      await card.get("button").trigger("click");
+      expect(wrapper.get(".visually-hidden-file-input").attributes("accept")).toBe(".csv,text/csv");
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("lists exact required provider files once per package", async () => {
+    const pkg = {
+      package_id: "ethanol", package_title: "EthanolLevel",
+      package_description: "Two indexed spectral partitions.",
+      assembly_mode: "heterogeneous_views", artifact_ids: ["archive-test", "archive-train"],
+      instrument: "Archive", cohort: "Publisher", initially_selected: false, relations: [],
+    };
+    mocks.dataStore.referenceCatalog.registered = ["TEST", "TRAIN", "TRAIN"].map((split, index) => ({
+      source: "registered", name: `view-${index}`, label: split,
+      provider_filename: `${split}.ts`, download_url: `https://zenodo.org/files/${split}.ts`, accept: ".ts",
+      dataset_package: { ...pkg, view_id: `view-${index}`, view_label: split },
+    }));
+    const wrapper = mountDataContent();
+    try {
+      await flushPromises();
+      const card = wrapper.get(".registered-reference-card");
+      expect(card.get("summary").text()).toBe("2 required source files");
+      expect(card.findAll("details a").map((link) => link.text())).toEqual(["TEST.ts", "TRAIN.ts"]);
+      await card.get("button").trigger("click");
+      expect(wrapper.get(".visually-hidden-file-input").attributes("accept")).toBe(".ts");
+    } finally {
+      wrapper.unmount();
+    }
+  });
 
   it("opens the exact provider package selected by an analysis starter", async () => {
     mocks.dataStore.referenceCatalog.registered = [

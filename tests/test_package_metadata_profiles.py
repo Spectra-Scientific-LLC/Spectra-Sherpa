@@ -15,7 +15,9 @@ from packaging.version import Version
 from spectra_sherpa.app.services import synthesis
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
-QUALIFICATION_REPORT = PACKAGE_ROOT.parents[1] / "docs/evidence/public-install-profiles-mcp-20261117.json"
+INTEGRATION_ROOT = PACKAGE_ROOT.parents[1]
+QUALIFICATION_REPORT = INTEGRATION_ROOT / "docs/evidence/public-install-profiles-current.json"
+PAIR_TARGET = INTEGRATION_ROOT / "tools/oss-release/pair-target.json"
 
 
 def _metadata() -> dict[str, Any]:
@@ -83,7 +85,7 @@ def test_retained_public_profile_qualification_is_commit_and_lock_bound() -> Non
     report = json.loads(QUALIFICATION_REPORT.read_text(encoding="utf-8"))
 
     assert report["schema_version"] == "spectra-public-install-qualification/1"
-    assert report["source_revision"] == "77700b7d849eaf3238e1e900738f87afa09af483"
+    assert report["source_revision"] == json.loads(PAIR_TARGET.read_text(encoding="utf-8"))["public_revision"]
     lock_bytes = (PACKAGE_ROOT / "poetry.lock").read_bytes()
     lock_hash = hashlib.sha256(lock_bytes).hexdigest()
     assert report["poetry_lock_sha256"] == lock_hash

@@ -23,6 +23,10 @@ def _payload() -> dict:
     return json.loads(REFERENCE_DATASET_PACKAGES_PATH.read_text(encoding="utf-8"))
 
 
+def _package(payload: dict, package_id: str) -> dict:
+    return next(package for package in payload["packages"] if package["package_id"] == package_id)
+
+
 def _write(tmp_path: Path, payload: dict) -> Path:
     path = tmp_path / "packages.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -203,35 +207,43 @@ def test_package_registry_digest_is_canonical() -> None:
 @pytest.mark.parametrize(
     ("mutate", "message"),
     [
-        (lambda p: p["packages"][0].update(artifact_ids=["missing"]), "unknown artifact"),
-        (lambda p: p["packages"][0].update(initial_view_ids=["corn-missing"]), "subset"),
+        (lambda p: _package(p, "eigenvector-art-image-demo-v1").update(artifact_ids=["missing"]), "unknown artifact"),
+        (lambda p: _package(p, "eigenvector-art-image-demo-v1").update(initial_view_ids=["corn-missing"]), "subset"),
         (
-            lambda p: p["packages"][0]["views"][0].update(projection_id="missing"),
+            lambda p: _package(p, "eigenvector-art-image-demo-v1")["views"][0].update(projection_id="missing"),
             "unknown reference projection",
         ),
         (
-            lambda p: p["packages"][2]["relations"][0].update(relation_type="looks_similar"),
+            lambda p: _package(p, "eigenvector-corn-v1")["relations"][0].update(relation_type="looks_similar"),
             "unsupported",
         ),
         (
-            lambda p: p["packages"][2]["relations"][0].update(view_ids=["corn-m5"]),
+            lambda p: _package(p, "eigenvector-corn-v1")["relations"][0].update(view_ids=["corn-m5"]),
             "at least two",
         ),
         (
-            lambda p: p["packages"][1]["annotation_tables"][0].update(object_name="wrong_target"),
+            lambda p: _package(p, "eigenvector-cgl-nir-v1")["annotation_tables"][0].update(object_name="wrong_target"),
             "annotation object disagrees",
         ),
         (
-            lambda p: p["packages"][1]["annotation_tables"][0].update(n_rows=999),
+            lambda p: _package(p, "eigenvector-cgl-nir-v1")["annotation_tables"][0].update(n_rows=999),
             "annotation rows disagree",
         ),
         (
-            lambda p: p["packages"][1]["annotation_tables"][0]["fields"][2].update(name="Wrong target"),
+            lambda p: _package(p, "eigenvector-cgl-nir-v1")["annotation_tables"][0]["fields"][2].update(
+                name="Wrong target"
+            ),
             "annotation target disagrees",
         ),
         (
-            lambda p: p["packages"][1]["annotation_tables"][0]["fields"][2].update(target_type="categorical"),
+            lambda p: _package(p, "eigenvector-cgl-nir-v1")["annotation_tables"][0]["fields"][2].update(
+                target_type="categorical"
+            ),
             "annotation target disagrees",
+        ),
+        (
+            lambda p: _package(p, "ecosis-nasa-fft-transmittance-v1").update(provider="Eigenvector Research"),
+            "provider disagrees",
         ),
         (lambda p: p["packages"].pop(), "do not account for projection"),
     ],

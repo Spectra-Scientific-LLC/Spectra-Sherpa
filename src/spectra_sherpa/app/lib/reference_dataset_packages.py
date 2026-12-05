@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 
 from spectra_sherpa.app.lib.reference_artifacts import (
+    NATIVE_CATEGORICAL_CONTRACTS,
     ReferenceArtifactRegistry,
     ReferenceArtifactRegistryError,
     load_reference_artifact_registry,
@@ -111,10 +112,13 @@ def load_reference_dataset_package_registry(
         raise ReferenceArtifactRegistryError("reference dataset packages must be a non-empty array")
 
     active_artifacts = artifact_registry or load_reference_artifact_registry()
-    artifact_ids = {artifact.artifact_id for artifact in active_artifacts.artifacts}
+    artifact_providers = {
+        artifact.artifact_id: artifact.as_dict()["provider"] for artifact in active_artifacts.artifacts
+    }
     projection_by_id = {projection.projection_id: projection.as_dict() for projection in active_artifacts.projections}
     packages = tuple(
-        ReferenceDatasetPackage(_validate_package(value, artifact_ids, projection_by_id)) for value in raw_packages
+        ReferenceDatasetPackage(_validate_package(value, artifact_providers, projection_by_id))
+        for value in raw_packages
     )
     package_ids = [package.package_id for package in packages]
     _require_sorted_unique(package_ids, "package")
@@ -211,7 +215,7 @@ def reference_annotation_table_digest(values: Any, fields: list[dict[str, Any]])
 
 def _validate_package(
     value: Any,
-    artifact_ids: set[str],
+    artifact_providers: dict[str, str],
     projection_by_id: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
     _require_fields(value, _PACKAGE_FIELDS, "package")
@@ -219,14 +223,14 @@ def _validate_package(
     for field in ("package_id", "title", "description", "provider"):
         _require_text(result[field], f"package.{field}")
     _require_identity(result["package_id"], "package.package_id")
-    if result["provider"] != "Eigenvector Research":
-        raise ReferenceArtifactRegistryError("reference dataset package provider is unsupported")
     if result["assembly_mode"] not in _ASSEMBLY_MODES:
         raise ReferenceArtifactRegistryError("reference dataset package assembly mode is unsupported")
 
     package_artifacts = _require_identity_list(result["artifact_ids"], "package.artifact_ids")
-    if not set(package_artifacts).issubset(artifact_ids):
+    if not set(package_artifacts).issubset(artifact_providers):
         raise ReferenceArtifactRegistryError("reference dataset package names an unknown artifact")
+    if {artifact_providers[artifact_id] for artifact_id in package_artifacts} != {result["provider"]}:
+        raise ReferenceArtifactRegistryError("reference dataset package provider disagrees with its artifacts")
 
     raw_views = result["views"]
     if not isinstance(raw_views, list) or not raw_views:
@@ -291,7 +295,11 @@ def _validate_view(
     annotation_id = result["annotation_table_id"]
     if annotation_id is not None and annotation_id not in annotation_tables_by_id:
         raise ReferenceArtifactRegistryError("package view names an unknown annotation table")
-    if annotation_id is None and projection["target_object_name"] is not None:
+    if (
+        annotation_id is None
+        and projection["target_object_name"] is not None
+        and projection["native_reader_contract"] not in NATIVE_CATEGORICAL_CONTRACTS
+    ):
         raise ReferenceArtifactRegistryError("target-bearing package view requires an annotation table")
     if annotation_id is not None:
         annotation = annotation_tables_by_id[annotation_id]

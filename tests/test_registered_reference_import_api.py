@@ -122,6 +122,40 @@ def reference_import_fakes(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     return SimpleNamespace(staged_paths=staged_paths, grants=grants, authority=authority)
 
 
+@pytest.mark.parametrize("site_profile", ["demo", "pro"])
+@pytest.mark.parametrize(
+    "selection",
+    [{"projection_id": "public-zenodo-ethanollevel-test-v1"}, {"package_id": "zenodo-ethanollevel-v1"}],
+)
+async def test_hosted_provider_reference_is_refused_before_staging(
+    auth_client: AsyncClient, monkeypatch: pytest.MonkeyPatch, site_profile: str, selection: dict[str, str]
+) -> None:
+    from spectra_sherpa.app.api.v1.routes import experiments
+    from spectra_sherpa.app.contracts import scientific_access
+    from spectra_sherpa.app.models.project import Project
+
+    experiment = await _experiment(auth_client)
+
+    async def _verify_owned_fixture(session, user_id, project_id, operation):
+        project = await session.get(Project, project_id)
+        assert project is not None and project.user_id == user_id
+
+    monkeypatch.setattr(scientific_access, "_provider", _verify_owned_fixture)
+    monkeypatch.setattr(experiments.app_config, "site_profile", site_profile)
+
+    async def _stage(*_args, **_kwargs):
+        pytest.fail("Local-only data reached hosted staging")
+
+    monkeypatch.setattr(experiments, "_stage_registered_reference_upload", _stage)
+    response = await auth_client.post(
+        f"/api/v1/experiments/{experiment['id']}/import-registered-reference",
+        data=selection,
+        files={"file": ("synthetic.ts", b"fixture", "application/octet-stream")},
+    )
+    assert response.status_code == 403, response.text
+    assert response.json()["detail"]["code"] == "registered_reference_local_only"
+
+
 async def test_registered_reference_import_accepts_renamed_exact_file_and_deletes_upload_snapshot(
     auth_client: AsyncClient,
     reference_import_fakes: SimpleNamespace,

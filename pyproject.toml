@@ -71,6 +71,7 @@ uvicorn = {version = ">=0.49,<0.55", extras = ["standard"]}
 # 2.1.0 sdist has duplicate normalized extras and fails uv metadata parsing.
 sqlalchemy = ">=2.0.31,<3.0.0,!=2.1.0"
 aiosqlite = ">=0.20,<0.23"
+openpyxl = ">=3.1.5,<4"
 alembic = "^1.13.2"
 # Security floor for Alembic's template dependency (Windows URI traversal).
 mako = ">=1.4.2,<2"
