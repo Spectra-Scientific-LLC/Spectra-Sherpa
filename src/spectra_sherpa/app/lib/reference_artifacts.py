@@ -304,8 +304,15 @@ def _reference_file_accept(media_type: str) -> str:
     return f"{suffix},{media_type}" if media_type == "text/csv" else suffix
 
 
+def native_provider_files_available(site_profile: str | None) -> bool:
+    """Direct provider imports are qualified for local Workbench."""
+    return site_profile not in {"demo", "pro"}
+
+
 def registered_reference_catalog(
     registry: ReferenceArtifactRegistry | None = None,
+    *,
+    site_profile: str | None = None,
 ) -> list[dict[str, Any]]:
     """Project registered authorities into path-free, model-neutral cards."""
 
@@ -327,6 +334,11 @@ def registered_reference_catalog(
     options: list[dict[str, Any]] = []
     for registered_projection in active.projections:
         projection = registered_projection.as_dict()
+        if (
+            not native_provider_files_available(site_profile)
+            and projection["native_reader_contract"] in DIRECT_REFERENCE_CONTRACTS
+        ):
+            continue
         artifact = artifacts[registered_projection.artifact_id]
         analysis = projection["analysis"]
         technical_summary = _registered_reference_technical_summary(projection)
@@ -455,14 +467,14 @@ def builtin_dataset_catalog(path: Path = BUILTIN_DATASET_PROFILES_PATH) -> list[
     return result
 
 
-def model_neutral_dataset_catalog() -> list[dict[str, Any]]:
+def model_neutral_dataset_catalog(*, site_profile: str | None = None) -> list[dict[str, Any]]:
     """Return all governed dataset profiles without coupling any one to a model."""
 
     return [
         *builtin_dataset_catalog(),
         *_distributed_synthetic_dataset_catalog(),
         *_distributed_sklearn_dataset_catalog(),
-        *registered_reference_catalog(),
+        *registered_reference_catalog(site_profile=site_profile),
     ]
 
 

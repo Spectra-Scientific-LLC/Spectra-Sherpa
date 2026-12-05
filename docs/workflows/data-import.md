@@ -95,6 +95,9 @@ honored. No PARAFAC analysis starter is included in 0.6.0.
 - **OES Datasets** — optical-emission process-monitoring data.
 - **Scikit-learn Datasets** — tabular feature-table datasets for non-spectroscopic examples.
 
+The EcoSIS, Dryad, ECOSTRESS, Mendeley Data, Raman Open Database, and Zenodo
+file imports are available in local Workbench.
+
 Select one or more entries, give the dataset a name, and add it to My Dataset.
 
 For synthetic references with native concentration targets, **My Dataset >

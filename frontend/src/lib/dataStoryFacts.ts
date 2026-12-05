@@ -7,7 +7,7 @@ const MAX_FACTS_CHARS = 12_000;
 export const MAX_DATA_STORY_VIEWS = 16;
 const OMIT_FIELD = /^(data|target|recipe|synthetic\.metadata|ground_truth(?:[._].*)?|raw.*|.*(?:_path|Path)|path|.*(?:api_?key|secret|token|password|credential|authorization)|.*_matrix|.*_spectra)$/i;
 const USER_CHOICE_FIELD = /^(?:selection|selected(?:_|$)|active(?:_|$)|current(?:_|$)|preview(?:_|$)|include(?:_|$)|included(?:_|$)|exclude(?:_|$)|excluded(?:_|$)|inclusion(?:_|$)|exclusion(?:_|$)|sample_(?:mask|inclusion|exclusion)(?:_|$)|dataset_view(?:_|$)|data_portfolio(?:_|$)|curation(?:_|$)|user_filter(?:_|$))/i;
-const ROW_FIELDS = /^(?:sample_labels|sample_classes|curation_sample_ids|source_observations|supervision_binding)$/i;
+const ROW_FIELDS = /^(?:properties|sample_table|sample_labels|sample_classes|curation_sample_ids|source_observations|supervision_binding)$/i;
 const isSourceFact = (key: string): boolean =>
   !OMIT_FIELD.test(key) && !USER_CHOICE_FIELD.test(key) && !ROW_FIELDS.test(key);
 

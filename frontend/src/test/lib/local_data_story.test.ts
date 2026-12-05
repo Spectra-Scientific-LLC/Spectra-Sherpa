@@ -42,7 +42,10 @@ describe("local BYO Data Story", () => {
   it("summarizes every parsed sample row without forwarding row-level values", () => {
     const message = localStoryMessage({
       ...source,
-      metadata: { labels: ["S1"], sample_labels: ["S2"], curation_sample_ids: ["S3"] },
+      metadata: {
+        labels: ["S1"], sample_labels: ["S2"], curation_sample_ids: ["S3"],
+        properties: { LeafMeasurement: ["PRIVATE-ROW-VALUE"] },
+      },
       y_axis: { labels: ["S4"], alternate_label_sets: { raw: ["S5"] }, sample_table: {
         block: ["B1", "B1", "B2", "B2"],
         specimen_id: ["S1", "S2", "S3", "S4"],
@@ -54,7 +57,7 @@ describe("local BYO Data Story", () => {
     expect(message).toContain('"distinct":4');
     expect(message).toContain('"mean":2.5');
     expect(message).not.toContain('"sample_table"');
-    for (const token of ["S1", "S2", "S3", "S4", "S5"]) {
+    for (const token of ["S1", "S2", "S3", "S4", "S5", "PRIVATE-ROW-VALUE"]) {
       expect(message).not.toContain(JSON.stringify(token));
     }
   });

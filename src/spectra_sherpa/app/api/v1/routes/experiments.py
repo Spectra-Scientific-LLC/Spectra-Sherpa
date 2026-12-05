@@ -915,8 +915,10 @@ async def import_registered_reference_endpoint(
 
     from spectra_sherpa.app.contracts.demo_policy import issue_trial_reference_grant
     from spectra_sherpa.app.lib.reference_artifacts import (
+        DIRECT_REFERENCE_CONTRACTS,
         ReferenceArtifactRegistryError,
         load_reference_artifact_registry,
+        native_provider_files_available,
     )
     from spectra_sherpa.app.lib.reference_dataset_packages import (
         load_reference_dataset_package_registry,
@@ -986,6 +988,18 @@ async def import_registered_reference_endpoint(
                 ),
             },
         ) from exc
+    if not native_provider_files_available(app_config.site_profile) and any(
+        projection.get("native_reader_contract") in DIRECT_REFERENCE_CONTRACTS for projection in projections
+    ):
+        for upload in files:
+            await upload.close()
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "registered_reference_local_only",
+                "message": "Import this provider file in your local Workbench.",
+            },
+        )
     if len(files) != len(artifacts):
         for upload in files:
             await upload.close()

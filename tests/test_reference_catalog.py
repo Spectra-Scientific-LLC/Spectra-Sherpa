@@ -16,7 +16,10 @@ import numpy as np
 import pytest
 
 from spectra_sherpa.app.lib.eigenvector import DATASET_CATALOG
-from spectra_sherpa.app.lib.reference_artifacts import load_reference_artifact_registry
+from spectra_sherpa.app.lib.reference_artifacts import (
+    DIRECT_REFERENCE_CONTRACTS,
+    load_reference_artifact_registry,
+)
 from spectra_sherpa.app.lib.sklearn_info import SKLEARN_CATALOG, get_sklearn_dataset_info
 from spectra_sherpa.app.lib.synthetic_references import (
     SYNTHETIC_REFERENCE_CATALOG,
@@ -361,14 +364,19 @@ async def test_reference_dataset_catalog_exposes_known_source_filenames():
 
 
 @pytest.mark.anyio
-async def test_demo_reference_catalog_advertises_only_governed_trial_inputs(monkeypatch):
+@pytest.mark.parametrize("site_profile", ["demo", "pro"])
+async def test_hosted_reference_catalog_advertises_only_governed_inputs(monkeypatch, site_profile):
     import spectra_sherpa.app.api.v1.routes.builder as builder
     import spectra_sherpa.app.services.experiments as experiment_services
 
-    monkeypatch.setattr(builder.app_config, "site_profile", "demo")
+    monkeypatch.setattr(builder.app_config, "site_profile", site_profile)
     monkeypatch.setattr(experiment_services, "builtin_lavender_source_files", lambda: ["data/lavender-01.spa"])
     catalog = await builder.list_reference_datasets()
-    expected_names = [projection.projection_id for projection in load_reference_artifact_registry().projections]
+    expected_names = [
+        projection.projection_id
+        for projection in load_reference_artifact_registry().projections
+        if projection.as_dict()["native_reader_contract"] not in DIRECT_REFERENCE_CONTRACTS
+    ]
     assert [entry["name"] for entry in catalog["registered"]] == expected_names
     assert all(not entry["mounted"] for entry in catalog["registered"])
     assert {entry["admission"] for entry in catalog["registered"]} == {"exact_user_acquired_file"}

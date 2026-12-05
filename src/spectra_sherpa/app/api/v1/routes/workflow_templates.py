@@ -28,6 +28,7 @@ from spectra_sherpa.app.api.deps import (
 )
 from spectra_sherpa.app.api.error_details import validation_or_storage_detail
 from spectra_sherpa.app.contracts.scientific_access import require_scientific_access
+from spectra_sherpa.app.core.config import app_config
 from spectra_sherpa.app.lib.data_formats import CANONICAL_FILE_LOAD_EXTENSIONS
 from spectra_sherpa.app.lib.data_roles import normalize_modalities
 from spectra_sherpa.app.lib.dataset_compatibility import (
@@ -2431,7 +2432,7 @@ async def get_reference_compatibility_matrix(
         }
         for template in templates
     ]
-    catalog = model_neutral_dataset_catalog()
+    catalog = model_neutral_dataset_catalog(site_profile=app_config.site_profile)
     from spectra_sherpa.app.services.experiments import builtin_lavender_source_files
 
     if not builtin_lavender_source_files():
@@ -2592,7 +2593,7 @@ def _build_flat_catalog() -> list[dict[str, Any]]:
     from spectra_sherpa.app.lib.sklearn_info import SKLEARN_CATALOG
     from spectra_sherpa.app.lib.synthetic_references import SYNTHETIC_REFERENCE_CATALOG
 
-    flat: list[dict[str, Any]] = [dict(item) for item in registered_reference_catalog()]
+    flat = registered_reference_catalog(site_profile=app_config.site_profile)
 
     for k, v in SYNTHETIC_REFERENCE_CATALOG.items():
         flat.append(
