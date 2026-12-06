@@ -3,8 +3,14 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from openpyxl import Workbook
 
-from spectra_sherpa.io.reference_pilots import read_ethanol_ts, read_howe_uvvis, read_uea_classification_ts
+from spectra_sherpa.io.reference_pilots import (
+    read_congo_red,
+    read_ethanol_ts,
+    read_howe_uvvis,
+    read_uea_classification_ts,
+)
 
 
 def _partition(path: Path, problem: str, codes: str, body: str) -> Path:
@@ -65,3 +71,24 @@ def test_howe_uvvis_keeps_rows_and_aligned_properties_on_complete_axis(tmp_path)
     assert result.sample_axis.sample_table["Bromide"] == [2.0, 3.0]
     assert result.sample_axis.sample_table["Storm"] == ["s1", "s2"]
     assert result.target is None
+
+
+def test_congo_red_reads_only_the_measured_spectra_block(tmp_path):
+    path = tmp_path / "indicator.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "spectrum"
+    sheet.append([None, "pH=1.89", "pH=12.21", None])
+    for wavelength in range(250, 801):
+        sheet.append([wavelength, wavelength / 1000, wavelength / 2000, 999])
+    workbook.create_sheet("Other calculation")
+    workbook.save(path)
+    workbook.close()
+
+    result = read_congo_red(path, "spectrum", (2, 551))
+
+    assert result.shape == (2, 551)
+    assert result.feature_axis.units == "nm"
+    assert result.units == "absorbance"
+    assert result.sample_axis.sample_table["pH"] == [1.89, 12.21]
+    np.testing.assert_array_equal(result.X[1], np.arange(250, 801) / 2000)

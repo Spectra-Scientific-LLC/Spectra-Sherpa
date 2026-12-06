@@ -13,6 +13,7 @@ import numpy as np
 from spectra_sherpa.app.lib.axes import FeatureAxis, SampleAxis, SpectralAxis
 from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset, TargetContext
 
+CONGO_RED_CONTRACT = "spectrasherpa.congo-red-uvvis-xlsx/1"
 HOWE_CSV_CONTRACT = "spectrasherpa.howe-uvvis-csv/1"
 DRYAD_CONTRACT = "spectrasherpa.dryad-avocado-xlsx/1"
 JPL_CONTRACT = "spectrasherpa.jpl-spectral-text/1"
@@ -127,6 +128,36 @@ def read_rod(path: Path, object_name: str, shape: tuple[int, int]) -> SherpaData
         [f"rod:{object_name}"],
         {"excitation_nm": [int(laser[1])]},
         units="arbitrary units",
+    )
+
+
+def read_congo_red(path: Path, sheet: str, shape: tuple[int, int]) -> SherpaDataset:
+    """Select the publisher's measured, pH-labeled spectrum block."""
+    from openpyxl import load_workbook
+
+    n_spectra, n_wavelengths = shape
+    workbook = load_workbook(path, read_only=True, data_only=True, keep_links=False)
+    try:
+        ws = workbook[sheet]
+        if ws.max_row != n_wavelengths + 1 or ws.max_column < n_spectra + 1:
+            raise ValueError("Unexpected Congo Red wavelength table shape")
+        headers, *rows = ws.iter_rows(max_col=n_spectra + 1, values_only=True)
+    finally:
+        workbook.close()
+    labels = list(headers[1:])
+    if any(not isinstance(label, str) or not re.fullmatch(r"pH=[0-9]+\.[0-9]+", label) for label in labels):
+        raise ValueError("Congo Red spectra require the publisher's pH headings")
+    ph = [float(label.removeprefix("pH=")) for label in labels]
+    matrix = np.asarray(rows, dtype=np.float64)
+    wavelengths = matrix[:, 0]
+    if not np.array_equal(wavelengths, np.arange(250, 801)) or not np.isfinite(matrix).all():
+        raise ValueError("Expected complete Congo Red spectra on 250–800 nm")
+    return _source(
+        matrix[:, 1:].T,
+        SpectralAxis(values=wavelengths, title="Wavelength", quantity="wavelength", units="nm"),
+        labels,
+        {"pH": ph},
+        units="absorbance",
     )
 
 
@@ -250,6 +281,7 @@ def _ts_dataset(
 
 
 PILOT_READERS: dict[str, Callable[[Path, str, tuple[int, int]], SherpaDataset]] = {
+    CONGO_RED_CONTRACT: read_congo_red,
     HOWE_CSV_CONTRACT: read_howe_uvvis,
     DRYAD_CONTRACT: read_dryad_bench,
     JPL_CONTRACT: read_jpl_xy,

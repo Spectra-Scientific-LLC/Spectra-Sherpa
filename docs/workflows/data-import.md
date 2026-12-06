@@ -104,6 +104,10 @@ honored. No PARAFAC analysis starter is included in 0.6.0.
   value, and the five channels from 740 through 750 nm are empty. The import
   leaves the concentration fields as source annotations.
   [John Howe, Zenodo](https://zenodo.org/records/19324549).
+- **Congo Red pH series** opens the 20 measured spectra in the `spectrum` sheet
+  of `CRspectrum.xlsx`. It preserves absorbance at 250–800 nm and the source pH
+  values from 1.89 to 12.21. The measurements come from one experimental series.
+  [Satoru Goto, Mendeley Data V2](https://data.mendeley.com/datasets/jp2j9hz6v9/2).
 - **OES Datasets** — optical-emission process-monitoring data.
 - **Scikit-learn Datasets** — tabular feature-table datasets for non-spectroscopic examples.
 

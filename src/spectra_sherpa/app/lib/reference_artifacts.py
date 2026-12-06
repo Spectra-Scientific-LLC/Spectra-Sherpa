@@ -20,6 +20,7 @@ from urllib.parse import urlparse
 
 from spectra_sherpa.app.lib.dataset_compatibility import normalize_analysis_profile
 from spectra_sherpa.io.reference_pilots import (
+    CONGO_RED_CONTRACT,
     DRYAD_CONTRACT,
     HOWE_CSV_CONTRACT,
     JPL_CONTRACT,
@@ -39,7 +40,10 @@ _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ECOSIS_CSV_CONTRACT = "spectrasherpa.ecosis-csv/1"
 _DIRECT_MEDIA = {
     "text/csv": (".csv", (ECOSIS_CSV_CONTRACT, HOWE_CSV_CONTRACT)),
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": (".xlsx", (DRYAD_CONTRACT,)),
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": (
+        ".xlsx",
+        (DRYAD_CONTRACT, CONGO_RED_CONTRACT),
+    ),
     "text/plain": (".txt", (JPL_CONTRACT,)),
     "application/x-bruker-opus": (".0", (OPUS_CONTRACT,)),
     "application/x-raman-open-database": (".rod", (ROD_CONTRACT,)),
@@ -52,7 +56,10 @@ _PROVIDER_ARTIFACTS = {
     "EcoSIS": (("text/csv",), frozenset({"ecosis.org", "www.ecosis.org"})),
     "Dryad": (("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",), frozenset({"datadryad.org"})),
     "NASA JPL ECOSTRESS": (("text/plain",), frozenset({"speclib.jpl.nasa.gov"})),
-    "Mendeley Data": (("application/x-bruker-opus",), frozenset({"data.mendeley.com"})),
+    "Mendeley Data": (
+        ("application/x-bruker-opus", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        frozenset({"data.mendeley.com"}),
+    ),
     "Raman Open Database": (
         ("application/x-raman-open-database",),
         frozenset({"solsa.crystallography.net", "raw.githubusercontent.com"}),
