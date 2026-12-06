@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 import csv
-import io
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-from spectra_sherpa.app.lib.portable_csv import PORTABLE_CSV_PREFIX, portable_csv_envelope_decoded_size
+from spectra_sherpa.app.lib.portable_csv import (
+    MAX_PORTABLE_CSV_ENVELOPE_BYTES,
+    PORTABLE_CSV_PREFIX,
+    portable_csv_envelope_decoded_size,
+)
 from spectra_sherpa.core.prepared_data import CSV_LAYOUTS, csv_layout_settings
-from spectra_sherpa.ingestion_errors import AmbiguousFormatError, UnreadableSpectrumError, UnsupportedFormatVariantError
+from spectra_sherpa.ingestion_errors import (
+    AmbiguousFormatError,
+    ParserLimitError,
+    UnreadableSpectrumError,
+    UnsupportedFormatVariantError,
+)
 from spectra_sherpa.io.base import BoundedSource
 from spectra_sherpa.io.formats._helpers import dataset_asset, ingestion_result
 from spectra_sherpa.io.formats._text_limits import require_csv_working_set
@@ -88,72 +96,59 @@ class CsvPlugin:
         structural_layout, decimal = csv_layout_settings(csv_layout)
         parser_layout = None if structural_layout == "auto" else structural_layout
         try:
-            # Reject on source size before allocating decoded text.  A second
-            # check charges every discovered cell before pandas materializes
-            # its dataframe.
             require_csv_working_set(
                 source_bytes=source.size_bytes,
                 cell_count=0,
                 limits=limits,
                 format_id=self.format_id,
+                streaming_snapshot=True,
             )
-            text = source.read_all(format_id=self.format_id).decode("utf-8-sig")
-            first_line, separator, tabular_text = text.partition("\n")
-            is_portable = first_line.startswith(PORTABLE_CSV_PREFIX)
-            if is_portable:
-                if not separator:
-                    raise ValueError("portable CSV metadata envelope has no tabular body")
-                source.require_metadata_bytes(
-                    portable_csv_envelope_decoded_size(first_line),
-                    format_id=self.format_id,
-                )
-                sample = tabular_text[: min(len(tabular_text), 8192)]
-            else:
-                tabular_text = text
-                sample = text[: min(len(text), 8192)]
-            detected = (
-                _text_table_delimiter(sample, decimal=decimal)
-                if source.extension in {".tsv", *_GENERIC_TEXT_EXTENSIONS} and not is_portable
-                else None
-            )
-            if detected is not None:
-                delimiter = detected
-            else:
-                try:
-                    dialect = csv.Sniffer().sniff(sample, delimiters=";\t" if decimal == "," else ",;\t")
-                    delimiter = dialect.delimiter
-                except csv.Error:
-                    delimiter = ";" if decimal == "," else ","
-            if delimiter == _WHITESPACE:
-                # Runs of spaces or tabs separate fields; the shared parser
-                # reads tab-delimited text, so present it that way.
-                tabular_text = "\n".join("\t".join(line.split()) for line in tabular_text.splitlines()) + "\n"
-                delimiter = "\t"
-            cell_count = 0
-            # The portable metadata envelope is one intentionally long line.
-            # It is bounded above as metadata and decoded by its dedicated
-            # parser; do not feed it through csv.reader's unrelated field-size
-            # ceiling before the portable loader can inspect it.
-            for row in csv.reader(io.StringIO(tabular_text), delimiter=delimiter):
-                cell_count += len(row)
-                source.require_elements(cell_count, format_id=self.format_id)
-            require_csv_working_set(
-                source_bytes=source.size_bytes,
-                cell_count=cell_count,
-                limits=limits,
-                format_id=self.format_id,
-            )
-        except UnicodeDecodeError as exc:
-            raise UnreadableSpectrumError(format_id=self.format_id, detail="CSV is not UTF-8 text") from exc
-        try:
             from spectra_sherpa.app.lib.io import parse_csv_snapshot_as_sherpa
 
             with tempfile.TemporaryDirectory(prefix="sherpa-text-table-") as scratch:
                 parse_path = source.snapshot_path
-                if tabular_text is not text and not is_portable:
-                    # Whitespace-normalized copy; keeps the source file name.
-                    parse_path = Path(scratch) / source.path.name
-                    parse_path.write_text(tabular_text, encoding="utf-8")
+                with parse_path.open(encoding="utf-8-sig", newline="") as stream:
+                    sample = stream.read(8192)
+                    stream.seek(0)
+                    is_portable = sample.startswith(PORTABLE_CSV_PREFIX)
+                    if is_portable:
+                        max_metadata = min(limits.max_metadata_bytes, MAX_PORTABLE_CSV_ENVELOPE_BYTES)
+                        line_limit = len(PORTABLE_CSV_PREFIX) + 4 * ((max_metadata + 2) // 3) + 2
+                        first_line = stream.readline(line_limit + 1)
+                        source.require_metadata_bytes(
+                            portable_csv_envelope_decoded_size(first_line),
+                            format_id=self.format_id,
+                        )
+                        if len(first_line) > line_limit or not first_line.endswith(("\n", "\r")):
+                            raise ValueError("portable CSV metadata envelope has no bounded tabular body")
+                        body_offset = stream.tell()
+                        sample = stream.read(8192)
+                        stream.seek(body_offset)
+                    delimiter = _csv_delimiter(sample, source.extension, is_portable=is_portable, decimal=decimal)
+                    cell_count = 0
+                    if delimiter == _WHITESPACE:
+                        # The shared parser reads tab-delimited fields. Stream
+                        # the normalization to a separate, immutable parse input.
+                        parse_path = Path(scratch) / source.path.name
+                        with parse_path.open("w", encoding="utf-8", newline="") as normalized:
+                            for line in stream:
+                                fields = line.split()
+                                cell_count += len(fields)
+                                source.require_elements(cell_count, format_id=self.format_id)
+                                normalized.write("\t".join(fields) + "\n")
+                        delimiter = "\t"
+                    else:
+                        cell_count = _count_csv_cells(csv.reader(stream, delimiter=delimiter), source)
+
+                require_csv_working_set(
+                    source_bytes=source.size_bytes,
+                    cell_count=cell_count,
+                    limits=limits,
+                    format_id=self.format_id,
+                    # Portable CSV materializes a text frame to reconcile its
+                    # typed envelope, so retain its existing admission estimate.
+                    streaming_snapshot=not is_portable,
+                )
                 dataset = parse_csv_snapshot_as_sherpa(
                     parse_path,
                     delimiter=delimiter,
@@ -166,8 +161,12 @@ class CsvPlugin:
             dataset.set_extra("csv.profile", csv_layout or "auto")
             dataset.set_extra("csv.delimiter", delimiter)
             dataset.set_extra("csv.decimal", decimal)
+        except UnicodeDecodeError as exc:
+            raise UnreadableSpectrumError(format_id=self.format_id, detail="CSV is not UTF-8 text") from exc
         except Exception as exc:
-            if isinstance(exc, (AmbiguousFormatError, UnreadableSpectrumError, UnsupportedFormatVariantError)):
+            if isinstance(
+                exc, (AmbiguousFormatError, ParserLimitError, UnreadableSpectrumError, UnsupportedFormatVariantError)
+            ):
                 raise
             raise UnreadableSpectrumError(format_id=self.format_id, detail=source.exception_detail(exc)) from exc
         source.require_elements(int(dataset.X.size), format_id=self.format_id)
@@ -184,6 +183,25 @@ class CsvPlugin:
 
 _GENERIC_TEXT_EXTENSIONS = frozenset({".txt", ".dat"})
 _WHITESPACE = "whitespace"
+
+
+def _count_csv_cells(rows: Iterable[list[str]], source: BoundedSource) -> int:
+    count = 0
+    for row in rows:
+        count += len(row)
+        source.require_elements(count, format_id="csv")
+    return count
+
+
+def _csv_delimiter(sample: str, extension: str, *, is_portable: bool, decimal: str) -> str:
+    if extension in {".tsv", *_GENERIC_TEXT_EXTENSIONS} and not is_portable:
+        detected = _text_table_delimiter(sample, decimal=decimal)
+        if detected is not None:
+            return detected
+    try:
+        return csv.Sniffer().sniff(sample, delimiters=";\t" if decimal == "," else ",;\t").delimiter
+    except csv.Error:
+        return ";" if decimal == "," else ","
 
 
 def _text_table_delimiter(text: str, *, decimal: str = ".") -> str | None:

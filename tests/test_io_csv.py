@@ -723,3 +723,30 @@ def test_filter_samples_node_is_available_in_data_sources_category():
     field_param = next(param for param in FilterSamplesNode.metadata.parameters if param.name == "field")
     assert {"label": "Intensity", "value": "intensity"} in field_param.options
     assert {"label": "Source Inclusion", "value": "source_inclusion"} in field_param.options
+
+
+def test_spectral_csv_retains_blank_properties_and_repeated_source_labels(tmp_path):
+    path = tmp_path / "replicates.csv"
+    path.write_text(
+        "SampleID,Reference,Site,sample_meta.Replicate,350,351\n"
+        "plant-1,2.5,North,1,0.1,0.2\n"
+        "plant-1,,,,0.3,0.4\n"
+        "plant-2,3.5,South,2,0.5,0.6\n",
+        encoding="utf-8",
+    )
+    dataset = load_csv_as_sherpa(path)
+    member = CollectionMember(dataset=dataset, file_name=path.name, size_bytes=path.stat().st_size, sha256="a" * 64)
+
+    reopened = assemble_collection([member], title="Replicate spectra")
+
+    np.testing.assert_array_equal(reopened.X, [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]])
+    np.testing.assert_array_equal(reopened.feature_axis.values, [350, 351])
+    assert reopened.get_extra("properties") == {
+        "SampleID": ["plant-1", "plant-1", "plant-2"],
+        "Reference": [2.5, None, 3.5],
+        "Site": ["North", None, "South"],
+    }
+    assert reopened.sample_axis.sample_table["Replicate"] == [1.0, None, 2.0]
+    source_observations = reopened.get_extra("source_observations")
+    assert [row["source_row"] for row in source_observations] == [0, 1, 2]
+    assert len({row["sample_id"] for row in source_observations}) == 3
