@@ -92,6 +92,18 @@ honored. No PARAFAC analysis starter is included in 0.6.0.
 - **B7 and B10 (FTIR/mid-IR)** preserves the sample and reference channels from 29 qualified Bruker OPUS recordings. Source by Abdull Manap, Baharim and Shamsudin (2024). [Mendeley Data V1](https://data.mendeley.com/datasets/d7sx7bf2hk/1).
 - **K-cymrite (Raman)** contains the original ROD 1000679 spectrum at 488 nm excitation. Source by Kanzaki, Xue, Amalberti and Zhang. [Raman Open Database record](https://solsa.crystallography.net/rod/1000679.html). [Original ROD file preserved by FAIRmat](https://raw.githubusercontent.com/FAIRmat-NFDI/pynxtools-raman/d43a0f3e7bc6d57c4f0ecd731baff42bb246d0be/examples/database/rod/rod_file_1000679.rod).
 - **EthanolLevel** uses the two original `.ts` files with four class labels, the publisher's TRAIN/TEST partitions and an indexed feature axis. Select both views, bind `source_partition` under Groups, and use Group Holdout with `TEST` as the held-out group. [Zenodo archive](https://zenodo.org/records/11190985).
+- **Beef, Meat, and Wine (UCR)** each use two original `.ts` files. For each
+  dataset, select both publisher partitions and keep `source_partition` for
+  evaluation. The files supply class codes and ordered channels, with no
+  physical wavelength or wavenumber coordinates. Beef retains all five class
+  codes present in both files.
+  [Beef](https://zenodo.org/records/11185190) · [Meat](https://zenodo.org/records/11197742) · [Wine](https://zenodo.org/records/11198391).
+- **UV/Vis chemical mixtures** opens the original `Chemcial_Data_for_PLS.csv`.
+  The preview keeps all 846 observations and the nine source fields. It shows
+  the complete 202.5–737.5 nm absorbance range. The 200 nm channel has one missing
+  value, and the five channels from 740 through 750 nm are empty. The import
+  leaves the concentration fields as source annotations.
+  [John Howe, Zenodo](https://zenodo.org/records/19324549).
 - **OES Datasets** — optical-emission process-monitoring data.
 - **Scikit-learn Datasets** — tabular feature-table datasets for non-spectroscopic examples.
 
