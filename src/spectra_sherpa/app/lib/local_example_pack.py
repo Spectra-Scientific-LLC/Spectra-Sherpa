@@ -63,8 +63,8 @@ def _pack_root() -> Path | None:
 
 
 def prepared_examples() -> list[PreparedExample]:
-    root = _pack_root()
-    manifest = root / "examples.json" if root else None
+    pack_root = _pack_root()
+    manifest = pack_root / "examples.json" if pack_root else None
     if manifest is None or not manifest.is_file():
         return []
     if manifest.stat().st_size > 512_000:
@@ -84,7 +84,7 @@ def prepared_examples() -> list[PreparedExample]:
         names = {file.name for file in row.files}
         if len(names) != len(row.files):
             raise ValueError(f"Duplicate file names for local example {row.id}")
-        if any((root / name).resolve().parent != root or not (root / name).is_file() for name in names):
+        if any((pack_root / name).resolve().parent != pack_root or not (pack_root / name).is_file() for name in names):
             raise ValueError(f"File missing or outside the local example pack for {row.id}")
     return rows
 
@@ -94,13 +94,13 @@ def is_prepared_example(name: str | None) -> bool:
 
 
 def example_files(name: str) -> list[tuple[str, Path, str]]:
-    root = _pack_root()
-    if root is None:
+    pack_root = _pack_root()
+    if pack_root is None:
         raise ValueError("Local example pack is unavailable")
     example = next((row for row in prepared_examples() if row.id == name), None)
     if example is None:
         raise ValueError(f"Unknown prepared example: {name}")
-    return [(file.name, (root / file.name).resolve(), file.sha256) for file in example.files]
+    return [(file.name, (pack_root / file.name).resolve(), file.sha256) for file in example.files]
 
 
 def prepared_example_view(name: str, member: int = 1):
