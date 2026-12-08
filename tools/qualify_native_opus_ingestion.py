@@ -30,8 +30,8 @@ from spectra_sherpa.io import registry as ingestion_registry
 
 SCHEMA_VERSION = "spectrasherpa-native-opus-qualification/1"
 CONFORMANCE_SCHEMA = "spectrasherpa-native-opus-conformance/3"
-CHECKED_REPORT_SHA256 = "ff39c99bd962a1c308d6a32484bdd9b4d302e4ee6d5cefc7b01289fda048b3b4"
-QUALIFIED_IMPLEMENTATION_COMMIT = "02feaceadc5187fff14a069d49b727de422ba421"
+CHECKED_REPORT_SHA256 = "f4dac219d1fb49faf34d9ec0dd87ca331d92e903f21b0de8961fc64ec12fe9a2"
+QUALIFIED_IMPLEMENTATION_COMMIT = "1cac5f4e50453bd963be32b74a70a7faed560b28"
 QUALIFIED_RUNTIME_SHA256 = "9726eac1b7b82e93cbfa16316edf1346dcc49addd58c8a9a2ac8f93ea1ab6061"
 CHUNK_BYTES = 1024 * 1024
 MAX_SOURCE_BYTES = 64 * 1024 * 1024
