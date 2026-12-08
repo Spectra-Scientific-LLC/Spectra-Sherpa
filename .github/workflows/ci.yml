@@ -131,12 +131,26 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-          # Cache downloads only, not installed project or venv state.
-          cache: pip
-          cache-dependency-path: poetry.lock
 
       - name: Install Poetry
         run: pip install poetry
+
+      # Cache Poetry's downloads only: its package cache and artifacts, never
+      # the virtualenvs it keeps under the same cache directory or the
+      # installed project. Installation commands are unchanged.
+      - name: Locate Poetry download cache
+        id: poetry_cache
+        run: echo "dir=$(poetry config cache-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Poetry downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.poetry_cache.outputs.dir }}/cache
+            ${{ steps.poetry_cache.outputs.dir }}/artifacts
+          key: poetry-downloads-${{ runner.os }}-${{ matrix.install_profile }}-${{ hashFiles('poetry.lock') }}
+          restore-keys: |
+            poetry-downloads-${{ runner.os }}-${{ matrix.install_profile }}-
 
       - name: Install dependencies
         run: |

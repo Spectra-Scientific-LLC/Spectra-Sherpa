@@ -312,7 +312,6 @@ def test_backend_timing_pipeline_preserves_failure_and_stderr(tmp_path, workflow
         assert "stdout-proof" in result.stdout and "stderr-proof" in result.stdout
 
 
-
 def test_backend_shard_filters_are_complementary_and_fail_closed(tmp_path, workflow_bash):
     import shlex
 
@@ -345,6 +344,25 @@ def test_backend_shard_filters_are_complementary_and_fail_closed(tmp_path, workf
     assert other[-1] == "not " + selected[-1]
     assert "test_publication" in selected[-1]
     assert execute("unknown").returncode != 0
+
+
+def test_backend_download_cache_never_holds_installed_state():
+    steps = {step.get("name"): step for step in workflow("ci")["jobs"]["backend"]["steps"]}
+    setup = next(step for step in steps.values() if str(step.get("uses", "")).startswith("actions/setup-python"))
+    assert "cache" not in setup.get("with", {})
+    names = list(steps)
+    assert names.index("Install Poetry") < names.index("Locate Poetry download cache")
+    assert names.index("Cache Poetry downloads") < names.index("Install dependencies")
+    cache = steps["Cache Poetry downloads"]
+    assert cache["uses"].startswith("actions/cache@")
+    paths = cache["with"]["path"].splitlines()
+    assert paths == [
+        "${{ steps.poetry_cache.outputs.dir }}/cache",
+        "${{ steps.poetry_cache.outputs.dir }}/artifacts",
+    ]
+    assert "hashFiles('poetry.lock')" in cache["with"]["key"]
+    assert "${{ matrix.install_profile }}" in cache["with"]["key"]
+    assert "virtualenvs" not in cache["with"]["path"] and ".venv" not in cache["with"]["path"]
 
 
 @pytest.mark.parametrize("outcome", ["success", "failure", "skipped"])
