@@ -31,6 +31,12 @@ from spectra_sherpa.app.lib.sherpa_dataset import (
     _slice_observation_axis,
 )
 from spectra_sherpa.app.services.dag.transport import reject_spectrochempy_transport
+from spectra_sherpa.core.scientific_output_limits import (
+    DEFAULT_RETAINED_OUTPUT_BYTES,
+    DEFAULT_RETAINED_OUTPUT_VALUES,
+    RETAINED_OUTPUT_MAX_BYTES,
+    RETAINED_OUTPUT_MAX_VALUES,
+)
 
 # Scientist-facing workflow responses are previews, not bulk array transport.
 # Full typed values remain available through the registered dataset handle.
@@ -680,10 +686,13 @@ def admit_retained_value(value: Any, *, max_values: int = 500_000, max_bytes: in
     visit(value)
 
 
-def _retained_dataset_projection(dataset: SherpaDataset) -> Dict[str, Any]:
-    from spectra_sherpa.app.core.config import settings
-
-    admit_retained_value(dataset, max_values=settings.run_output_max_values, max_bytes=settings.run_output_max_bytes)
+def _retained_dataset_projection(dataset: SherpaDataset, limits: tuple[int, int]) -> Dict[str, Any]:
+    max_values, max_bytes = limits
+    admit_retained_value(
+        dataset,
+        max_values=min(max_values, RETAINED_OUTPUT_MAX_VALUES),
+        max_bytes=min(max_bytes, RETAINED_OUTPUT_MAX_BYTES),
+    )
     result = dataset.to_dict(include_extra=True)
     result["scientific_projection"] = dataset.scientific_projection(include_data=False, include_sample_table=False)
     result["manifest"] = dataset.manifest.model_dump(mode="json")
@@ -715,10 +724,11 @@ def _serialize_sherpa_dataset(
     owner_user_id: int | None = None,
     dataset_register: Callable[[SherpaDataset, int | None], object] | None = None,
     retain_full: bool = False,
+    retained_limits: tuple[int, int] = (DEFAULT_RETAINED_OUTPUT_VALUES, DEFAULT_RETAINED_OUTPUT_BYTES),
 ) -> Dict[str, Any]:
     """Serialize SherpaDataset to API-compatible JSON format."""
     if retain_full:
-        result = _retained_dataset_projection(dataset)
+        result = _retained_dataset_projection(dataset, retained_limits)
         is_bounded_preview, registered_handle, registration_unavailable_reason = False, None, None
     else:
         result, is_bounded_preview, registered_handle, registration_unavailable_reason = _project_dataset_for_api(
@@ -862,6 +872,7 @@ def serialize_for_api(
     owner_user_id: int | None = None,
     dataset_register: Callable[[SherpaDataset, int | None], object] | None = None,
     retain_full: bool = False,
+    retained_limits: tuple[int, int] = (DEFAULT_RETAINED_OUTPUT_VALUES, DEFAULT_RETAINED_OUTPUT_BYTES),
 ) -> Dict[str, Any]:
     """
     Serialize dataset to API-compatible JSON format.
@@ -872,6 +883,7 @@ def serialize_for_api(
     Args:
         dataset: Canonical SherpaDataset
         sanitize_paths: If True, strip file paths to basenames
+        retained_limits: Configured value and byte limits for a retained dataset
 
     Returns:
         Dict ready for JSON response
@@ -886,6 +898,7 @@ def serialize_for_api(
             owner_user_id=owner_user_id,
             dataset_register=dataset_register,
             retain_full=retain_full,
+            retained_limits=retained_limits,
         )
 
     raise TypeError(f"serialize_for_api requires SherpaDataset, received {type(dataset).__name__}")

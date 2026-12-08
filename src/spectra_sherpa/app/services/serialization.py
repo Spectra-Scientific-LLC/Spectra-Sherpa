@@ -43,6 +43,7 @@ def _serialize_dataset(
         owner_user_id=owner_user_id,
         dataset_register=lambda value, owner: _register_application_dataset(value, owner, project_id=project_id),
         retain_full=retain_full,
+        retained_limits=(settings.run_output_max_values, settings.run_output_max_bytes),
     )
 
 
