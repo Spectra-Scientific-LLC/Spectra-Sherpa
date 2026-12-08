@@ -97,6 +97,13 @@ random, sequential, and stratified train/test splitting keeps every group
 wholly in training or testing. X-space methods that cannot honor group
 boundaries refuse rather than silently reverting to row-level splitting.
 
+An original-source holdout uses the assignment retained with the prepared
+dataset. The held-out labels identify the source population being evaluated.
+Generalization to unseen labs, lots or acquisition dates requires evidence
+at that unit. For a template launch with one fitted PLS node, an explicit
+`pls_components` uses a fixed count and skips automatic component tuning.
+Choose the count before inspecting the held-out results.
+
 ## Applying Saved Models
 
 When applying a saved model, confirm that the new spectra match the training contract: preprocessing, spectral axis, feature count, units, and target context. A model can produce numbers for incompatible spectra if the data shape matches but the scientific contract does not.

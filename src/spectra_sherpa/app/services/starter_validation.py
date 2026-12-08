@@ -125,13 +125,8 @@ async def preview_starter_validation(
     """Check source-bound supervised populations before starter persistence."""
     by_id = {str(node["node_id"]): node for node in nodes}
     classifiers = [node for node in nodes if str(node["node_type"]).startswith("classification.")]
-    automatic_pls = [
-        node
-        for node in nodes
-        if node["node_type"] == "model.fitted_pls"
-        and node.get("parameters", {}).get("component_fit_mode") == "one_standard_error"
-    ]
-    if not classifiers and not automatic_pls:
+    pls_models = [node for node in nodes if node["node_type"] == "model.fitted_pls"]
+    if not classifiers and not pls_models:
         return {"status": "not_checked", "reason": "No supervised population preflight requested."}
     missing = object()
     resolved: dict[str, Any] = {}
@@ -196,10 +191,14 @@ async def preview_starter_validation(
             p = TrainTestSplitNode.metadata.canonicalize_parameters(node.get("parameters", {}))
             ds, matrix, labels, context, source_indices = prepare_split_source(source, None)
             if context is None or context.target_type not in (
-                {"categorical", "continuous"} if automatic_pls else {"categorical"}
+                {"categorical", "continuous"} if pls_models else {"categorical"}
             ):
                 continue
-            groups = bind_split_groups(ds, use_source_assignment=p["split_method"] == "group_holdout")
+            groups = bind_split_groups(
+                ds,
+                use_source_assignment=p["split_method"] == "group_holdout",
+                require_source_assignment=p["validation_goal"] == "source_assignment",
+            )
             require_independent_classification_groups(
                 ds, groups, context, split_method=p["split_method"], validation_goal=p["validation_goal"]
             )
@@ -226,17 +225,25 @@ async def preview_starter_validation(
             "training_count": int(plan.train_indices.size),
             "held_out_count": int(plan.test_indices.size),
         }
-        direct_automatic = [
+        direct_pls = [
             by_id[str(edge["to_node_id"])]
             for edge in edges
             if edge["from_node_id"] == node_id
             and edge.get("from_output") == "X_train"
-            and by_id.get(str(edge["to_node_id"])) in automatic_pls
+            and by_id.get(str(edge["to_node_id"])) in pls_models
         ]
-        for model in direct_automatic:
+        for model in direct_pls:
             from spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node import FittedPLSV2Node
 
             parameters = FittedPLSV2Node.metadata.canonicalize_parameters(model.get("parameters", {}))
+            if parameters["component_fit_mode"] == "manual":
+                if parameters["n_components"] > min(plan.train_indices.size - 1, matrix.shape[1]):
+                    return {
+                        "status": "refused",
+                        "reason": "Fixed PLS latent-variable count exceeds the training dimensions.",
+                    }
+                item["component_cv"] = {"status": "not_requested"}
+                continue
             if labels is None or (labels.ndim > 1 and labels.shape[1] != 1):
                 return {"status": "refused", "reason": "Automatic PLS selection requires one continuous response."}
             try:

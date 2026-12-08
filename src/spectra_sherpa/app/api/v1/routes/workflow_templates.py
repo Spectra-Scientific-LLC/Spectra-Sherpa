@@ -1232,10 +1232,7 @@ async def _starter_validation_preview(nodes, edges, sources, bindings, *, bounde
         return {"status": "not_checked", "reason": "No held-out split requested."}
     supervised_preview = any(
         str(node["node_type"]).startswith("classification.")
-        or (
-            node["node_type"] == "model.fitted_pls"
-            and node.get("parameters", {}).get("component_fit_mode") == "one_standard_error"
-        )
+        or node["node_type"] == "model.fitted_pls"
         for node in nodes
     )
     if not supervised_preview:
@@ -1734,14 +1731,22 @@ def _source_assignment_profile(dataset: Any) -> dict[str, Any]:
     table = dataset.sample_axis.sample_table if dataset.sample_axis is not None else None
     if not isinstance(column, str) or not isinstance(table, dict) or column not in table:
         return {}
-    values = [str(value).strip() for value in table[column]]
-    if len(values) != dataset.n_samples or any(not value for value in values):
+    raw = table[column]
+    if len(raw) != dataset.n_samples:
+        return {}
+    mask = getattr(dataset.sample_axis, "include_mask", None)
+    values = [
+        str(value).strip() if value is not None else ""
+        for index, value in enumerate(raw)
+        if mask is None or mask[index]
+    ]
+    if any(not value for value in values):
         return {}
     labels = {value.casefold(): value for value in values}
     if len(labels) != 2:
         return {}
     training = next((labels[key] for key in ("training", "train", "calibration") if key in labels), None)
-    validation = next((labels[key] for key in ("validation", "test", "holdout") if key in labels), None)
+    validation = next((labels[key] for key in ("validation", "test", "holdout", "prediction") if key in labels), None)
     if not training or not validation:
         return {}
     return {"source_assignment": {"column": column, "training_label": training, "validation_label": validation}}
@@ -1859,10 +1864,26 @@ def _adapt_starter_to_source_assignment(
                 **node.get("parameters", {}),
                 "split_method": "group_holdout",
                 "held_out_groups": [assignment["validation_label"]],
+                "validation_goal": "source_assignment",
             }
-            node["label"] = "Source Training/Validation Split"
+            node["label"] = "Original Source Holdout"
             continue
         pending.extend(outgoing.get(node_id, ()))
+
+
+def _set_starter_pls_components(nodes: list[dict[str, Any]], components: int | None) -> bool:
+    """Apply a scientist's fixed count before validation, without changing other learners."""
+    if components is None:
+        return False
+    pls_nodes = [node for node in nodes if node["node_type"] == "model.fitted_pls"]
+    if len(pls_nodes) != 1:
+        return False
+    pls_nodes[0]["parameters"] = {
+        **pls_nodes[0].get("parameters", {}),
+        "component_fit_mode": "manual",
+        "n_components": components,
+    }
+    return True
 
 
 def _adapt_starter_cross_block_holdout(nodes: list[dict[str, Any]], held_out_groups: list[str]) -> None:
@@ -2152,6 +2173,7 @@ class BindingCompatibilityPreviewRequest(BaseModel):
     use_saved_analysis_selection: bool = False
     validation_goal: Literal["unseen_specimens", "known_specimen_cross_block"] = "unseen_specimens"
     held_out_groups: list[str] = Field(default_factory=list)
+    pls_components: int | None = Field(default=None, ge=1, strict=True, description="Fixed PLS latent-variable count.")
 
 
 @router.post("/binding-compatibility-preview")
@@ -2245,6 +2267,7 @@ async def preview_bound_source_compatibility(
             )
             if payload.validation_goal == "known_specimen_cross_block":
                 _adapt_starter_cross_block_holdout(nodes, payload.held_out_groups)
+            _set_starter_pls_components(nodes, payload.pls_components)
             preview = await _starter_validation_preview(
                 nodes, edges, {source_ids[0]: admitted_datasets[0]}, {source_ids[0]: binding}
             )
@@ -2349,6 +2372,7 @@ class InstantiateTemplateRequest(BaseModel):
     )
     validation_goal: Literal["unseen_specimens", "known_specimen_cross_block"] = "unseen_specimens"
     held_out_groups: list[str] = Field(default_factory=list, max_length=20)
+    pls_components: int | None = Field(default=None, ge=1, strict=True, description="Fixed PLS latent-variable count.")
 
 
 def _draft_bindings_for_request(payload: InstantiateTemplateRequest) -> dict[str, DataBindingSpec]:
@@ -2808,6 +2832,8 @@ async def _prepare_template_bindings(
     injected_targets: set[str] = set()
 
     _require_cross_block_starter(payload, nodes_data)
+    if payload.pls_components is not None and not _set_starter_pls_components(nodes_data, payload.pls_components):
+        raise HTTPException(status_code=400, detail="A fixed PLS count requires a template with one fitted PLS node")
 
     for binding_key, binding_spec in bindings_to_apply.items():
         node_id = _resolve_binding_node_id(template, binding_key)
@@ -3157,7 +3183,9 @@ async def _instantiate_template(
             user_id=user_id,
         )
 
-        if canonical_project is not None:
+        # A draft has no dataset. An explicit fixed fit is a scientist workflow
+        # and must not launch the companion's independent tuning contract.
+        if canonical_project is not None and payload.launch_mode != "draft" and payload.pls_components is None:
             if payload.project_id is None:  # Defensive: the closed contract rejects this above.
                 raise HTTPException(status_code=400, detail="Canonical starter project is missing a project")
             await _persist_managed_candidate(

@@ -45,7 +45,7 @@ def independence_violations(
     def violation(code: str, message: str, field: str | None = None) -> tuple[IndependenceViolation, ...]:
         return (IndependenceViolation(code, field, message),)
 
-    if validation_goal not in {"unseen_specimens", "known_specimen_cross_block"}:
+    if validation_goal not in {"unseen_specimens", "known_specimen_cross_block", "source_assignment"}:
         return violation("unknown_goal", "Unknown supervised validation goal")
     if validation_goal == "known_specimen_cross_block" and split_method != "group_holdout":
         return violation("cross_block_method", "Cross-block repeatability requires an explicitly named group holdout")

@@ -1509,6 +1509,19 @@
             "title": "Held Out Groups",
             "type": "array"
           },
+          "pls_components": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fixed PLS latent-variable count.",
+            "title": "Pls Components"
+          },
           "project_id": {
             "minimum": 1.0,
             "title": "Project Id",
@@ -6542,6 +6555,19 @@
             ],
             "title": "Launch Mode",
             "type": "string"
+          },
+          "pls_components": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fixed PLS latent-variable count.",
+            "title": "Pls Components"
           },
           "project_id": {
             "anyOf": [

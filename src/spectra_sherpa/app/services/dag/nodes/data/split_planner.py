@@ -178,7 +178,9 @@ def _ordered_groups(groups: np.ndarray) -> tuple[object, ...]:
     return tuple(values)
 
 
-def bind_split_groups(X_source: object, *, use_source_assignment: bool = False) -> np.ndarray | None:
+def bind_split_groups(
+    X_source: object, *, use_source_assignment: bool = False, require_source_assignment: bool = False
+) -> np.ndarray | None:
     """Re-admit an attached group or an explicitly selected CSV assignment.
 
     An ordinary metadata column is never silently used for a split. CSV
@@ -187,13 +189,16 @@ def bind_split_groups(X_source: object, *, use_source_assignment: bool = False) 
     """
 
     dataset = coerce_to_sherpa(X_source, input_name="X", allow_array=True)
-    supervision = admit_attached_sample_table_supervision(dataset)
-    if supervision is not None:
-        return supervision.groups
-    if not use_source_assignment:
-        return None
+    if not require_source_assignment:
+        supervision = admit_attached_sample_table_supervision(dataset)
+        if supervision is not None:
+            return supervision.groups
+        if not use_source_assignment:
+            return None
     assignment_column = dataset.meta.get("csv.assignment_column")
     if not isinstance(assignment_column, str) or not assignment_column:
+        if require_source_assignment:
+            raise ValueError("Original source holdout requires a retained assignment column")
         return None
     axis = dataset.sample_axis
     table = axis.sample_table if axis is not None else None
@@ -946,6 +951,7 @@ def materialize_split_outputs(
     target_context: TargetContext | None = None,
     groups: object | None = None,
     source_indices: np.ndarray | None = None,
+    validation_goal: str | None = None,
 ) -> dict[str, object]:
     """Materialize one planned partition without reimplementing its science."""
 
@@ -1025,11 +1031,10 @@ def materialize_split_outputs(
                     }
 
     provenance = plan.as_dict()
-    provenance["split"] = "train"
-    add_processing_step(X_train, "data.train_test_split", provenance, node_id=node_id)
-    provenance = plan.as_dict()
-    provenance["split"] = "test"
-    add_processing_step(X_test, "data.train_test_split", provenance, node_id=node_id)
+    if validation_goal == "source_assignment":
+        provenance["validation_goal"] = validation_goal
+    add_processing_step(X_train, "data.train_test_split", {**provenance, "split": "train"}, node_id=node_id)
+    add_processing_step(X_test, "data.train_test_split", {**provenance, "split": "test"}, node_id=node_id)
 
     outputs: dict[str, object] = {
         "X_train": X_train,
