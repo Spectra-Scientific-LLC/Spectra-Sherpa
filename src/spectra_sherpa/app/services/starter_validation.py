@@ -10,6 +10,7 @@ import asyncio
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from spectra_sherpa.app.lib.workflow_population import source_population_outputs
 from spectra_sherpa.app.services.dag.io_contracts import resolve_target_names
@@ -115,6 +116,49 @@ def starter_classification_population_refusal(
     return None
 
 
+async def _plan_starter_split(source: Any, node: dict[str, Any], *, has_pls: bool):
+    """Plan the scored population using the same inclusions and groups as execution."""
+    p = TrainTestSplitNode.metadata.canonicalize_parameters(node.get("parameters", {}))
+    ds, matrix, labels, context, source_indices = prepare_split_source(source, None)
+    prediction_holdout = p["validation_goal"] == "source_assignment" and any(
+        str(group).casefold() == "prediction" for group in p["held_out_groups"]
+    )
+    if prediction_holdout and (labels is None or context is None):
+        raise ValueError("The source prediction partition needs reference values for held-out evaluation")
+    if context is None or context.target_type not in ({"categorical", "continuous"} if has_pls else {"categorical"}):
+        return None
+    groups = bind_split_groups(
+        ds,
+        use_source_assignment=p["split_method"] == "group_holdout",
+        require_source_assignment=p["validation_goal"] == "source_assignment",
+    )
+    require_independent_classification_groups(
+        ds, groups, context, split_method=p["split_method"], validation_goal=p["validation_goal"]
+    )
+    if prediction_holdout and labels is not None:
+        references = labels[np.isin(groups, p["held_out_groups"])]
+        complete = not np.any(pd.isna(references))
+        if context.target_type == "continuous":
+            complete = complete and np.isfinite(np.asarray(references, dtype=float)).all()
+        if not complete:
+            raise ValueError("The source prediction partition needs reference values for every held-out row")
+    plan = await asyncio.to_thread(
+        plan_train_test_split,
+        matrix,
+        labels,
+        method=p["split_method"],
+        test_size=p["test_size"],
+        random_seed=p["random_seed"],
+        distance_metric=p["distance_metric"],
+        n_components=p["n_components"],
+        groups=groups,
+        held_out_groups=p["held_out_groups"],
+    )
+    if p["validation_goal"] == "known_specimen_cross_block":
+        require_known_specimen_cross_block_plan(ds, plan, labels, context)
+    return ds, matrix, labels, context, source_indices, groups, plan
+
+
 async def preview_starter_validation(
     nodes: list[dict[str, Any]],
     edges: list[dict[str, Any]],
@@ -188,34 +232,10 @@ async def preview_starter_validation(
             source = await source_for(str(predictor["from_node_id"]))
             if source is missing:
                 continue
-            p = TrainTestSplitNode.metadata.canonicalize_parameters(node.get("parameters", {}))
-            ds, matrix, labels, context, source_indices = prepare_split_source(source, None)
-            if context is None or context.target_type not in (
-                {"categorical", "continuous"} if pls_models else {"categorical"}
-            ):
+            prepared = await _plan_starter_split(source, node, has_pls=bool(pls_models))
+            if prepared is None:
                 continue
-            groups = bind_split_groups(
-                ds,
-                use_source_assignment=p["split_method"] == "group_holdout",
-                require_source_assignment=p["validation_goal"] == "source_assignment",
-            )
-            require_independent_classification_groups(
-                ds, groups, context, split_method=p["split_method"], validation_goal=p["validation_goal"]
-            )
-            plan = await asyncio.to_thread(
-                plan_train_test_split,
-                matrix,
-                labels,
-                method=p["split_method"],
-                test_size=p["test_size"],
-                random_seed=p["random_seed"],
-                distance_metric=p["distance_metric"],
-                n_components=p["n_components"],
-                groups=groups,
-                held_out_groups=p["held_out_groups"],
-            )
-            if p["validation_goal"] == "known_specimen_cross_block":
-                require_known_specimen_cross_block_plan(ds, plan, labels, context)
+            ds, matrix, labels, context, source_indices, groups, plan = prepared
         except ValueError as exc:
             # These are pure scientific planners; no file access or storage errors.
             return {"status": "refused", "reason": f"Cannot form this training/test partition: {exc}"}

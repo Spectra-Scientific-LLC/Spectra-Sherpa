@@ -2093,9 +2093,12 @@ def _source_holdout_inspection_reader(current: NodeExecutionContract) -> NodeExe
         # The exact current schema adds a new optional validation goal.
         # Older graphs retain their original parameter schema during inspection.
         ignored.add("parameter_schema_digest")
-    if previous.digest != archived["digest"] or previous.digest != pair[2] or {
-        key: value for key, value in previous.payload.items() if key not in ignored
-    } != {key: value for key, value in current.payload.items() if key not in ignored}:
+    if (
+        previous.digest != archived["digest"]
+        or previous.digest != pair[2]
+        or {key: value for key, value in previous.payload.items() if key not in ignored}
+        != {key: value for key, value in current.payload.items() if key not in ignored}
+    ):
         raise ValueError("original source holdout inspection declarations differ")
     return previous
 

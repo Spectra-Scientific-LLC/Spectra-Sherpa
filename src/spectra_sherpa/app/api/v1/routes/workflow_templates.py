@@ -1231,8 +1231,7 @@ async def _starter_validation_preview(nodes, edges, sources, bindings, *, bounde
     if not any(node["node_type"] == "data.train_test_split" for node in nodes):
         return {"status": "not_checked", "reason": "No held-out split requested."}
     supervised_preview = any(
-        str(node["node_type"]).startswith("classification.")
-        or node["node_type"] == "model.fitted_pls"
+        str(node["node_type"]).startswith("classification.") or node["node_type"] == "model.fitted_pls"
         for node in nodes
     )
     if not supervised_preview:
