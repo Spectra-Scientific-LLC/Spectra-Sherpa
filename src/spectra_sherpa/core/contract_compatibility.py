@@ -1989,6 +1989,15 @@ def _v071_merge_saved_state_compatibilities() -> tuple[SavedStateCompatibility, 
 
 
 @lru_cache(maxsize=1)
+def _v077_typed_sample_id_bindings() -> dict:
+    """Exact pre-typed-sample-ID source readers for inert inspection only."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v077_typed_sample_ids.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "9eb00016f9069315dc39723c7bca78dacd769e7140a89369f39c0ebc3b8cfdab":
+        raise ValueError("trusted v0.7.7 typed sample ID reader bindings mismatch")
+    return json.loads(raw)
+
+
+@lru_cache(maxsize=1)
 def _v076_reflectance_bindings() -> dict:
     """Exact pre-reflectance source readers for inert inspection only."""
     raw = files("spectra_sherpa.core").joinpath("contract_readers_v076_reflectance.json").read_bytes()
@@ -2056,6 +2065,15 @@ def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExec
             key: item for key, item in previous.payload.items() if key not in implementation_fields
         } != {key: item for key, item in current.payload.items() if key not in implementation_fields}:
             raise ValueError("v0.7.1 merge inspection declarations differ")
+        current = previous
+    typed_id_record = _v077_typed_sample_id_bindings().get(current.payload["operation_id"])
+    if typed_id_record is not None and typed_id_record["consumer_digest"] == current.digest:
+        previous = NodeExecutionContract.from_dict(typed_id_record["previous"]["payload"])
+        implementation_fields = {"implementation_components", "implementation_digest"}
+        if previous.digest != typed_id_record["previous"]["digest"] or {
+            key: item for key, item in previous.payload.items() if key not in implementation_fields
+        } != {key: item for key, item in current.payload.items() if key not in implementation_fields}:
+            raise ValueError("v0.7.7 typed sample ID inspection declarations differ")
         current = previous
     reflectance_record = _v076_reflectance_bindings().get(current.payload["operation_id"])
     if reflectance_record is not None and reflectance_record["consumer_digest"] == current.digest:
