@@ -19,6 +19,11 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded PR runs only; isolate exact-revision release evidence.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   references:
     name: Standalone reference preflight
@@ -87,7 +92,7 @@ jobs:
         run: mypy src/spectra_sherpa/app/services/dag/ --no-error-summary || true
 
   backend:
-    name: Backend Tests (${{ matrix.os }} / ${{ matrix.install_profile }})
+    name: Backend Tests (${{ matrix.os }} / ${{ matrix.install_profile }}${{ matrix.test_shard != 'full' && format(' / {0}', matrix.test_shard) || '' }})
     needs: references
     runs-on: ${{ matrix.os }}
     strategy:
@@ -99,6 +104,8 @@ jobs:
         install_profile:
           - base
           - postgres
+        # PR-only pilot. Main, weekly and manual keep the full existing suite.
+        test_shard: ${{ fromJSON(github.event_name == 'pull_request' && '["runtime", "remaining"]' || '["full"]') }}
     services:
       publication-postgres:
         image: ${{ matrix.os == 'ubuntu-latest' && matrix.install_profile == 'postgres' && 'postgres:16' || '' }}
@@ -124,6 +131,9 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.11"
+          # Cache downloads only, not installed project or venv state.
+          cache: pip
+          cache-dependency-path: poetry.lock
 
       - name: Install Poetry
         run: pip install poetry
@@ -154,11 +164,22 @@ jobs:
         id: public_tests
         env:
           PYTEST_ADDOPTS: --durations=0 --durations-min=0
+          TEST_SHARD: ${{ matrix.test_shard }}
           PUBLICATION_TEST_POSTGRES_URL: ${{ matrix.os == 'ubuntu-latest' && matrix.install_profile == 'postgres' && 'postgresql+asyncpg://postgres@127.0.0.1:5432/postgres' || '' }}
           REQUIRE_PUBLICATION_POSTGRES: ${{ matrix.os == 'ubuntu-latest' && matrix.install_profile == 'postgres' && '1' || '0' }}
         run: |
           set -o pipefail
           mkdir -p ci-test-timings
+          # Measured December 8 timing profile. Complementary keyword filters
+          # preserve the complete standalone test selection across both lanes.
+          runtime_group='test_desktop or test_init_db or test_custom_nodes or test_executor or test_projects or test_workflow or test_campaign or test_canonical or test_publication or test_pack or test_collection'
+          case "$TEST_SHARD" in
+            runtime) export PYTEST_ADDOPTS="$PYTEST_ADDOPTS -k '($runtime_group)'" ;;
+            remaining) export PYTEST_ADDOPTS="$PYTEST_ADDOPTS -k 'not ($runtime_group)'" ;;
+            full) ;;
+            *) echo "::error::Unknown backend shard: $TEST_SHARD"; exit 1 ;;
+          esac
+          echo "Backend test lane: $TEST_SHARD"
           poetry run python scripts/run_public_tests.py 2>&1 | tee ci-test-timings/pytest.log
 
       - name: Record backend test timing context
@@ -166,6 +187,7 @@ jobs:
         env:
           MATRIX_OS: ${{ matrix.os }}
           INSTALL_PROFILE: ${{ matrix.install_profile }}
+          TEST_SHARD: ${{ matrix.test_shard }}
           TEST_OUTCOME: ${{ steps.public_tests.outcome }}
         run: |
           python - <<'PY'
@@ -187,6 +209,7 @@ jobs:
               "event_name": os.environ.get("GITHUB_EVENT_NAME"),
               "matrix_os": os.environ["MATRIX_OS"],
               "install_profile": os.environ["INSTALL_PROFILE"],
+              "test_shard": os.environ["TEST_SHARD"],
               "runner_os": os.environ.get("RUNNER_OS"),
               "runner_arch": os.environ.get("RUNNER_ARCH"),
               "python_version": platform.python_version(),
@@ -200,13 +223,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: backend-test-timings-${{ matrix.os }}-${{ matrix.install_profile }}-${{ github.run_attempt }}
+          name: backend-test-timings-${{ matrix.os }}-${{ matrix.install_profile }}-${{ github.run_attempt }}${{ matrix.test_shard != 'full' && format('-{0}', matrix.test_shard) || '' }}
           path: ci-test-timings/
           if-no-files-found: error
           retention-days: 7
 
       - name: Public evidence and governance check
-        if: matrix.os == 'ubuntu-latest' && matrix.install_profile == 'base'
+        if: matrix.os == 'ubuntu-latest' && matrix.install_profile == 'base' && matrix.test_shard != 'remaining'
         run: make evidence-check
 
   desktop-shell:
