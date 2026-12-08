@@ -507,6 +507,15 @@ def _workflow_summary(workflow_id: int, name: str, node_types: list[str], edge_c
             "node_types": {"type": "array", "items": {"type": "string"}},
             "nodes": {"type": "array", "items": {"type": "object"}},
             "edges": {"type": "array", "items": {"type": "object"}},
+            "steps": {
+                "type": "array",
+                "items": {"type": "object"},
+                "description": (
+                    "Every saved step in execution order with its id, node type, label, inputs and all its "
+                    "settings, defaults resolved. File locations are omitted."
+                ),
+            },
+            "limitations": {"type": "array", "items": {"type": "string"}},
             "error": {"type": "string"},
         },
         "additionalProperties": False,
@@ -575,31 +584,61 @@ async def inspect_workflow(
         ).one_or_none()
         if row is None:
             return {"error": "Workflow not found"}
-        node_types = list(
+        saved_nodes = list(
             (
-                await session.scalars(
-                    select(WorkflowNode.node_type)
-                    .where(
-                        WorkflowNode.workflow_id == workflow_id,
+                await session.execute(
+                    select(
+                        WorkflowNode.node_id,
+                        WorkflowNode.node_type,
+                        WorkflowNode.label,
+                        WorkflowNode.parameters,
                     )
+                    .where(WorkflowNode.workflow_id == workflow_id)
+                    .order_by(WorkflowNode.id)
                     .limit(max_nodes + 1)
                 )
             ).all()
         )
-        edge_ids = list(
+        saved_edges = list(
             (
-                await session.scalars(
-                    select(WorkflowEdge.id)
-                    .where(
-                        WorkflowEdge.workflow_id == workflow_id,
-                    )
+                await session.execute(
+                    select(WorkflowEdge.from_node_id, WorkflowEdge.to_node_id)
+                    .where(WorkflowEdge.workflow_id == workflow_id)
                     .limit(max_edges + 1)
                 )
             ).all()
         )
-        if len(node_types) > max_nodes or len(edge_ids) > max_edges:
+        if len(saved_nodes) > max_nodes or len(saved_edges) > max_edges:
             raise ValueError("Workflow exceeds inspection limits")
-        return _apply_egress_filter(_workflow_summary(row.id, row.name, node_types, len(edge_ids)), permissions)
+        from types import SimpleNamespace
+
+        from spectra_sherpa.app.models.data_egress import DataType
+        from spectra_sherpa.app.services.inspection_settings import project_steps
+        from spectra_sherpa.app.services.run_params import build_effective_params_snapshot
+
+        nodes = [
+            {
+                "node_id": node.node_id,
+                "node_type": node.node_type,
+                "label": node.label,
+                "parameters": node.parameters if isinstance(node.parameters, dict) else {},
+            }
+            for node in saved_nodes
+        ]
+        edges = [{"from_node_id": edge.from_node_id, "to_node_id": edge.to_node_id} for edge in saved_edges]
+        limitations = [
+            "Settings are the workflow's current saved settings with defaults resolved, not those of a past run; "
+            "use get_run_settings for what a run executed.",
+            "File and storage locations are omitted.",
+        ]
+        summary = _workflow_summary(row.id, row.name, [node["node_type"] for node in nodes], len(edges))
+        if permissions.get(DataType.WORKFLOWS, False):
+            effective = build_effective_params_snapshot(
+                SimpleNamespace(**{**node, "parameters": dict(node["parameters"])}) for node in nodes
+            )
+            summary["steps"] = project_steps(nodes, edges, effective, limitations)
+            summary["limitations"] = limitations
+        return _apply_egress_filter(summary, permissions)
     result = await session.execute(
         select(Workflow)
         .options(selectinload(Workflow.nodes), selectinload(Workflow.edges))

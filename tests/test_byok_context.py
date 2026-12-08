@@ -76,6 +76,28 @@ async def test_facts_sources_and_provider_body_are_separate(local, monkeypatch):
         view=WorkbenchView.model_validate(reading("results", run_id=42)),
         facts=facts,
         prediction={},
+        settings={
+            42: {
+                "steps": [
+                    {
+                        "node_id": "split",
+                        "node_type": "data.train_test_split",
+                        "label": "Train/Test Split",
+                        "inputs": [],
+                        "settings": {"split_method": "kennard_stone", "test_size": 0.25, "asset_id": ""},
+                        "settings_source": "effective",
+                    },
+                    {
+                        "node_id": "model",
+                        "node_type": "model.fitted_pls",
+                        "label": None,
+                        "inputs": ["split"],
+                        "settings": {"n_components": 9},
+                        "settings_source": "effective",
+                    },
+                ]
+            }
+        },
         revalidate=AsyncMock(),
     )
     monkeypatch.setattr(chat, "read_workbench_evidence", AsyncMock(return_value=evidence))
@@ -102,6 +124,10 @@ async def test_facts_sources_and_provider_body_are_separate(local, monkeypatch):
     assert "Earlier private turn" not in str(captured)
     assert "This must not be forwarded" not in str(captured)
     assert "Based on Run #42" in captured[0]["messages"][0]["content"]
+    system = captured[0]["messages"][0]["content"]
+    assert "split · data.train_test_split · Train/Test Split: split_method=kennard_stone; test_size=0.25" in system
+    assert "model · model.fitted_pls ← split: n_components=9" in system
+    assert "asset_id" not in system
     assert captured[0]["messages"][-1] == {"role": "user", "content": body["message"]}
     assert evidence.revalidate.await_count == 2
 
@@ -123,8 +149,9 @@ async def test_destination_change_prevents_dispatch(local, monkeypatch):
 
     evidence = SimpleNamespace(
         view=WorkbenchView.model_validate(reading("dataset", dataset_id="dataset")),
-        facts={"describe_dataset": {"n_samples": 20}},
+        facts={"describe_dataset": {"structured": {"n_samples": 20}}},
         prediction={},
+        settings={},
         revalidate=AsyncMock(side_effect=revalidate),
     )
     monkeypatch.setattr(basic_chat, "get_config", lambda: current)
@@ -254,3 +281,16 @@ async def test_chat_accepts_each_workbench_view_and_rejects_cross_screen_selecti
         await events({"message": "Explain this", "workbench_view": {**valid, **foreign_field}})
     assert exc.value.status_code == 422
     assert read.await_count == 1
+
+
+def test_comparison_lists_only_the_settings_that_differ():
+    def run(scale):
+        return {
+            "steps": [
+                {"node_id": "model", "settings": {"n_components": 3, "scale": scale}},
+                {"node_id": "split", "settings": {"split_method": "kennard_stone"}},
+            ]
+        }
+
+    assert byok_reply.setting_differences(run(False), run(True), 1, 2) == ["model.scale: Run #1 false · Run #2 true"]
+    assert byok_reply.setting_differences(run(False), run(False), 1, 2) == ["No setting differs between the two runs."]

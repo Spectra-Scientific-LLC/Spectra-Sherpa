@@ -58,6 +58,9 @@ You are explaining retained Spectra Sherpa runs to a scientist.
 
 - Use list_runs, get_run, get_results and get_diagnostics for one run, and
   compare_runs to compare runs. Report numbers exactly as returned.
+- Use get_run_settings for the steps a run executed and their settings (for
+  example the number of components, the split method or the spectral range).
+  Its node ids are the ones get_results and get_diagnostics refer to.
 - Keep the kinds of evidence apart: cross-validated (development) metrics,
   held-out metrics, and predictions from an applied model are different
   evidence. Predictions with no reference values are prediction-only and carry

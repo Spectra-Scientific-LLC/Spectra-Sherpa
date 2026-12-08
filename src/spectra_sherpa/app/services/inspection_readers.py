@@ -136,7 +136,9 @@ async def read_project_facts(
     return await asyncio.to_thread(
         describe_dataset,
         arguments.dataset_id,
-        tier=0,
+        # Tier 1 adds the spectral axis range and units, the response and the
+        # processing state, which a reader needs to describe the calibration.
+        tier=1,
         user=SimpleNamespace(id=identity.actor_id),
         project_id=identity.project_id,
         max_snapshot_bytes=MAX_SNAPSHOT_BYTES,

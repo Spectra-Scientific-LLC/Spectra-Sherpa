@@ -35,7 +35,10 @@ async def facts(test_session, test_engine, test_user, monkeypatch):
     test_session.add_all(
         [
             WorkflowNode(
-                workflow_id=workflow.id, node_id="load", node_type="data.load", parameters={"private": "secret-value"}
+                workflow_id=workflow.id,
+                node_id="load",
+                node_type="data.load",
+                parameters={"file_path": "/home/user/secret-value.csv", "delimiter": ";"},
             ),
             WorkflowNode(workflow_id=workflow.id, node_id="model", node_type="model.pca", parameters={}),
         ]
@@ -65,7 +68,7 @@ async def test_existing_dataset_and_workflow_summary_parity(facts):
 
     sessions, issued, handle, workflow_id, user = facts
     described = await read(facts, "describe_dataset", {"dataset_id": handle})
-    assert described == describe_dataset(handle, tier=0, user=user)
+    assert described == describe_dataset(handle, tier=1, user=user)
     assert described["structured"]["shape"] == [3, 4]
     inspected = await read(facts, "inspect_workflow", {"workflow_id": workflow_id})
     async with sessions() as session:
@@ -78,8 +81,12 @@ async def test_existing_dataset_and_workflow_summary_parity(facts):
             select(User).where(User.id == user.id).options(selectinload(User.egress_defaults))
         )
         expected = await inspect_workflow(workflow_id, session=session, user=loaded)
-    assert inspected == expected
+    # MCP reports the same summary plus every step's settings; file locations stay out.
+    assert {key: inspected[key] for key in expected} == expected
     assert inspected["node_count"] == 2
+    load = next(step for step in inspected["steps"] if step["node_id"] == "load")
+    assert load["node_type"] == "data.load" and load["settings"]["delimiter"] == ";"
+    assert load["settings"]["file_path"] == {"omitted": "location"}
     assert "parameters" not in inspected and "secret-value" not in json.dumps(inspected)
 
 
