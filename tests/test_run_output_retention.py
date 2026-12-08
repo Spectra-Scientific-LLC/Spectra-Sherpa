@@ -387,6 +387,27 @@ def test_retain_wide_scientific_matrix_exceeds_former_cell_and_byte_ceilings():
     np.testing.assert_array_equal(retention.read_output(1, output)["data"], dataset.X)
 
 
+def test_configured_materialization_limit_is_shared_by_writer_and_dataset_projection(monkeypatch):
+    from dataclasses import replace
+
+    from spectra_sherpa.app.core import config
+
+    dataset = SherpaDataset(np.arange(800, dtype=float).reshape(40, 20))
+    small = replace(config.settings, run_output_max_values=700)
+    monkeypatch.setattr(config, "settings", small)
+    monkeypatch.setattr(retention, "settings", small)
+    too_large = RunEvidence.model_validate(retention.retain_run_outputs(1, {"source": dataset}, {}))
+    assert too_large.outputs["source"]["default"].state == "missing"
+
+    larger = replace(small, run_output_max_values=10_000)
+    monkeypatch.setattr(config, "settings", larger)
+    monkeypatch.setattr(retention, "settings", larger)
+    evidence = RunEvidence.model_validate(retention.retain_run_outputs(1, {"source": dataset}, {}))
+    output = evidence.outputs["source"]["default"]
+    assert output.state == "exact"
+    np.testing.assert_array_equal(retention.read_output(1, output)["data"], dataset.X)
+
+
 def test_nonfinite_dataset_wire_is_explicitly_reduced():
     dataset, _ = reference_matrix()
     dataset.X[0, 0] = np.nan

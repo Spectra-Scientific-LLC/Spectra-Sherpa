@@ -2121,8 +2121,41 @@ def _source_holdout_inspection_reader(current: NodeExecutionContract) -> NodeExe
     return preceding
 
 
+# The multipart change affects shared reader implementation identity. Inspection
+# can still read the exact public pre-multipart declarations for these sources.
+_MULTIPART_SOURCE_CONSUMERS = {
+    "data.collection_load": "393847cc3ad9ad2e9ef44b5e5008ca6c94c1c46e2a9063d367f6a36790f406d4",
+    "data.file_load": "ed931a4045aebb0e78532a436f22e367368b545f67557505e5d3cc2ca7abe3b0",
+    "data.load_group": "fe5ccc3aea215589e429eb44ecb8639e6cd6494a2a8f059ce53c900c42e8bfc2",
+}
+_PRE_MULTIPART_SOURCE_COMPONENTS = {
+    "spectra_sherpa.app.lib.collection_assembly": "f4607f411e77046cfde5ea154675750e44c9d32a81dc5aaae0a716f1a4937bbe",
+    "spectra_sherpa.core.prepared_data": "b56484b8f71893a3b90074f0d19e2cfa1a49046df49611b053cbf3800602762d",
+}
+
+
+def _multipart_source_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    operation = current.payload["operation_id"]
+    if _MULTIPART_SOURCE_CONSUMERS.get(operation) != current.digest:
+        return current
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        component_id = component["component_id"]
+        if component_id in _PRE_MULTIPART_SOURCE_COMPONENTS:
+            component["digest"] = _PRE_MULTIPART_SOURCE_COMPONENTS[component_id]
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != _v077_typed_sample_id_bindings()[operation]["consumer_digest"]:
+        raise ValueError("multipart source inspection predecessor identity mismatch")
+    return previous
+
+
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     """Keep historical inspection on its exact preceding consumer identity."""
+    current = _multipart_source_inspection_reader(current)
     current = _source_holdout_inspection_reader(current)
     merge_record = _v071_merge_bindings()["readers"].get(current.payload["operation_id"])
     if merge_record is not None and merge_record["consumer_digest"] == current.digest:
