@@ -236,7 +236,9 @@ def require_independent_classification_groups(
         target_names=(target_context.selected_target, target_context.target_name) if target_context else (),
         groups=groups,
         split_method=split_method,
-        validation_goal=validation_goal,
+        # A provider assignment may define the outer boundary. It still
+        # must keep each declared specimen or subject wholly in one partition.
+        validation_goal="unseen_specimens" if validation_goal == "source_assignment" else validation_goal,
     )
     if violations:
         raise ValueError(violations[0].message)
