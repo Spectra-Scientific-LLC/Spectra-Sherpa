@@ -233,6 +233,84 @@ def _metrics(run, digest):
         ).model_dump(mode="json")
 
 
+COMPONENT_CURVE_BYTES = 2 * 1024 * 1024
+MAX_CURVE_COMPONENTS = 30
+_RULES = {
+    "one_standard_error": "one-standard-error rule on cross-validation",
+    "minimum_mean_fold_rmse": "minimum mean fold RMSECV",
+}
+
+
+def _finite(value):
+    return value if type(value) in (int, float) and value == value and abs(value) != float("inf") else None
+
+
+def _component_selection_facts(run, evidence, node_id, response_index, units):
+    """How the latent-variable count was chosen, and the curve it was chosen from.
+
+    The component curve is development tuning on calibration samples only; it
+    carries no held-out or sample-level values.
+    """
+    from spectra_sherpa.app.services.run_output_retention import read_output
+
+    item = evidence.outputs.get(node_id, {}).get("component_curve")
+    if item is None or item.state != "exact" or item.byte_count is None or item.byte_count > COMPONENT_CURVE_BYTES:
+        return {}
+    try:
+        curve = read_output(run.user_id, item)
+    except (ValueError, OSError, TypeError):
+        return {}
+    if not isinstance(curve, dict) or not str(curve.get("schema_version", "")).startswith(
+        "spectrasherpa-pls-component-curve/"
+    ):
+        return {}
+    cv = curve.get("cross_validation") if isinstance(curve.get("cross_validation"), dict) else {}
+    mode = curve.get("component_fit_mode")
+    rule = _RULES.get(str(mode)) if mode != "manual" else None
+    folds = _finite(cv.get("n_folds"))
+    if rule:
+        how = f"chosen automatically by the {rule}"
+        if folds is not None:
+            how += f" ({folds}-fold, {cv.get('method') or 'cross-validation'})"
+    else:
+        how = "set manually in the step's Latent Variables setting"
+    facts = {}
+
+    def fact(key, value, meaning, fact_units=None):
+        value = _finite(value)
+        if value is not None:
+            facts[f"calibration.{key}"] = DiagnosticFact(
+                value=value, meaning=meaning[:256], population="calibration", units=fact_units
+            )
+
+    fact("selection.components", curve.get("selected_components"), f"Latent variables used by the model, {how}")
+    fact("selection.curve_maximum", curve.get("maximum_components"), "Largest latent-variable count in the curve")
+    if rule:
+        fact("selection.cv_folds", folds, "Cross-validation folds on calibration samples used for the choice")
+
+    def at(values):
+        return values[response_index] if isinstance(values, list) and len(values) > response_index else None
+
+    calibration = curve.get("calibration") if isinstance(curve.get("calibration"), list) else []
+    validation = cv.get("rows") if isinstance(cv.get("rows"), list) else []
+    for rows, metrics in ((calibration, ("rmsec",)), (validation, ("rmsecv", "q2"))):
+        for row in rows[:MAX_CURVE_COMPONENTS]:
+            if not isinstance(row, dict) or row.get("status") != "available":
+                continue
+            count = row.get("components")
+            if type(count) is not int:
+                continue
+            for metric in metrics:
+                label = {"rmsec": "RMSEC", "rmsecv": "RMSECV", "q2": "Q²"}[metric]
+                fact(
+                    f"curve.lv_{count}.{metric}",
+                    at(row.get(metric)),
+                    f"{label} with {count} latent variables (component curve)",
+                    None if metric == "q2" else units,
+                )
+    return facts
+
+
 async def _diagnostics(run, digest, arguments):
     from spectra_sherpa.app.services.diagnostic_review_summary import ROLES, build_summary
     from spectra_sherpa.app.services.retained_review_receipt import retained_review_receipt
@@ -295,6 +373,18 @@ async def _diagnostics(run, digest, arguments):
             if key.startswith(tuple(role + "." for role in prefixes))
             and (value["value"] is None or type(value["value"]) in (int, float))
         }
+        if summary["model_kind"] == "pls":
+            response = summary.get("response") or {}
+            facts.update(
+                await asyncio.to_thread(
+                    _component_selection_facts,
+                    run,
+                    evidence,
+                    arguments.node_id,
+                    arguments.response_index,
+                    response.get("units"),
+                )
+            )
         return DiagnosticSummary(
             run_id=run.id,
             node_id=arguments.node_id,

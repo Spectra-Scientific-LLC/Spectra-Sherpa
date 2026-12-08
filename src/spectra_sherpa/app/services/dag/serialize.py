@@ -31,12 +31,7 @@ from spectra_sherpa.app.lib.sherpa_dataset import (
     _slice_observation_axis,
 )
 from spectra_sherpa.app.services.dag.transport import reject_spectrochempy_transport
-from spectra_sherpa.core.scientific_output_limits import (
-    DEFAULT_RETAINED_OUTPUT_BYTES,
-    DEFAULT_RETAINED_OUTPUT_VALUES,
-    RETAINED_OUTPUT_MAX_BYTES,
-    RETAINED_OUTPUT_MAX_VALUES,
-)
+from spectra_sherpa.core.scientific_output_limits import RETAINED_OUTPUT_MAX_BYTES, RETAINED_OUTPUT_MAX_VALUES
 
 # Scientist-facing workflow responses are previews, not bulk array transport.
 # Full typed values remain available through the registered dataset handle.
@@ -686,8 +681,10 @@ def admit_retained_value(value: Any, *, max_values: int = 500_000, max_bytes: in
     visit(value)
 
 
-def _retained_dataset_projection(dataset: SherpaDataset, limits: tuple[int, int]) -> Dict[str, Any]:
-    max_values, max_bytes = limits
+def _retained_dataset_projection(dataset: SherpaDataset, limits: tuple[int, int] | None = None) -> Dict[str, Any]:
+    # The application passes its configured retention limits; the scientific
+    # core never reads app configuration and falls back to the wire ceilings.
+    max_values, max_bytes = limits or (RETAINED_OUTPUT_MAX_VALUES, RETAINED_OUTPUT_MAX_BYTES)
     admit_retained_value(
         dataset,
         max_values=min(max_values, RETAINED_OUTPUT_MAX_VALUES),
@@ -724,7 +721,7 @@ def _serialize_sherpa_dataset(
     owner_user_id: int | None = None,
     dataset_register: Callable[[SherpaDataset, int | None], object] | None = None,
     retain_full: bool = False,
-    retained_limits: tuple[int, int] = (DEFAULT_RETAINED_OUTPUT_VALUES, DEFAULT_RETAINED_OUTPUT_BYTES),
+    retained_limits: tuple[int, int] | None = None,
 ) -> Dict[str, Any]:
     """Serialize SherpaDataset to API-compatible JSON format."""
     if retain_full:
@@ -872,7 +869,7 @@ def serialize_for_api(
     owner_user_id: int | None = None,
     dataset_register: Callable[[SherpaDataset, int | None], object] | None = None,
     retain_full: bool = False,
-    retained_limits: tuple[int, int] = (DEFAULT_RETAINED_OUTPUT_VALUES, DEFAULT_RETAINED_OUTPUT_BYTES),
+    retained_limits: tuple[int, int] | None = None,
 ) -> Dict[str, Any]:
     """
     Serialize dataset to API-compatible JSON format.
@@ -883,7 +880,6 @@ def serialize_for_api(
     Args:
         dataset: Canonical SherpaDataset
         sanitize_paths: If True, strip file paths to basenames
-        retained_limits: Configured value and byte limits for a retained dataset
 
     Returns:
         Dict ready for JSON response
