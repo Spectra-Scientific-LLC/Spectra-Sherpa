@@ -106,3 +106,65 @@ def test_old_receipt_is_not_silently_reinterpreted(source):
     binding.pop("source_replay_digest")
     with pytest.raises(ValueError, match="fields or version"):
         verify_holdout_source(data, binding)
+
+
+# Recorded by public main before synthetic labels were typed as sample_id: a
+# 10/40 holdout over Synthetic_atmospheric-6, whose rows then had no sample table.
+PRE_TYPED_ID_SYNTHETIC_HOLDOUT = {
+    "schema_version": "spectrasherpa-retained-holdout/2",
+    "source_run_id": 1,
+    "source_node_id": "data_1",
+    "split_node_id": "partition_1",
+    "source_scientific_digest": "025b0195eddb4957e3d730c4d097b68f1620c996f011b7d812f87910320e2d31",
+    "source_replay_digest": "3d3270fbf80bc5a96efd919b9b6e2eba38b03fc040f44deee94ae46db63b314d",
+    "n_samples": 50,
+    "train_indices": list(range(10, 50)),
+    "test_indices": list(range(10)),
+}
+
+
+def test_holdout_saved_before_typed_synthetic_ids_still_resolves():
+    from spectra_sherpa.app.lib.synthetic_references import load_synthetic_reference_as_sherpa
+    from spectra_sherpa.app.services.dag.retained_holdout import materialize_retained_holdout
+
+    upgraded = load_synthetic_reference_as_sherpa("Synthetic_atmospheric-6")
+    assert upgraded.sample_axis.sample_table == {"sample_id": list(upgraded.sample_axis.labels)}
+
+    assert verify_holdout_source(upgraded, PRE_TYPED_ID_SYNTHETIC_HOLDOUT) is upgraded
+    outputs = materialize_retained_holdout(
+        upgraded, PRE_TYPED_ID_SYNTHETIC_HOLDOUT, parameters={"split_method": "random", "test_size": 0.2}
+    )
+    held_out = outputs["X_test"]
+    assert held_out.sample_axis.labels == upgraded.sample_axis.labels[:10]
+    assert held_out.sample_axis.sample_table["sample_id"] == upgraded.sample_axis.labels[:10]
+
+
+@pytest.mark.parametrize("table", ["other_ids", "reordered_ids", "extra_column"])
+def test_label_only_holdout_rejects_any_other_sample_table(table):
+    labels = list("abcdef")
+    data = SherpaDataset(
+        X=np.arange(24, dtype=float).reshape(6, 4),
+        sample_axis=SampleAxis(labels=labels),
+        feature_axis=SpectralAxis(values=np.arange(4) + 1000, units="nm"),
+    )
+    binding = retained_holdout_partition(
+        data,
+        source_node_id="data_1",
+        split_node_id="split",
+        source_run_id=1,
+        train_indices=[0, 1, 2, 3],
+        test_indices=[4, 5],
+    )
+    typed = data.copy()
+    typed.sample_axis = SampleAxis(labels=labels, sample_table={"sample_id": labels})
+    assert verify_holdout_source(typed, binding) is typed
+
+    changed = data.copy()
+    sample_table = {
+        "other_ids": {"sample_id": [f"s{label}" for label in labels]},
+        "reordered_ids": {"sample_id": labels[::-1]},
+        "extra_column": {"sample_id": labels, "batch": ["a"] * 6},
+    }[table]
+    changed.sample_axis = SampleAxis(labels=labels, sample_table=sample_table)
+    with pytest.raises(ValueError, match="source has changed"):
+        verify_holdout_source(changed, binding)

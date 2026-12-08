@@ -1,4 +1,8 @@
-"""Real synthetic catalog data has labels and row custody, but no sample_id column."""
+"""Data with labels and row custody but no sample_id column recovers paired identity.
+
+The synthetic catalog now carries typed sample IDs, so the fixture removes them to
+exercise recovery for sources that have only labels and row custody.
+"""
 
 from copy import deepcopy
 from dataclasses import replace
@@ -25,6 +29,9 @@ METHANE = 3
 
 def _root():
     dataset = load_synthetic_reference_as_sherpa("Synthetic_atmospheric-6")
+    axis = dataset.sample_axis
+    axis.sample_table = None
+    dataset.sample_axis = axis
     member = CollectionMember(dataset, "Synthetic_atmospheric-6.npz", 10, "b" * 64)
     root = assemble_collection([member], title="Synthetic_atmospheric-6")
     collection = root.meta["source_collection"]

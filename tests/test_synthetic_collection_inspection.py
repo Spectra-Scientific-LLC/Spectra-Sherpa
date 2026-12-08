@@ -19,7 +19,9 @@ def test_native_synthetic_response_table_preserves_values_units_and_scientific_i
     _admit_collection(monkeypatch)
     dataset = load_synthetic_reference_as_sherpa("Synthetic_atmospheric-6")
     before = dataset.scientific_digest
-    assert dataset.sample_axis.sample_table is None
+    # The generator's identities arrive typed; the projection must not change them.
+    native = {"sample_id": list(dataset.sample_axis.labels)}
+    assert dataset.sample_axis.sample_table == native
     table = datasets._complete_collection_sample_table(dataset)
     assert table["row_count"] == 50
     assert table["columns"] == ["sample_id", *dataset.target_context.target_names]
@@ -28,7 +30,7 @@ def test_native_synthetic_response_table_preserves_values_units_and_scientific_i
         assert table["column_units"][name] == "ppm"
     assert table["labels"] == dataset.sample_axis.labels
     assert dataset.scientific_digest == before
-    assert dataset.sample_axis.sample_table is None
+    assert dataset.sample_axis.sample_table == native
 
 
 @pytest.mark.parametrize("damage", ["names", "duplicate", "conflict"])

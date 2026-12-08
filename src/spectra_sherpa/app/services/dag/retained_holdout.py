@@ -33,12 +33,41 @@ def source_replay_digest(dataset: SherpaDataset) -> str:
     The full execution digest is retained separately; neither operation parameters
     (including any scientific timestamps) nor source/sample authority are omitted.
     """
-    projection = dataset.scientific_projection(include_provenance=False)
+    return _replay_digest(dataset, dataset.scientific_projection(include_provenance=False))
+
+
+def _replay_digest(dataset: SherpaDataset, projection: dict) -> str:
     projection["provenance"] = [
         {key: value for key, value in entry.items() if key != "timestamp"} for entry in dataset.provenance.to_list()
     ]
     payload = json.dumps(projection, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _label_only_replay_digest(dataset: SherpaDataset) -> str | None:
+    """Replay identity of the same rows before their labels were typed as ``sample_id``.
+
+    Synthetic NumPy references once carried unique labels but no sample table;
+    the reader now types those labels as ``sample_id``. A holdout saved earlier
+    bound the identical rows, labels and order. Only a sample table that is
+    exactly the row labels as ``sample_id`` is set aside; any other change still
+    refuses the saved holdout.
+    """
+    axis = dataset.sample_axis
+    if axis is None or axis.sample_table != {"sample_id": list(axis.labels or [])}:
+        return None
+    projection = dataset.scientific_projection(include_provenance=False)
+    typed = [
+        entry["projection"]
+        for entry in projection.get("axes", [])
+        if isinstance(entry, dict)
+        and isinstance(entry.get("projection"), dict)
+        and entry["projection"].get("sample_table")
+    ]
+    if len(typed) != 1 or [column.get("name") for column in typed[0]["sample_table"]] != ["sample_id"]:
+        return None
+    typed[0]["sample_table"] = None
+    return _replay_digest(dataset, projection)
 
 
 def _indices(value: object, *, n_samples: int, name: str) -> list[int]:
@@ -104,7 +133,10 @@ def retained_holdout_partition(
 
 def verify_holdout_source(dataset: object, holdout: Mapping) -> SherpaDataset:
     record = read_retained_holdout(holdout)
-    if not isinstance(dataset, SherpaDataset) or source_replay_digest(dataset) != record["source_replay_digest"]:
+    if not isinstance(dataset, SherpaDataset) or record["source_replay_digest"] not in {
+        source_replay_digest(dataset),
+        _label_only_replay_digest(dataset),
+    }:
         raise ValueError("Saved holdout source has changed; create a new split before running this workflow")
     return dataset
 
