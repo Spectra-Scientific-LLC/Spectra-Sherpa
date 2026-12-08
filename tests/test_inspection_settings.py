@@ -93,7 +93,50 @@ def test_missing_definition_still_reports_recorded_settings(monkeypatch):
             "label": None,
             "inputs": [],
             "settings": {"n_components": 4},
+            "inactive_settings": {},
             "settings_source": "effective",
         }
     ]
     assert any("definition is unavailable" in text for text in result["limitations"])
+
+
+def test_a_setting_another_setting_turned_off_is_reported_as_unused():
+    limitations = []
+    automatic = {"component_fit_mode": "one_standard_error", "n_components": 3, "scale": False}
+    [step] = settings.project_steps(
+        [{"node_id": "model", "node_type": "model.fitted_pls"}], [], {"model": automatic}, limitations
+    )
+    assert "n_components" not in step["settings"]
+    assert step["settings"]["component_fit_mode"] == "one_standard_error"
+    assert step["inactive_settings"]["n_components"]["value"] == 3
+    assert "component_fit_mode is manual" in step["inactive_settings"]["n_components"]["unused_because"]
+    assert any("get_diagnostics" in note for note in limitations)
+    # Manual selection, whether recorded or left at its default, uses the count.
+    for values in ({"component_fit_mode": "manual", "n_components": 3}, {"n_components": 3}):
+        [step] = settings.project_steps(
+            [{"node_id": "model", "node_type": "model.fitted_pls"}], [], {"model": values}, []
+        )
+        assert step["settings"]["n_components"] == 3 and step["inactive_settings"] == {}
+
+
+def test_setting_differences_match_steps_and_include_unused_values():
+    def run(scale, count=3, extra=None):
+        steps = [
+            {
+                "node_id": "model",
+                "node_type": "model.fitted_pls",
+                "settings": {"scale": scale},
+                "inactive_settings": {"n_components": {"value": count, "unused_because": "x"}},
+            }
+        ]
+        return steps + ([extra] if extra else [])
+
+    assert settings.setting_differences(run(False), run(False)) == []
+    assert settings.setting_differences(run(False), run(True, 4)) == [
+        {"node_id": "model", "setting": "n_components", "left": 3, "right": 4},
+        {"node_id": "model", "setting": "scale", "left": False, "right": True},
+    ]
+    extra = {"node_id": "smooth", "node_type": "preprocess.sg", "settings": {}, "inactive_settings": {}}
+    assert settings.setting_differences(run(False), run(False, extra=extra)) == [
+        {"node_id": "smooth", "setting": None, "left": {"absent": True}, "right": "preprocess.sg"}
+    ]

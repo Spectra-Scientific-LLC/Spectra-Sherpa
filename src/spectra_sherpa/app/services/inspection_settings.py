@@ -37,13 +37,28 @@ class RunSettingsArguments(RunArguments):
     pass
 
 
+class InactiveSetting(ClosedModel):
+    value: JsonValue
+    unused_because: str
+
+
 class Step(ClosedModel):
     node_id: Text
     node_type: Text | None
     label: Text | None
     inputs: list[Text]
     settings: dict[str, JsonValue]
+    # Recorded values the step ignored because another of its settings turned
+    # them off, e.g. a manual latent-variable count under automatic selection.
+    inactive_settings: dict[str, InactiveSetting] = {}
     settings_source: Literal["effective", "saved"]
+
+
+class SettingDifference(ClosedModel):
+    node_id: Text
+    setting: Text | None
+    left: JsonValue
+    right: JsonValue
 
 
 class RunSettings(ClosedModel):
@@ -68,6 +83,55 @@ def _setting(name: str, value: Any, depth: int = 0) -> Any:
     if isinstance(value, dict):
         return {str(key): _setting(str(key), item, depth + 1) for key, item in value.items()}
     return str(value)
+
+
+def _parameter_conditions(node_type: str | None) -> tuple[dict[str, dict[str, list[Any]]], dict[str, Any]]:
+    """Each parameter's declared use condition, and every parameter's default."""
+    if not node_type:
+        return {}, {}
+    from spectra_sherpa.app.services.dag import node_registry
+    from spectra_sherpa.core.node_identity import canonical_node_type
+
+    try:
+        metadata = node_registry.get_metadata(canonical_node_type(node_type))
+    except Exception:
+        return {}, {}
+    conditions = {
+        parameter.name: dict(parameter.visible_when)
+        for parameter in metadata.parameters
+        if isinstance(parameter.visible_when, dict) and parameter.visible_when
+    }
+    return conditions, {parameter.name: parameter.default for parameter in metadata.parameters}
+
+
+def _unmet(condition: dict[str, list[Any]], values: dict[str, Any], defaults: dict[str, Any]) -> list[str]:
+    """The parts of a use condition this step's own settings do not satisfy.
+
+    A controlling setting that was not recorded has its declared default.
+    """
+    unmet = []
+    for name, allowed in condition.items():
+        current = values.get(name, defaults.get(name))
+        if current in allowed or str(current) in {str(option) for option in allowed}:
+            continue
+        options = " or ".join(str(option) for option in allowed)
+        unmet.append(f"{name} is {options} (this step had {current})")
+    return unmet
+
+
+def _split_inactive(node_type: str | None, values: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    conditions, defaults = _parameter_conditions(node_type)
+    active, inactive = {}, {}
+    for name, value in sorted(values.items()):
+        unmet = _unmet(conditions[name], values, defaults) if name in conditions else []
+        if unmet:
+            inactive[str(name)] = InactiveSetting(
+                value=_setting(str(name), value),
+                unused_because="Not used: it applies only when " + "; ".join(unmet) + ".",
+            )
+        else:
+            active[str(name)] = _setting(str(name), value)
+    return active, inactive
 
 
 def _size(value: Any) -> int:
@@ -121,22 +185,78 @@ def project_steps(
             values = node.get("parameters") if isinstance(node.get("parameters"), dict) else {}
             source = "saved"
         label = node.get("label")
+        node_type = node.get("node_type") if isinstance(node.get("node_type"), str) else None
+        settings, inactive = _split_inactive(node_type, values)
         steps.append(
             Step(
                 node_id=node_id,
-                node_type=node.get("node_type") if isinstance(node.get("node_type"), str) else None,
+                node_type=node_type,
                 label=label[:MAX_TEXT_CHARS] if isinstance(label, str) and label else None,
                 inputs=[
                     edge["from_node_id"]
                     for edge in edges
                     if edge.get("to_node_id") == node_id and edge.get("from_node_id") in by_id
                 ],
-                settings={str(name): _setting(str(name), value) for name, value in sorted(values.items())},
+                settings=settings,
+                inactive_settings=inactive,
                 settings_source=source,
             ).model_dump(mode="json")
         )
+    if any(step["inactive_settings"] for step in steps):
+        limitations.append(
+            "inactive_settings are recorded values the step did not use because another of its settings "
+            "turned them off. A value chosen while the run executed, such as an automatically selected "
+            "number of latent variables, is not a setting: get_diagnostics reports it (model.components)."
+        )
     _fit(steps, limitations)
     return steps
+
+
+_ABSENT = {"absent": True}
+
+
+def setting_differences(left: list[dict[str, Any]], right: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Settings that differ between two runs' steps, matched by step id.
+
+    A step present in only one run is one difference with ``setting`` null.
+    Inactive settings are compared too: they did not affect the run, but a
+    reader should not have to guess whether they changed.
+    """
+    before = {step["node_id"]: step for step in left}
+    after = {step["node_id"]: step for step in right}
+    differences = []
+    for node_id in [*before, *(node for node in after if node not in before)]:
+        a, b = before.get(node_id), after.get(node_id)
+        if a is None or b is None:
+            differences.append(
+                SettingDifference(
+                    node_id=node_id,
+                    setting=None,
+                    left=a["node_type"] if a else _ABSENT,
+                    right=b["node_type"] if b else _ABSENT,
+                ).model_dump(mode="json")
+            )
+            continue
+        if a.get("node_type") != b.get("node_type"):
+            differences.append(
+                SettingDifference(
+                    node_id=node_id, setting="node_type", left=a.get("node_type"), right=b.get("node_type")
+                ).model_dump(mode="json")
+            )
+
+        def values(step):
+            merged = {name: value["value"] for name, value in (step.get("inactive_settings") or {}).items()}
+            merged.update(step["settings"])
+            return merged
+
+        x_values, y_values = values(a), values(b)
+        for name in sorted(set(x_values) | set(y_values)):
+            x, y = x_values.get(name, _ABSENT), y_values.get(name, _ABSENT)
+            if x != y:
+                differences.append(
+                    SettingDifference(node_id=node_id, setting=name, left=x, right=y).model_dump(mode="json")
+                )
+    return differences
 
 
 def _ordered(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> list[str]:

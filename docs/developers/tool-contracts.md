@@ -189,6 +189,10 @@ only operations in the tested closed catalog are callable. Navigation reads are:
   `get_results` and `get_diagnostics`. File locations are omitted, and a response
   over the size cap trims only its largest values and names them in
   `limitations`. Use `describe_node_type` for what each setting means.
+  A setting whose declared use condition (`visible_when`) is not met by the
+  step's other settings is moved to `inactive_settings` with the reason, for
+  example a manual latent-variable count under automatic selection. Values
+  chosen while the run executed are not settings; `get_diagnostics` reports them.
 
 Run IDs, artifact lifecycle UIDs, saved names, status, kind, timestamps and labels
 retain their existing Workbench meaning. A completed status is not scientific
@@ -223,6 +227,11 @@ are withheld. This is not every result family or validation claim.
 `get_diagnostics(run_id, node_id, response_index=0)` projects whole-population
 saved PCA/PLS/PLS-DA diagnostic facts through the existing public diagnostic authority.
 Quartiles use linear interpolation within each finite execution population.
+For a PLS step with a retained component curve, `calibration.selection.*` facts
+report the latent variables the model used and how they were chosen (manual or
+the automatic rule with its fold count), and `calibration.curve.lv_<k>.*` facts
+give RMSEC, RMSECV and Q² per latent-variable count for the requested response.
+The curve is development tuning on calibration samples; fold membership is not sent.
 PCA screening and PLS residuals retain their different meanings; screening does
 not identify a cause. Missing/unverified or unsupported receipts are explicitly
 unavailable. No observation IDs, sample aliases, per-observation values,
@@ -310,6 +319,11 @@ It uses the existing OSS scientific-comparison authority for each calibration,
 training-CV, held-out and outlier-challenge role. The response preserves
 comparability states, supported scalar metrics and nullable population counts.
 Different populations or folds cannot become comparable because their scores match.
+`setting_differences` lists every executed setting that differs between the two
+runs, matched by step id (`left` is the first run; a step in only one run has a
+null `setting`), including inactive settings. It is null when either run's
+settings cannot be read. Saved output digests also cover per-run identifiers and
+timestamps, so equal data can have different digests.
 
 Both runs are authorized and their bounded evidence snapshots are checked before
 and after reading. A combined64MiB retained-file budget and the bridge's response,
