@@ -1992,7 +1992,7 @@ def _v071_merge_saved_state_compatibilities() -> tuple[SavedStateCompatibility, 
 def _v077_typed_sample_id_bindings() -> dict:
     """Exact pre-typed-sample-ID source readers for inert inspection only."""
     raw = files("spectra_sherpa.core").joinpath("contract_readers_v077_typed_sample_ids.json").read_bytes()
-    if hashlib.sha256(raw).hexdigest() != "9eb00016f9069315dc39723c7bca78dacd769e7140a89369f39c0ebc3b8cfdab":
+    if hashlib.sha256(raw).hexdigest() != "b718737f3cd6ac7a4a8f92b5d174f0aca8dfce82a1c2c142f1c6f659963afce1":
         raise ValueError("trusted v0.7.7 typed sample ID reader bindings mismatch")
     return json.loads(raw)
 

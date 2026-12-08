@@ -1340,3 +1340,37 @@ def test_bundled_synthetic_samples_carry_typed_sample_ids():
     assert axis.labels[:2] == ["sample_001", "sample_002"]
     assert axis.sample_table["sample_id"] == list(axis.labels)
     assert len(set(axis.sample_table["sample_id"])) == 50
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["exact", "padded", "blank", "duplicate"],
+)
+def test_synthetic_labels_outside_the_sample_id_contract_stay_display_labels(tmp_path: Path, case):
+    """Only labels the sample_id contract admits become typed IDs; others keep current behavior."""
+    from importlib.resources import files
+
+    import numpy as np
+
+    source = Path(str(files("spectra_sherpa").joinpath("data/synthetic/Synthetic_atmospheric-6.npz")))
+    with np.load(source, allow_pickle=False) as data:
+        arrays = {name: data[name] for name in data.files}
+    labels = [str(value) for value in arrays["sample_labels"]]
+    if case == "padded":
+        labels[3] = f" {labels[3]}"
+    elif case == "blank":
+        labels[3] = ""
+    elif case == "duplicate":
+        labels[3] = labels[2]
+    arrays["sample_labels"] = np.asarray(labels)
+    path = tmp_path / "Synthetic_atmospheric-6.npz"
+    np.savez(path, **arrays)
+
+    (asset,) = ingest(path).assets
+    axis = asset.dataset.sample_axis
+    assert axis.labels == labels
+    if case == "exact":
+        # The rewritten file is still read as generator output, so refusals below are real.
+        assert axis.sample_table == {"sample_id": labels}
+    else:
+        assert axis.sample_table is None
