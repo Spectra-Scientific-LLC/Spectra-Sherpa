@@ -734,6 +734,10 @@ def assemble_collection(
             first.meta["source_observations"] = source_observations(members)
         return first
 
+    assignment_column = first.meta.get("csv.assignment_column")
+    if any(member.dataset.meta.get("csv.assignment_column") != assignment_column for member in members[1:]):
+        raise ValueError("Collection members must agree on the selected source assignment column")
+
     reference_table = _sample_table(first)
     reference_inner_axes = first.inner_axes
     table_columns = tuple(reference_table) if reference_table is not None else ()
@@ -923,6 +927,10 @@ def assemble_collection(
     )
     if sample_ids(result) is None and len(set(labels)) != len(labels):
         raise ValueError("scientific collection contains duplicate sample identities")
+    if assignment_column is not None:
+        from spectra_sherpa.core.prepared_data import bind_prepared_csv_assignment
+
+        bind_prepared_csv_assignment(result, assignment_column)
     result.meta["source_collection"] = collection_manifest(members)
     result.meta["source_observations"] = source_observations(members)
     return result

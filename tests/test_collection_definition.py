@@ -80,6 +80,30 @@ def test_collection_accepts_cosmetic_axis_unit_and_title_variants() -> None:
     assert result.shape == (2, 2)
 
 
+def test_collection_retains_explicit_assignment_in_row_order() -> None:
+    members = _members()
+    for member, phase in zip(members, ("train", "test"), strict=True):
+        axis = member.dataset.sample_axis
+        member.dataset.sample_axis = axis.model_copy(update={"sample_table": {**axis.sample_table, "phase": [phase]}})
+        member.dataset.meta["csv.assignment_column"] = "phase"
+
+    result = assemble_collection(members, title="Original partition")
+
+    assert result.meta["csv.assignment_column"] == "phase"
+    assert result.sample_axis.sample_table["phase"] == ["train", "test"]
+
+
+@pytest.mark.parametrize("other_assignment", [None, "different_phase"])
+def test_collection_rejects_inconsistent_explicit_assignment(other_assignment: str | None) -> None:
+    members = _members()
+    members[0].dataset.meta["csv.assignment_column"] = "phase"
+    if other_assignment is not None:
+        members[1].dataset.meta["csv.assignment_column"] = other_assignment
+
+    with pytest.raises(ValueError, match="agree on the selected source assignment"):
+        assemble_collection(members, title="Inconsistent partition")
+
+
 def test_collection_refuses_raman_shift_as_absolute_wavenumber() -> None:
     members = _members()
     members[1].dataset.feature_axis = SpectralAxis(
