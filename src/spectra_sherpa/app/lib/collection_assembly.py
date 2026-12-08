@@ -680,6 +680,20 @@ def _require_dataset_semantics(
         raise ValueError(f"collection member {member_name!r} has incompatible layout semantics")
 
 
+def _collection_member_labels(member: CollectionMember, axis: SampleAxis) -> list[str]:
+    observation_ids = sample_ids(member.dataset)
+    # When portable labels double as IDs, shortening path-like labels can
+    # merge distinct rows during subsequent supervision.
+    if observation_ids is not None and axis.labels == observation_ids:
+        return observation_ids
+    return clean_sample_labels(
+        axis.labels,
+        member.dataset.n_samples,
+        fallback_prefix=Path(member.file_name).stem,
+        source_name=member.file_name,
+    )
+
+
 def assemble_collection(
     members: Sequence[CollectionMember],
     *,
@@ -809,13 +823,7 @@ def assemble_collection(
             raise ValueError(f"collection member {member.file_name!r} has incompatible sample-coordinate dtype")
         if sample_classes_present and np.asarray(sample_axis.classes).dtype != sample_classes_dtype:
             raise ValueError(f"collection member {member.file_name!r} has incompatible sample-class dtype")
-        member_labels = clean_sample_labels(
-            sample_axis.labels,
-            dataset.n_samples,
-            fallback_prefix=Path(member.file_name).stem,
-            source_name=member.file_name,
-        )
-        labels.extend(member_labels)
+        labels.extend(_collection_member_labels(member, sample_axis))
         mask = sample_axis.include_mask
         include_mask.extend([True] * dataset.n_samples if mask is None else np.asarray(mask, dtype=bool).tolist())
         reasons = sample_axis.exclusion_reasons
@@ -831,7 +839,14 @@ def assemble_collection(
                 raise ValueError(f"collection member {member.file_name!r} has a misaligned target")
             if target.shape[1:] != target_shape:
                 raise ValueError(f"collection member {member.file_name!r} has an incompatible target response shape")
-            if target.dtype != target_dtype:
+            # A Unicode width is chosen from the class labels present in each
+            # file. NumPy widens it losslessly when concatenating text labels.
+            categorical_text = (
+                first.target_context.target_type == "categorical"
+                and target_dtype is not None
+                and target_dtype.kind == target.dtype.kind == "U"
+            )
+            if target.dtype != target_dtype and not categorical_text:
                 raise ValueError(f"collection member {member.file_name!r} has an incompatible target dtype")
             target_chunks.append(target)
         combined_provenance.extend(dataset.provenance.to_list())
