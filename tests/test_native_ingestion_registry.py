@@ -1326,3 +1326,17 @@ def test_known_pending_zip_container_precedes_generic_numpy_probe(tmp_path: Path
         ingest(path)
 
     assert "NPZ bytes contradict" not in str(raised.value)
+
+
+def test_bundled_synthetic_samples_carry_typed_sample_ids():
+    """Generator-assigned synthetic identities support review, diagnostics and comparison."""
+    from importlib.resources import files
+
+    path = Path(str(files("spectra_sherpa").joinpath("data/synthetic/Synthetic_atmospheric-6.npz")))
+
+    (asset,) = ingest(path).assets
+    axis = asset.dataset.sample_axis
+
+    assert axis.labels[:2] == ["sample_001", "sample_002"]
+    assert axis.sample_table["sample_id"] == list(axis.labels)
+    assert len(set(axis.sample_table["sample_id"])) == 50

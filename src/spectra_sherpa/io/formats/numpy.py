@@ -41,6 +41,17 @@ def _optional_text(value: object) -> str | None:
     return text or None
 
 
+def _synthetic_sample_ids(labels: list[str]) -> dict[str, list[str]] | None:
+    """The generator assigns each synthetic sample a unique identity; keep it typed.
+
+    Sample review, diagnostics and run comparison require exact ``sample_id``
+    values rather than display labels.
+    """
+    if all(label.strip() for label in labels) and len(set(labels)) == len(labels):
+        return {"sample_id": list(labels)}
+    return None
+
+
 def _numeric_array(name: str, value: object) -> np.ndarray:
     array = np.asarray(value)
     if not np.issubdtype(array.dtype, np.number):
@@ -200,7 +211,11 @@ def _load_numpy_dataset(path: Path) -> SherpaDataset:
         X=data,
         feature_axis=feature_axis,
         sample_axis=(
-            SampleAxis(labels=labels, title=_optional_text(embedded_metadata.get("y_title")) or "Samples")
+            SampleAxis(
+                labels=labels,
+                title=_optional_text(embedded_metadata.get("y_title")) or "Samples",
+                sample_table=_synthetic_sample_ids(labels) if synthetic_payload is not None else None,
+            )
             if labels
             else None
         ),
