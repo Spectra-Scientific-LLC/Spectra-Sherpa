@@ -1541,7 +1541,7 @@ async def commit_staged_uploads(
             if subset_artifact is None:
                 shutil.move(str(source_path), str(destination))
             else:
-                destination.write_text(str(subset_artifact["content"]), encoding="utf-8")
+                destination.write_bytes(str(subset_artifact["content"]).encode("utf-8"))
             moved.append(destination)
 
             # Selected snapshots already contain the applied metadata and target;
