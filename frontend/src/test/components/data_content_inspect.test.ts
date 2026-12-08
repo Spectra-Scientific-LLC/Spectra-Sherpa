@@ -3783,7 +3783,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     const text = wrapper.text();
     expect(text).toContain("Lavender Essential Oil FTIR Corpus v1");
     expect(text).not.toContain("Spectra Scientific synthetic benchmarks");
-    expect(text).not.toContain("From the provider · you download");
+    expect(text).not.toContain("Download from external provider");
     expect(text).not.toContain("scikit-learn datasets");
   });
 
@@ -3810,7 +3810,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     const builtInIndex = text.indexOf("Built-in reference data");
     const syntheticIndex = text.indexOf("Spectra Scientific synthetic benchmarks");
     const sklearnIndex = text.indexOf("scikit-learn datasets");
-    const acquiredIndex = text.indexOf("From the provider · you download");
+    const acquiredIndex = text.indexOf("Download from external provider");
     const additionalIndex = text.indexOf("Additional scientific source catalog");
     expect(builtInIndex).toBeGreaterThanOrEqual(0);
     expect(syntheticIndex).toBeGreaterThan(builtInIndex);
