@@ -721,3 +721,45 @@ def test_metadata_readiness_singleton_source_exclusion_matches_canonical_split()
     )
     assert plan.train_indices.size + plan.test_indices.size == 12
     assert sum(filtered["counts"].values()) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prediction_reference", [5.0, np.nan])
+async def test_source_prediction_holdout_checks_references_after_exclusions(prediction_reference):
+    from spectra_sherpa.app.api.v1.routes.workflow_templates import _source_assignment_profile
+    from spectra_sherpa.app.lib.sherpa_dataset import TargetContext
+
+    phases = ["CALIBRATION"] * 5 + ["", "PREDICTION"]
+    dataset = SherpaDataset(
+        X=np.arange(21, dtype=float).reshape(7, 3),
+        target=np.array([1.0, 2.0, 3.0, 4.0, 5.0, np.nan, prediction_reference]),
+        sample_axis=SampleAxis(
+            labels=["a", "b", "c", "d", "e", "reserved", "test"],
+            sample_table={"phase": phases},
+            include_mask=[True] * 5 + [False, True],
+        ),
+        target_context=TargetContext(target_type="continuous", target_name="response"),
+    )
+    dataset.meta["csv.assignment_column"] = "phase"
+    assignment = _source_assignment_profile(dataset)["source_assignment"]
+    parameters = {
+        "split_method": "group_holdout",
+        "held_out_groups": [assignment["validation_label"]],
+        "validation_goal": "source_assignment",
+    }
+    nodes, edges = graph(parameters)
+    nodes[-1] = {
+        "node_id": "model",
+        "node_type": "model.fitted_pls",
+        "parameters": {"component_fit_mode": "manual", "n_components": 2},
+    }
+    preview = await preview_starter_validation(nodes, edges, {"source": dataset})
+    if np.isnan(prediction_reference):
+        assert preview["status"] == "refused"
+        assert "reference values for every held-out row" in preview["reason"]
+    else:
+        assert preview["status"] == "feasible"
+        result = await TrainTestSplitNode("split", parameters).execute(X=dataset)
+        assert result["train_indices"].tolist() == [0, 1, 2, 3, 4]
+        assert result["test_indices"].tolist() == [6]
+        assert preview["splits"][0]["held_out_count"] == 1

@@ -1961,10 +1961,16 @@ _BOARD_STATELESS_APPLICATION_PREDECESSORS = (
 def stateless_application_predecessor_is_compatible(operation: str, predecessor: object, consumer: str) -> bool:
     """Read an exact saved stateless transform for application only."""
     binding = (operation, predecessor, consumer)
+    holdout_reader = _SOURCE_HOLDOUT_CONSUMERS.get(operation)
+    native_response = {tuple(entry) for entry in _v076_native_response_bindings()["stateless_application"]}
+    if holdout_reader is not None and consumer == holdout_reader[0]:
+        previous = holdout_reader[1]
+        # New contracts preserve old parameter semantics for model replay.
+        return predecessor == previous or (operation, predecessor, previous) in native_response
     return (
         binding in _BOARD_STATELESS_APPLICATION_PREDECESSORS
         or binding in {tuple(entry) for entry in _v075_import_bindings()["stateless_application"]}
-        or binding in {tuple(entry) for entry in _v076_native_response_bindings()["stateless_application"]}
+        or binding in native_response
     ) or binding == (
         "preprocess.smooth",
         "4d405cdbf887713619a462b33e9c941a62abcd281176f590415c46bf606507b6",
@@ -2055,8 +2061,69 @@ def _board_reader_bindings() -> dict:
     return json.loads(raw)
 
 
+_SOURCE_HOLDOUT_CONSUMERS = {
+    "data.attach_target": (
+        "5f8d4dbb750d4d5b4e92357ea8497c30faf22f1c77e610f99a09776582fc7c24",
+        "5288f1f02f8a9fc428767066bc83d63e42ff2e91af4aa804b8d01db93db8cc74",
+        "b2af8cb0685131ebb846f54e605465f9afd7c7ef206a99f7a271d12106cc1a2e",
+    ),
+    "data.filter_samples": (
+        "bc5e6cd42b0b066c5a91453bb1578e27d3c2595046351771de84ecc133d19437",
+        "fc64e121608bc70c4e56c55eaff2d24c29b120449ab4ec9b78058f16687a3af9",
+        "fc64e121608bc70c4e56c55eaff2d24c29b120449ab4ec9b78058f16687a3af9",
+    ),
+    "data.train_test_split": (
+        "651aefd2e82cf08f158e1bdbf5bacc2b0fa2d28eea235402a1b5e21f09ede416",
+        "a46c5ad019af90215d4aa01cce91444ae84274f8e62b12ed708c20b0144a1305",
+        "a53e3768d5bd95583d996210b46240d6c97fa2ec2650b4c80f122ad445601a05",
+    ),
+}
+
+
+def _source_holdout_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    operation = current.payload["operation_id"]
+    pair = _SOURCE_HOLDOUT_CONSUMERS.get(operation)
+    if pair is None or pair[0] != current.digest:
+        return current
+    catalog = inspection_predecessor_catalog("a66a3b73b19b1e864df07a5e1622b8f8c9fa75b65a36b83ee2b7c3b84da680cf")
+    archived = catalog["contracts"][operation]
+    previous = NodeExecutionContract.from_dict(archived["payload"])
+    ignored = {"implementation_components", "implementation_digest"}
+    if operation == "data.train_test_split":
+        # The exact current schema adds a new optional validation goal.
+        # Older graphs retain their original parameter schema during inspection.
+        ignored.add("parameter_schema_digest")
+    if (
+        previous.digest != archived["digest"]
+        or previous.digest != pair[2]
+        or {key: value for key, value in previous.payload.items() if key not in ignored}
+        != {key: value for key, value in current.payload.items() if key not in ignored}
+    ):
+        raise ValueError("original source holdout inspection declarations differ")
+    if previous.digest == pair[1]:
+        return previous
+    # Reconstruct the exact pre-holdout reader before the older v0.7.6
+    # and v0.7.5 stages run. The holdout change did not touch supervision.
+    archived_payload = previous.as_dict()
+    live_components = {row["component_id"]: row for row in current.as_dict()["implementation_components"]}
+    supervision = "spectra_sherpa.app.services.dag.supervision_binding"
+    archived_payload["implementation_components"] = [
+        live_components[supervision] if row["component_id"] == supervision else row
+        for row in archived_payload["implementation_components"]
+    ]
+    components = {"components": archived_payload["implementation_components"]}
+    archived_payload["implementation_digest"] = hashlib.sha256(
+        json.dumps(components, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    preceding = NodeExecutionContract.from_dict(archived_payload)
+    if preceding.digest != pair[1]:
+        raise ValueError("original source holdout predecessor identity mismatch")
+    return preceding
+
+
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     """Keep historical inspection on its exact preceding consumer identity."""
+    current = _source_holdout_inspection_reader(current)
     merge_record = _v071_merge_bindings()["readers"].get(current.payload["operation_id"])
     if merge_record is not None and merge_record["consumer_digest"] == current.digest:
         previous = NodeExecutionContract.from_dict(merge_record["previous"]["payload"])

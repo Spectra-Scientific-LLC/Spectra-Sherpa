@@ -5119,6 +5119,11 @@ export interface components {
             binding: components["schemas"]["DataBindingSpec"];
             /** Held Out Groups */
             held_out_groups?: string[];
+            /**
+             * Pls Components
+             * @description Fixed PLS latent-variable count.
+             */
+            pls_components?: number | null;
             /** Project Id */
             project_id: number;
             /**
@@ -6836,6 +6841,11 @@ export interface components {
              * @enum {string}
              */
             launch_mode?: "example" | "user" | "draft";
+            /**
+             * Pls Components
+             * @description Fixed PLS latent-variable count.
+             */
+            pls_components?: number | null;
             /**
              * Project Id
              * @description Optional project to link the instantiated workflow to

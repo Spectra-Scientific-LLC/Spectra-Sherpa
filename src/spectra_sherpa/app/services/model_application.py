@@ -999,7 +999,11 @@ def _validate_partition_population(dataset: SherpaDataset, y: np.ndarray | None,
     if values["held_out_groups"] is not None:
         values["held_out_groups"] = tuple(values["held_out_groups"])
     plan = SplitPlan(**values)
-    groups = bind_split_groups(dataset, use_source_assignment=plan.method == "group_holdout")
+    groups = bind_split_groups(
+        dataset,
+        use_source_assignment=plan.method == "group_holdout",
+        require_source_assignment=partition.get("validation_goal") == "source_assignment",
+    )
     _validate_plan_binding(np.asarray(dataset.X), y, plan, groups)
 
 

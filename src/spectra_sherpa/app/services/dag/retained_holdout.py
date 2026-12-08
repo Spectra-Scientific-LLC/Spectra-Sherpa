@@ -173,7 +173,11 @@ def materialize_retained_holdout(dataset: object, holdout: Mapping, *, parameter
     method = parameters.get("split_method", "random")
     if method not in SPLIT_METHODS:
         raise ValueError("Saved holdout split method is invalid")
-    groups = bind_split_groups(source, use_source_assignment=method == "group_holdout")
+    groups = bind_split_groups(
+        source,
+        use_source_assignment=method == "group_holdout",
+        require_source_assignment=parameters.get("validation_goal") == "source_assignment",
+    )
     train = np.asarray(record["train_indices"], dtype=np.intp)
     test = np.asarray(record["test_indices"], dtype=np.intp)
     held_out = None if groups is None or method in _SPACE_FILLING_METHODS else _ordered_groups(groups[test])
@@ -202,4 +206,5 @@ def materialize_retained_holdout(dataset: object, holdout: Mapping, *, parameter
         node_id=record["split_node_id"],
         target_context=target_context,
         groups=groups,
+        validation_goal=parameters.get("validation_goal"),
     )
