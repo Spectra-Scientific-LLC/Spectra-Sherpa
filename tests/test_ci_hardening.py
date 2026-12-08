@@ -259,11 +259,15 @@ def test_backend_timing_keeps_native_matrix_and_required_verdict():
         "os": "${{ fromJSON(github.event_name == 'pull_request' && '[\"ubuntu-latest\"]' || "
         '\'["ubuntu-latest", "windows-latest", "macos-latest"]\') }}',
         "install_profile": ["base", "postgres"],
+        "test_shard": "${{ fromJSON(github.event_name == 'pull_request' && "
+        '\'["runtime", "remaining"]\' || \'["full"]\') }}',
     }
     assert backend["strategy"]["fail-fast"] is False
     steps = {step.get("name"): step for step in backend["steps"]}
     run = steps["Run tests"]
     assert run["env"]["PYTEST_ADDOPTS"] == "--durations=0 --durations-min=0"
+    assert run["env"]["TEST_SHARD"] == "${{ matrix.test_shard }}"
+    assert steps["Record backend test timing context"]["env"]["TEST_SHARD"] == "${{ matrix.test_shard }}"
     assert not run.get("continue-on-error", False)
     assert "poetry run python scripts/run_public_tests.py 2>&1 | tee" in run["run"]
     for name in ("Record backend test timing context", "Upload backend test timings"):
@@ -276,6 +280,8 @@ def test_backend_timing_keeps_native_matrix_and_required_verdict():
     assert "${{ matrix.os }}" in upload["with"]["name"]
     assert "${{ matrix.install_profile }}" in upload["with"]["name"]
     assert "${{ github.run_attempt }}" in upload["with"]["name"]
+    assert "matrix.test_shard != 'full'" in upload["with"]["name"]
+    assert "format('-{0}', matrix.test_shard)" in upload["with"]["name"]
     assert "backend" in jobs["verdict"]["needs"]
 
 
@@ -290,7 +296,12 @@ def test_backend_timing_pipeline_preserves_failure_and_stderr(tmp_path, workflow
     if blocked_log:
         (tmp_path / "ci-test-timings" / "pytest.log").mkdir(parents=True)
     result = subprocess.run(
-        [workflow_bash, "-e", "-c", script], cwd=tmp_path, capture_output=True, text=True, timeout=15
+        [workflow_bash, "-e", "-c", script],
+        cwd=tmp_path,
+        env={**os.environ, "TEST_SHARD": "full", "PYTEST_ADDOPTS": "--durations=0 --durations-min=0"},
+        capture_output=True,
+        text=True,
+        timeout=15,
     )
     if blocked_log:
         assert result.returncode != 0
@@ -299,6 +310,59 @@ def test_backend_timing_pipeline_preserves_failure_and_stderr(tmp_path, workflow
         log = (tmp_path / "ci-test-timings" / "pytest.log").read_text()
         assert "stdout-proof" in log and "stderr-proof" in log
         assert "stdout-proof" in result.stdout and "stderr-proof" in result.stdout
+
+
+def test_backend_shard_filters_are_complementary_and_fail_closed(tmp_path, workflow_bash):
+    import shlex
+
+    steps = {step.get("name"): step for step in workflow("ci")["jobs"]["backend"]["steps"]}
+    script = steps["Run tests"]["run"]
+    probe = "import os; print(os.environ['PYTEST_ADDOPTS'])"
+    script = script.replace("poetry run python scripts/run_public_tests.py", shlex.join([sys.executable, "-c", probe]))
+    options = "--durations=0 --durations-min=0"
+
+    def execute(shard):
+        return subprocess.run(
+            [workflow_bash, "-e", "-c", script],
+            cwd=tmp_path,
+            env={**os.environ, "TEST_SHARD": shard, "PYTEST_ADDOPTS": options},
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+
+    full = execute("full")
+    assert full.returncode == 0
+    assert full.stdout.splitlines()[-1] == options
+    runtime = execute("runtime")
+    remaining = execute("remaining")
+    assert runtime.returncode == remaining.returncode == 0
+    selected = shlex.split(runtime.stdout.splitlines()[-1])
+    other = shlex.split(remaining.stdout.splitlines()[-1])
+    assert selected[:-1] == other[:-1] == [*shlex.split(options), "-k"]
+    assert selected[-1].startswith("(") and selected[-1].endswith(")")
+    assert other[-1] == "not " + selected[-1]
+    assert "test_publication" in selected[-1]
+    assert execute("unknown").returncode != 0
+
+
+def test_backend_download_cache_never_holds_installed_state():
+    steps = {step.get("name"): step for step in workflow("ci")["jobs"]["backend"]["steps"]}
+    setup = next(step for step in steps.values() if str(step.get("uses", "")).startswith("actions/setup-python"))
+    assert "cache" not in setup.get("with", {})
+    names = list(steps)
+    assert names.index("Install Poetry") < names.index("Locate Poetry download cache")
+    assert names.index("Cache Poetry downloads") < names.index("Install dependencies")
+    cache = steps["Cache Poetry downloads"]
+    assert cache["uses"].startswith("actions/cache@")
+    paths = cache["with"]["path"].splitlines()
+    assert paths == [
+        "${{ steps.poetry_cache.outputs.dir }}/cache",
+        "${{ steps.poetry_cache.outputs.dir }}/artifacts",
+    ]
+    assert "hashFiles('poetry.lock')" in cache["with"]["key"]
+    assert "${{ matrix.install_profile }}" in cache["with"]["key"]
+    assert "virtualenvs" not in cache["with"]["path"] and ".venv" not in cache["with"]["path"]
 
 
 @pytest.mark.parametrize("outcome", ["success", "failure", "skipped"])
@@ -327,6 +391,7 @@ def test_backend_timing_metadata_records_outcome_without_certifying_success(tmp_
         "GITHUB_RUN_ATTEMPT": "2",
         "MATRIX_OS": "ubuntu-latest",
         "INSTALL_PROFILE": "postgres",
+        "TEST_SHARD": "runtime",
         "RUNNER_OS": "Linux",
         "RUNNER_ARCH": "X64",
         "GITHUB_EVENT_NAME": "pull_request",
@@ -346,6 +411,7 @@ def test_backend_timing_metadata_records_outcome_without_certifying_success(tmp_
     assert metadata["run_attempt"] == "2" and metadata["run_id"] == "123"
     assert metadata["test_outcome"] == outcome
     assert metadata["matrix_os"] == "ubuntu-latest" and metadata["install_profile"] == "postgres"
+    assert metadata["test_shard"] == "runtime"
     assert metadata["pytest_log_sha256"] == (
         None if outcome == "skipped" else hashlib.sha256(b"synthetic test output\n").hexdigest()
     )
