@@ -141,6 +141,9 @@ def step_lines(steps: list[dict], *, short: bool = False) -> list[str]:
             if short and len(text) > _SHORT_VALUE_CHARS:
                 text = "(long value omitted)"
             shown.append(f"{name}={text}")
+        unused = sorted(step.get("inactive_settings") or {})
+        if unused:
+            shown.append("not used: " + ", ".join(unused))
         title = " · ".join(part for part in (step["node_id"], step["node_type"], step["label"]) if part)
         inputs = f" ← {', '.join(step['inputs'])}" if step["inputs"] else ""
         lines.append(f"{title}{inputs}: " + ("; ".join(shown) if shown else "no settings"))
@@ -149,18 +152,14 @@ def step_lines(steps: list[dict], *, short: bool = False) -> list[str]:
 
 def setting_differences(left: dict, right: dict, left_id: int, right_id: int) -> list[str]:
     """Settings that differ between two runs, matched by step id."""
-    before = {step["node_id"]: step for step in left["steps"]}
-    after = {step["node_id"]: step for step in right["steps"]}
+    from spectra_sherpa.app.services.inspection_settings import setting_differences as differences
+
     lines = []
-    for node_id in [*before, *(n for n in after if n not in before)]:
-        a, b = before.get(node_id), after.get(node_id)
-        if a is None or b is None:
-            lines.append(f"{node_id}: only in Run #{left_id if b is None else right_id}")
-            continue
-        for name in sorted(set(a["settings"]) | set(b["settings"])):
-            x, y = a["settings"].get(name), b["settings"].get(name)
-            if x != y:
-                lines.append(f"{node_id}.{name}: Run #{left_id} {_value_text(x)} · Run #{right_id} {_value_text(y)}")
+    for row in differences(left["steps"], right["steps"]):
+        name = row["node_id"] if row["setting"] is None else f"{row['node_id']}.{row['setting']}"
+        x = "absent" if row["left"] == {"absent": True} else _value_text(row["left"])
+        y = "absent" if row["right"] == {"absent": True} else _value_text(row["right"])
+        lines.append(f"{name}: Run #{left_id} {x} · Run #{right_id} {y}")
     return lines or ["No setting differs between the two runs."]
 
 
