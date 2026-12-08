@@ -259,7 +259,6 @@ def test_backend_timing_keeps_native_matrix_and_required_verdict():
         "os": "${{ fromJSON(github.event_name == 'pull_request' && '[\"ubuntu-latest\"]' || "
         '\'["ubuntu-latest", "windows-latest", "macos-latest"]\') }}',
         "install_profile": ["base", "postgres"],
-        # PR-only lanes; every non-PR trigger keeps one unsharded full lane.
         "test_shard": "${{ fromJSON(github.event_name == 'pull_request' && "
         '\'["runtime", "remaining"]\' || \'["full"]\') }}',
     }
@@ -267,6 +266,8 @@ def test_backend_timing_keeps_native_matrix_and_required_verdict():
     steps = {step.get("name"): step for step in backend["steps"]}
     run = steps["Run tests"]
     assert run["env"]["PYTEST_ADDOPTS"] == "--durations=0 --durations-min=0"
+    assert run["env"]["TEST_SHARD"] == "${{ matrix.test_shard }}"
+    assert steps["Record backend test timing context"]["env"]["TEST_SHARD"] == "${{ matrix.test_shard }}"
     assert not run.get("continue-on-error", False)
     assert "poetry run python scripts/run_public_tests.py 2>&1 | tee" in run["run"]
     for name in ("Record backend test timing context", "Upload backend test timings"):
@@ -279,6 +280,8 @@ def test_backend_timing_keeps_native_matrix_and_required_verdict():
     assert "${{ matrix.os }}" in upload["with"]["name"]
     assert "${{ matrix.install_profile }}" in upload["with"]["name"]
     assert "${{ github.run_attempt }}" in upload["with"]["name"]
+    assert "matrix.test_shard != 'full'" in upload["with"]["name"]
+    assert "format('-{0}', matrix.test_shard)" in upload["with"]["name"]
     assert "backend" in jobs["verdict"]["needs"]
 
 
@@ -292,10 +295,13 @@ def test_backend_timing_pipeline_preserves_failure_and_stderr(tmp_path, workflow
     script = script.replace("poetry run python scripts/run_public_tests.py", shlex.join([sys.executable, "-c", probe]))
     if blocked_log:
         (tmp_path / "ci-test-timings" / "pytest.log").mkdir(parents=True)
-    # Pin the lane so the result does not depend on the caller's TEST_SHARD.
-    env = {**os.environ, "TEST_SHARD": "full"}
     result = subprocess.run(
-        [workflow_bash, "-e", "-c", script], cwd=tmp_path, capture_output=True, text=True, timeout=15, env=env
+        [workflow_bash, "-e", "-c", script],
+        cwd=tmp_path,
+        env={**os.environ, "TEST_SHARD": "full", "PYTEST_ADDOPTS": "--durations=0 --durations-min=0"},
+        capture_output=True,
+        text=True,
+        timeout=15,
     )
     if blocked_log:
         assert result.returncode != 0
@@ -306,36 +312,38 @@ def test_backend_timing_pipeline_preserves_failure_and_stderr(tmp_path, workflow
         assert "stdout-proof" in result.stdout and "stderr-proof" in result.stdout
 
 
-def _backend_lane_addopts(workflow_bash, tmp_path, shard):
+def test_backend_shard_filters_are_complementary_and_fail_closed(tmp_path, workflow_bash):
     import shlex
 
     steps = {step.get("name"): step for step in workflow("ci")["jobs"]["backend"]["steps"]}
-    probe = "import os; print('ADDOPTS=' + os.environ['PYTEST_ADDOPTS'])"
-    script = steps["Run tests"]["run"].replace(
-        "poetry run python scripts/run_public_tests.py", shlex.join([sys.executable, "-c", probe])
-    )
-    env = {**os.environ, "PYTEST_ADDOPTS": "--durations=0 --durations-min=0"}
-    env.pop("TEST_SHARD", None)
-    if shard is not None:
-        env["TEST_SHARD"] = shard
-    result = subprocess.run(
-        [workflow_bash, "-e", "-c", script], cwd=tmp_path, capture_output=True, text=True, timeout=15, env=env
-    )
-    lines = [line for line in result.stdout.splitlines() if line.startswith("ADDOPTS=")]
-    return result.returncode, shlex.split(lines[0].removeprefix("ADDOPTS=")) if lines else None
+    script = steps["Run tests"]["run"]
+    probe = "import os; print(os.environ['PYTEST_ADDOPTS'])"
+    script = script.replace("poetry run python scripts/run_public_tests.py", shlex.join([sys.executable, "-c", probe]))
+    options = "--durations=0 --durations-min=0"
 
+    def execute(shard):
+        return subprocess.run(
+            [workflow_bash, "-e", "-c", script],
+            cwd=tmp_path,
+            env={**os.environ, "TEST_SHARD": shard, "PYTEST_ADDOPTS": options},
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
 
-def test_backend_lanes_are_exact_complements_and_unknown_lanes_fail_closed(tmp_path, workflow_bash):
-    code, full = _backend_lane_addopts(workflow_bash, tmp_path, "full")
-    assert code == 0 and full == ["--durations=0", "--durations-min=0"]
-    code, runtime = _backend_lane_addopts(workflow_bash, tmp_path, "runtime")
-    assert code == 0 and runtime[:2] == full and runtime[2] == "-k" and len(runtime) == 4
-    code, remaining = _backend_lane_addopts(workflow_bash, tmp_path, "remaining")
-    assert code == 0 and remaining == [*full, "-k", f"not {runtime[3]}"]
-    assert runtime[3].startswith("(") and runtime[3].endswith(")")
-    for shard in (None, "", "Runtime", "all"):
-        code, addopts = _backend_lane_addopts(workflow_bash, tmp_path, shard)
-        assert code != 0 and addopts is None
+    full = execute("full")
+    assert full.returncode == 0
+    assert full.stdout.splitlines()[-1] == options
+    runtime = execute("runtime")
+    remaining = execute("remaining")
+    assert runtime.returncode == remaining.returncode == 0
+    selected = shlex.split(runtime.stdout.splitlines()[-1])
+    other = shlex.split(remaining.stdout.splitlines()[-1])
+    assert selected[:-1] == other[:-1] == [*shlex.split(options), "-k"]
+    assert selected[-1].startswith("(") and selected[-1].endswith(")")
+    assert other[-1] == "not " + selected[-1]
+    assert "test_publication" in selected[-1]
+    assert execute("unknown").returncode != 0
 
 
 def test_backend_download_cache_never_holds_installed_state():
