@@ -2100,7 +2100,25 @@ def _source_holdout_inspection_reader(current: NodeExecutionContract) -> NodeExe
         != {key: value for key, value in current.payload.items() if key not in ignored}
     ):
         raise ValueError("original source holdout inspection declarations differ")
-    return previous
+    if previous.digest == pair[1]:
+        return previous
+    # Reconstruct the exact pre-holdout reader before the older v0.7.6
+    # and v0.7.5 stages run. The holdout change did not touch supervision.
+    archived_payload = previous.as_dict()
+    live_components = {row["component_id"]: row for row in current.as_dict()["implementation_components"]}
+    supervision = "spectra_sherpa.app.services.dag.supervision_binding"
+    archived_payload["implementation_components"] = [
+        live_components[supervision] if row["component_id"] == supervision else row
+        for row in archived_payload["implementation_components"]
+    ]
+    components = {"components": archived_payload["implementation_components"]}
+    archived_payload["implementation_digest"] = hashlib.sha256(
+        json.dumps(components, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    preceding = NodeExecutionContract.from_dict(archived_payload)
+    if preceding.digest != pair[1]:
+        raise ValueError("original source holdout predecessor identity mismatch")
+    return preceding
 
 
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
