@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -131,6 +131,21 @@ async def _check_provider_availability(
     return False
 
 
+def _byo_chat_placement(url: str) -> str:
+    try:
+        hostname = urlsplit(url).hostname or ""
+    except ValueError:
+        return "hosted"
+    if hostname.rstrip(".") == "localhost":
+        return "local"
+    try:
+        address = ip_address(hostname)
+    except ValueError:
+        return "hosted"
+    mapped = getattr(address, "ipv4_mapped", None)
+    return "local" if (mapped or address).is_loopback else "hosted"
+
+
 @router.get("")
 async def get_config(
     session: AsyncSession = Depends(get_session),
@@ -160,12 +175,15 @@ async def get_config(
     if app_config.mode == "local":
         # In OSS local mode, the chat surface is the BYO endpoint proxy only.
         # Legacy provider-key presence no longer enables the chat assistant.
-        from spectra_sherpa.app.services.basic_chat import is_configured as byo_chat_configured
+        from spectra_sherpa.app.services import basic_chat
 
         for provider_config in config["llms"].values():
             provider_config["enabled"] = False
 
-        config["features"][CHAT_ASSISTANT] = byo_chat_configured()
+        byo_chat = basic_chat.get_config()
+        config["features"][CHAT_ASSISTANT] = basic_chat.is_configured(byo_chat)
+        if config["features"][CHAT_ASSISTANT]:
+            config["byoChatPlacement"] = _byo_chat_placement(byo_chat.url)
     else:
         # Server-backed modes use subscription entitlements, not local BYOK keys.
         for provider_config in config["llms"].values():
@@ -433,6 +451,144 @@ def _normalized_byo_endpoint(url: str) -> str:
     """
     parsed = urlsplit(url.strip())
     return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path.rstrip("/"), parsed.query, ""))
+
+
+class ComputeState(BaseModel):
+    workers: int
+    memory_mib: int | None
+    parallel_pls_cv: bool
+
+
+class ComputeStatus(BaseModel):
+    logical_cpus: int
+    physical_memory_mib: int | None
+    min_worker_memory_mib: int
+    worker_memory_mib: int | None
+    max_configurable_workers: int
+    configured: ComputeState
+    active: ComputeState | None
+    busy_workers: int | None
+    queued_jobs: int | None
+    editable: bool
+    restart_required: bool
+
+
+class ComputeUpdate(BaseModel):
+    workers: int = Field(strict=True, ge=1)
+    memory_mib: int | None = Field(default=None, strict=True, ge=1)
+    parallel_pls_cv: bool = Field(default=False, strict=True)
+
+
+def _local_compute_access(request: Request) -> None:
+    from spectra_sherpa.app.core.mode_policy import is_local
+
+    if not is_local() or not _can_manage_byo_chat(request):
+        raise HTTPException(status_code=404, detail="Not found.")
+
+
+@router.get("/compute", response_model=ComputeStatus, dependencies=[Depends(_local_compute_access)])
+async def get_compute_status(user=Depends(get_current_user)) -> ComputeStatus:
+    from asyncio import to_thread
+    from dataclasses import asdict
+
+    from spectra_sherpa.app.services import compute_settings
+    from spectra_sherpa.app.services.dag.executor_pool import IsolatedWorkerPool, get_default_pool
+
+    pool = get_default_pool()
+    limits = compute_settings.configured_limits()
+    active = None
+    worker_memory = None
+    busy, queued = None, None
+    memory = compute_settings.physical_memory_mib()
+    if isinstance(pool, IsolatedWorkerPool):
+        active = compute_settings.ComputeLimits(pool.max_workers, pool.memory_mib, pool.parallel_pls_cv)
+        busy, queued = pool.capacity_status()
+        if memory is not None:
+            pids = pool.worker_pids()
+            usage = await to_thread(lambda: [compute_settings.worker_rss_mib(pid) for pid in pids])
+            if all(value is not None for value in usage):
+                worker_memory = round(sum(value for value in usage if value is not None))
+    return ComputeStatus(
+        logical_cpus=compute_settings.logical_cpus(),
+        physical_memory_mib=memory,
+        min_worker_memory_mib=compute_settings.MIN_WORKER_MIB,
+        worker_memory_mib=worker_memory,
+        max_configurable_workers=compute_settings.worker_selection_maximum(),
+        configured=ComputeState(**asdict(limits)),
+        active=ComputeState(**asdict(active)) if active is not None else None,
+        busy_workers=busy,
+        queued_jobs=queued,
+        editable=compute_settings.user_controls_workers(),
+        restart_required=active is not None and active != limits,
+    )
+
+
+@router.put("/compute", response_model=ComputeStatus, dependencies=[Depends(_local_compute_access)])
+async def update_compute_limit(request: ComputeUpdate, user=Depends(get_current_user)) -> ComputeStatus:
+    from asyncio import to_thread
+
+    from spectra_sherpa.app.services import compute_settings
+
+    try:
+        await to_thread(
+            compute_settings.save_compute_limits,
+            compute_settings.ComputeLimits(request.workers, request.memory_mib, request.parallel_pls_cv),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError:
+        raise HTTPException(status_code=503, detail="The compute settings could not be saved.") from None
+    return await get_compute_status(user)
+
+
+class CustomNodesConfigRequest(BaseModel):
+    enabled: bool
+
+
+def _custom_nodes_state() -> dict:
+    from spectra_sherpa.app.services import custom_nodes
+
+    enabled = custom_nodes.enabled()
+    return {
+        "available": custom_nodes.available(),
+        "enabled": enabled,
+        "active": custom_nodes.active(),
+        "restart_required": enabled != custom_nodes.active(),
+        "folder": str(custom_nodes.my_nodes_dir()),
+        "sources": [status.as_dict() for status in custom_nodes.source_statuses()],
+    }
+
+
+@router.get("/custom-nodes")
+async def get_custom_nodes_config(http_request: Request, user=Depends(get_current_user)):
+    """Local custom-node switch, My nodes folder and what loaded at startup."""
+    from spectra_sherpa.app.services import custom_nodes
+
+    if not custom_nodes.available() or not _can_manage_byo_chat(http_request):
+        raise HTTPException(status_code=404, detail="Not found.")
+    return _custom_nodes_state()
+
+
+@router.put("/custom-nodes")
+async def set_custom_nodes_config(
+    request: CustomNodesConfigRequest, http_request: Request, user=Depends(get_current_user)
+):
+    """Turn custom nodes on or off in .env; the change applies on restart."""
+    from dotenv import set_key as dotenv_set_key
+
+    from spectra_sherpa.app.services import custom_nodes
+
+    if not custom_nodes.available():
+        raise HTTPException(status_code=404, detail="Not found.")
+    if not _can_manage_byo_chat(http_request):
+        raise HTTPException(status_code=403, detail="Custom nodes can be turned on only from this computer.")
+    value = "1" if request.enabled else "0"
+    dotenv_set_key(_find_or_create_env_path(), custom_nodes.ENABLE_ENV, value)
+    os.environ[custom_nodes.ENABLE_ENV] = value
+    if request.enabled:
+        custom_nodes.my_nodes_dir().mkdir(parents=True, exist_ok=True)
+    logger.info("Custom nodes turned %s; restart required", "on" if request.enabled else "off")
+    return _custom_nodes_state()
 
 
 @router.get("/byo-chat-config")

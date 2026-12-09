@@ -89,6 +89,24 @@ describe("Saved report evidence", () => {
     }
     expect(generateProvenanceReport(report)).toContain("Corn &lt;M5&gt;");
   });
+  it.each(["summary", "detailed"] as const)("keeps retained prediction scope in %s HTML and Markdown exports", (mode) => {
+    const report = data();
+    report.reportMode = mode;
+    report.runs![0].prediction_context = {
+      role: "prediction_only", instrument_relation: "different",
+      calibration_instrument: "M5", prediction_instrument: "MP5",
+      transfer_correction: "none", held_out_accuracy_applies: false,
+    };
+    for (const output of [generateProvenanceReport(report), generateMarkdownReport(report)]) {
+      expect(output).toContain("Uncorrected cross-instrument predictions: M5 → MP5.");
+      expect(output).toContain("No instrument-transfer correction was applied.");
+      expect(output).toContain("Held-out accuracy does not apply to this dataset.");
+    }
+    report.runs![0].prediction_context = null;
+    for (const output of [generateProvenanceReport(report), generateMarkdownReport(report)]) {
+      expect(output).not.toContain("Held-out accuracy does not apply");
+    }
+  });
   it("carries the same saved validation facts into preview HTML and Markdown, refusing another run's summary", () => {
     const report = data();
     report.runs![0].validation_summary = {

@@ -1,7 +1,36 @@
 """Deployment-profile projection of canonical scientific analysis starters."""
 
+from collections.abc import Awaitable, Callable
+from typing import cast, get_args
+
+from sqlalchemy import select
+
 from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+from spectra_sherpa.app.schemas.template_schema import TemplateStatus
 from spectra_sherpa.app.services.dag.node_base import node_registry
+
+
+def template_status(template: WorkflowTemplate) -> TemplateStatus:
+    payload = template.template_data
+    value = payload.get("status") if isinstance(payload, dict) else None
+    if value not in get_args(TemplateStatus):
+        raise ValueError(f"Template {template.slug!r} has no declared supported status")
+    return cast(TemplateStatus, value)
+
+
+def active_templates():
+    return select(WorkflowTemplate).where(WorkflowTemplate.is_active.is_(True))
+
+
+def template_visible(template: WorkflowTemplate, *, include_wip: bool = False) -> bool:
+    return template_admitted_in_profile(template) and (include_wip or template_status(template) == "ready")
+
+
+def supports_cross_block_validation(nodes) -> bool:
+    """Cross-block validation requires a grouped supervised classification starter."""
+    return any(node.get("node_type") == "data.train_test_split" for node in nodes) and any(
+        str(node.get("node_type", "")).startswith("classification.") for node in nodes
+    )
 
 
 def template_example_unavailable_reason(template: WorkflowTemplate) -> str | None:
@@ -54,3 +83,19 @@ def template_admitted_in_profile(template: WorkflowTemplate) -> bool:
         except (KeyError, TypeError, ValueError):
             return False
     return True
+
+
+# The hosted deployment can substitute a governed development sheet after
+# the shared template boundary has admitted and resolved its source bindings.
+_template_launch = None
+
+
+def set_template_launch_handler(handler: Callable[..., Awaitable] | None) -> None:
+    global _template_launch
+    _template_launch = handler
+
+
+async def launch_host_template(**kwargs):
+    if _template_launch is None:
+        return None
+    return await _template_launch(**kwargs)

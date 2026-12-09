@@ -152,6 +152,23 @@
       </p>
     </div>
 
+    <div v-if="showOverview && dataStore.fileInfo && !dataStore.fileInfoLoading && !dataStore.catalogDatasetInfo && !focusTarget && !focusEvidence"
+      class="dataset-evidence-cards">
+      <section v-if="propertyStats.length" aria-label="Target ranges">
+        <h3>Targets</h3>
+        <PropertyStatsTable :stats="propertyStats" />
+      </section>
+      <section aria-label="Sample sets">
+        <h3>Sample sets</h3>
+        <dl>
+          <dt>Source rows</dt><dd>{{ dataStore.fileInfo.n_samples ?? "Not recorded" }}</dd>
+          <template v-if="curatedRows">
+            <dt>Included</dt><dd>{{ curatedRows.included }}</dd>
+            <dt>Excluded</dt><dd>{{ curatedRows.excluded }}</dd>
+          </template>
+        </dl>
+      </section>
+    </div>
     <details
       v-if="dataStore.fileInfo && !dataStore.catalogDatasetInfo"
       ref="focusedDatasetDetails"
@@ -169,7 +186,7 @@
         <p v-else-if="dataStore.fileInfoError" class="sample-table-retrieval-error" role="alert">
           {{ dataStore.fileInfoError }}
         </p>
-        <section class="dataset-step" aria-label="Loaded files">
+        <section v-show="!focusTarget && focusEvidence !== 'samples'" class="dataset-step" aria-label="Loaded files">
           <div class="explore-header">
             <div class="explore-title">
               <span class="essential-card-number">1</span>
@@ -197,7 +214,7 @@
           <slot name="source-collection" />
         </section>
 
-        <section class="dataset-step" aria-label="Acquisition settings">
+        <section v-show="!focusTarget && focusEvidence !== 'samples'" class="dataset-step" aria-label="Acquisition settings">
           <div class="essential-card-heading">
             <span class="essential-card-number">2</span>
             <div>
@@ -233,13 +250,36 @@
           </section>
         </section>
 
-        <section ref="sampleDetailsSection" tabindex="-1" class="dataset-step" aria-label="Sample details">
+        <section v-show="focusEvidence !== 'metadata'" ref="sampleDetailsSection" tabindex="-1" class="dataset-step" aria-label="Sample details">
           <div class="essential-card-heading">
             <span class="essential-card-number">3</span>
             <div>
-              <h4>Sample details</h4>
+              <h4>{{ focusTarget ? "Target distributions" : focusEvidence === "samples" ? "Samples" : "Sample details" }}</h4>
             </div>
           </div>
+          <template v-if="focusTarget && propertyStats.length">
+            <PropertyStatsTable :stats="propertyStats" />
+            <div v-if="targetDistributions.length" class="target-distribution-grid">
+              <figure v-for="distribution in targetDistributions" :key="distribution.label">
+                <figcaption>{{ distribution.label }} · {{ distribution.count }} values</figcaption>
+                <PlotlyChart :data="distribution.data" :layout="distribution.layout" />
+              </figure>
+            </div>
+          </template>
+          <section v-if="focusTarget && dataStore.fileInfo?.target_correlations?.length" aria-label="Target correlations">
+            <h4>Target correlations</h4>
+            <p>Pairwise Pearson r for included rows with both measurements.</p>
+            <div class="target-correlations-table">
+              <table>
+                <thead><tr><th scope="col">Target A</th><th scope="col">Target B</th><th scope="col">Pairs</th><th scope="col">r</th></tr></thead>
+                <tbody>
+                  <tr v-for="pair in dataStore.fileInfo.target_correlations" :key="JSON.stringify([pair.left, pair.right])">
+                    <th scope="row">{{ pair.left }}</th><td>{{ pair.right }}</td><td>{{ pair.n }}</td><td>{{ pair.r?.toFixed(3) ?? '—' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
           <DatasetAnalysisReadinessCard
             v-if="displayedAnalysisReadiness"
             :readiness="displayedAnalysisReadiness"
@@ -463,10 +503,10 @@
           </div>
         </section>
 
-        <section class="dataset-step" aria-label="Dataset metadata and quality">
+        <section v-show="!focusTarget && focusEvidence !== 'samples'" ref="metadataDetailsSection" tabindex="-1" class="dataset-step" aria-label="Dataset metadata and quality">
           <div class="essential-card-heading">
             <span class="essential-card-number">4</span>
-            <h4 class="panel-title">Dataset metadata and quality</h4>
+            <h4 class="panel-title">{{ focusEvidence === "metadata" ? "Metadata" : "Dataset metadata and quality" }}</h4>
           </div>
           <div v-if="boxPlotData.length" class="explore-table">
             <div class="table-summary">
@@ -500,7 +540,7 @@
                 <span class="meta-key">Features</span>
                 <span class="meta-val">{{ dataStore.fileInfo.n_features?.toLocaleString() }}</span>
               </div>
-              <details v-if="propertyStats.length" class="metadata-editor-details">
+              <details v-if="propertyStats.length && (!showOverview || focusTarget || focusEvidence)" class="metadata-editor-details">
                 <summary>Reference properties</summary>
                 <PropertyStatsTable :stats="propertyStats" />
               </details>
@@ -515,7 +555,7 @@
           </div>
         </section>
 
-        <section class="dataset-step" aria-label="Save dataset">
+        <section v-if="$slots['portfolio-definitions']" v-show="!focusTarget && !focusEvidence" class="dataset-step" aria-label="Save dataset">
           <div class="essential-card-heading">
             <span class="essential-card-number">5</span>
             <div>
@@ -723,6 +763,8 @@ function clearSampleTableSaveError(): void {
 const props = withDefaults(
   defineProps<{
     focusTarget?: boolean;
+    focusEvidence?: "samples" | "metadata";
+    showOverview?: boolean;
     scopeKey?: string;
     activeDatasetName?: string | null;
     selectedFileCount?: number | null;
@@ -739,6 +781,7 @@ const props = withDefaults(
   }>(),
   {
     focusTarget: false,
+    focusEvidence: undefined,
     scopeKey: "",
     activeDatasetName: null,
     selectedFileCount: null,
@@ -757,16 +800,14 @@ const props = withDefaults(
 
 const focusedDatasetDetails = ref<HTMLDetailsElement | null>(null);
 const sampleDetailsSection = ref<HTMLElement | null>(null);
-let focusedTargetSource: unknown = null;
-watch(() => [props.focusTarget, dataStore.fileInfoLoading, dataStore.fileInfo] as const, async ([requested, loading, info]) => {
-  if (!requested) { focusedTargetSource = null; return; }
-  if (loading || !info || focusedTargetSource === info) return;
+const metadataDetailsSection = ref<HTMLElement | null>(null);
+watch(() => [props.focusTarget, props.focusEvidence, dataStore.fileInfoLoading, dataStore.fileInfo] as const, async ([target, evidence, loading, info]) => {
+  if ((!target && !evidence) || loading || !info) return;
   await nextTick();
-  if (!props.focusTarget || dataStore.fileInfo !== info || !focusedDatasetDetails.value) return;
-  focusedTargetSource = info;
+  if (props.focusTarget !== target || props.focusEvidence !== evidence || dataStore.fileInfo !== info || !focusedDatasetDetails.value) return;
   focusedDatasetDetails.value.open = true;
-  sampleDetailsSection.value?.scrollIntoView?.({ block: "start" });
-  sampleDetailsSection.value?.focus({ preventScroll: true });
+  const section = evidence === "metadata" ? metadataDetailsSection.value : sampleDetailsSection.value;
+  section?.focus({ preventScroll: true });
 }, { immediate: true, flush: "post" });
 
 // File identity changes synchronously, even if Vue batches an A → B → A render.
@@ -2610,14 +2651,45 @@ const sdMeta = computed(() => {
 const propertyStats = computed(() => {
   const { properties, prop_names } = sdMeta.value;
   if (!properties || !prop_names.length) return [];
+  const context = dataStore.fileInfo?.target_context;
   return prop_names.map((name) => {
+    const units = context?.target_units_by_name?.[name]
+      ?? (context?.reference_value_evidence?.target_name === name ? context.reference_value_evidence.units : null);
     const vals = selectedRows(properties[name] ?? []).filter((v) => v != null && isFinite(v));
-    if (!vals.length) return { name, min: null, max: null, mean: null };
+    if (!vals.length) return { name, units, min: null, max: null, mean: null };
     const min = Math.min(...vals);
     const max = Math.max(...vals);
     const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
-    return { name, min, max, mean };
+    return { name, units, min, max, mean };
   });
+});
+const targetDistributions = computed(() => {
+  if (!props.focusTarget) return [];
+  const info = dataStore.fileInfo;
+  const { properties, prop_names } = sdMeta.value;
+  if (!properties || !info?.n_samples) return [];
+  return prop_names.flatMap(label => {
+    const column = properties[label];
+    if (!Array.isArray(column) || column.length !== info.n_samples) return [];
+    const values = selectedRows(column).filter(value => typeof value === "number" && Number.isFinite(value));
+    if (!values.length) return [];
+    const reference = info.target_context?.reference_value_evidence;
+    const unit = info.target_context?.target_units_by_name?.[label]
+      ?? (reference?.target_name === label ? reference.units : null);
+    return [{
+      label, count: values.length, data: [{ type: "histogram", x: values, name: label }],
+      layout: { height: 280, xaxis: { title: unit ? `${label} (${unit})` : label }, yaxis: { title: "Count" },
+        margin: { l: 58, r: 18, t: 16, b: 55 }, showlegend: false },
+    }];
+  });
+});
+const curatedRows = computed(() => {
+  const rows = props.sampleInclusion.rows;
+  if (!rows.length || props.sampleInclusion.loading || sampleTableState.value.kind !== "valid"
+    || !sampleTableState.value.complete || rows.length !== sampleTableState.value.rowCount) return null;
+  if (!sampleTableState.value.sampleIds.every(id => id != null && sampleInclusionById.value.has(id))) return null;
+  const included = sampleTableState.value.sampleIds.filter(sampleIsIncluded).length;
+  return { included, excluded: rows.length - included };
 });
 
 const hasMatrixData = computed(() => {
@@ -2767,7 +2839,9 @@ const PropertyStatsTable = defineComponent({
         { value: props.stats, size: "small", stripedRows: true, class: "prop-stats-table" },
         {
           default: () => [
-            h(Column, { field: "name", header: "Property" }),
+            h(Column, { field: "name", header: "Property" }, {
+              body: ({ data }: { data: DataStoryPropertyStat }) => data.units ? `${data.name} (${data.units})` : data.name,
+            }),
             h(
               Column,
               { header: "Range" },
@@ -2958,6 +3032,19 @@ const DataStorySection = defineComponent({
 </script>
 
 <style>
+.target-correlations-table { max-width: 100%; overflow-x: auto; }
+.target-correlations-table table { border-collapse: collapse; width: 100%; }
+.target-correlations-table :is(th, td) { padding: .4rem .6rem; border-bottom: 1px solid var(--surface-border); text-align: left; }
+.target-correlations-table :is(th, td):nth-last-child(-n+2) { text-align: right; font-variant-numeric: tabular-nums; }
+
+.dataset-evidence-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
+.dataset-evidence-cards section { min-width: 0; padding: .85rem; border: 1px solid var(--surface-border); border-radius: .65rem; background: var(--surface-card); }
+.dataset-evidence-cards h3 { margin: 0 0 .5rem; }
+.dataset-evidence-cards dl { display: grid; grid-template-columns: 1fr auto; gap: .5rem; margin: 0; }
+.dataset-evidence-cards dd { margin: 0; }
+.target-distribution-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .75rem; }
+.target-distribution-grid figure { min-width: 0; margin: .75rem 0 0; }
+.target-distribution-grid figcaption { font-weight: 600; }
 .contents-panel {
   border-top: 1px solid var(--surface-border);
   padding-top: 1.25rem;
@@ -3013,10 +3100,9 @@ const DataStorySection = defineComponent({
 
 .global-display-metadata.in-preview {
   border: 0;
-  border-top: 1px solid var(--surface-border);
   border-radius: 0;
-  margin: 0.65rem 0 0;
-  padding: 0.45rem 0 0;
+  margin: 0;
+  padding: 0;
 }
 
 .global-display-metadata.in-preview > summary {
@@ -3328,7 +3414,7 @@ const DataStorySection = defineComponent({
 
 .dataset-summary-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: 1.25rem;
   margin-top: 0.75rem;
 }

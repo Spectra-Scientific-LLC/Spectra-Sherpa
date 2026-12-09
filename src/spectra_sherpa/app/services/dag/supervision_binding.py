@@ -129,7 +129,19 @@ def bind_sample_table_supervision(
         raise ValueError("sample-table target selection differs from its target authority")
     verify_target_authority(dataset, authority)
 
-    target_values = _column(table, authority.column, n_samples=dataset.shape[0])
+    if authority.column in table:
+        target_values = _column(table, authority.column, n_samples=dataset.shape[0])
+    else:
+        # Native portable responses need no duplicate target annotation. Resolve
+        # the explicitly named response through the same strict selector used
+        # by ungrouped attachment; the scientific projection binds its values.
+        from spectra_sherpa.app.services.dag.io_contracts import select_exact_target
+
+        context = dataset.target_context
+        if context is None or context.target_type != target_type:
+            raise ValueError("dataset response type does not match the selected target type")
+        response = select_exact_target(dataset, authority.column)
+        target_values = _column({authority.column: response.tolist()}, authority.column, n_samples=dataset.shape[0])
     _uniform_identity_type(target_values, name=target_column)
     if target_type == "categorical":
         if any(not isinstance(value, str) or not value for value in target_values):
@@ -163,11 +175,22 @@ def bind_sample_table_supervision(
     source_collection = dataset.meta.get("source_collection")
     if not isinstance(source_collection, Mapping):
         raise ValueError("sample-table supervision requires the exact source-collection identity")
+    if "collection_definition_sha256" not in source_collection:
+        raise ValueError("sample-table supervision requires an explicit collection-definition identity")
+    if source_collection["collection_definition_sha256"] is None:
+        # Ordinary uploaded portable datasets have source custody without a
+        # separate collection-definition file. Re-admit that canonical identity;
+        # never fabricate a definition digest or waive the source-file binding.
+        from spectra_sherpa.app.lib.collection_definition import scientific_collection_identity
+
+        ordinary_identity = scientific_collection_identity(source_collection, None)
+        if any(source_collection.get(key) != value for key, value in ordinary_identity.items()):
+            raise ValueError("sample-table supervision source-collection identity is inconsistent")
     source_identities = {
         key: _require_digest(
             source_collection.get("manifest_digest" if key == "source_manifest_sha256" else key),
             field=key,
-            optional=False,
+            optional=key == "collection_definition_sha256",
         )
         for key in _SHA256_KEYS
     }

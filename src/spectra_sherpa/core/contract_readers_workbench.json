@@ -1,0 +1,4461 @@
+{
+  "baseline.rubberband": {
+    "consumer_digest": "f051f087c2f95d67b43e8f9546f941cfe8b0a79598edfb66b1d3357ea1dc967d",
+    "previous": {
+      "digest": "e95b6d6912f9e120ced468d610b5bd9adc7a41ee105e54e6ef1aefcc40864ed2",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "Butler et al., Using Raman spectroscopy to characterize biological materials, Analyst 143 (2018), DOI 10.1039/C8AN01384E",
+          "Andrew, Another efficient algorithm for convex hulls in two dimensions, Information Processing Letters 9 (1979) 216-219, DOI 10.1016/0020-0190(79)90072-3"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/preprocessing.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.rubberband",
+            "digest": "1a21b835ec02cd558ecf0e4b5079290ef61602c8782ceb2b5c92941cd7c41749"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing._shared",
+            "digest": "28174816329a2c386ec74f14780aa4c5ef67a4396e2d157efe701bea16a53ccb"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing.baseline_nodes",
+            "digest": "83a89ef0604cfe78ce2c83915983dea8cdc52f5eb3832b6acf5ef957cf273a58"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.population_display",
+            "digest": "d9e60843b894d338cc305f34bb6c3ed783ce2699af883f2bfeccccf95da4791b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.supervision_binding",
+            "digest": "9af12931b99408e6181935bf79e35df85a5c61cdbe1fa6be4fee87af58a13ff3"
+          }
+        ],
+        "implementation_digest": "a2dae7703ad524fc42b19ec63275edc40d8ac08108d8e2f5dad17c003cd38237",
+        "implementation_id": "spectrasherpa.baseline.rubberband",
+        "implementation_version": "2.0.1",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local",
+          "development",
+          "full_refit"
+        ],
+        "managed_optimization_profiles": [
+          "first_party_pls"
+        ],
+        "operation_id": "baseline.rubberband",
+        "parameter_schema_digest": "3888a27882a2299e2c18eaf675912439ae96acc6d2ee2ba440fd4edebfa672d9",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "preserves_units"
+      }
+    }
+  },
+  "custom.golden_grid_align": {
+    "consumer_digest": "bb13a3087482979546f9a92dc4387dd60be24635e3231f563a2d8061ecd06811",
+    "previous": {
+      "digest": "4fc4c2f1713aff5225fa543686ca122907fc74fff0e7a30af08aaad0b9676913",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [
+          "Fritsch and Butland, SIAM Journal on Scientific and Statistical Computing 1984, doi:10.1137/0905021",
+          "Shannon, Proceedings of the IRE 1949, doi:10.1109/JRPROC.1949.232969"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "transforms_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.golden_grid",
+            "digest": "8433e9f1465a4f033f96b1d02275def9dbac318169a25b01be673e390671971e"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom",
+            "digest": "014f59958358d70dea28d14fada658a3d6a1a53f592d1ca8189c186cbbcc3da7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom_contracts",
+            "digest": "5f1716d19def3b6c6af57375a7eb09e394d7fe4dcfb98ca611d8abc29c40ce3b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing.wavenumber_align_node",
+            "digest": "ce524a3d01a852bd93d12d70361f783bdb3f622cdbb19f1997f6846cb0695bd8"
+          }
+        ],
+        "implementation_digest": "8fd389b88cd3d09d64561f604f26c426689c647dc1e475af7409ef564344274f",
+        "implementation_id": "spectrasherpa.custom.golden_grid_align",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "custom.golden_grid_align",
+        "parameter_schema_digest": "63074aafe9d02e542f64d0ce6166e5e2101dd516542d7bcd3ce1cb24979b8eb7",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 60,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 60
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": true
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "requires_compatible_units"
+      }
+    }
+  },
+  "custom.hybrid_selector": {
+    "consumer_digest": "c5bb151232e6f4d5511733320007e232798ebf9a1e451980cc304a0518f2d8cb",
+    "previous": {
+      "digest": "71029bebe889a50c865a85c9594fac68ba08059eaf876873d1a0c07a9cedcf91",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "IUPAC Gold Book, Beer-Lambert law, doi:10.1351/goldbook.B00626",
+          "Rodionova and Pomerantsev, Analytical Methods 2016, doi:10.1039/C5AY02393A"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom",
+            "digest": "014f59958358d70dea28d14fada658a3d6a1a53f592d1ca8189c186cbbcc3da7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom_contracts",
+            "digest": "5f1716d19def3b6c6af57375a7eb09e394d7fe4dcfb98ca611d8abc29c40ce3b"
+          }
+        ],
+        "implementation_digest": "c5dc6f87f1cacb67795955f1b1bf5184dbb9498a648f4f15cb0d2c96295173b9",
+        "implementation_id": "spectrasherpa.custom.hybrid_selector",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "custom.hybrid_selector",
+        "parameter_schema_digest": "7bc419c0e27fb7aa8adaebb421866b30e7c6699088abf582d2cd0e2d53566e8f",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 10,
+          "memory_bytes": 536870912,
+          "timeout_seconds": 10
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "linear_result",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "saturation_result",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "model_mask",
+            "required": true,
+            "type_ref": "spectrasherpa://types/Array1D/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "preserves_units"
+      }
+    }
+  },
+  "custom.linear_calibration": {
+    "consumer_digest": "b20feec5f052b90bab7bc188fd07d91f4117ded1ae5bf4719b61b5700ed185b7",
+    "previous": {
+      "digest": "2548b9fa106d27864482d0b4042b70e4e4dbf5f22ed452c4ef914742f0ae4332",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "IUPAC Gold Book, Beer-Lambert law, doi:10.1351/goldbook.B00626",
+          "Mayerhoefer et al., ChemPhysChem 2020, doi:10.1002/cphc.202000464"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom",
+            "digest": "014f59958358d70dea28d14fada658a3d6a1a53f592d1ca8189c186cbbcc3da7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom_contracts",
+            "digest": "5f1716d19def3b6c6af57375a7eb09e394d7fe4dcfb98ca611d8abc29c40ce3b"
+          }
+        ],
+        "implementation_digest": "c5dc6f87f1cacb67795955f1b1bf5184dbb9498a648f4f15cb0d2c96295173b9",
+        "implementation_id": "spectrasherpa.custom.linear_calibration",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "custom.linear_calibration",
+        "parameter_schema_digest": "92c874caf0ab0250aed4426aaab102d2e480707c8c6179a43c9c6345fe910dfb",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 10,
+          "memory_bytes": 536870912,
+          "timeout_seconds": 10
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "spectrum",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "concentrations",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "custom.noise_injection": {
+    "consumer_digest": "2467807bab7b5eb98f8a667c02aedb252e5a909d27631836d86ea60c67935bd8",
+    "previous": {
+      "digest": "72933054d9e3f7990d6cbf2654aea7dc202ba165b138ee13b62db14a85d7b3d8",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "CRAN tdaunif::add_noise, independent multivariate Gaussian perturbation"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": false,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom",
+            "digest": "014f59958358d70dea28d14fada658a3d6a1a53f592d1ca8189c186cbbcc3da7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom_contracts",
+            "digest": "5f1716d19def3b6c6af57375a7eb09e394d7fe4dcfb98ca611d8abc29c40ce3b"
+          }
+        ],
+        "implementation_digest": "c5dc6f87f1cacb67795955f1b1bf5184dbb9498a648f4f15cb0d2c96295173b9",
+        "implementation_id": "spectrasherpa.custom.noise_injection",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "custom.noise_injection",
+        "parameter_schema_digest": "b6b5adfd94112c02f092f63f315a02fac4b72da0f14791bb3a349e1e7f81ba2c",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 10,
+          "memory_bytes": 536870912,
+          "timeout_seconds": 10
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": "seed",
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "preserves_units"
+      }
+    }
+  },
+  "custom.saturation_model": {
+    "consumer_digest": "8e375da3cab0910b5c79a41dbc823f906cb7f243a077c0a52937c6eecd6e315b",
+    "previous": {
+      "digest": "b8b82f83727ca8ea6f7d5adbfa2156501edac4995a96395f3db76dde8eddcc18",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "Rodionova and Pomerantsev, Analytical Methods 2016, doi:10.1039/C5AY02393A, equation 13"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.saturation_response",
+            "digest": "014a9d01650784452f2b4ab42c2e672cdb48ba64bb1c0cb5a69b9a1f06fb909b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom",
+            "digest": "014f59958358d70dea28d14fada658a3d6a1a53f592d1ca8189c186cbbcc3da7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom_contracts",
+            "digest": "5f1716d19def3b6c6af57375a7eb09e394d7fe4dcfb98ca611d8abc29c40ce3b"
+          }
+        ],
+        "implementation_digest": "a26d42f1090b8def13ea5c8bdfbd473aacaedad796bedc2873a6f07d9c6db926",
+        "implementation_id": "spectrasherpa.custom.saturation_model",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "custom.saturation_model",
+        "parameter_schema_digest": "c8fc086ae81d1ea914d20296d6c4f7bd00baf44bbe456fa5c35a0cb5db8d8d24",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 10,
+          "memory_bytes": 536870912,
+          "timeout_seconds": 10
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "sensitivity",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "saturation_levels",
+            "required": true,
+            "type_ref": "spectrasherpa://types/Array1D/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "shape_exponents",
+            "required": true,
+            "type_ref": "spectrasherpa://types/Array1D/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "concentrations",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "calibration_minimum",
+            "required": true,
+            "type_ref": "spectrasherpa://types/Scalar/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "calibration_maximum",
+            "required": true,
+            "type_ref": "spectrasherpa://types/Scalar/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "custom.system_saturation": {
+    "consumer_digest": "501c77d6249c86800680419801d55712bc3749d5d2a37affd89bcebbc3feab2e",
+    "previous": {
+      "digest": "881e7c203dd4f056d30269f1d06f19d42a2da6214350dcd1562da4a7cd8ac4fa",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "Rodionova and Pomerantsev, Analytical Methods 2016, doi:10.1039/C5AY02393A, equation 13"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.saturation_response",
+            "digest": "014a9d01650784452f2b4ab42c2e672cdb48ba64bb1c0cb5a69b9a1f06fb909b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom",
+            "digest": "014f59958358d70dea28d14fada658a3d6a1a53f592d1ca8189c186cbbcc3da7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.custom_contracts",
+            "digest": "5f1716d19def3b6c6af57375a7eb09e394d7fe4dcfb98ca611d8abc29c40ce3b"
+          }
+        ],
+        "implementation_digest": "a26d42f1090b8def13ea5c8bdfbd473aacaedad796bedc2873a6f07d9c6db926",
+        "implementation_id": "spectrasherpa.custom.system_saturation",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "custom.system_saturation",
+        "parameter_schema_digest": "f360fb3a6500207f802fdabc472fb02a4aa7b6eb174fd4a115c4009fe9318989",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 10,
+          "memory_bytes": 536870912,
+          "timeout_seconds": 10
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "preserves_units"
+      }
+    }
+  },
+  "data.collection_load": {
+    "consumer_digest": "81d154b375d795219f0027cec25167b610b7d09ffdc194e0cddadb0e606c3c61",
+    "previous": {
+      "digest": "a1d3108c821c030029544e547d3002c9ef93731ade09c20fe3173837401c50c7",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.h5py",
+            "digest": "347d7b481c2b549abd65d288129929b976721845f70468be20821648099aee09"
+          },
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.pandas",
+            "digest": "60d899e003c5acbc08414d371f97f1a8749cd1e98c7a30f68b7930dca0c9cc19"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.core.path_security",
+            "digest": "fc132f1c41461389c0712589f10aa503805326fbc03ed21a49fad9ca19b9032a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.axes",
+            "digest": "fe954c4028426edcbcec916c501c3311e8a358214209ce1e51e938b8001bec2a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.collection_assembly",
+            "digest": "f4607f411e77046cfde5ea154675750e44c9d32a81dc5aaae0a716f1a4937bbe"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.collection_definition",
+            "digest": "39b47a4b92f5aa2c9d67c169fc3600c87a91a24b0c03c82481a07ac2b9e9e126"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.data_roles",
+            "digest": "17f0485cc54b94ddf0da6942e627f63b994cc8ecf10b41a7a466ec0c76c3f1e7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.dataset_view_receipts",
+            "digest": "8f579d319a33ae3fec3d9e0739c244c9bebef1a4a3072feff7001a8a3e5edf11"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.domain_flags",
+            "digest": "5d00423c332180cd12639c2005b690852038dfe9af836f994e3a98f041967462"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.io",
+            "digest": "31eaa70206e4ae2a82875e2890d8da370e13dc86628689dfdea90dcbfb0a0c50"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.jcamp_reader",
+            "digest": "d14cf26bc0108ac48324b4d3f2a2752d8d5d4d0e9b3f47c7c3cbd26edb586a1f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_csv",
+            "digest": "7965182ed59762b40df3de35608db29d1df36f06ac3563c627ce68d8a5067916"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_json",
+            "digest": "1c52aade1d5d48d63d6b56fe13441601ce695e0e6cc17f470d859c17c6472690"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_labels",
+            "digest": "ac35653625c72ca343d529bbfa178cdd53efb961ea1d9ef1933ff3f88c7b042e"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.scientific_values",
+            "digest": "016b631a8b8c2ccfff903c296d5db496a8a5893832f92cec72ae09102254b7d4"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.synthetic_npz",
+            "digest": "adc811c146f851314f140ad4ff936ebfc6f523b12dd33505b5ffeaf05952c7df"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.workflow_population",
+            "digest": "6a06a756c93635802d38b34311f26bb3bcbc08b00b283356f04c4d756eafcbf2"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.loaders",
+            "digest": "b666407d0f1ce03a9f6eda7127acc742fc45510e9bfcf6d4d56c86af9ff81085"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.sample_preparation",
+            "digest": "4b057e787c4527e179a153e091be8695b3294d6d83520b0e957379ad37b8f092"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.source_contracts",
+            "digest": "09d43e82cf870b806644282a1c3cc2e95720f290025b12646660f800369ef44a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.registered_reference_supervision",
+            "digest": "50f6b553fe2a25023f81d5326a7f584d81ed07a61f653a729d0f0c262995b908"
+          },
+          {
+            "component_id": "spectra_sherpa.core.axis_semantics",
+            "digest": "e8d0b92af6b6581a270ba23489bfa59651348d74e8eeb2821182727f5097aae5"
+          },
+          {
+            "component_id": "spectra_sherpa.core.dimension_roles",
+            "digest": "a93d9dc8e82b76844553499952bc6fbc9a1c27656bbde4462759d8673818abb4"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_manifest",
+            "digest": "0035953e6b98d0731dd5a10277f3d69d74519f88db628edb6d2e04bdd6e3f5de"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_requirements",
+            "digest": "a58ac4f8fee5a16d29d4da69528e0b9cd4265bb23edc7ff98b5eae4c17fdc3fe"
+          },
+          {
+            "component_id": "spectra_sherpa.core.prepared_data",
+            "digest": "b56484b8f71893a3b90074f0d19e2cfa1a49046df49611b053cbf3800602762d"
+          },
+          {
+            "component_id": "spectra_sherpa.core.spectra_meta",
+            "digest": "6ef5e59f8821a186aea757c45ee4c3c3a546f5a5651027194754ee5be76d94d7"
+          },
+          {
+            "component_id": "spectra_sherpa.core.target_authority",
+            "digest": "961d3b97b076b97fa4ae6d261caf413c71776dd0692e9ffcb31331c37c380248"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_errors",
+            "digest": "e985e0900cb848b6a7e8c9fae9fd0bfdd70f8736b07e84a4e4030ae5c625b41c"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_formats",
+            "digest": "3550cbec59bfb5f02a06d3efb143b35d92e2b7d0b0e044e12b40179385b3b15e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.authority",
+            "digest": "8a21260c591f7015344591f582fa205a114fe3f8969c2be383e68b3ab2a54e7e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.base",
+            "digest": "f6f84e1b178f5885c01ff91194647ec52cb32df60c8da9605ad5d6d9e3d58219"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._helpers",
+            "digest": "69fc6ef32dbd81d016d669909f7920a8202fa6ed9ad432a3ce1dc5038c54aea3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._text_limits",
+            "digest": "57c586230f62402781a68dc680a68e00068cb8b4e10796b3e79daa5edb18bfd4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.csv",
+            "digest": "ede5ae1838a98d26252cf4f6c09d3cd2af517978c0d1dca282e42cc490ed4231"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.dso",
+            "digest": "aba7175c7662afd89fa3c771fe2388e58fbca31f1c05dc5a95b17501da1e77fa"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.jcamp",
+            "digest": "59d456eda62910670a5746e39b5f20daa8a0d444d854dd77a152fc9f5314f913"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab",
+            "digest": "40e6c3d175f64027256111e18f078f5bc76890f43c9da502edbcc2301110f76f"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab_v73",
+            "digest": "5dc2f4b3984e973d4232c3689e01fe7406b5dbfc8f8f3bfbd2abef67b21096c4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.numpy",
+            "digest": "343913fd4178b7505df4bcef6ab43e5da27e868e9b9521bda94f4991c8a4f36a"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.omnic",
+            "digest": "ed0d1203975b8fe8b457e6a179bef8a749fadad002d499903f78632f034ef76d"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.opus",
+            "digest": "e2ab52514a78219640e8ac6ff27c89809805ffbdd946d5568a9f277730a04eb2"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.process_log",
+            "digest": "cf74ef3c7316035b3b69d69c52be9d889f08fd05eaaac590212cbbcdd3e2b730"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.renishaw_text",
+            "digest": "21509674863949402b15d068eb6ec70e0bf9900c519a4d6dabf5839d1333e9ec"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.sherpa_json",
+            "digest": "a122af11f8fc66a06d913806672f2b07eacc377a1fc9bca752910a9859824f61"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.spc",
+            "digest": "3fa9f9589c8746da8310f1d2305ce64e28d11f6bbe092e47ab5b233762c2cf6e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.wdf",
+            "digest": "e6a57e2196010f4a6a7741df1787337d378769f520b7e519f05bd565e117c873"
+          },
+          {
+            "component_id": "spectra_sherpa.io.invariants",
+            "digest": "ab8ee870bc6344ee14f117b108edf6cacc066413111017313a55899edbdc6808"
+          },
+          {
+            "component_id": "spectra_sherpa.io.registry",
+            "digest": "259c80c676066a800c7aa93a18eb933e515cc0ced042440d1b2530852d820fb3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.selection",
+            "digest": "cfb657557c6d5d09b5e1326941f1915c21f5fd3422a0c982f7ede19263315f1c"
+          },
+          {
+            "component_id": "spectra_sherpa.io.types",
+            "digest": "f0a1bbe4016a359cc217744cc3fda5c6df1366c15a21aebaf0681557c048832b"
+          }
+        ],
+        "implementation_digest": "27a8d72234d78610a0dd5b7afc889258deeb6b7e9309e3752ca90aed211b6474",
+        "implementation_id": "spectrasherpa.data.collection_load",
+        "implementation_version": "1.2.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "CeCILL-B",
+        "lifecycle_kind": "data_source",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "data.collection_load",
+        "parameter_schema_digest": "7f00ac6264dd1fda4b5b4a9ec030bbc111d8b27c3c4997e4755a00555c800650",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 60
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "h5py",
+            "version": "3.16.0"
+          },
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "pandas",
+            "version": "2.3.3"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "target",
+            "required": false,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "exclusions",
+            "required": false,
+            "type_ref": "spectrasherpa://types/WorkflowPopulation/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "data.file_load": {
+    "consumer_digest": "b259573263a52255f5b259f0bde90d364bd664939e9ff76dc7bed65e6af943ff",
+    "previous": {
+      "digest": "1e5ede067a30af3bf377a416a3f88973e553d1f82937f01215c26e7838528f6d",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.h5py",
+            "digest": "347d7b481c2b549abd65d288129929b976721845f70468be20821648099aee09"
+          },
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.pandas",
+            "digest": "60d899e003c5acbc08414d371f97f1a8749cd1e98c7a30f68b7930dca0c9cc19"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.core.path_security",
+            "digest": "fc132f1c41461389c0712589f10aa503805326fbc03ed21a49fad9ca19b9032a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.axes",
+            "digest": "fe954c4028426edcbcec916c501c3311e8a358214209ce1e51e938b8001bec2a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.data_formats",
+            "digest": "91352913b760ea11fa1bd9307a800fbc2b9e2b115597e2ccd979b890c37f365f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.data_roles",
+            "digest": "17f0485cc54b94ddf0da6942e627f63b994cc8ecf10b41a7a466ec0c76c3f1e7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.domain_flags",
+            "digest": "5d00423c332180cd12639c2005b690852038dfe9af836f994e3a98f041967462"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.io",
+            "digest": "31eaa70206e4ae2a82875e2890d8da370e13dc86628689dfdea90dcbfb0a0c50"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.jcamp_reader",
+            "digest": "d14cf26bc0108ac48324b4d3f2a2752d8d5d4d0e9b3f47c7c3cbd26edb586a1f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_csv",
+            "digest": "7965182ed59762b40df3de35608db29d1df36f06ac3563c627ce68d8a5067916"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_json",
+            "digest": "1c52aade1d5d48d63d6b56fe13441601ce695e0e6cc17f470d859c17c6472690"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.scientific_values",
+            "digest": "016b631a8b8c2ccfff903c296d5db496a8a5893832f92cec72ae09102254b7d4"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.synthetic_npz",
+            "digest": "adc811c146f851314f140ad4ff936ebfc6f523b12dd33505b5ffeaf05952c7df"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.workflow_population",
+            "digest": "6a06a756c93635802d38b34311f26bb3bcbc08b00b283356f04c4d756eafcbf2"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.file_load_node",
+            "digest": "b21b382c4c7bfc5bdcdf841636d92389bf43dc765dcdc5836ddc095ccd19e7b8"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.sample_table",
+            "digest": "9989fcfe12e56d17e3f4750a16ab48cae2d3574e92082d685195453d7d5aa903"
+          },
+          {
+            "component_id": "spectra_sherpa.core.axis_semantics",
+            "digest": "e8d0b92af6b6581a270ba23489bfa59651348d74e8eeb2821182727f5097aae5"
+          },
+          {
+            "component_id": "spectra_sherpa.core.dimension_roles",
+            "digest": "a93d9dc8e82b76844553499952bc6fbc9a1c27656bbde4462759d8673818abb4"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_manifest",
+            "digest": "0035953e6b98d0731dd5a10277f3d69d74519f88db628edb6d2e04bdd6e3f5de"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_requirements",
+            "digest": "a58ac4f8fee5a16d29d4da69528e0b9cd4265bb23edc7ff98b5eae4c17fdc3fe"
+          },
+          {
+            "component_id": "spectra_sherpa.core.prepared_data",
+            "digest": "b56484b8f71893a3b90074f0d19e2cfa1a49046df49611b053cbf3800602762d"
+          },
+          {
+            "component_id": "spectra_sherpa.core.spectra_meta",
+            "digest": "6ef5e59f8821a186aea757c45ee4c3c3a546f5a5651027194754ee5be76d94d7"
+          },
+          {
+            "component_id": "spectra_sherpa.core.target_authority",
+            "digest": "961d3b97b076b97fa4ae6d261caf413c71776dd0692e9ffcb31331c37c380248"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_errors",
+            "digest": "e985e0900cb848b6a7e8c9fae9fd0bfdd70f8736b07e84a4e4030ae5c625b41c"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_formats",
+            "digest": "3550cbec59bfb5f02a06d3efb143b35d92e2b7d0b0e044e12b40179385b3b15e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.authority",
+            "digest": "8a21260c591f7015344591f582fa205a114fe3f8969c2be383e68b3ab2a54e7e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.base",
+            "digest": "f6f84e1b178f5885c01ff91194647ec52cb32df60c8da9605ad5d6d9e3d58219"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._helpers",
+            "digest": "69fc6ef32dbd81d016d669909f7920a8202fa6ed9ad432a3ce1dc5038c54aea3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._text_limits",
+            "digest": "57c586230f62402781a68dc680a68e00068cb8b4e10796b3e79daa5edb18bfd4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.csv",
+            "digest": "ede5ae1838a98d26252cf4f6c09d3cd2af517978c0d1dca282e42cc490ed4231"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.dso",
+            "digest": "aba7175c7662afd89fa3c771fe2388e58fbca31f1c05dc5a95b17501da1e77fa"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.jcamp",
+            "digest": "59d456eda62910670a5746e39b5f20daa8a0d444d854dd77a152fc9f5314f913"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab",
+            "digest": "40e6c3d175f64027256111e18f078f5bc76890f43c9da502edbcc2301110f76f"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab_v73",
+            "digest": "5dc2f4b3984e973d4232c3689e01fe7406b5dbfc8f8f3bfbd2abef67b21096c4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.numpy",
+            "digest": "343913fd4178b7505df4bcef6ab43e5da27e868e9b9521bda94f4991c8a4f36a"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.omnic",
+            "digest": "ed0d1203975b8fe8b457e6a179bef8a749fadad002d499903f78632f034ef76d"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.opus",
+            "digest": "e2ab52514a78219640e8ac6ff27c89809805ffbdd946d5568a9f277730a04eb2"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.process_log",
+            "digest": "cf74ef3c7316035b3b69d69c52be9d889f08fd05eaaac590212cbbcdd3e2b730"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.renishaw_text",
+            "digest": "21509674863949402b15d068eb6ec70e0bf9900c519a4d6dabf5839d1333e9ec"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.sherpa_json",
+            "digest": "a122af11f8fc66a06d913806672f2b07eacc377a1fc9bca752910a9859824f61"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.spc",
+            "digest": "3fa9f9589c8746da8310f1d2305ce64e28d11f6bbe092e47ab5b233762c2cf6e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.wdf",
+            "digest": "e6a57e2196010f4a6a7741df1787337d378769f520b7e519f05bd565e117c873"
+          },
+          {
+            "component_id": "spectra_sherpa.io.invariants",
+            "digest": "ab8ee870bc6344ee14f117b108edf6cacc066413111017313a55899edbdc6808"
+          },
+          {
+            "component_id": "spectra_sherpa.io.registry",
+            "digest": "259c80c676066a800c7aa93a18eb933e515cc0ced042440d1b2530852d820fb3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.selection",
+            "digest": "cfb657557c6d5d09b5e1326941f1915c21f5fd3422a0c982f7ede19263315f1c"
+          },
+          {
+            "component_id": "spectra_sherpa.io.types",
+            "digest": "f0a1bbe4016a359cc217744cc3fda5c6df1366c15a21aebaf0681557c048832b"
+          }
+        ],
+        "implementation_digest": "a704416e207d8cece475efd62cafe0e69cd26e717ba945619bafd1ae99e0baa3",
+        "implementation_id": "spectrasherpa.data.file_load",
+        "implementation_version": "6.1.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "data_source",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "data.file_load",
+        "parameter_schema_digest": "4e50d1168c79c00b75897ba42fbf21bf63af11a1798643d2d72b501a1fdc1845",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 60
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "h5py",
+            "version": "3.16.0"
+          },
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "pandas",
+            "version": "2.3.3"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "target",
+            "required": false,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "sample_table",
+            "required": false,
+            "type_ref": "spectrasherpa://types/SampleTable/2.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "exclusions",
+            "required": false,
+            "type_ref": "spectrasherpa://types/WorkflowPopulation/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "data.load_group": {
+    "consumer_digest": "fde2371761195e29240f321f61f1cc3cfff7cb0a649ade639e74390f0c5cacce",
+    "previous": {
+      "digest": "570b9fc19fa5c57973db2bc4581d244c608c6833df28c30534658fe5c01b3e1e",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.h5py",
+            "digest": "347d7b481c2b549abd65d288129929b976721845f70468be20821648099aee09"
+          },
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.pandas",
+            "digest": "60d899e003c5acbc08414d371f97f1a8749cd1e98c7a30f68b7930dca0c9cc19"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.core.path_security",
+            "digest": "fc132f1c41461389c0712589f10aa503805326fbc03ed21a49fad9ca19b9032a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.axes",
+            "digest": "fe954c4028426edcbcec916c501c3311e8a358214209ce1e51e938b8001bec2a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.collection_assembly",
+            "digest": "f4607f411e77046cfde5ea154675750e44c9d32a81dc5aaae0a716f1a4937bbe"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.collection_definition",
+            "digest": "39b47a4b92f5aa2c9d67c169fc3600c87a91a24b0c03c82481a07ac2b9e9e126"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.data_roles",
+            "digest": "17f0485cc54b94ddf0da6942e627f63b994cc8ecf10b41a7a466ec0c76c3f1e7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.domain_flags",
+            "digest": "5d00423c332180cd12639c2005b690852038dfe9af836f994e3a98f041967462"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.io",
+            "digest": "31eaa70206e4ae2a82875e2890d8da370e13dc86628689dfdea90dcbfb0a0c50"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.jcamp_reader",
+            "digest": "d14cf26bc0108ac48324b4d3f2a2752d8d5d4d0e9b3f47c7c3cbd26edb586a1f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_csv",
+            "digest": "7965182ed59762b40df3de35608db29d1df36f06ac3563c627ce68d8a5067916"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.portable_json",
+            "digest": "1c52aade1d5d48d63d6b56fe13441601ce695e0e6cc17f470d859c17c6472690"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_labels",
+            "digest": "ac35653625c72ca343d529bbfa178cdd53efb961ea1d9ef1933ff3f88c7b042e"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.scientific_values",
+            "digest": "016b631a8b8c2ccfff903c296d5db496a8a5893832f92cec72ae09102254b7d4"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.synthetic_npz",
+            "digest": "adc811c146f851314f140ad4ff936ebfc6f523b12dd33505b5ffeaf05952c7df"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.workflow_population",
+            "digest": "6a06a756c93635802d38b34311f26bb3bcbc08b00b283356f04c4d756eafcbf2"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.loaders",
+            "digest": "b666407d0f1ce03a9f6eda7127acc742fc45510e9bfcf6d4d56c86af9ff81085"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.source_contracts",
+            "digest": "09d43e82cf870b806644282a1c3cc2e95720f290025b12646660f800369ef44a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.registered_reference_supervision",
+            "digest": "50f6b553fe2a25023f81d5326a7f584d81ed07a61f653a729d0f0c262995b908"
+          },
+          {
+            "component_id": "spectra_sherpa.core.axis_semantics",
+            "digest": "e8d0b92af6b6581a270ba23489bfa59651348d74e8eeb2821182727f5097aae5"
+          },
+          {
+            "component_id": "spectra_sherpa.core.dimension_roles",
+            "digest": "a93d9dc8e82b76844553499952bc6fbc9a1c27656bbde4462759d8673818abb4"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_manifest",
+            "digest": "0035953e6b98d0731dd5a10277f3d69d74519f88db628edb6d2e04bdd6e3f5de"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_requirements",
+            "digest": "a58ac4f8fee5a16d29d4da69528e0b9cd4265bb23edc7ff98b5eae4c17fdc3fe"
+          },
+          {
+            "component_id": "spectra_sherpa.core.prepared_data",
+            "digest": "b56484b8f71893a3b90074f0d19e2cfa1a49046df49611b053cbf3800602762d"
+          },
+          {
+            "component_id": "spectra_sherpa.core.spectra_meta",
+            "digest": "6ef5e59f8821a186aea757c45ee4c3c3a546f5a5651027194754ee5be76d94d7"
+          },
+          {
+            "component_id": "spectra_sherpa.core.target_authority",
+            "digest": "961d3b97b076b97fa4ae6d261caf413c71776dd0692e9ffcb31331c37c380248"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_errors",
+            "digest": "e985e0900cb848b6a7e8c9fae9fd0bfdd70f8736b07e84a4e4030ae5c625b41c"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_formats",
+            "digest": "3550cbec59bfb5f02a06d3efb143b35d92e2b7d0b0e044e12b40179385b3b15e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.authority",
+            "digest": "8a21260c591f7015344591f582fa205a114fe3f8969c2be383e68b3ab2a54e7e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.base",
+            "digest": "f6f84e1b178f5885c01ff91194647ec52cb32df60c8da9605ad5d6d9e3d58219"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._helpers",
+            "digest": "69fc6ef32dbd81d016d669909f7920a8202fa6ed9ad432a3ce1dc5038c54aea3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._text_limits",
+            "digest": "57c586230f62402781a68dc680a68e00068cb8b4e10796b3e79daa5edb18bfd4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.csv",
+            "digest": "ede5ae1838a98d26252cf4f6c09d3cd2af517978c0d1dca282e42cc490ed4231"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.dso",
+            "digest": "aba7175c7662afd89fa3c771fe2388e58fbca31f1c05dc5a95b17501da1e77fa"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.jcamp",
+            "digest": "59d456eda62910670a5746e39b5f20daa8a0d444d854dd77a152fc9f5314f913"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab",
+            "digest": "40e6c3d175f64027256111e18f078f5bc76890f43c9da502edbcc2301110f76f"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.matlab_v73",
+            "digest": "5dc2f4b3984e973d4232c3689e01fe7406b5dbfc8f8f3bfbd2abef67b21096c4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.numpy",
+            "digest": "343913fd4178b7505df4bcef6ab43e5da27e868e9b9521bda94f4991c8a4f36a"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.omnic",
+            "digest": "ed0d1203975b8fe8b457e6a179bef8a749fadad002d499903f78632f034ef76d"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.opus",
+            "digest": "e2ab52514a78219640e8ac6ff27c89809805ffbdd946d5568a9f277730a04eb2"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.process_log",
+            "digest": "cf74ef3c7316035b3b69d69c52be9d889f08fd05eaaac590212cbbcdd3e2b730"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.renishaw_text",
+            "digest": "21509674863949402b15d068eb6ec70e0bf9900c519a4d6dabf5839d1333e9ec"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.sherpa_json",
+            "digest": "a122af11f8fc66a06d913806672f2b07eacc377a1fc9bca752910a9859824f61"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.spc",
+            "digest": "3fa9f9589c8746da8310f1d2305ce64e28d11f6bbe092e47ab5b233762c2cf6e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.wdf",
+            "digest": "e6a57e2196010f4a6a7741df1787337d378769f520b7e519f05bd565e117c873"
+          },
+          {
+            "component_id": "spectra_sherpa.io.invariants",
+            "digest": "ab8ee870bc6344ee14f117b108edf6cacc066413111017313a55899edbdc6808"
+          },
+          {
+            "component_id": "spectra_sherpa.io.registry",
+            "digest": "259c80c676066a800c7aa93a18eb933e515cc0ced042440d1b2530852d820fb3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.selection",
+            "digest": "cfb657557c6d5d09b5e1326941f1915c21f5fd3422a0c982f7ede19263315f1c"
+          },
+          {
+            "component_id": "spectra_sherpa.io.types",
+            "digest": "f0a1bbe4016a359cc217744cc3fda5c6df1366c15a21aebaf0681557c048832b"
+          }
+        ],
+        "implementation_digest": "74d43ca784db966ebc1a4fe4dc9d98aa054c1bf50658788f266876cd2881963c",
+        "implementation_id": "spectrasherpa.data.load_group",
+        "implementation_version": "6.1.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "CeCILL-B",
+        "lifecycle_kind": "data_source",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "data.load_group",
+        "parameter_schema_digest": "e14235e62e0b58d43ab2308a4b38309a9bae2eaa67c3f06a6c946d772c09f53a",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 60
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "h5py",
+            "version": "3.16.0"
+          },
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "pandas",
+            "version": "2.3.3"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "target",
+            "required": false,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "exclusions",
+            "required": false,
+            "type_ref": "spectrasherpa://types/WorkflowPopulation/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "data.nist_library": {
+    "consumer_digest": "16498393cc128cf16355be636d3879825baf20a66500cefab2a0758dd5d2181c",
+    "previous": {
+      "digest": "528651c6627f2082f580cee4349bc63d73d9e31bfde13ac2d0f7ad23c2be7373",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.pandas",
+            "digest": "60d899e003c5acbc08414d371f97f1a8749cd1e98c7a30f68b7930dca0c9cc19"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.core.path_security",
+            "digest": "fc132f1c41461389c0712589f10aa503805326fbc03ed21a49fad9ca19b9032a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.axes",
+            "digest": "fe954c4028426edcbcec916c501c3311e8a358214209ce1e51e938b8001bec2a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.data_roles",
+            "digest": "17f0485cc54b94ddf0da6942e627f63b994cc8ecf10b41a7a466ec0c76c3f1e7"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.domain_flags",
+            "digest": "5d00423c332180cd12639c2005b690852038dfe9af836f994e3a98f041967462"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.jcamp_reader",
+            "digest": "d14cf26bc0108ac48324b4d3f2a2752d8d5d4d0e9b3f47c7c3cbd26edb586a1f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.scientific_values",
+            "digest": "016b631a8b8c2ccfff903c296d5db496a8a5893832f92cec72ae09102254b7d4"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.references",
+            "digest": "17c714b2fe308c77b12b9a921ac48875f156d54c97484c5efe1fd53bd995563a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.source_contracts",
+            "digest": "09d43e82cf870b806644282a1c3cc2e95720f290025b12646660f800369ef44a"
+          },
+          {
+            "component_id": "spectra_sherpa.core.axis_semantics",
+            "digest": "e8d0b92af6b6581a270ba23489bfa59651348d74e8eeb2821182727f5097aae5"
+          },
+          {
+            "component_id": "spectra_sherpa.core.dimension_roles",
+            "digest": "a93d9dc8e82b76844553499952bc6fbc9a1c27656bbde4462759d8673818abb4"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_manifest",
+            "digest": "0035953e6b98d0731dd5a10277f3d69d74519f88db628edb6d2e04bdd6e3f5de"
+          },
+          {
+            "component_id": "spectra_sherpa.core.pack_requirements",
+            "digest": "a58ac4f8fee5a16d29d4da69528e0b9cd4265bb23edc7ff98b5eae4c17fdc3fe"
+          },
+          {
+            "component_id": "spectra_sherpa.core.target_authority",
+            "digest": "961d3b97b076b97fa4ae6d261caf413c71776dd0692e9ffcb31331c37c380248"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_errors",
+            "digest": "e985e0900cb848b6a7e8c9fae9fd0bfdd70f8736b07e84a4e4030ae5c625b41c"
+          },
+          {
+            "component_id": "spectra_sherpa.ingestion_formats",
+            "digest": "3550cbec59bfb5f02a06d3efb143b35d92e2b7d0b0e044e12b40179385b3b15e"
+          },
+          {
+            "component_id": "spectra_sherpa.io.base",
+            "digest": "f6f84e1b178f5885c01ff91194647ec52cb32df60c8da9605ad5d6d9e3d58219"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._helpers",
+            "digest": "69fc6ef32dbd81d016d669909f7920a8202fa6ed9ad432a3ce1dc5038c54aea3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats._text_limits",
+            "digest": "57c586230f62402781a68dc680a68e00068cb8b4e10796b3e79daa5edb18bfd4"
+          },
+          {
+            "component_id": "spectra_sherpa.io.formats.jcamp",
+            "digest": "59d456eda62910670a5746e39b5f20daa8a0d444d854dd77a152fc9f5314f913"
+          },
+          {
+            "component_id": "spectra_sherpa.io.registry",
+            "digest": "259c80c676066a800c7aa93a18eb933e515cc0ced042440d1b2530852d820fb3"
+          },
+          {
+            "component_id": "spectra_sherpa.io.types",
+            "digest": "f0a1bbe4016a359cc217744cc3fda5c6df1366c15a21aebaf0681557c048832b"
+          }
+        ],
+        "implementation_digest": "3167cb67a2617e8b49802f69089fe1a6540b2f0adeb4e3b81a5300292ceaaad8",
+        "implementation_id": "spectrasherpa.data.nist_library",
+        "implementation_version": "2.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "data_source",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "data.nist_library",
+        "parameter_schema_digest": "9a138d39d79d1818de4647d9b9862dc4298acd1178e3f68194cb07101fa3f200",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 15,
+          "memory_bytes": 536870912,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "pandas",
+            "version": "2.3.3"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "data.synthetic_curve": {
+    "consumer_digest": "9476db6e5fdb0c7004693ec5d605da064c68882aebf0a586cf90ba5317080bde",
+    "previous": {
+      "digest": "964ed0896e6a81b185e514876abef565d5e2d5906d8fda0344f3e161f61985b4",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.source_contracts",
+            "digest": "09d43e82cf870b806644282a1c3cc2e95720f290025b12646660f800369ef44a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.data.synthetic",
+            "digest": "0ba35ed2f379d2b41c91fc069c9ffacb32bd1c6c8d92d3e2c59fb1fd6d518aed"
+          },
+          {
+            "component_id": "spectra_sherpa.core.spectra_meta",
+            "digest": "6ef5e59f8821a186aea757c45ee4c3c3a546f5a5651027194754ee5be76d94d7"
+          }
+        ],
+        "implementation_digest": "7e07056759feb8d72f27891a3fb63f25cc7f06cbe2fdff636343b6d8fa78a025",
+        "implementation_id": "spectrasherpa.data.synthetic_curve",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "data_source",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "data.synthetic_curve",
+        "parameter_schema_digest": "d38e260a3caf35fbdf34c19e31e59f762b9c16f84cba1ccf11d6de29e70875da",
+        "required_worker_capabilities": [],
+        "resource_hints": {
+          "cpu_seconds": 5,
+          "memory_bytes": 268435456,
+          "timeout_seconds": 5
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TimeSeries/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "diagnostics.labeled_regression_evaluator": {
+    "consumer_digest": "efc8e2b8aff5815eceedb93165c0a7691a4b03ad95351908775b8cec7187ac90",
+    "previous": {
+      "digest": "779a67294b03730c740771ab3c6911899430ba69d5c6b1befdaa719968334924",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/selection-validation.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.scikit-learn",
+            "digest": "dd3d7a7f417f922a34836ca450d2132fc95b981e4d71b99b1e3802af6e0db05f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.axes",
+            "digest": "fe954c4028426edcbcec916c501c3311e8a358214209ce1e51e938b8001bec2a"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.comparison_identity",
+            "digest": "fc42cb41a352898b84ba4da57ea295a232f0caf762b57876eb5875dca4a68efa"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.labeled_regression_evaluator_node",
+            "digest": "4670391919a3b70bec704282291b38aa65e78fdf9c0c731ee261aed8994461ce"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.regression_evaluator_node",
+            "digest": "82f21852a9829e052a41ca0d46cfbff24191a9c38d9caa754f1e278f2be75fbd"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.presentation_limits",
+            "digest": "db5f55b51da4034fd76baeaec5180e6cc79cda3d628a47724dbdd2a1fa2050b2"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.regression_comparison",
+            "digest": "b02d5c5abc18c43bfa9117bc9125ba18ad9b25c00996507cee7380ea2aa147c0"
+          },
+          {
+            "component_id": "spectra_sherpa.sdk.validate",
+            "digest": "8df649e96bf8c50c5cbd808aa2018a8d5d742fba8b4669b0290abdbb2dfdc70d"
+          }
+        ],
+        "implementation_digest": "910545ebd9100c4b22254560f1ff42aa32a1e8516168bdd30698025982fe9749",
+        "implementation_id": "spectrasherpa.labeled_regression_evaluator",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "BSD-3-Clause",
+        "lifecycle_kind": "evaluator",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "diagnostics.labeled_regression_evaluator",
+        "parameter_schema_digest": "f3ae697513e4d26dd8c09fc3be1eea28f95a0bef291f85972223cca678defb32",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "scikit-learn",
+            "version": "1.9.0"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "aggregates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "y_true",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "sample_context",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/ValidationResult/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "comparison",
+            "required": false,
+            "type_ref": "spectrasherpa://types/RegressionComparison/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "regression",
+        "target_access": "required",
+        "unit_effect": "preserves_units"
+      }
+    }
+  },
+  "model.apply_fitted_linear_regression": {
+    "consumer_digest": "3b93136e49afdc6a778852c19ca067ce610c7e1fc57dd9355c02026bf645804e",
+    "previous": {
+      "digest": "68c62ab73f3c5becfe36744a7ff5a538c5d0a82c6dcd9ce4a805cb498c5f3f56",
+      "payload": {
+        "axis_effect": "removes_axis",
+        "citations": [
+          "rchemo::lmr linear-regression reference, https://search.r-project.org/CRAN/refmans/rchemo/html/lmr.html"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": "spectrasherpa.model.fitted_linear_regression/1",
+        "group_access": "none",
+        "help_reference": "docs/nodes/regression.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.scikit-learn",
+            "digest": "dd3d7a7f417f922a34836ca450d2132fc95b981e4d71b99b1e3802af6e0db05f"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.fitted_state",
+            "digest": "6be7aadc855989f507f44154750ebccc71a16297da06e840dd5c10ca06f3105b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.fitted_input_identity",
+            "digest": "8a4630bc9b67195eab85a7a08b7c870408f6585e8d8b873c1253c75648a5b096"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling._artifact_builder",
+            "digest": "d1238336eb9308499141a7ca25e5a049ffe5c17925257b70a89120f4fcd86f16"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node",
+            "digest": "0f818fcbb0ce1dfb5a72feb05ae1b0ae087973c89b793e5eddc21cd6c5a2923f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_regression_nodes",
+            "digest": "a59b326db8a5daba304d9f2d341ddf0574b4933da1eaef3654a479bbfc99abc1"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.regression_nodes",
+            "digest": "5cf8b0f55bcc5d8a1ff9b1df582229644d3d1e78ac73ae1d27d2025a0b4db15d"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.saved_native_model",
+            "digest": "b8ec25344ff452d6fd20e653a56b242e8e31e71d6005ae5460f2a8037b5d2bd5"
+          }
+        ],
+        "implementation_digest": "298a3628c9870bdc2b283fb951e184204a2e4c751759e4b08b330ee8ee37ad28",
+        "implementation_id": "spectrasherpa.model.apply_fitted_linear_regression",
+        "implementation_version": "1",
+        "input_rank_policy": "requires_2d",
+        "license_id": "BSD-3-Clause",
+        "lifecycle_kind": "artifact_application",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "model.apply_fitted_linear_regression",
+        "parameter_schema_digest": "231d5ac6420fafd729474bb01382c56e58b0a3140eaff9be33e996f9f08b937d",
+        "required_worker_capabilities": [
+          "read_canonical_fitted_artifact"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "scikit-learn",
+            "version": "1.9.0"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "fitted_state",
+            "required": false,
+            "type_ref": "spectrasherpa://types/RegressionModel/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "model.apply_fitted_pcr": {
+    "consumer_digest": "f693ede50f059cd7e54e5966662c5d89d6795ffd02b3bb5de686629a8b8e4f48",
+    "previous": {
+      "digest": "dee5dd3ffcf96da7cf0c380017142de516490732c9c44e666a32b4cbfed7918f",
+      "payload": {
+        "axis_effect": "removes_axis",
+        "citations": [
+          "Massy, Principal Components Regression in Exploratory Statistical Research, JASA 60 (1965) 234-256, DOI 10.1080/01621459.1965.10480787"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": "spectrasherpa.model.fitted_pcr/1",
+        "group_access": "none",
+        "help_reference": "docs/nodes/regression.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.scikit-learn",
+            "digest": "dd3d7a7f417f922a34836ca450d2132fc95b981e4d71b99b1e3802af6e0db05f"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.fitted_state",
+            "digest": "6be7aadc855989f507f44154750ebccc71a16297da06e840dd5c10ca06f3105b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.fitted_input_identity",
+            "digest": "8a4630bc9b67195eab85a7a08b7c870408f6585e8d8b873c1253c75648a5b096"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling._artifact_builder",
+            "digest": "d1238336eb9308499141a7ca25e5a049ffe5c17925257b70a89120f4fcd86f16"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node",
+            "digest": "0f818fcbb0ce1dfb5a72feb05ae1b0ae087973c89b793e5eddc21cd6c5a2923f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_regression_nodes",
+            "digest": "a59b326db8a5daba304d9f2d341ddf0574b4933da1eaef3654a479bbfc99abc1"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.regression_nodes",
+            "digest": "5cf8b0f55bcc5d8a1ff9b1df582229644d3d1e78ac73ae1d27d2025a0b4db15d"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.saved_native_model",
+            "digest": "b8ec25344ff452d6fd20e653a56b242e8e31e71d6005ae5460f2a8037b5d2bd5"
+          }
+        ],
+        "implementation_digest": "298a3628c9870bdc2b283fb951e184204a2e4c751759e4b08b330ee8ee37ad28",
+        "implementation_id": "spectrasherpa.model.apply_fitted_pcr",
+        "implementation_version": "1",
+        "input_rank_policy": "requires_2d",
+        "license_id": "BSD-3-Clause",
+        "lifecycle_kind": "artifact_application",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "model.apply_fitted_pcr",
+        "parameter_schema_digest": "c67029cc9a01db0f7bdae615bd5363e9b870f593c8936ef97b91d6858b15e1b7",
+        "required_worker_capabilities": [
+          "read_canonical_fitted_artifact"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "scikit-learn",
+            "version": "1.9.0"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "fitted_state",
+            "required": false,
+            "type_ref": "spectrasherpa://types/RegressionModel/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "model.apply_fitted_pls": {
+    "consumer_digest": "16c9676474d35f12b8da55c2b1466da05b97d0ad502ee297533c2bd6ca3adaea",
+    "previous": {
+      "digest": "9ba6d66aa05e6b8388c246233961b37a75bd6e3a4f5627b2e16fd46ee73b8575",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [
+          "de Jong, Chemometrics and Intelligent Laboratory Systems 18 (1993) 251-263, DOI 10.1016/0169-7439(93)85002-X",
+          "Chong and Jun, Chemometrics and Intelligent Laboratory Systems 78 (2005) 103-112",
+          "mdatools vipscores reference, https://mda.tools/docs/pls--variable-selection.html"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": "spectra.sherpa-simpls-regression-json/9",
+        "group_access": "none",
+        "help_reference": "docs/nodes/regression.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.apply_fitted_pls_node",
+            "digest": "8cecc388ee9447f688f224f85f42fe766cea81cd0bb0c70d3dfeac7cfb573ec1"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node",
+            "digest": "0f818fcbb0ce1dfb5a72feb05ae1b0ae087973c89b793e5eddc21cd6c5a2923f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.pls_applicability",
+            "digest": "347a7309929d0e42f1921685427a2fc93487c69293ab204c602dd9b9263b087c"
+          },
+          {
+            "component_id": "spectra_sherpa.core.execution_runtime",
+            "digest": "b125db77cfe2ac04b3d77a2cd00962609e498cf975987787df2f17fb30f33b49"
+          },
+          {
+            "component_id": "spectra_sherpa.sdk.prediction_uncertainty",
+            "digest": "e97f3561e6df6aeaeab7906a25ae0962cf7b57db447963f899080f09047fc3a2"
+          }
+        ],
+        "implementation_digest": "ac7408d524badd4c38670aa36ba8e2fab30a21e69dddec882f8de8aa637c67d7",
+        "implementation_id": "spectrasherpa.model.apply_fitted_pls",
+        "implementation_version": "6",
+        "input_rank_policy": "requires_2d",
+        "license_id": "BSD-3-Clause",
+        "lifecycle_kind": "artifact_application",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "model.apply_fitted_pls",
+        "parameter_schema_digest": "70bec5c83769949dcdc20116d6a99fa332b53cd8faf1f544ab8a97a588dbddb1",
+        "required_worker_capabilities": [
+          "read_canonical_fitted_artifact"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "fitted_state",
+            "required": false,
+            "type_ref": "spectrasherpa://types/RegressionModel/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "prediction_intervals",
+            "required": true,
+            "type_ref": "spectrasherpa://types/PredictionIntervals/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "applicability",
+            "required": true,
+            "type_ref": "spectrasherpa://types/ApplicabilityScreening/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "prediction_identity",
+            "required": true,
+            "type_ref": "spectrasherpa://types/PredictionIdentity/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "model.apply_fitted_svr": {
+    "consumer_digest": "c24a14580454f8e0d2fd4534da9c4e5f6ed6d161e302a795d03e0c36209ae351",
+    "previous": {
+      "digest": "ad9502a76af85fff45d28e0377350c56e0fb694edddb4d6feceaabf3144f837d",
+      "payload": {
+        "axis_effect": "removes_axis",
+        "citations": [
+          "Drucker, Burges, Kaufman, Smola & Vapnik, Support Vector Regression Machines, NeurIPS 9 (1997) 155-161",
+          "Lesnoff, Metz & Roger, rchemo::svmr: SVM regression; delegates epsilon-regression to e1071::svm, https://search.r-project.org/CRAN/refmans/rchemo/html/svmr.html",
+          "Meyer et al., e1071: Misc Functions of the Department of Statistics, Probability Theory Group, TU Wien; svm implements libsvm epsilon-regression, https://search.r-project.org/CRAN/refmans/e1071/html/svm.html",
+          "Chang & Lin, LIBSVM: A Library for Support Vector Machines, ACM TIST 2 (2011), DOI 10.1145/1961189.1961199"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": "spectrasherpa.model.fitted_svr/1",
+        "group_access": "none",
+        "help_reference": "docs/nodes/regression.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.scikit-learn",
+            "digest": "dd3d7a7f417f922a34836ca450d2132fc95b981e4d71b99b1e3802af6e0db05f"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.fitted_state",
+            "digest": "6be7aadc855989f507f44154750ebccc71a16297da06e840dd5c10ca06f3105b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.fitted_input_identity",
+            "digest": "8a4630bc9b67195eab85a7a08b7c870408f6585e8d8b873c1253c75648a5b096"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling._artifact_builder",
+            "digest": "d1238336eb9308499141a7ca25e5a049ffe5c17925257b70a89120f4fcd86f16"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node",
+            "digest": "0f818fcbb0ce1dfb5a72feb05ae1b0ae087973c89b793e5eddc21cd6c5a2923f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_regression_nodes",
+            "digest": "a59b326db8a5daba304d9f2d341ddf0574b4933da1eaef3654a479bbfc99abc1"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.regression_nodes",
+            "digest": "5cf8b0f55bcc5d8a1ff9b1df582229644d3d1e78ac73ae1d27d2025a0b4db15d"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.saved_native_model",
+            "digest": "b8ec25344ff452d6fd20e653a56b242e8e31e71d6005ae5460f2a8037b5d2bd5"
+          }
+        ],
+        "implementation_digest": "298a3628c9870bdc2b283fb951e184204a2e4c751759e4b08b330ee8ee37ad28",
+        "implementation_id": "spectrasherpa.model.apply_fitted_svr",
+        "implementation_version": "1",
+        "input_rank_policy": "requires_2d",
+        "license_id": "BSD-3-Clause",
+        "lifecycle_kind": "artifact_application",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "model.apply_fitted_svr",
+        "parameter_schema_digest": "cab3e75ea1198cb8cd669fbd9a3fd63139fe21fcb56f7aa371f960ebbe60fe0b",
+        "required_worker_capabilities": [
+          "read_canonical_fitted_artifact"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "scikit-learn",
+            "version": "1.9.0"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "fitted_state",
+            "required": false,
+            "type_ref": "spectrasherpa://types/RegressionModel/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "model.fitted_linear_regression": {
+    "consumer_digest": "5f9070de8c50b67314a999ef4b6a4957b1b5e5a05a1e16e19fd14ed6f2cea6c1",
+    "previous": {
+      "digest": "a4a5fd5ff397ef611f71068c585590acb82c59d9a2d4a13c68d332d49594f717",
+      "payload": {
+        "axis_effect": "removes_axis",
+        "citations": [
+          "rchemo::lmr linear-regression reference, https://search.r-project.org/CRAN/refmans/rchemo/html/lmr.html"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": "spectrasherpa.model.fitted_linear_regression/1",
+        "group_access": "none",
+        "help_reference": "docs/nodes/regression.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.scikit-learn",
+            "digest": "dd3d7a7f417f922a34836ca450d2132fc95b981e4d71b99b1e3802af6e0db05f"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.fitted_state",
+            "digest": "6be7aadc855989f507f44154750ebccc71a16297da06e840dd5c10ca06f3105b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.fitted_input_identity",
+            "digest": "8a4630bc9b67195eab85a7a08b7c870408f6585e8d8b873c1253c75648a5b096"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling._artifact_builder",
+            "digest": "d1238336eb9308499141a7ca25e5a049ffe5c17925257b70a89120f4fcd86f16"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node",
+            "digest": "0f818fcbb0ce1dfb5a72feb05ae1b0ae087973c89b793e5eddc21cd6c5a2923f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_regression_nodes",
+            "digest": "a59b326db8a5daba304d9f2d341ddf0574b4933da1eaef3654a479bbfc99abc1"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.regression_nodes",
+            "digest": "5cf8b0f55bcc5d8a1ff9b1df582229644d3d1e78ac73ae1d27d2025a0b4db15d"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.saved_native_model",
+            "digest": "b8ec25344ff452d6fd20e653a56b242e8e31e71d6005ae5460f2a8037b5d2bd5"
+          }
+        ],
+        "implementation_digest": "298a3628c9870bdc2b283fb951e184204a2e4c751759e4b08b330ee8ee37ad28",
+        "implementation_id": "spectrasherpa.model.fitted_linear_regression",
+        "implementation_version": "1",
+        "input_rank_policy": "requires_2d",
+        "license_id": "BSD-3-Clause",
+        "lifecycle_kind": "fitted_model",
+        "managed_optimization_eligibility": [
+          "local",
+          "development",
+          "full_refit"
+        ],
+        "managed_optimization_profiles": [
+          "first_party_pls"
+        ],
+        "operation_id": "model.fitted_linear_regression",
+        "parameter_schema_digest": "3f35e31a1ecfaed98973e6882db3252abef105e5841211f9e03941e610d2d5f4",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "scikit-learn",
+            "version": "1.9.0"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "y",
+            "required": false,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "fitted_state",
+            "required": true,
+            "type_ref": "spectrasherpa://types/RegressionModel/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "regression",
+        "target_access": "fit_only",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "model.fitted_pcr": {
+    "consumer_digest": "1c1fd61046e7a42e89afd727dae997f0a317933066d974882c4e4be104ba13a9",
+    "previous": {
+      "digest": "512f25478a1fd7e5623b26e9aeba7d248a15d4edbd20d776e8ba7d1de7efe545",
+      "payload": {
+        "axis_effect": "removes_axis",
+        "citations": [
+          "Massy, Principal Components Regression in Exploratory Statistical Research, JASA 60 (1965) 234-256, DOI 10.1080/01621459.1965.10480787"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": "spectrasherpa.model.fitted_pcr/1",
+        "group_access": "none",
+        "help_reference": "docs/nodes/regression.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.scikit-learn",
+            "digest": "dd3d7a7f417f922a34836ca450d2132fc95b981e4d71b99b1e3802af6e0db05f"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.fitted_state",
+            "digest": "6be7aadc855989f507f44154750ebccc71a16297da06e840dd5c10ca06f3105b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.fitted_input_identity",
+            "digest": "8a4630bc9b67195eab85a7a08b7c870408f6585e8d8b873c1253c75648a5b096"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling._artifact_builder",
+            "digest": "d1238336eb9308499141a7ca25e5a049ffe5c17925257b70a89120f4fcd86f16"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node",
+            "digest": "0f818fcbb0ce1dfb5a72feb05ae1b0ae087973c89b793e5eddc21cd6c5a2923f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_regression_nodes",
+            "digest": "a59b326db8a5daba304d9f2d341ddf0574b4933da1eaef3654a479bbfc99abc1"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.regression_nodes",
+            "digest": "5cf8b0f55bcc5d8a1ff9b1df582229644d3d1e78ac73ae1d27d2025a0b4db15d"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.saved_native_model",
+            "digest": "b8ec25344ff452d6fd20e653a56b242e8e31e71d6005ae5460f2a8037b5d2bd5"
+          }
+        ],
+        "implementation_digest": "298a3628c9870bdc2b283fb951e184204a2e4c751759e4b08b330ee8ee37ad28",
+        "implementation_id": "spectrasherpa.model.fitted_pcr",
+        "implementation_version": "1",
+        "input_rank_policy": "requires_2d",
+        "license_id": "BSD-3-Clause",
+        "lifecycle_kind": "fitted_model",
+        "managed_optimization_eligibility": [
+          "local",
+          "development",
+          "full_refit"
+        ],
+        "managed_optimization_profiles": [
+          "first_party_pls"
+        ],
+        "operation_id": "model.fitted_pcr",
+        "parameter_schema_digest": "94e76d2e778c662165f9957ab32e0635897cecc6af6ecf4bbf3f03b9c37536a5",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "scikit-learn",
+            "version": "1.9.0"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "y",
+            "required": false,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "fitted_state",
+            "required": true,
+            "type_ref": "spectrasherpa://types/RegressionModel/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "regression",
+        "target_access": "fit_only",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "model.fitted_pls": {
+    "consumer_digest": "c1a690418df4417bbe0d62266d91f61acf12d0cec7ccd8dbff8a4e8c8b771729",
+    "previous": {
+      "digest": "404bb89c9299a89b972ca02379148ef4ed3f92b437510cc4ca1fa4d6cad43b7f",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [
+          "de Jong, Chemometrics and Intelligent Laboratory Systems 18 (1993) 251-263, DOI 10.1016/0169-7439(93)85002-X",
+          "Chong and Jun, Chemometrics and Intelligent Laboratory Systems 78 (2005) 103-112",
+          "mdatools vipscores reference, https://mda.tools/docs/pls--variable-selection.html"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": "spectra.sherpa-simpls-regression-json/9",
+        "group_access": "fit_only",
+        "help_reference": "docs/nodes/regression.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.comparison_identity",
+            "digest": "fc42cb41a352898b84ba4da57ea295a232f0caf762b57876eb5875dca4a68efa"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.numerical_scaling",
+            "digest": "470c7888d3914996a57552a1491d7722215188047fa2497a0912ec93d2c59f61"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.pca_numerics",
+            "digest": "dd980f052bc6d63a343751bf3c78354e7555405a048df00b0caf2003ff1bae02"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.component_validation",
+            "digest": "eca0cf482b3895dac576fee60e48499b2d9d3edf5c1a4af3cc9a6a7dd16881fe"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node",
+            "digest": "0f818fcbb0ce1dfb5a72feb05ae1b0ae087973c89b793e5eddc21cd6c5a2923f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.pls_applicability",
+            "digest": "347a7309929d0e42f1921685427a2fc93487c69293ab204c602dd9b9263b087c"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.pls_component_curve",
+            "digest": "77504c72a38542284397cb3b1320054b186da76b563583a07d1664ca516b4e3b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
+            "digest": "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.saved_native_model",
+            "digest": "b8ec25344ff452d6fd20e653a56b242e8e31e71d6005ae5460f2a8037b5d2bd5"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.selection._vip",
+            "digest": "d1e64bba3f62abb3514c44d88582e2cf5a77dea354e08654e89ce68d8899394f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.regression_comparison",
+            "digest": "b02d5c5abc18c43bfa9117bc9125ba18ad9b25c00996507cee7380ea2aa147c0"
+          },
+          {
+            "component_id": "spectra_sherpa.core.specimen_independence",
+            "digest": "7cf8b1a16e329b7ed3047e7862f3ae052c02dc7c4bfcfc99189dee3ea6936369"
+          }
+        ],
+        "implementation_digest": "4c94ee1e8160a7fea45f964f27bbdf95ccd3f35400c5d72d4a74be24faafa41f",
+        "implementation_id": "spectrasherpa.simpls.pls_regression",
+        "implementation_version": "10.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "BSD-3-Clause",
+        "lifecycle_kind": "fitted_model",
+        "managed_optimization_eligibility": [
+          "local",
+          "development",
+          "full_refit"
+        ],
+        "managed_optimization_profiles": [
+          "first_party_pls"
+        ],
+        "operation_id": "model.fitted_pls",
+        "parameter_schema_digest": "ae7cedf251c7276e480bd532b55f7bc48e3721072b20c82093ed59bcabd82ded",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "y",
+            "required": false,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "fitted_state",
+            "required": true,
+            "type_ref": "spectrasherpa://types/RegressionModel/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "vip_scores",
+            "required": true,
+            "type_ref": "spectrasherpa://types/VariableImportance/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "calibration_comparison",
+            "required": true,
+            "type_ref": "spectrasherpa://types/RegressionComparison/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "x_scores",
+            "required": true,
+            "type_ref": "spectrasherpa://types/ScoreMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "x_loadings",
+            "required": true,
+            "type_ref": "spectrasherpa://types/LoadingMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "explained_variance",
+            "required": true,
+            "type_ref": "spectrasherpa://types/ExplainedVarianceMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "regression_coefficients",
+            "required": true,
+            "type_ref": "spectrasherpa://types/RegressionCoefficientMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "component_curve",
+            "required": true,
+            "type_ref": "spectrasherpa://types/ValidationResult/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "regression",
+        "target_access": "fit_only",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "model.fitted_svr": {
+    "consumer_digest": "0a8b05aa349138a0243f5264860464dc531251439bf0f7b99e7962f4121e722b",
+    "previous": {
+      "digest": "6cd8e43f86977cbaa50bb9004ae2cb2ba795e7c95f4159071e263acdcf895c55",
+      "payload": {
+        "axis_effect": "removes_axis",
+        "citations": [
+          "Drucker, Burges, Kaufman, Smola & Vapnik, Support Vector Regression Machines, NeurIPS 9 (1997) 155-161",
+          "Lesnoff, Metz & Roger, rchemo::svmr: SVM regression; delegates epsilon-regression to e1071::svm, https://search.r-project.org/CRAN/refmans/rchemo/html/svmr.html",
+          "Meyer et al., e1071: Misc Functions of the Department of Statistics, Probability Theory Group, TU Wien; svm implements libsvm epsilon-regression, https://search.r-project.org/CRAN/refmans/e1071/html/svm.html",
+          "Chang & Lin, LIBSVM: A Library for Support Vector Machines, ACM TIST 2 (2011), DOI 10.1145/1961189.1961199"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": "spectrasherpa.model.fitted_svr/1",
+        "group_access": "none",
+        "help_reference": "docs/nodes/regression.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.scikit-learn",
+            "digest": "dd3d7a7f417f922a34836ca450d2132fc95b981e4d71b99b1e3802af6e0db05f"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.fitted_state",
+            "digest": "6be7aadc855989f507f44154750ebccc71a16297da06e840dd5c10ca06f3105b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.fitted_input_identity",
+            "digest": "8a4630bc9b67195eab85a7a08b7c870408f6585e8d8b873c1253c75648a5b096"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling._artifact_builder",
+            "digest": "d1238336eb9308499141a7ca25e5a049ffe5c17925257b70a89120f4fcd86f16"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node",
+            "digest": "0f818fcbb0ce1dfb5a72feb05ae1b0ae087973c89b793e5eddc21cd6c5a2923f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_regression_nodes",
+            "digest": "a59b326db8a5daba304d9f2d341ddf0574b4933da1eaef3654a479bbfc99abc1"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.regression_nodes",
+            "digest": "5cf8b0f55bcc5d8a1ff9b1df582229644d3d1e78ac73ae1d27d2025a0b4db15d"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.saved_native_model",
+            "digest": "b8ec25344ff452d6fd20e653a56b242e8e31e71d6005ae5460f2a8037b5d2bd5"
+          }
+        ],
+        "implementation_digest": "298a3628c9870bdc2b283fb951e184204a2e4c751759e4b08b330ee8ee37ad28",
+        "implementation_id": "spectrasherpa.model.fitted_svr",
+        "implementation_version": "1",
+        "input_rank_policy": "requires_2d",
+        "license_id": "BSD-3-Clause",
+        "lifecycle_kind": "fitted_model",
+        "managed_optimization_eligibility": [
+          "local",
+          "development",
+          "full_refit"
+        ],
+        "managed_optimization_profiles": [
+          "first_party_pls"
+        ],
+        "operation_id": "model.fitted_svr",
+        "parameter_schema_digest": "ed6fa746673170948484fc3f5015d7d7986039d85ad9533b241f430739d3292b",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "scikit-learn",
+            "version": "1.9.0"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "y",
+            "required": false,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "fitted_state",
+            "required": true,
+            "type_ref": "spectrasherpa://types/RegressionModel/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "regression",
+        "target_access": "fit_only",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "model.predict_regression": {
+    "consumer_digest": "a27b597a61bb9f62343ce84a914963264357899d4e8b0be015e63ad3e2e5a2c7",
+    "previous": {
+      "digest": "dedfc0b3cc58fb91be999bd7172781174b62b35bb517bdecfc7294e9221a4891",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [
+          "de Jong, Chemometrics and Intelligent Laboratory Systems 18 (1993) 251-263, DOI 10.1016/0169-7439(93)85002-X",
+          "Chong and Jun, Chemometrics and Intelligent Laboratory Systems 78 (2005) 103-112",
+          "mdatools vipscores reference, https://mda.tools/docs/pls--variable-selection.html"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "generates_features",
+        "fitted_state_serializer": "spectrasherpa.regression-application-dispatch/1",
+        "group_access": "none",
+        "help_reference": "docs/nodes/regression.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.scikit-learn",
+            "digest": "dd3d7a7f417f922a34836ca450d2132fc95b981e4d71b99b1e3802af6e0db05f"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.apply_fitted_pls_node",
+            "digest": "8cecc388ee9447f688f224f85f42fe766cea81cd0bb0c70d3dfeac7cfb573ec1"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node",
+            "digest": "0f818fcbb0ce1dfb5a72feb05ae1b0ae087973c89b793e5eddc21cd6c5a2923f"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.fitted_regression_nodes",
+            "digest": "a59b326db8a5daba304d9f2d341ddf0574b4933da1eaef3654a479bbfc99abc1"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.predict_regression_node",
+            "digest": "293f957d6ab5c1810dae3095a1d6e722259dbb0ee6fa291c22e860e355891ceb"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.regression_application",
+            "digest": "676b18eb8d2c337bfce7c1be01345e10f264a6acadb14a87e6bfad1ec4b42b0e"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.modeling.regression_nodes",
+            "digest": "5cf8b0f55bcc5d8a1ff9b1df582229644d3d1e78ac73ae1d27d2025a0b4db15d"
+          }
+        ],
+        "implementation_digest": "c839f60156c0965018bc2cd90773872c0fc6b1acc5b4476f632eb8cd1dd793b4",
+        "implementation_id": "spectrasherpa.model.predict_regression",
+        "implementation_version": "2",
+        "input_rank_policy": "requires_2d",
+        "license_id": "BSD-3-Clause",
+        "lifecycle_kind": "artifact_application",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "model.predict_regression",
+        "parameter_schema_digest": "2d07704544e05bd0df4e7d124f5237be9fd9462559f52f8a3d743d19864ca6b3",
+        "required_worker_capabilities": [],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "scikit-learn",
+            "version": "1.9.0"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "fitted_state",
+            "required": true,
+            "type_ref": "spectrasherpa://types/RegressionModel/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "prediction_identity",
+            "required": true,
+            "type_ref": "spectrasherpa://types/PredictionIdentity/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "preprocess.clip_floor": {
+    "consumer_digest": "2afb75711862056b71ec8854c74454966ffad81f659be0ea83297fdeb67998a5",
+    "previous": {
+      "digest": "0923a1774db6f5854c54841742684f3f69cb346c6ca30f8eebbdfc143453417d",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "NumPy 1.26, numpy.clip: lower-bound clipping, https://numpy.org/doc/1.26/reference/generated/numpy.clip.html"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/preprocessing.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing._impact_statistics",
+            "digest": "1e030a9fdcf3374b8a3bb89dab65187fb4532cf517dc8a82d5fa5f890a787c68"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing._shared",
+            "digest": "28174816329a2c386ec74f14780aa4c5ef67a4396e2d157efe701bea16a53ccb"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing.clip_floor_node",
+            "digest": "658a75a2f7c1b12374a4b540b9d73c7da4cfadda1b695258db6ca981c35a3cbf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.population_display",
+            "digest": "d9e60843b894d338cc305f34bb6c3ed783ce2699af883f2bfeccccf95da4791b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.supervision_binding",
+            "digest": "9af12931b99408e6181935bf79e35df85a5c61cdbe1fa6be4fee87af58a13ff3"
+          }
+        ],
+        "implementation_digest": "96c108effdaf81fd8995afcbff395c7b41d6d46fe2faed5f5b1a8f35372a5a64",
+        "implementation_id": "spectrasherpa.preprocess.clip_floor",
+        "implementation_version": "1.0.1",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local",
+          "development",
+          "full_refit"
+        ],
+        "managed_optimization_profiles": [
+          "first_party_pls"
+        ],
+        "operation_id": "preprocess.clip_floor",
+        "parameter_schema_digest": "03bf4c26d09fb0576ffb1ebf4f433fe560aabfe793b8ff215322ed302170cab4",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "preserves_units"
+      }
+    }
+  },
+  "preprocess.clip_range": {
+    "consumer_digest": "a6468bcfab9509ae9c9b9ecc90ec8158a3c41327ceaf3fb08c68793e8b617829",
+    "previous": {
+      "digest": "07f9b5b8ee9a0b3992138e6dc86986cfbb7a6b91ed0f8653b5f174f563e8bd38",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [
+          "NumPy 1.26, Boolean array indexing: ordered coordinate selection, https://numpy.org/doc/1.26/user/basics.indexing.html#boolean-array-indexing"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "filters_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/preprocessing.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing._shared",
+            "digest": "28174816329a2c386ec74f14780aa4c5ef67a4396e2d157efe701bea16a53ccb"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing.clip_range_node",
+            "digest": "de996a5c7d8517655a826c82bf48a74f744c6e11522f2064a40577243a704499"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.population_display",
+            "digest": "d9e60843b894d338cc305f34bb6c3ed783ce2699af883f2bfeccccf95da4791b"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.supervision_binding",
+            "digest": "9af12931b99408e6181935bf79e35df85a5c61cdbe1fa6be4fee87af58a13ff3"
+          }
+        ],
+        "implementation_digest": "2ba119a86584b4f4c54e680b299a6ee2274cbc99ba235134f06b31bb0c2dbd0e",
+        "implementation_id": "spectrasherpa.preprocess.clip_range",
+        "implementation_version": "1.1.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local",
+          "development",
+          "full_refit"
+        ],
+        "managed_optimization_profiles": [
+          "first_party_pls"
+        ],
+        "operation_id": "preprocess.clip_range",
+        "parameter_schema_digest": "c31fc5184681d8925a03b5eeeb07fcfdc76a77d9c62f7c74ee88650c8a3cad51",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "preserves_units"
+      }
+    }
+  },
+  "preprocess.cosmic_ray": {
+    "consumer_digest": "f7e026d96de8883ac71ceb4f983ee24abb63de7b94a9286db740b5b850fa60ce",
+    "previous": {
+      "digest": "0d06637cca6092a38af01ae56247cd210312d5419aecf18856a24082cd6010a9",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "Hampel, The influence curve and its role in robust estimation (1974)",
+          "Rousseeuw and Croux, Alternatives to the median absolute deviation (1993)"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/preprocessing.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing._impact_statistics",
+            "digest": "1e030a9fdcf3374b8a3bb89dab65187fb4532cf517dc8a82d5fa5f890a787c68"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing._shared",
+            "digest": "28174816329a2c386ec74f14780aa4c5ef67a4396e2d157efe701bea16a53ccb"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing.cosmic_ray_node",
+            "digest": "8b99dca32b52038a2b0525384afdce5fdfa6d40de6d0bb1b8d3736fd2b9d16cf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.supervision_binding",
+            "digest": "9af12931b99408e6181935bf79e35df85a5c61cdbe1fa6be4fee87af58a13ff3"
+          }
+        ],
+        "implementation_digest": "d8a72820f4fda3837ee492e175a4846f6d076587c142b2b17c2ea5d5d1488186",
+        "implementation_id": "spectrasherpa.preprocess.cosmic_ray",
+        "implementation_version": "1.0.1",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local",
+          "development",
+          "full_refit"
+        ],
+        "managed_optimization_profiles": [
+          "first_party_pls"
+        ],
+        "operation_id": "preprocess.cosmic_ray",
+        "parameter_schema_digest": "ccd974b576f9c0d231d6796ab56874f001d95fcaae20457889895abfad227199",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "preserves_units"
+      }
+    }
+  },
+  "preprocess.wavenumber_align": {
+    "consumer_digest": "6ef67ed0bd19d4bee6912b5e9c4b3714199b261a95ab530b995bc23fade569ef",
+    "previous": {
+      "digest": "d398d1996248635dc5453103168c102bf1ccdc4b7aec75c6417089f5f32a0239",
+      "payload": {
+        "axis_effect": "changes_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "transforms_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/preprocessing.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "distribution.scipy",
+            "digest": "d88916f242e7baf3ce52f236d852f242fe86c9e8f4d391c2a57ee2093bda6193"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing._shared",
+            "digest": "28174816329a2c386ec74f14780aa4c5ef67a4396e2d157efe701bea16a53ccb"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.preprocessing.wavenumber_align_node",
+            "digest": "ce524a3d01a852bd93d12d70361f783bdb3f622cdbb19f1997f6846cb0695bd8"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.supervision_binding",
+            "digest": "9af12931b99408e6181935bf79e35df85a5c61cdbe1fa6be4fee87af58a13ff3"
+          }
+        ],
+        "implementation_digest": "ef3511a42808936e231f83e4f89d1e55e2ef0fda03944ea0c265a37a45351498",
+        "implementation_id": "spectrasherpa.preprocess.wavenumber_align",
+        "implementation_version": "1.0.1",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "preprocess.wavenumber_align",
+        "parameter_schema_digest": "c3fb8a410c8575a16192a4431920a7ad73c7a6eeaf43c9122e14c6f44fb08f5c",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 60,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 60
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          },
+          {
+            "distribution": "scipy",
+            "version": "1.17.1"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "spectra",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "reference",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "requires_compatible_units"
+      }
+    }
+  },
+  "synthesis.blend": {
+    "consumer_digest": "05f1e0a4dcf2b155ef480f59c82d2ace8a2ed983502b6a0db2766a514a49229e",
+    "previous": {
+      "digest": "faaabc3a15a20b19d1f75fbc37db11c6356c240c70211b24f4f70c81e4b1383f",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "de Juan, A.; Tauler, R. Multivariate Curve Resolution (MCR) from 2000: Progress in Concepts and Applications. Critical Reviews in Analytical Chemistry 2006, 36, 163-176. https://doi.org/10.1080/10408340600970005"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.blend",
+            "digest": "7f0f3f748cc4fadf3e74bc8d261ceec5c16b98bb3615b5732abf679e2ea87190"
+          },
+          {
+            "component_id": "spectra_sherpa.core.spectra_meta",
+            "digest": "6ef5e59f8821a186aea757c45ee4c3c3a546f5a5651027194754ee5be76d94d7"
+          }
+        ],
+        "implementation_digest": "0b3307d1d1e2801d63c4e6c2d382784ccf31dbd605f6ff30becea88152679b90",
+        "implementation_id": "spectrasherpa.synthesis.bilinear_blend",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "synthesis.blend",
+        "parameter_schema_digest": "02b7a837683db9f628e6ca50de368a31c4eee1b00ab3def844fcf6c450a7e703",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "generates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "pure_spectra",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          },
+          {
+            "accepted_data_roles": [],
+            "name": "concentrations",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "required",
+        "unit_effect": "preserves_units"
+      }
+    }
+  },
+  "synthesis.hitran_response": {
+    "consumer_digest": "4181a35a43ace95edcf1990c2c3da63a8501ba181456318737e64c0e28afd888",
+    "previous": {
+      "digest": "fe133fb0150603badb199dfde8b8ad010e7682dd1caeab45fc8b2cc8999a1cee",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "IUPAC Gold Book, Beer-Lambert law, doi:10.1351/goldbook.B00626",
+          "Gordon et al., The HITRAN2020 molecular spectroscopic database, Journal of Quantitative Spectroscopy and Radiative Transfer 2022, doi:10.1016/j.jqsrt.2021.107949",
+          "IUPAC Green Book, Quantities, Units and Symbols in Physical Chemistry, 3rd ed., doi:10.1039/9781847557889"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.blend",
+            "digest": "7f0f3f748cc4fadf3e74bc8d261ceec5c16b98bb3615b5732abf679e2ea87190"
+          }
+        ],
+        "implementation_digest": "42c8cfa5db85e577f4120922f9595af70e92eb83e18e97896521a01a60397b70",
+        "implementation_id": "spectrasherpa.synthesis.hitran_response",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "synthesis.hitran_response",
+        "parameter_schema_digest": "9a32a12e2eabb828b6cd3e15a466a422c27cea6932019c759445f56e8824fde2",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 10,
+          "memory_bytes": 268435456,
+          "timeout_seconds": 10
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "synthesis.merge": {
+    "consumer_digest": "3b6f6c8f93391e5840a823d3bce0e401ae2de3a2f5e35d90d5ed8bf0849419db",
+    "previous": {
+      "digest": "eb3e0a596a880f563c79bb558f1ec7c7a0a51ef513da651be4c401219649a424",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.blend",
+            "digest": "7f0f3f748cc4fadf3e74bc8d261ceec5c16b98bb3615b5732abf679e2ea87190"
+          },
+          {
+            "component_id": "spectra_sherpa.core.spectra_meta",
+            "digest": "6ef5e59f8821a186aea757c45ee4c3c3a546f5a5651027194754ee5be76d94d7"
+          }
+        ],
+        "implementation_digest": "0b3307d1d1e2801d63c4e6c2d382784ccf31dbd605f6ff30becea88152679b90",
+        "implementation_id": "spectrasherpa.synthesis.merge",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "synthesis.merge",
+        "parameter_schema_digest": "38db316023cfa66b9e89b40e7b2a720a4138b598907df0e1311db61f364eda3e",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 30,
+          "memory_bytes": 1073741824,
+          "timeout_seconds": 30
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "aggregates_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": true
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "requires_compatible_units"
+      }
+    }
+  },
+  "synthesis.nist_quant_ir_response": {
+    "consumer_digest": "3dd0a610d93b639cac2bc1f645d4c7d36bd3f8501611967e1d1f3a8b0ebb6be9",
+    "previous": {
+      "digest": "25d2f9668b94d6a437c915d2b9459f2114554b3c4811ff4cebac371b8fac7751",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "IUPAC Gold Book, Beer-Lambert law, doi:10.1351/goldbook.B00626",
+          "NIST Chemistry WebBook, Quantitative Infrared Database, https://webbook.nist.gov/",
+          "IUPAC Green Book, Quantities, Units and Symbols in Physical Chemistry, 3rd ed., doi:10.1039/9781847557889"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.blend",
+            "digest": "7f0f3f748cc4fadf3e74bc8d261ceec5c16b98bb3615b5732abf679e2ea87190"
+          }
+        ],
+        "implementation_digest": "42c8cfa5db85e577f4120922f9595af70e92eb83e18e97896521a01a60397b70",
+        "implementation_id": "spectrasherpa.synthesis.nist_quant_ir_response",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "synthesis.nist_quant_ir_response",
+        "parameter_schema_digest": "97c48cd2bd73975e6014de23d6420777ebff1e43090c2cb4edefd07257bf5964",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 10,
+          "memory_bytes": 268435456,
+          "timeout_seconds": 10
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "synthesis.ppm_fraction": {
+    "consumer_digest": "0d825396d4f9d78da0d197b4c798ee8ca8fa12b7681bc1c798f7f1d362f52a98",
+    "previous": {
+      "digest": "b0b7bf7bc4a90871871ef63dc257248243d9c810876d08eb575d02f54bcb75de",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [
+          "IUPAC Green Book, Quantities, Units and Symbols in Physical Chemistry, 3rd ed., doi:10.1039/9781847557889"
+        ],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.blend",
+            "digest": "7f0f3f748cc4fadf3e74bc8d261ceec5c16b98bb3615b5732abf679e2ea87190"
+          }
+        ],
+        "implementation_digest": "42c8cfa5db85e577f4120922f9595af70e92eb83e18e97896521a01a60397b70",
+        "implementation_id": "spectrasherpa.synthesis.ppm_fraction",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "synthesis.ppm_fraction",
+        "parameter_schema_digest": "cb2183ca03e4d83ffcd9bfe17dffb73726eba7aa10ff7b1f6cf68098ce1a8904",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 10,
+          "memory_bytes": 268435456,
+          "timeout_seconds": 10
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/TargetMatrix/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "required",
+        "unit_effect": "changes_units"
+      }
+    }
+  },
+  "synthesis.species": {
+    "consumer_digest": "d16f8d838277f0ac56339230ccea3a13a400b409223bbaba3c10e1e40ad27e6e",
+    "previous": {
+      "digest": "82791da8613576d1159ff12421787e95f34b4142e127096f49c44c94d2e214a3",
+      "payload": {
+        "axis_effect": "preserves_axis",
+        "citations": [],
+        "contract_version": "4.0",
+        "custom_trust_class": "not_applicable",
+        "deterministic": true,
+        "feature_effect": "preserves_features",
+        "fitted_state_serializer": null,
+        "group_access": "none",
+        "help_reference": "docs/nodes/data.md",
+        "implementation_components": [
+          {
+            "component_id": "distribution.numpy",
+            "digest": "d8679331abc88fb905aaf401a4de6d6093ec0061c42549898bbc4478be941e12"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sample_identity",
+            "digest": "c3ad7a42f5e8919a207ac99faebb87ec3db0add11e951f106d87fc811a3de7bf"
+          },
+          {
+            "component_id": "spectra_sherpa.app.lib.sherpa_dataset",
+            "digest": "319272c7ea321ffbe6b866adc57e54559ab5b8bc585c02b2728fa72ab4c01571"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.io_contracts",
+            "digest": "a7893f3def8e4c7efe8434b546b1d7c8f27dabbf1ca3d379c39ef4cc651aa748"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.meta_helpers",
+            "digest": "704bef71bbd7490a6687a6a48ee4af98b0175408092ed22c2a309f2b656b5933"
+          },
+          {
+            "component_id": "spectra_sherpa.app.services.dag.nodes.blend",
+            "digest": "7f0f3f748cc4fadf3e74bc8d261ceec5c16b98bb3615b5732abf679e2ea87190"
+          },
+          {
+            "component_id": "spectra_sherpa.core.spectra_meta",
+            "digest": "6ef5e59f8821a186aea757c45ee4c3c3a546f5a5651027194754ee5be76d94d7"
+          }
+        ],
+        "implementation_digest": "0b3307d1d1e2801d63c4e6c2d382784ccf31dbd605f6ff30becea88152679b90",
+        "implementation_id": "spectrasherpa.synthesis.species",
+        "implementation_version": "1.0.0",
+        "input_rank_policy": "requires_2d",
+        "license_id": "Apache-2.0",
+        "lifecycle_kind": "stateless_transform",
+        "managed_optimization_eligibility": [
+          "local"
+        ],
+        "managed_optimization_profiles": [],
+        "operation_id": "synthesis.species",
+        "parameter_schema_digest": "63e607758fd9bea8995de47612104c58f546a16e299a44f97d4e66d0656ab004",
+        "required_worker_capabilities": [
+          "read_dataset"
+        ],
+        "resource_hints": {
+          "cpu_seconds": 10,
+          "memory_bytes": 268435456,
+          "timeout_seconds": 10
+        },
+        "runtime_family": "sherpa_native",
+        "runtime_requirements": [
+          {
+            "distribution": "numpy",
+            "version": "1.26.4"
+          }
+        ],
+        "sample_effect": "preserves_samples",
+        "seed_parameter": null,
+        "semantic_inputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "semantic_outputs": [
+          {
+            "accepted_data_roles": [
+              "X_spectra"
+            ],
+            "name": "default",
+            "required": true,
+            "type_ref": "spectrasherpa://types/SpectralDataset/1.0",
+            "variadic": false
+          }
+        ],
+        "supervised_task": "none",
+        "target_access": "none",
+        "unit_effect": "preserves_units"
+      }
+    }
+  }
+}

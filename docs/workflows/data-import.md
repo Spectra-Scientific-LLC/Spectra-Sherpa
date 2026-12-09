@@ -82,8 +82,37 @@ honored. No PARAFAC analysis starter is included in 0.6.0.
   Use the provider link on the card, then return to **Import downloaded file**.
   SpectraSherpa does not retrieve or redistribute the source and admits the
   reviewed reference only after exact size and SHA-256 verification.
+- **NASA FFT leaf transmittance (UV/Vis/NIR)** provides 765 spectra from 350 to 2500 nm
+  with site and leaf mass annotations. Download the original EcoSIS CSV from the
+  card and choose **Import downloaded file**. The reference opens for exploration
+  with its publisher sample IDs and site labels. Dataset by Shawn P. Serbin and
+  Philip A. Townsend (2014). [EcoSIS dataset record](https://ecosis.org/#result/3ac9c116-7507-4916-aa10-b49d0c21c5eb).
+- **Hawaii avocado cultivars (NIR)** contains 199 fruit-averaged spectra with original fruit IDs and cultivar labels. Use the original `OO_All199_ave_SNV.xlsx` workbook. Source by P. Liang (2024). [Dryad dataset](https://datadryad.org/dataset/doi:10.5061/dryad.98sf7m0rj).
+- **ECOSTRESS lunar soils (thermal IR)** brings together 17 original JHU lunar soil reflectance files on the same wavelength axis. Source by the ECOSTRESS Spectral Library. [JPL library](https://speclib.jpl.nasa.gov/library).
+- **B7 and B10 (FTIR/mid-IR)** preserves the sample and reference channels from 29 qualified Bruker OPUS recordings. Source by Abdull Manap, Baharim and Shamsudin (2024). [Mendeley Data V1](https://data.mendeley.com/datasets/d7sx7bf2hk/1).
+- **K-cymrite (Raman)** contains the original ROD 1000679 spectrum at 488 nm excitation. Source by Kanzaki, Xue, Amalberti and Zhang. [Raman Open Database record](https://solsa.crystallography.net/rod/1000679.html). [Original ROD file preserved by FAIRmat](https://raw.githubusercontent.com/FAIRmat-NFDI/pynxtools-raman/d43a0f3e7bc6d57c4f0ecd731baff42bb246d0be/examples/database/rod/rod_file_1000679.rod).
+- **EthanolLevel** uses the two original `.ts` files with four class labels, the publisher's TRAIN/TEST partitions and an indexed feature axis. Select both views, bind `source_partition` under Groups, and use Group Holdout with `TEST` as the held-out group. [Zenodo archive](https://zenodo.org/records/11190985).
+- **Beef, Meat, and Wine (UCR)** each use two original `.ts` files. For each
+  dataset, select both publisher partitions and keep `source_partition` for
+  evaluation. The files supply class codes and ordered channels, with no
+  physical wavelength or wavenumber coordinates. Beef retains all five class
+  codes present in both files.
+  [Beef](https://zenodo.org/records/11185190) · [Meat](https://zenodo.org/records/11197742) · [Wine](https://zenodo.org/records/11198391).
+- **UV/Vis chemical mixtures** opens the original `Chemcial_Data_for_PLS.csv`.
+  The preview keeps all 846 observations and the nine source fields. It shows
+  the complete 202.5–737.5 nm absorbance range. The 200 nm channel has one missing
+  value, and the five channels from 740 through 750 nm are empty. The import
+  leaves the concentration fields as source annotations.
+  [John Howe, Zenodo](https://zenodo.org/records/19324549).
+- **Congo Red pH series** opens the 20 measured spectra in the `spectrum` sheet
+  of `CRspectrum.xlsx`. It preserves absorbance at 250–800 nm and the source pH
+  values from 1.89 to 12.21. The measurements come from one experimental series.
+  [Satoru Goto, Mendeley Data V2](https://data.mendeley.com/datasets/jp2j9hz6v9/2).
 - **OES Datasets** — optical-emission process-monitoring data.
 - **Scikit-learn Datasets** — tabular feature-table datasets for non-spectroscopic examples.
+
+The EcoSIS, Dryad, ECOSTRESS, Mendeley Data, Raman Open Database, and Zenodo
+file imports are available in local Workbench.
 
 Select one or more entries, give the dataset a name, and add it to My Dataset.
 
@@ -93,6 +122,37 @@ Choose a concentration in **Target** to enable supervised analysis; a separate
 sample-table upload is not required. These values are synthetic ground truth,
 not independent laboratory measurements. Viewing them does not alter the
 source dataset or its scientific identity.
+
+### Prepare B7/B10 for modeling
+
+The provider card imports the native sample and reference channels. For supervised
+classification, use the stored processed transmittance and the publisher's fuel
+blend and brand labels. The preparation script verifies all 30 original OPUS files
+by size and SHA-256. This includes `DO_CX3_868.0`, whose processed transmittance
+can be read separately. The script keeps the original values on the common
+wavenumber grid and records source and output hashes in a JSON receipt.
+[Mendeley Data V1](https://data.mendeley.com/datasets/d7sx7bf2hk/1) ·
+[Publisher's lot and label table](https://pmc.ncbi.nlm.nih.gov/articles/PMC11245933/#tbl0002)
+
+Download and extract the Mendeley V1 files. From the Spectra Sherpa source
+checkout, with its Python environment active, run:
+
+```bash
+python -m pip install 'brukeropus==1.4.3'
+python scripts/prepare_b7_b10.py /path/to/extracted-opus /path/to/output
+```
+
+- For classification, import `b7-b10-processed-transmittance.csv` into **My Dataset**
+  and use `fuel_blend` as the target. The table has 10 B7 and 20 B10 lots. Use
+  `brand` if the evaluation is intended to hold out brands.
+- For clustering, import `b7-b10-ward-partial-nine-lots.csv` as a separate dataset.
+  Open **B7/B10 Ward clustering · partial replication**, connect the nine-lot
+  table, and run it. Open both dendrogram outputs in **Runs > Inspect**.
+  The template uses Ward linkage with Euclidean distance on the inclusive
+  1697–1777 and 1164–1224 cm⁻¹ ranges, without additional spectral preprocessing.
+  The published study used Bruker Alpha II measurements on ten lots. This
+  template uses Bruker Invenio-R measurements on the nine shared lots and omits
+  the unavailable Shell lot `D0_SL5_868`. [Ward clustering paper](https://doi.org/10.22146/ijc.82499)
 
 ## Generate Synthetic Spectra
 
@@ -202,3 +262,22 @@ workflow source. Workflow binding uses the active dataset and its selected view.
 Feature-table previews show pairwise relationships, with distributions on the
 diagonal. Hover points for sample and target identity. Row/feature limits shown
 beside a plot apply to that preview, not the stored dataset.
+
+## Virtual Fab experiment ZIP
+
+Select a generated Virtual Fab experiment ZIP in **Data → Load → Files or ZIP**.
+The native reader presents one dataset for each measurement step and channel,
+combining the selected lots and wafers. Different steps can use different
+wavelength grids and representations. The existing process panel filters by
+material, batch/wafer, processing step, metrology tool and time before adding
+samples to My Dataset. Thickness references remain named targets in nm; wafer
+IDs remain specimen IDs for independent wafer splitting.
+
+Inside the ZIP, `sherpa/` holds one CSV per measurement location and step,
+with wavelength first and all channels on the same grid, plus a manifest of
+targets and selection metadata. Sherpa reads this section directly. The separate
+`reproducibility/` section contains the complete fabrication recipe and optical
+dispersion definitions for reopening the full Virtual Fab workbench. Sherpa does
+not parse that section or expose it as model features or additional controls.
+No generator installation, pyElli dependency or separate conversion is needed.
+The SDK's native ingestion returns the same explicit step/channel assets.

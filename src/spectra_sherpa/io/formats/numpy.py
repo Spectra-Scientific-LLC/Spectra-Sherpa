@@ -41,6 +41,27 @@ def _optional_text(value: object) -> str | None:
     return text or None
 
 
+def _synthetic_sample_ids(labels: list[str], n_samples: int) -> dict[str, list[str]] | None:
+    """The generator assigns each synthetic sample a unique identity; keep it typed.
+
+    Sample review, diagnostics and run comparison require exact ``sample_id``
+    values rather than display labels. Labels are promoted only when every one
+    satisfies the declared ``sample_id`` contract; otherwise they stay display
+    labels and no sample table is minted.
+    """
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.lib.sample_identity import sample_ids
+
+    candidate = {"sample_id": list(labels)}
+    declared = SimpleNamespace(sample_axis=SimpleNamespace(sample_table=candidate), n_samples=n_samples)
+    try:
+        sample_ids(declared)
+    except ValueError:
+        return None
+    return candidate
+
+
 def _numeric_array(name: str, value: object) -> np.ndarray:
     array = np.asarray(value)
     if not np.issubdtype(array.dtype, np.number):
@@ -200,7 +221,11 @@ def _load_numpy_dataset(path: Path) -> SherpaDataset:
         X=data,
         feature_axis=feature_axis,
         sample_axis=(
-            SampleAxis(labels=labels, title=_optional_text(embedded_metadata.get("y_title")) or "Samples")
+            SampleAxis(
+                labels=labels,
+                title=_optional_text(embedded_metadata.get("y_title")) or "Samples",
+                sample_table=_synthetic_sample_ids(labels, data.shape[0]) if synthetic_payload is not None else None,
+            )
             if labels
             else None
         ),
@@ -280,6 +305,16 @@ class NumpyPlugin:
         if prefix.startswith(b"\x93NUMPY"):
             return ProbeResult(self.format_id, "npy", ProbeConfidence.EXACT, ("NPY magic",), len(prefix))
         if prefix.startswith(b"PK\x03\x04"):
+            if source.extension == ".zip":
+                # ZIP magic alone is not NPZ identity when an installed native
+                # ZIP reader owns this extension. Preserve renamed NPZ refusal
+                # when the first local member has NumPy's .npy identity.
+                header = source.read_at(
+                    0, min(source.size_bytes, source.limits.max_probe_bytes, 4096), format_id=self.format_id
+                )
+                name_length = int.from_bytes(header[26:28], "little") if len(header) >= 30 else 0
+                if not name_length or not header[30 : 30 + name_length].endswith(b".npy"):
+                    return ProbeResult(self.format_id, None, ProbeConfidence.NO_MATCH, bytes_inspected=len(header))
             return ProbeResult(self.format_id, "npz", ProbeConfidence.EXACT, ("ZIP local header",), len(prefix))
         return ProbeResult(self.format_id, None, ProbeConfidence.NO_MATCH, bytes_inspected=len(prefix))
 

@@ -1,5 +1,4 @@
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
-import { scientificNumber } from "@/utils/scientificEncoding";
 /**
  * Renderer-neutral scientific plot projections shared by every workbench
  * surface. Node adapters supply typed scientific values; these builders own
@@ -412,6 +411,8 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
         constrain: "domain",
       },
       showlegend: groups.length > 1,
+      // Beneath the square plot area, so the populations' key does not shrink it.
+      legend: { orientation: "h", x: 0, xanchor: "left", y: -0.22, yanchor: "top" },
     }, false),
   };
 }
@@ -1380,6 +1381,12 @@ export function buildPlsComponentCurvePlot(value: unknown, responseIndex = 0): S
   const selected = record.selected_components;
   const unit = typeof units[responseIndex] === "string" && units[responseIndex] ? ` (${units[responseIndex]})` : "";
   const cvUnavailable = cv.status !== "available" || !cvPoints.some((point) => point !== null);
+  const suggestion = Array.isArray(cv.suggestions) ? cv.suggestions[responseIndex] : null;
+  const minimum: unknown = suggestion?.minimum_mean_fold_rmse;
+  const markers = [
+    { lv: selected, label: record.component_fit_mode === "one_standard_error" ? "Selected (1-SE)" : "Selected", color: SCIENTIFIC_COLORS.alert },
+    { lv: minimum, label: "Minimum mean fold error", color: SCIENTIFIC_COLORS.reference },
+  ].filter(marker => typeof marker.lv === "number" && components.includes(marker.lv));
   return {
     data: traces,
     layout: {
@@ -1387,9 +1394,11 @@ export function buildPlsComponentCurvePlot(value: unknown, responseIndex = 0): S
       title: { text: `Latent-variable error · ${names[responseIndex]}` },
       xaxis: { ...SCIENTIFIC_PLOT_LAYOUT.xaxis, title: "Latent variables", dtick: 1 },
       yaxis: { ...SCIENTIFIC_PLOT_LAYOUT.yaxis, title: `RMSE${unit}` },
-      shapes: Number.isSafeInteger(selected) && (selected as number) >= 1
-        ? [{ type: "line", x0: selected, x1: selected, y0: 0, y1: 1, yref: "paper", line: { dash: "dash", color: SCIENTIFIC_COLORS.alert } }]
-        : [],
+      shapes: markers.map(({ lv, label, color }, index) => ({
+        type: "line", x0: lv, x1: lv, y0: 0, y1: index === 0 ? 1 : 0.82,
+        yref: "paper", line: { dash: index === 0 ? "dash" : "dot", color },
+        label: { text: `${lv} LV · ${label}` },
+      })),
       annotations: cvUnavailable ? [{ text: "Cross-validation unavailable", x: 1, y: 1, xref: "paper", yref: "paper", xanchor: "right", yanchor: "bottom", showarrow: false, font: { color: SCIENTIFIC_COLORS.thresholdText } }] : [],
       meta: { cv_status: cvUnavailable ? "unavailable" : "available", cv_reason: cvUnavailable ? cv.reason ?? "Not retained" : null,
         selected_components: selected, response_name: names[responseIndex] },

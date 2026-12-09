@@ -216,7 +216,27 @@ async def execute_workflow_async(
     if not isinstance(deployment_inputs, Mapping):
         raise TypeError("deployment_inputs must be a mapping keyed by stream name")
 
-    executor = DAGExecutor(runtime=runtime or ExecutionRuntime(model_artifact_writer=_MemoryModelArtifactWriter()))
+    from spectra_sherpa.core.pack_requirements import parse_pack_graph_binding
+
+    # Re-verify mutable payload bytes before building any executable node.
+    workflow = WorkflowSpec.from_dict(workflow.as_dict())
+    pack_binding = (
+        parse_pack_graph_binding(
+            json.dumps(
+                workflow.payload["pack_binding"], ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+        )
+        if "pack_binding" in workflow.payload
+        else None
+    )
+    if pack_binding is not None:
+        from spectra_sherpa.app.services.dag.pack_execution_access import require_pack_execution
+
+        await require_pack_execution(pack_binding.required)
+    executor = DAGExecutor(
+        runtime=runtime or ExecutionRuntime(model_artifact_writer=_MemoryModelArtifactWriter()),
+        pack_binding=pack_binding,
+    )
     for node in workflow.payload["nodes"]:
         executor.add_node(
             WorkflowNode(
@@ -256,7 +276,7 @@ async def execute_workflow_async(
         missing = sorted(set(declared) - set(deployment_inputs))
         unexpected = sorted(set(deployment_inputs) - set(declared))
         raise ValueError(
-            "SDK deployment input set does not match workflow " f"(missing={missing}, unexpected={unexpected})"
+            f"SDK deployment input set does not match workflow (missing={missing}, unexpected={unexpected})"
         )
 
     content_digests: dict[str, str] = {}

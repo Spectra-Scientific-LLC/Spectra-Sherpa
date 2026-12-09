@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -631,12 +632,14 @@ async def dry_run_watch(
     _dg: None = Depends(demo_guard("folder_watch")),
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ):
+    from spectra_sherpa.app.services.execution_snapshot import http_run_start_channel
     from spectra_sherpa.app.services.watch_dry_run import run_dry_run
 
     watch = await _get_user_watch(session, watch_id, current_user.id)
     try:
-        return await run_dry_run(session, watch, payload.file_name)
+        return await run_dry_run(session, watch, payload.file_name, started_via=http_run_start_channel(run_channel))
     except (ValueError, OSError) as exc:
         raise HTTPException(status_code=422, detail=_watch_error_detail(exc)) from exc
 

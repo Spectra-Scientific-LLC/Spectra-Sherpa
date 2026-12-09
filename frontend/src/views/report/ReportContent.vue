@@ -1,7 +1,10 @@
 <template>
   <section class="page-content report-content">
     <!-- Header -->
-    <WorkspaceHeader title="Report" :actions="reportHeaderActionItems">
+    <WorkspacePageHeader
+      :title="reportStore.selectedWorkflowId || reportStore.reportData ? contextTitle : 'Report'"
+      :identity="reportIdentity" :actions="reportHeaderActionItems" :primary="setupPrimary">
+      <template #secondary>
       <Button
         v-if="linkedRunId"
         label="Run"
@@ -17,24 +20,24 @@
         @click="openWorkflowAudit"
       />
       <Button
-        v-if="reportStore.isReady"
-        ref="exportBtnRef"
+        v-if="reportStore.isReady && activeTab !== 'preview'"
         label="Export"
         icon="pi pi-download"
-        class="p-button-sm"
+        class="p-button-sm p-button-outlined"
         @click="toggleExportMenu"
       />
       <Menu ref="exportMenuRef" :model="exportMenuItems" :popup="true" />
-    </WorkspaceHeader>
-    <WorkspaceContext label="Report context">
-      <WorkspaceContextItem :label="sectionTitle" :value="contextTitle">
-        {{
-          reportStore.reportData
-            ? `${reportStore.reportData.runs?.length || 0} retained runs`
-            : ""
-        }}
-      </WorkspaceContextItem>
-    </WorkspaceContext>
+      </template>
+      <template v-if="reportStore.isReady && activeTab === 'preview'" #primary>
+        <Button
+          ref="exportBtnRef"
+          label="Export"
+          icon="pi pi-download"
+          class="p-button-sm"
+          @click="toggleExportMenu"
+        />
+      </template>
+    </WorkspacePageHeader>
     <div v-if="reportStore.error" class="error-banner" role="alert">{{ reportStore.error }}</div>
     <WorkspaceTabs v-model="activeTab" :tab-ids="tabIds">
       <TabPanel header="Setup">
@@ -93,15 +96,6 @@
               optionLabel="label"
               optionValue="value"
               class="w-full"
-            />
-          </div>
-          <div class="config-actions">
-            <Button
-              label="Generate Report"
-              icon="pi pi-file"
-              :loading="reportStore.loading"
-              :disabled="!reportStore.selectedWorkflowId"
-              @click="generateReport"
             />
           </div>
           <div
@@ -255,9 +249,7 @@ import { useRoute, useRouter } from "vue-router";
 import MemoryAttribution from "@/components/MemoryAttribution.vue";
 import ReportPreviewFrame from "@/components/ReportPreviewFrame.vue";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
-import WorkspaceHeader from "@/components/workspace/WorkspaceHeader.vue";
-import WorkspaceContext from "@/components/workspace/WorkspaceContext.vue";
-import WorkspaceContextItem from "@/components/workspace/WorkspaceContextItem.vue";
+import WorkspacePageHeader, { type PagePrimaryAction } from "@/components/workspace/WorkspacePageHeader.vue";
 import WorkspaceTabs from "@/components/workspace/WorkspaceTabs.vue";
 import TabPanel from "primevue/tabpanel";
 import { focusSection } from "@/lib/sherpaAttention";
@@ -306,6 +298,16 @@ const sectionTitle = computed(
     ({ setup: "Setup", preview: "Preview" })[activeTab.value] ||
     "Setup",
 );
+// Setup's one decision is generating the report; Preview's is exporting it.
+const setupPrimary = computed<PagePrimaryAction | null>(() => activeTab.value !== "setup" ? null : {
+  label: "Generate Report", icon: "pi pi-file", loading: reportStore.loading,
+  disabled: !reportStore.selectedWorkflowId, run: () => generateReport(),
+});
+const reportIdentity = computed(() => {
+  const runs = activeTab.value === "preview" && reportStore.reportData
+    ? reportStore.reportData.runs?.length ?? 0 : reportStore.selectedRunIds.length;
+  return [sectionTitle.value, `${runs} run${runs === 1 ? "" : "s"}`].join(" · ");
+});
 const contextTitle = computed(() =>
   activeTab.value === "preview" && reportStore.reportData
     ? reportTitle.value
@@ -803,6 +805,8 @@ onMounted(async () => {
   flex-direction: column;
   padding: 0 1rem;
   color: var(--text-color);
+  min-width: 0;
+  max-width: 100%;
 }
 
 :global(.content:has(.report-content)) {
@@ -970,16 +974,25 @@ onMounted(async () => {
   font-size: 0.85rem;
 }
 
+/* The preview reads as a sheet of paper on a desk, as the Report board shows it. */
 .report-preview-container {
-  border: 1px solid var(--surface-border);
-  border-radius: 8px;
+  border: 0;
+  border-radius: 12px;
+  padding: 1.75rem 1.25rem;
+  background: var(--surface-ground);
   overflow: hidden;
   flex: 1;
   min-height: 500px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .preview-iframe {
+  display: block;
   width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  box-shadow: var(--ss-shadow-panel);
   height: 100%;
   min-height: 500px;
   border: none;

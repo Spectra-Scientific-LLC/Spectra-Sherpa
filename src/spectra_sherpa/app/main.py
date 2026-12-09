@@ -17,6 +17,12 @@ try:
 except (ImportError, AttributeError):
     pass
 
+# A local user's custom nodes must join the node catalog before any import
+# below seals it. This is a no-op unless they are turned on in local mode.
+from spectra_sherpa.app.services import custom_nodes as _custom_nodes
+
+_custom_nodes.initialize_custom_nodes()
+
 from fastapi import APIRouter, FastAPI, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -28,7 +34,7 @@ from spectra_sherpa.app.api.v1.api import build_api_router
 from spectra_sherpa.app.contracts.application_lifecycle import ApplicationLifespan, compose_lifespan
 from spectra_sherpa.app.core.app_paths import get_app_data_paths
 from spectra_sherpa.app.core.config import app_config, settings
-from spectra_sherpa.app.core.logging import configure_logging
+from spectra_sherpa.app.core.logging import configure_logging, fastapi_telemetry_options
 from spectra_sherpa.app.core.rate_limit_middleware import RateLimitMiddleware
 from spectra_sherpa.app.core.security import (
     api_key_middleware,
@@ -252,6 +258,7 @@ def _normalize_router_mounts(extra_routers: list[RouterMount] | None) -> list[tu
 def _make_lifespan(
     extra_startup: list[Callable[[], Awaitable[None]]] | None = None,
     extra_shutdown: list[Callable[[], Awaitable[None]]] | None = None,
+    worker_initializer: Callable[[], None] | None = None,
 ):
     """Return an ASGI lifespan context manager.
 
@@ -368,12 +375,19 @@ def _make_lifespan(
                 await hook()
 
             # Phase 5: bounded, individually cancellable scientific workers.
+            from spectra_sherpa.app.services.compute_settings import configured_limits, worker_rss_mib
             from spectra_sherpa.app.services.dag.executor_pool import IsolatedWorkerPool, set_default_pool
 
-            pool_size = settings.dag_worker_pool_size
-            _dag_pool = IsolatedWorkerPool(max_workers=pool_size)
+            compute = configured_limits()
+            _dag_pool = IsolatedWorkerPool(
+                max_workers=compute.workers,
+                initializer=worker_initializer,
+                memory_mib=compute.memory_mib,
+                worker_rss_mib=worker_rss_mib,
+                parallel_pls_cv=compute.parallel_pls_cv,
+            )
             set_default_pool(_dag_pool)
-            logger.info("DAG worker capacity: %d isolated spawned processes", pool_size)
+            logger.info("DAG worker capacity: %d isolated spawned processes", compute.workers)
 
             logger.info("Application startup complete")
         except Exception:
@@ -768,6 +782,7 @@ def create_app(
     extra_middleware: list[Callable[[FastAPI], None]] | None = None,
     extra_ws_action_registrars: list[WebSocketRegistryHook] | None = None,
     websocket_admission_provider: WebSocketAdmissionProvider | None = None,
+    worker_initializer: Callable[[], None] | None = None,
     include_server_routers: bool = True,
     include_actor_compat_route: bool = True,
     include_websocket: bool = True,
@@ -787,6 +802,10 @@ def create_app(
     origins = get_cors_origins()
     _allow_all = origins == ["*"]
 
+    if worker_initializer is None:
+        # Spawned workers must rebuild any composed custom-node sources.
+        worker_initializer = _custom_nodes.worker_initializer()
+
     mounts = _normalize_router_mounts(extra_routers)
 
     from spectra_sherpa.app.core.mode_policy import allows_implicit_loopback_identity, is_local
@@ -795,12 +814,15 @@ def create_app(
     # Hosted applications must not publish their admin-route inventory.
     publish_api_docs = include_api_docs and (is_local() or allows_implicit_loopback_identity())
 
+    lifespan_options = {"worker_initializer": worker_initializer} if worker_initializer is not None else {}
+    core_lifespan = _make_lifespan(extra_startup, extra_shutdown, **lifespan_options)
     _app = FastAPI(
         title=settings.app_name,
         openapi_url="/api/openapi.json" if publish_api_docs else None,
         docs_url="/api/docs" if publish_api_docs else None,
         redoc_url="/api/redoc" if publish_api_docs else None,
-        lifespan=compose_lifespan(_make_lifespan(extra_startup, extra_shutdown), extra_lifespans or ()),
+        lifespan=compose_lifespan(core_lifespan, extra_lifespans or ()),
+        **fastapi_telemetry_options(),
     )
     from spectra_sherpa.app.services.ws_action_registry import build_default_ws_action_registry
 

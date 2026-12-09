@@ -12,7 +12,7 @@
           @click="openModel(model.artifact_uid)" />
       </li>
     </ul>
-    <p v-if="models.length" class="model-review-note"><template v-if="isLocalApplication">Inspect fitted models and their recorded validation in Models. Available applications are listed below.</template><template v-else>Review the model and its validation in Models before promotion.</template></p>
+    <p v-if="models.length" class="model-review-note"><template v-if="isLocalApplication">Inspect fitted models and their recorded validation in Models. Applications are listed above.</template><template v-else>Review the model and its validation in Models before promotion.</template></p>
     <div v-if="offset || models.length === pageSize" class="model-pages">
       <Button label="Previous" class="p-button-text p-button-sm" :disabled="loading || !offset" @click="changePage(-pageSize)" />
       <Button label="Next" class="p-button-text p-button-sm" :disabled="loading || models.length < pageSize" @click="changePage(pageSize)" />

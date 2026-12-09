@@ -2,14 +2,14 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, h, reactive, ref, type Ref } from "vue";
 import PrimeVue from "primevue/config";
-const m = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), toast: vi.fn(), mode: "local", auth: null as any, push: vi.fn(), replace: vi.fn(), params: {} as Record<string, string>, query: {} as Record<string, string>, runs: null as any, project: null as any }));
+const m = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), toast: vi.fn(), mode: "local", auth: null as any, push: vi.fn(), replace: vi.fn(), params: {} as Record<string, string>, query: {} as Record<string, string>, runs: null as any, project: null as any, workflow: null as any }));
 vi.mock("@/api/client", () => ({ default: { get: m.get, patch: m.patch } }));
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: m.push, replace: m.replace }), useRoute: () => ({ query: m.query, params: m.params }), RouterLink: { props: ['to'], template: "<a :href=\"to\"><slot /></a>" } }));
 vi.mock("primevue/usetoast", () => ({ useToast: () => ({ add: m.toast }) }));
 vi.mock("@/stores/project", () => ({ useProjectStore: () => m.project }));
 vi.mock("@/stores/runs", () => ({ useRunsStore: () => m.runs }));
 vi.mock("@/stores/auth", () => ({ useAuthStore: () => m.auth }));
-vi.mock("@/stores/workflow", () => ({ useWorkflowStore: () => ({ workflowId: null, nodes: [], edges: [] }) }));
+vi.mock("@/stores/workflow", () => ({ useWorkflowStore: () => m.workflow }));
 vi.mock("@/stores/advisor", () => ({ useAdvisorStore: () => ({ switchScope: vi.fn() }) }));
 vi.mock("@/composables/useAppConfig", () => ({ useAppConfig: () => ({ config: ref({}), appMode: ref(m.mode), isCapabilityDisabled: () => false }) }));
 vi.mock("@/composables/useDemoMode", () => ({ useDemoMode: () => ({ isDemoMode: ref(false) }) }));
@@ -18,8 +18,8 @@ type RetainedIdentity = { runId: number; projectId: number; workflowSha: string 
 function mountView(realTables = false, identity?: Ref<RetainedIdentity | null>) {
   return mount(ModelsContent, { global: { plugins: [PrimeVue], renderStubDefaultSlot: true,
     stubs: { WorkspaceHeader: true, WorkspaceContext: true, WorkspaceContextItem: identity ? false : true,
-      RunDetailContent: identity ? defineComponent({ setup(_props, { expose }) {
-        expose({ retainedIdentity: identity }); return () => h('div');
+      RunDetailContent: identity ? defineComponent({ setup(_props, { expose, slots }) {
+        expose({ retainedIdentity: identity }); return () => h('div', slots.provenance?.());
       } }) : true,
       BatchRunTab: true, EvidenceComparisonView: true, ComparisonPanel: true, QualificationApplications: true, QualificationPanel: true,
       SavedModelProjectTable: true, SavedModelQualification: true, ModelPromotionReview: true,
@@ -31,10 +31,27 @@ describe("Runs workspace", () => {
   beforeEach(() => {
     vi.clearAllMocks(); localStorage.clear(); m.query = {}; m.params = {}; m.mode = "local";
     m.auth = reactive({ user: { id: 1 }, sessionRevision: 0 });
+    m.workflow = reactive({ workflowId: null, nodes: [], edges: [], lastExecutionResults: null,
+      restoredRunId: null, isExecuting: false, isWorkflowStale: false, restoredDefinitionUnverified: false });
     m.project = { ensureProjectForBrowserTab: vi.fn(), currentProjectId: 1, currentProject: { id: 1, name: "Corn" } };
     m.runs = { runs: [], total: 0, selectedRunIds: new Set(), selectedCount: 0, runsLoading: false, comparison: null, loadError: null,
       fetchProjectRuns: vi.fn(), clearSelection: vi.fn(), resetProjectScope: vi.fn() };
     m.get.mockImplementation(async (path: string) => ({ data: path === "/deploy/capabilities" ? { privateBatchUpload: true } : path === "/runs" ? { runs: [], total: 0 } : [] }));
+  });
+  it("prompts to name a run only when its workflow definition is verified", async () => {
+    const view = mountView();
+    await flushPromises();
+    const dialog = () => view.get('[header="Save Execution Run"]');
+    Object.assign(m.workflow, { workflowId: 12, restoredRunId: 42,
+      lastExecutionResults: { historical: true }, restoredDefinitionUnverified: true });
+    await flushPromises();
+    expect(dialog().attributes("visible")).toBe("false");
+
+    Object.assign(m.workflow, { restoredRunId: 43,
+      lastExecutionResults: { current: true }, restoredDefinitionUnverified: false });
+    await flushPromises();
+    expect(dialog().attributes("visible")).toBe("true");
+    view.unmount();
   });
   const fitted = { project_id: 1, artifact_uid: 'fitted-1', name: 'Saved PLS', model_type: 'pls', n_features: 13,
     n_components: 3, workflow_id: 7, workflow_version_id: 9, source_run_id: 42, is_deploy_ready: false };
@@ -52,9 +69,10 @@ describe("Runs workspace", () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const { view } = inspectionContext(); await flushPromises();
     const items = view.findAll('.workspace-context-item');
-    expect(items).toHaveLength(2);
-    expect(items[0].text()).toContain('Run #42');
-    const item = items[1];
+    // Inspect keeps the run identity in its Provenance disclosure, not in a context strip.
+    expect(items).toHaveLength(1);
+    expect(items[0].attributes('aria-label')).toContain('Run #42');
+    const item = items[0];
     expect(item.text()).toContain(`Workflow SHA ${'a'.repeat(12)}`);
     expect(item.text()).toContain(`Build SHA ${recordedBuild.slice(0, 12)}`);
     expect(item.get('strong').attributes('title')).toBe(`Workflow SHA-256: ${'a'.repeat(64)}`);
@@ -67,24 +85,25 @@ describe("Runs workspace", () => {
   });
   it('hides stale context on route/project changes and when Inspect is left', async () => {
     const { view, identity } = inspectionContext(); await flushPromises();
-    expect(view.findAll('.workspace-context-item')).toHaveLength(2);
-    m.query.project = '2'; await flushPromises();
     expect(view.findAll('.workspace-context-item')).toHaveLength(1);
+    m.query.project = '2'; await flushPromises();
+    expect(view.findAll('.workspace-context-item')).toHaveLength(0);
     m.query.project = '1'; await flushPromises();
     m.params.runId = '43'; await flushPromises();
-    expect(view.findAll('.workspace-context-item')).toHaveLength(1);
+    expect(view.findAll('.workspace-context-item')).toHaveLength(0);
     identity.value = { runId: 43, projectId: 1, workflowSha: 'b'.repeat(64), buildSha: recordedBuild };
-    await flushPromises(); expect(view.findAll('.workspace-context-item')).toHaveLength(2);
+    await flushPromises(); expect(view.findAll('.workspace-context-item')).toHaveLength(1);
     m.project.currentProjectId = 2; await flushPromises();
-    expect(view.findAll('.workspace-context-item')).toHaveLength(1);
+    expect(view.findAll('.workspace-context-item')).toHaveLength(0);
     m.project.currentProjectId = 1; delete m.params.runId; m.query.tab = 'run_history'; await flushPromises();
-    expect(view.findAll('.workspace-context-item')).toHaveLength(1);
+    // History states its run count in the header identity line, so it has no context strip.
+    expect(view.findAll('.workspace-context-item')).toHaveLength(0);
     view.unmount();
   });
   it('shows missing recorded hashes without substitution and disables copy', async () => {
     const { view } = inspectionContext({ runId: 42, projectId: 1, workflowSha: null, buildSha: null });
     await flushPromises();
-    const item = view.findAll('.workspace-context-item')[1];
+    const item = view.findAll('.workspace-context-item')[0];
     expect(item.text()).toContain('Workflow SHA Not recorded');
     expect(item.text()).toContain('Build SHA Not recorded');
     expect(item.get('button').attributes('disabled')).toBeDefined();
@@ -248,7 +267,8 @@ describe("Runs workspace", () => {
     expect(tabs.map(t => t.text())).toEqual(["History", "Inspect", "Compare", "Models", "Batch"]);
     expect(tabs[3].attributes("aria-selected")).toBe("true");
     expect(view.find('[label="Refresh"]').exists()).toBe(false);
-    expect(view.find('workspace-context-item-stub').attributes("label")).toBe("Models");
+    // Models names itself in the page header, so it carries no context strip.
+    expect(view.find('workspace-context-item-stub').exists()).toBe(false);
     view.unmount();
   });
   it("keeps History reachable when artifact loading fails", async () => {

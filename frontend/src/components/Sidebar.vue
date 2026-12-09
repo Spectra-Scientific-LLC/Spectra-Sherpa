@@ -7,7 +7,12 @@
     <nav class="nav-list" aria-label="Workspace navigation">
       <template v-for="group in navigationGroups" :key="group.id">
         <div v-if="group.id === 'secondary'" class="nav-separator"></div>
-        <div v-for="item in group.items" :key="item.to" class="nav-group">
+        <div
+          v-for="item in group.items"
+          :key="item.to"
+          class="nav-group"
+          :class="{ 'nav-group--sections': hasSections(item.to) }"
+        >
           <RouterLink
             class="nav-link"
             :class="{ secondary: group.id === 'secondary', 'nav-dimmed': item.dimInDemo && isDemoMode }"
@@ -20,14 +25,16 @@
             <span v-if="!collapsed" class="nav-label">{{ item.label }}</span>
           </RouterLink>
           <template v-if="hasSections(item.to)">
-            <button v-if="collapsed" type="button" class="nav-expand"
+            <button
+              v-if="collapsed" type="button" class="nav-expand"
               :aria-label="'Expand ' + item.label + ' sections'" :title="'Expand ' + item.label + ' sections'"
               :aria-expanded="false" @click="$emit('expand')">
               <i class="pi pi-angle-right" aria-hidden="true"></i>
             </button>
             <ul v-else class="nav-children" :aria-label="item.label + ' sections'">
               <li v-for="section in activeSections?.items" :key="section.id">
-                <button type="button" class="nav-child"
+                <button
+                  type="button" class="nav-child"
                   :class="{ 'nav-child--active': activeSections?.selected === section.id }"
                   :aria-current="activeSections?.selected === section.id ? 'true' : undefined"
                   :aria-controls="section.panelId"
@@ -35,6 +42,19 @@
                   @click="selectSection(section.id)">
                   {{ section.label }}
                 </button>
+                <ul
+                  v-if="activeSections?.selected === section.id && activeSections.views?.length"
+                  class="nav-views" :aria-label="section.label + ' views'">
+                  <li v-for="view in activeSections.views" :key="view.id">
+                    <button
+                      type="button" class="nav-child nav-view"
+                      :class="{ 'nav-child--active': activeSections.view === view.id }"
+                      :aria-current="activeSections.view === view.id ? 'true' : undefined"
+                      @click="selectView(view.id)">
+                      {{ view.label }}
+                    </button>
+                  </li>
+                </ul>
               </li>
             </ul>
           </template>
@@ -67,6 +87,10 @@ const activeSections = computed(() => {
 });
 function hasSections(path: string): boolean {
   return !!activeSections.value?.items.length && (route.path === path || route.path.startsWith(path + "/"));
+}
+function selectView(id: string): void {
+  activeSections.value?.selectView?.(id);
+  emit("navigate");
 }
 function selectSection(id: string): void {
   const entry = activeSections.value;
@@ -174,6 +198,13 @@ const navigationGroups = computed(() => [
 }
 
 .nav-group { position: relative; }
+/* Keep the section disclosure out of the page link's pointer target. */
+.collapsed .nav-group--sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: center;
+}
+.collapsed .nav-group--sections .nav-link { grid-column: 1; }
 .nav-children {
   list-style: none;
   padding: 0 0 0.5rem 2.5rem;
@@ -200,15 +231,17 @@ const navigationGroups = computed(() => [
 }
 .nav-child--active { border-left-color: var(--primary-color); font-weight: 600; }
 .nav-child:disabled { opacity: 0.5; cursor: not-allowed; }
+/* A section's views sit one step further in, so the hierarchy reads at a glance. */
+.nav-views { list-style: none; margin: 0; padding: 0 0 0 .85rem; }
+.nav-view { font-size: .85em; }
 .nav-child:focus-visible, .nav-expand:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: -2px;
 }
 .nav-expand {
-  position: absolute;
-  right: 0;
-  top: 0.5rem;
-  min-width: 1.5rem;
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 24px;
   min-height: 2rem;
   padding: 0;
   border: 0;
@@ -272,7 +305,7 @@ const navigationGroups = computed(() => [
 
 .collapsed .nav-link {
   justify-content: center;
-  padding: 12px;
+  padding: 12px 4px;
 }
 
 .collapsed .nav-link i {

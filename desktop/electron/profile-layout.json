@@ -10,6 +10,7 @@
     "calibrations",
     "canonical_fitted_artifacts",
     "canonical_project_artifacts",
+    "compute-workers",
     "credential-key.protected",
     "demo",
     "experiments",

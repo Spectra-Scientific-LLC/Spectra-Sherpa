@@ -15,8 +15,10 @@ For the installed application, use the versioned user guides.
   retained run evidence are different objects; do not substitute one for another.
 - A navigation action changes the view. It must not execute a workflow, mutate a
   dataset, change an exclusion or enable data sharing.
-- Use the existing page header, context row, tabs and action components. Keep
-  the selected object's name and compact scientific context visible.
+- Use the shared header and action components. Keep the selected object's name
+  and scientific context visible. The browser sidebar lists destinations and
+  one level of workspace sections. Views of the selected run or campaign
+  belong inside its page.
 - Use semantic theme tokens and the shared plot theme. Do not introduce
   component-local color authorities.
 - Preserve keyboard access, visible focus and readable layouts at narrow widths.
@@ -48,12 +50,12 @@ not repeat that work. Keep a malformed current assignment repairable, but do not
 admit it for publication. A refused synchronization proposal is a conflict, not
 a publishable change or evidence that the populations are synchronized.
 
-Data source subtabs (Import, Synthesis, Upload, Library and Multi-well) end in
-the existing My Dataset action; My Dataset alone offers the Workflow handoff.
-Keep Synthesis/Library Guide and Upload Load beside that header action, not in
-separate toolbar rows. Library's filtered entry count belongs in the subtitle;
-Database precedes its source dropdown. Import's selected title belongs in the context strip;
-its preview sections align with the catalog rather than repeat the title.
+Example datasets, Synthetic, Import and Multi-well feed My Dataset, where
+users select data for a workflow. Import keeps files and folders together
+and offers a spectral library with one source selector. In Synthetic,
+the component source supplies spectra for the mixture recipe. Put the file
+inventory and modelling checks in Data actions. Put the library's filtered
+entry count in the subtitle and align example previews with the catalog.
 Show the actual save-destination name in each source subtab's context, derived
 from the same value as its save handler. Multi-well exposes its configured-well
 count and dirty state there; a clean plan needs no disabled Save/status row.
@@ -78,7 +80,10 @@ Inspect navigation actions share the Runs header's Export row and responsive
 action menu, including contributed Optimize actions. Batch uses the same
 collapsible Panels for execution mode, workflows and dataset definitions; these
 start expanded and inherit the shared surface theme. Summary, Results and Validation use independent collapsible Panels;
-section navigation does not change the identity or content of retained evidence.
+section navigation preserves the identity and content of retained evidence.
+Open the saved source exclusions directly from Inspect, showing excluded
+rows first. A workflow exclusion changes input to the next run. Label the
+action accordingly and keep the corresponding saved run evidence read-only.
 Keep compact fitted-population context and consequential limitations outside
 those sections. PCA uses "fitted samples", not a predictive calibration label;
 an empty upstream pretreatment chain says nothing about scaling inside the model.

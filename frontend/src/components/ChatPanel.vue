@@ -176,6 +176,7 @@
             icon="pi pi-times"
             class="p-button-text p-button-sm chat-close-btn-narrow"
             aria-label="Close chat panel"
+            data-chat-close
             @click="emit('toggle')"
             v-tooltip.bottom="'Close'"
           />
@@ -216,13 +217,13 @@
                 <div v-if="!llmChatAllowed" class="no-key-notice">
                   <i class="pi pi-info-circle"></i>
                   <span>Chat access is disabled in Settings &gt; Data &amp; Privacy.</span>
-                  <a class="setup-link" @click="router.push('/settings')">Enable</a>
+                  <button type="button" class="setup-link" @click="openChatPrivacySettings">Enable</button>
                 </div>
                 <div v-else-if="!llmChatEnabled && appMode === 'local'" class="no-key-notice">
                   <i class="pi pi-info-circle"></i>
                   <span
-                    >Set <code>CHAT_ENDPOINT_URL</code> and <code>CHAT_ENDPOINT_KEY</code> in your
-                    environment, or configure BYO Chat in Settings.</span
+                    >Configure BYO Chat in Settings. Advanced setup uses
+                    <code>CHAT_ENDPOINT_URL</code> and <code>CHAT_ENDPOINT_KEY</code>.</span
                   >
                 </div>
                 <div v-else-if="!llmChatEnabled" class="no-key-notice">
@@ -246,9 +247,21 @@
                     <div
                       v-else-if="message.role === 'assistant'"
                       class="chat-bubble chat-bubble--md"
+                      :class="{ 'byok-turn': message.workbenchFacts?.length || message.workbenchNotice }"
                     >
-                      <ChatMarkdown :source="message.content" :supplier="llmSupplier" />
-                      <FollowUpChips :suggestions="splitFollowUps(message.content).suggestions" @select="sendLlmFollowUp" />
+                      <section v-if="message.workbenchFacts?.length" class="byok-facts" :aria-label="message.workbenchFactsVersion === 1 ? 'Workbench evidence' : undefined">
+                        <strong v-if="message.workbenchFactsVersion === 1">Workbench evidence</strong>
+                        <p v-for="(line, index) in message.workbenchFacts" :key="index">{{ line }}</p>
+                      </section>
+                      <template v-if="message.content">
+                        <strong v-if="message.modelAttribution">{{ message.modelAttribution }}</strong>
+                        <ChatMarkdown :source="message.content" :supplier="llmSupplier" />
+                        <FollowUpChips v-if="!message.workbenchFacts" :suggestions="splitFollowUps(message.content).suggestions" @select="sendLlmFollowUp" />
+                      </template>
+                      <div v-if="message.workbenchNotice" class="byok-notice" role="status">
+                        <strong>Notice</strong>
+                        <p>{{ message.workbenchNotice }}</p>
+                      </div>
                     </div>
                     <div v-else class="chat-bubble">{{ message.content }}</div>
                   </div>
@@ -408,6 +421,7 @@
 </template>
 
 <script setup lang="ts">
+import { navigationTab } from "@/router/legacyRoutes";
 import { diagnosticCitation as resolveDiagnosticCitation } from "@/utils/diagnosticAdvisor";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -427,6 +441,10 @@ import { useSherpaStore } from "@/stores/sherpa";
 import { useExperimentStore } from "@/stores/experiment";
 import { useWorkflowStore } from "@/stores/workflow";
 import { useProjectStore } from "@/stores/project";
+import { useDataStore } from "@/stores/data";
+import { useRunsStore } from "@/stores/runs";
+import { attentionSnapshot } from "@/lib/sherpaAttention";
+import type { ByokView } from "@/types";
 import { useAuthStore } from "@/stores/auth";
 import { useAppConfig } from "@/composables/useAppConfig";
 import { useProjectAvailability } from "@/composables/useProjectAvailability";
@@ -454,10 +472,18 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (event: "toggle"): void;
+  (event: "reveal-workspace"): void;
 }>();
 
 const router = useRouter();
 const route = useRoute();
+
+async function openChatPrivacySettings(): Promise<void> {
+  if (route.path === "/settings" || !await router.push("/settings")) {
+    emit("reveal-workspace");
+  }
+}
+
 const store = useLlmStore();
 const sherpaStore = useSherpaStore();
 const advisorStore = useAdvisorStore();
@@ -548,7 +574,7 @@ const hasExecutionResults = computed(
 );
 
 const requestedTab = computed<ChatTab | null>(() => {
-  const rawTab = route.query.tab;
+  const rawTab = navigationTab(route.query);
   if (rawTab === "sherpa" || rawTab === "llm") {
     return rawTab;
   }
@@ -1183,6 +1209,12 @@ const sendMessage = async () => {
     return;
   }
 
+  if (appMode.value === "local") {
+    await store.sendMessage(userMessage.value, undefined, captureByokView());
+    userMessage.value = "";
+    return;
+  }
+
   const metadata: Record<string, unknown> = {};
   // Product mode is disclosure-led. Broad experiment and local-project
   // objects are valid only for the ordinary in-process chat path.
@@ -1216,6 +1248,36 @@ const sendMessage = async () => {
   );
   userMessage.value = "";
 };
+
+function captureByokView(): ByokView | undefined {
+  const project_id = projectStore.currentProjectId;
+  if (project_id == null) return;
+  if (route.path === "/data" && navigationTab(route.query) === "my-dataset") {
+    const data = useDataStore();
+    const experiment = data.experiments.find((item) => item.id === data.activeExperimentId);
+    const dataset_id = experiment?.project_id === project_id && !data.fileInfoLoading && !data.fileInfoError
+      ? data.fileInfo?.dataset_id : undefined;
+    return { screen: "dataset", project_id, dataset_id };
+  }
+  if (route.path === "/workflow") {
+    const workflow_id = workflowStore.workflowId ?? undefined;
+    return { screen: "workflow", project_id, workflow_id };
+  }
+  if (route.path === "/runs" && navigationTab(route.query) === "compare") {
+    const runs = useRunsStore();
+    const displayed = runs.comparison?.runs.map(run => run.id) ?? [];
+    const [left, right] = displayed;
+    const run_ids: [number, number] | undefined =
+      displayed.length === 2 && runs.selectedRunIds.size === 2
+        && runs.selectedRunIds.has(left) && runs.selectedRunIds.has(right) ? [left, right] : undefined;
+    return { screen: "compare", project_id, run_ids };
+  }
+  if (route.params.runId && route.path.startsWith("/runs/")) {
+    const focus = attentionSnapshot();
+    const run_id = focus.run_id === Number(route.params.runId) ? focus.run_id : undefined;
+    return { screen: "results", project_id, run_id };
+  }
+}
 
 const sendLlmFollowUp = async (suggestion: string) => {
   if (llmBusy.value) return;
@@ -1846,6 +1908,17 @@ const collapsed = computed(() => props.collapsed);
   color: var(--ss-warning);
 }
 
+.byok-facts,
+.byok-notice {
+  border-block-start: 1px solid var(--surface-border);
+  padding-block: 0.5rem;
+}
+
+.byok-facts p,
+.byok-notice p {
+  margin: 0.25rem 0;
+}
+
 .chat-messages {
   flex: 1;
   min-height: 0;
@@ -1881,10 +1954,18 @@ const collapsed = computed(() => props.collapsed);
 
 .chat-bubble {
   max-width: 70%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 8px 12px;
   border-radius: 12px;
   background: var(--ss-border);
   white-space: pre-wrap;
+}
+
+.chat-bubble.byok-turn {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .chat-message.user .chat-bubble {
@@ -2080,6 +2161,15 @@ const collapsed = computed(() => props.collapsed);
   font-weight: 600;
 }
 
+.chat-bubble--md :deep(.chat-markdown) {
+  overflow-x: auto;
+}
+
+.chat-bubble--md :deep(img) {
+  max-width: 100%;
+  height: auto;
+}
+
 .chat-bubble--md :deep(table) {
   border-collapse: collapse;
   margin: 0.4em 0;
@@ -2130,7 +2220,8 @@ const collapsed = computed(() => props.collapsed);
 }
 
 .chat-panel.compact .chat-view {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   min-height: 0;
 }
 
@@ -2203,6 +2294,10 @@ const collapsed = computed(() => props.collapsed);
 }
 
 .setup-link {
+  background: none;
+  border: 0;
+  font: inherit;
+  padding: 0;
   color: var(--primary-color);
   cursor: pointer;
   font-weight: 500;
@@ -2231,7 +2326,7 @@ const collapsed = computed(() => props.collapsed);
 .chat-close-btn-narrow {
   display: none !important;
 }
-@media (max-width: 768px) {
+@media (max-width: 900px) {
   .chat-close-btn-narrow {
     display: inline-flex !important;
   }

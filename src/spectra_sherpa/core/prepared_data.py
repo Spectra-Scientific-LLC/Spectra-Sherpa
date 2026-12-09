@@ -352,9 +352,8 @@ def _bind_prepared_csv_target(dataset: SherpaDataset, prepared: PreparedDataOver
     return dataset
 
 
-def _bind_prepared_csv_assignment(dataset: SherpaDataset, column: str | None) -> None:
-    if column is None:
-        return
+def bind_prepared_csv_assignment(dataset: SherpaDataset, column: str) -> None:
+    """Preserve an explicit assignment only when it covers the sample axis."""
     table = dataset.sample_axis.sample_table if dataset.sample_axis is not None else None
     if not isinstance(table, Mapping) or column not in table:
         raise ValueError(f"Assignment column {column!r} is not in the sample metadata")
@@ -427,7 +426,8 @@ def apply_dataset_prepared_data_overrides(
         dataset.is_time_series = prepared.is_time_series
         dataset.meta["is_time_series"] = prepared.is_time_series
     dataset = _bind_prepared_csv_target(dataset, prepared)
-    _bind_prepared_csv_assignment(dataset, prepared.assignment_column)
+    if prepared.assignment_column is not None:
+        bind_prepared_csv_assignment(dataset, prepared.assignment_column)
     if prepared.target_type is not None:
         dataset.meta["csv.target_type"] = prepared.target_type
     if prepared.target_mode is not None:
@@ -481,6 +481,7 @@ __all__ = [
     "apply_dataset_prepared_data_overrides",
     "apply_serialized_prepared_data_overrides",
     "bind_explicit_target_selection",
+    "bind_prepared_csv_assignment",
     "merge_prepared_data_overrides",
     "parser_options_for_prepared_data",
 ]

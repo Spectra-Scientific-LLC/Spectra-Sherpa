@@ -56,6 +56,14 @@ export function fullPrecisionTitle(value: unknown): string | undefined {
     : undefined;
 }
 
+/** Display precision for a retained metric, with full values kept for export. */
+export function formatScientificMetric(key: string, value: number | null | undefined, decimals?: number): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  if (key === "r2" || key === "q2") return value.toFixed(4);
+  if (key === "bias" && value === 0) return "0.000";
+  return decimals == null ? scientificScalar(value) : formatMeasurement(value, decimals);
+}
+
 const FIELD_LABELS: Record<string, string> = {
   accounted_samples: "Samples evaluated",
   predicted_only_label_count: "Predictions outside the known classes",

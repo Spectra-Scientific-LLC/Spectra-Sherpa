@@ -7,11 +7,21 @@ export interface WorkspaceNavigationItem {
   panelId: string;
 }
 
+/** A view inside the selected section (e.g. My Dataset › Targets). */
+export interface WorkspaceNavigationView {
+  id: string;
+  label: string;
+}
+
 export interface WorkspaceNavigationEntry {
   path: string;
   selected: string;
   items: WorkspaceNavigationItem[];
   select: (id: string) => void;
+  /** Views of the selected section, listed under it in the sidebar. */
+  views?: WorkspaceNavigationView[];
+  view?: string;
+  selectView?: (id: string) => void;
 }
 
 export function createWorkspaceNavigation() {

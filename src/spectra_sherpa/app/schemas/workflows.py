@@ -8,7 +8,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from spectra_sherpa.app.lib.workflow_purpose import ANALYSIS_WORKFLOW, WorkflowPurpose
+from spectra_sherpa.app.schemas.retained_workflow import RetainedWorkflowInspection
 from spectra_sherpa.core.node_identity import canonical_node_type, canonicalize_serialized_workflow
+from spectra_sherpa.core.pack_requirements import PackGraphBinding
 
 
 # Node schemas
@@ -259,6 +261,22 @@ class WorkflowSummary(WorkflowBase):
 
 class WorkflowDetail(WorkflowSummary):
     """Schema for detailed workflow response."""
+
+    pack_binding: PackGraphBinding | None = None
+    retained_inspection: RetainedWorkflowInspection | None = None
+
+    @field_validator("pack_binding", mode="before")
+    @classmethod
+    def parse_retained_pack_binding(cls, value):
+        if value is None or isinstance(value, PackGraphBinding):
+            return value
+        import json
+
+        from spectra_sherpa.core.pack_requirements import parse_pack_graph_binding
+
+        return parse_pack_graph_binding(
+            json.dumps(value, allow_nan=False, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        )
 
     proposal_receipt: dict[str, Any] | None = None
 
@@ -547,6 +565,7 @@ class TrialExecuteRequest(BaseModel):
     edges: list[TrialEdgeDefinition] = Field(default_factory=list, description="Workflow edges")
     initial_data: dict[str, Any] | None = Field(None, description="Initial data for source nodes (node_id -> data)")
     project_id: int | None = Field(None, description="Project scope for experiment-backed trial data")
+    workflow_id: int | None = Field(None, gt=0, description="Saved workflow open in the editor, if any")
 
 
 class TrialExecuteResponse(BaseModel):

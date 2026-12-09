@@ -188,6 +188,7 @@ def test_pls_starter_uses_explicit_csv_training_validation_assignment(tmp_path: 
         "split_method": "group_holdout",
         "test_size": 0.25,
         "held_out_groups": ["Validation"],
+        "validation_goal": "source_assignment",
     }
 
 
@@ -269,6 +270,55 @@ async def test_pls_starter_instantiates_with_csv_training_validation_assignment(
             target_type="continuous",
         )
         scope = {"file_id": source_file.id}
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from spectra_sherpa.app.services.inspection_grants import InspectionIdentity
+    from spectra_sherpa.app.services.inspection_template_validation import (
+        ValidateTemplateArguments,
+        validate_template_request,
+    )
+    from spectra_sherpa.app.services.template_identity import template_digest
+
+    source_file.file_size_bytes = source_path.stat().st_size
+    await test_session.commit()
+    sessions = async_sessionmaker(test_session.bind, expire_on_commit=False)
+    validation_identity = InspectionIdentity(
+        client_id="validation-fixture",
+        actor_id=test_user.id,
+        project_id=project.id,
+        disclosures=frozenset({"metadata", "statistics"}),
+        project_summaries=True,
+    )
+    validation_args = ValidateTemplateArguments.model_validate(
+        {
+            "slug": template.slug,
+            "template_digest": template_digest(template.slug, template.template_data),
+            "project_id": project.id,
+            "data_bindings": {
+                "data_1": {
+                    "experiment_id": experiment.id,
+                    **scope,
+                    "stage": "raw",
+                    "target_authority": authority,
+                },
+            },
+        }
+    )
+    from spectra_sherpa.app.models.data_egress import UserEgressDefaults
+
+    test_session.add(UserEgressDefaults(user_id=test_user.id, allow_llm_context=True))
+    await test_session.commit()
+    checked = await validate_template_request(sessions, validation_identity, validation_args)
+    if selection_scope == "file_ids":
+        assert checked["definition_checks"] == "partial"
+        assert checked["data_admission"] == "partial"
+        assert checked["creation_admission"] == "not_assessed"
+        assert "collection_admission" in checked["not_assessed"]
+        assert checked["issues"] == [{"code": "collection_preview_unavailable", "severity": "warning"}]
+    else:
+        assert checked["definition_checks"] == ("partial" if training_rows == 4 else "passed")
+        assert checked["data_admission"] == ("refused" if training_rows == 4 else "passed")
+    assert not (await test_session.scalars(select(Workflow).where(Workflow.project_id == project.id))).all()
     preview_response = await auth_client.post(
         "/api/v1/workflow-templates/binding-compatibility-preview",
         json={
@@ -286,31 +336,49 @@ async def test_pls_starter_instantiates_with_csv_training_validation_assignment(
     assert preview_response.json()["decisions"], preview_response.text
     decision = next(d for d in preview_response.json()["decisions"] if d["template_slug"] == "pls_calibration")
     assert decision["validation_preview"]["status"] == ("refused" if training_rows == 4 else "feasible")
-    response = await auth_client.post(
-        f"/api/v1/workflow-templates/{template.id}/instantiate",
-        json={
-            "workflow_name": "CSV PLS starter",
-            "project_id": project.id,
-            "launch_mode": "user",
-            "data_bindings": {
-                "data_1": {
-                    "source": "experiment",
-                    "experiment_id": experiment.id,
-                    **scope,
-                    "stage": "raw",
-                    "target_authority": authority,
-                }
-            },
-        },
-    )
+    project_id = project.id
+    binding = {
+        "source": "experiment",
+        "experiment_id": experiment.id,
+        **scope,
+        "stage": "raw",
+        "target_authority": authority,
+    }
+    payload = {
+        "workflow_name": "CSV PLS starter",
+        "project_id": project_id,
+        "launch_mode": "user",
+        "data_bindings": {"data_1": binding},
+    }
+    url = f"/api/v1/workflow-templates/{template.id}/instantiate"
+    response = await auth_client.post(url, json=payload)
     if training_rows == 4:
         assert response.status_code == 409, response.text
         assert "Automatic PLS selection needs" in response.text
-        return
+        await test_session.refresh(test_user)
+        fixed_preview = await auth_client.post(
+            "/api/v1/workflow-templates/binding-compatibility-preview",
+            json={"project_id": project_id, "binding": binding, "pls_components": 2},
+        )
+        assert fixed_preview.status_code == 200, fixed_preview.text
+        decision = next(d for d in fixed_preview.json()["decisions"] if d["template_slug"] == "pls_calibration")
+        assert decision["validation_preview"]["status"] == "feasible"
+        oversized = await auth_client.post(url, json={**payload, "pls_components": 3})
+        assert oversized.status_code == 409 and "training dimensions" in oversized.text
+        await test_session.refresh(test_user)
+        response = await auth_client.post(url, json={**payload, "pls_components": 2})
     assert response.status_code == 201, response.text
-    split = next(node for node in response.json()["nodes"] if node["node_type"] == "data.train_test_split")
+    nodes = response.json()["nodes"]
+    split = next(node for node in nodes if node["node_type"] == "data.train_test_split")
     assert split["parameters"]["split_method"] == "group_holdout"
     assert split["parameters"]["held_out_groups"] == ["Validation"]
+    assert split["parameters"]["validation_goal"] == "source_assignment"
+    if training_rows == 4:
+        fitted = next(node for node in nodes if node["node_type"] == "model.fitted_pls")
+        assert fitted["parameters"]["component_fit_mode"] == "manual"
+        assert fitted["parameters"]["n_components"] == 2
+        workflows = (await test_session.scalars(select(Workflow).where(Workflow.project_id == project_id))).all()
+        assert len(workflows) == 1
 
 
 def _builder_client() -> TestClient:
@@ -1224,6 +1292,7 @@ async def test_compatibility_matrix_returns_one_decision_for_every_registered_re
     test_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ):
+    from spectra_sherpa.app.lib.reference_artifacts import load_reference_artifact_registry
     from spectra_sherpa.app.services import experiments as experiment_services
 
     monkeypatch.setattr(experiment_services, "builtin_lavender_source_files", lambda: ["data/fixture.spa"])
@@ -1243,11 +1312,18 @@ async def test_compatibility_matrix_returns_one_decision_for_every_registered_re
     assert response.status_code == 200
     payload = response.json()
     assert payload["schema_version"] == "spectra-sherpa-reference-template-matrix/1"
-    assert payload["dataset_count"] == 26
+    label = "builtin:lavender-essential-oil-v1"
+    actual_ids = {
+        dataset.get("dataset_id") or f"{dataset['source']}:{dataset['name']}" for dataset in payload["datasets"]
+    }
+    registry = load_reference_artifact_registry()
+    assert {identity for identity in actual_ids if identity.startswith("registered:")} == {
+        f"registered:{projection.projection_id}" for projection in registry.projections
+    }
+    assert payload["dataset_count"] == len(payload["datasets"]) == len(actual_ids)
     assert payload["template_count"] == 1
-    assert payload["pair_count"] == 26
-    assert len(payload["datasets"]) == 26
-    assert payload["datasets"][0]["dataset_id"] == "builtin:lavender-essential-oil-v1"
+    assert payload["pair_count"] == len(payload["matrix"]) == len(actual_ids)
+    assert payload["datasets"][0]["dataset_id"] == label
     assert {dataset.get("dataset_id") for dataset in payload["datasets"]} >= {
         "synthetic:Synthetic_atmospheric-6",
         "synthetic:Library_atmospheric-9",
@@ -1257,14 +1333,14 @@ async def test_compatibility_matrix_returns_one_decision_for_every_registered_re
         "sklearn:wine",
         "sklearn:breast_cancer",
     }
-    assert len(payload["matrix"]) == 26
+    assert {row["dataset_id"] for row in payload["matrix"]} == actual_ids
     assert {item["template_slug"] for item in payload["matrix"]} == {"compatibility_matrix_template"}
     assert all(item["status"] in {"compatible", "needs_input", "incompatible", "pending"} for item in payload["matrix"])
 
     monkeypatch.setattr(experiment_services, "builtin_lavender_source_files", lambda: [])
     unavailable = (await auth_client.get("/api/v1/workflow-templates/compatibility-matrix")).json()
-    assert unavailable["dataset_count"] == unavailable["pair_count"] == 25
-    assert all(item.get("dataset_id") != "builtin:lavender-essential-oil-v1" for item in unavailable["datasets"])
+    assert unavailable["dataset_count"] == unavailable["pair_count"] == len(actual_ids) - 1
+    assert {row["dataset_id"] for row in unavailable["matrix"]} == actual_ids - {label}
 
 
 @pytest.mark.asyncio
@@ -2149,6 +2225,33 @@ async def test_instantiate_draft_mode_allows_unbound_project_starter(
     nodes_by_id = {node["node_id"]: node for node in data["nodes"]}
     assert nodes_by_id["data_1"]["node_type"] == "data.file_load"
     assert nodes_by_id["data_1"]["parameters"] == {}
+
+
+@pytest.mark.asyncio
+async def test_canonical_pls_draft_creates_only_unbound_analysis(
+    auth_client: AsyncClient, test_session: AsyncSession, test_user: User
+):
+    definition = next(item for item in TemplateLoader().load_all() if item["slug"] == "pls_calibration")
+    assert definition["template_data"]["canonical_project"]["managed_candidate"]
+    template = WorkflowTemplate(
+        slug=definition["slug"],
+        name=definition["name"],
+        description=definition["description"],
+        category=definition["category"],
+        template_data=definition["template_data"],
+        is_active=True,
+    )
+    project = Project(user_id=test_user.id, name="Canonical PLS draft", description="")
+    test_session.add_all([template, project])
+    await test_session.flush()
+    project_id = project.id
+    response = await auth_client.post(
+        f"/api/v1/workflow-templates/{template.id}/instantiate",
+        json={"workflow_name": "Draft PLS", "project_id": project_id, "launch_mode": "draft"},
+    )
+    assert response.status_code == 201, response.text
+    workflows = (await test_session.scalars(select(Workflow).where(Workflow.project_id == project_id))).all()
+    assert [item.name for item in workflows] == ["Draft PLS"]
 
 
 @pytest.mark.parametrize("primary_role", ["X_spectra", "X_features"])
@@ -4041,3 +4144,116 @@ async def test_example_import_error_privacy_and_cleanup(auth_client, test_sessio
         assert response.json()["detail"] == str(error)
     else:
         assert private_path in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_paired_instrument_transfer_retains_separate_check_spectra(
+    auth_client, test_session, test_user, monkeypatch
+):
+    import numpy as np
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from spectra_sherpa.app.core.config import app_config
+    from spectra_sherpa.app.core.template_loader import TemplateLoader
+    from spectra_sherpa.app.db import session as db_session
+    from spectra_sherpa.app.lib.axes import SampleAxis, SpectralAxis
+    from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+    from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
+    from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+
+    project = Project(user_id=test_user.id, name="Instrument transfer", description="")
+    test_session.add(project)
+    await test_session.flush()
+    experiment = Experiment(
+        user_id=test_user.id,
+        project_id=project.id,
+        name="Paired standards",
+        metadata_path="{}",
+    )
+    test_session.add(experiment)
+    await test_session.flush()
+    pid, eid = project.id, experiment.id
+    client, db = auth_client, test_session
+    template = WorkflowTemplate(
+        **next(row for row in TemplateLoader().load_all() if row["slug"] == "calibration_transfer")
+    )
+    db.add(template)
+    await db.commit()
+    template_id = template.id
+    spectra = np.random.default_rng(255).normal(size=(80, 12))
+    specimen_ids = [f"specimen-{i}" for i in range(80)]
+
+    async def upload(instrument, X, specimens, exclude=None):
+        include = np.ones(len(X), dtype=bool)
+        if exclude is not None:
+            include[exclude] = False
+        dataset = SherpaDataset(
+            X,
+            feature_axis=SpectralAxis(values=np.arange(1100.0, 1112.0), title="Wavelength", units="nm"),
+            sample_axis=SampleAxis(
+                labels=[f"{instrument}-{i}" for i in range(80)],
+                sample_table={"specimen_id": specimens},
+                include_mask=include,
+            ),
+            data_role="X_spectra",
+        )
+        name = f"{instrument}.csv"
+        content = build_export_artifact(dataset, filename=name, format="portable_csv")["content"].encode()
+        response = await client.post(
+            f"/api/v1/experiments/{eid}/files", data={"stage": "raw"}, files={"file": (name, content, "text/csv")}
+        )
+        assert response.status_code == 201, response.text
+        return {"experiment_id": eid, "file_ids": [response.json()["id"]]}
+
+    primary = await upload("M5", spectra, specimen_ids)
+    secondary = await upload("MP5", 1.4 * spectra + 0.15, specimen_ids)
+    reordered = await upload("mispaired", 1.4 * spectra + 0.15, specimen_ids[:-2] + specimen_ids[-2:][::-1])
+    masked_m5 = await upload("masked-M5", spectra, specimen_ids, exclude=-2)
+    masked_mp5 = await upload("masked-MP5", 1.4 * spectra + 0.15, specimen_ids, exclude=-1)
+    duplicate_ids = specimen_ids[:-1] + [specimen_ids[-2]]
+    masked_duplicate = await upload("duplicate-MP5", 1.4 * spectra + 0.15, duplicate_ids, exclude=-1)
+    matched_m5 = await upload("matched-M5", spectra, specimen_ids, exclude=-1)
+
+    async def launch(mp5, m5=primary):
+        return await client.post(
+            f"/api/v1/workflow-templates/{template_id}/instantiate",
+            json={
+                "project_id": pid,
+                "workflow_name": "MP5 to M5",
+                "launch_mode": "user",
+                "data_bindings": {"primary_1": m5, "secondary_1": mp5},
+            },
+        )
+
+    monkeypatch.setattr(app_config, "site_profile", "demo")
+    monkeypatch.setattr(db_session, "async_session", async_sessionmaker(test_session.bind, expire_on_commit=False))
+    ensure_type_registry_loaded()
+    refused = await launch(reordered)
+    assert refused.status_code == 400, refused.text
+    assert "ordered sample identities" in refused.text
+    await test_session.refresh(test_user)
+    refused = await launch(masked_mp5, masked_m5)
+    assert refused.status_code == 400, refused.text
+    assert "ordered sample identities" in refused.text
+    await test_session.refresh(test_user)
+    admitted = await launch(masked_duplicate, matched_m5)
+    assert admitted.status_code == 201, admitted.text
+    created = await launch(secondary)
+    assert created.status_code == 201, created.text
+    wid = created.json()["id"]
+    executed = await client.post(f"/api/v1/workflows/{wid}/execute", json={})
+    assert executed.status_code == 200 and executed.json()["status"] == "completed", executed.json().get("error")
+    result = executed.json()
+    for prefix in ("pds", "ds", "sws"):
+        assert result["results"][f"{prefix}_fit_1"]["transfer_error"]["reference_samples"] == 60
+        saved = await client.get(
+            f"/api/v1/runs/{result['run_id']}/outputs/{prefix}_apply_1/default", params={"project_id": pid}
+        )
+        assert saved.status_code == 200, saved.text
+        retained = saved.json()["value"]
+        assert retained["y_axis"]["sample_table"]["specimen_id"] == specimen_ids[60:]
+        assert retained["shape"] == [20, 12]
+        np.testing.assert_array_equal(retained["x_axis"]["data"], np.arange(1100.0, 1112.0))
+        before = np.linalg.norm((1.4 * spectra[60:] + 0.15) - spectra[60:])
+        after = np.linalg.norm(np.asarray(retained["data"]) - spectra[60:])
+        assert after < before

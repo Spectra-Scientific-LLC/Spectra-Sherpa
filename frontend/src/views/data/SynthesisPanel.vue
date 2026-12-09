@@ -102,12 +102,14 @@
       </div>
 
       <div v-if="selectedComponents.length" class="selected-components">
-        <div
+        <table aria-label="Selected components">
+          <thead><tr><th scope="col">Component</th><th scope="col">Spectrum</th><th scope="col">Actions</th></tr></thead>
+          <tbody><tr
           v-for="component in selectedComponents"
           :key="component.id"
           class="selected-component"
         >
-          <div>
+          <td>
             <strong>
               {{ component.name }}<sup
                 v-if="shiftedById[component.id] != null"
@@ -121,8 +123,9 @@
               {{ component.native_grid.min.toFixed(2) }}–{{ component.native_grid.max.toFixed(2) }}
               ({{ component.native_grid.n }} pts)
             </small>
-          </div>
-          <Tag :value="component.spectrum ? 'spectrum loaded' : 'manifest only'" :severity="component.spectrum ? 'success' : 'warning'" />
+          </td>
+          <td><Tag :value="component.spectrum ? 'Loaded' : 'Manifest only'" :severity="component.spectrum ? 'success' : 'warning'" /></td>
+          <td class="component-actions">
           <Button
             icon="pi pi-cloud-download"
             :label="spectrumLoadButtonLabel(component)"
@@ -134,6 +137,7 @@
           />
           <Button
             icon="pi pi-times"
+            :aria-label="`Remove ${component.name}`"
             class="p-button-sm p-button-text p-button-danger"
             @click="removeComponent(component.id)"
           />
@@ -149,7 +153,9 @@
             <span>{{ component.load_progress ?? 0 }}%</span>
             <small>{{ component.load_message || "Loading HITRAN spectrum" }}</small>
           </div>
-        </div>
+          </td>
+        </tr></tbody>
+        </table>
       </div>
       <p v-else class="empty-synthesis">Search for compounds and add at least one component.</p>
       <div v-if="spacingInconsistent" class="synthesis-note warn">
@@ -311,7 +317,7 @@
       <MethodHelp topic="referenceLibrary" label="Spectrum preview" context="Preview intensities are normalized; synthesis uses the downloaded physical coefficients." />
     </Panel>
 
-    <Panel header="Synthesis Review" toggleable :collapsed="!selectedComponents.length">
+    <Panel header="Mixture preview" toggleable :collapsed="!selectedComponents.length">
       <div v-if="commonOverlapProblem" class="synthesis-note error output-size-note">
         <i class="pi pi-ban" />
         <span>
@@ -533,12 +539,13 @@
           @click="addCurrentToBundle"
         />
         <Button
-          :label="synthesisBundle.length ? 'Add Bundle to My Dataset' : 'Add to My Dataset'"
+          v-if="!headerAction"
+          :label="synthesisSaveLabel"
           icon="pi pi-plus"
           class="p-button-sm"
           data-action="synthesis_save_dataset"
           :loading="saving"
-          :disabled="saving || !canPreview"
+          :disabled="saving || !canSave"
           @click="saveSynthesis"
         />
       </div>
@@ -552,6 +559,7 @@
           <Button
             icon="pi pi-trash"
             class="p-button-text p-button-sm p-button-rounded p-button-danger"
+            :aria-label="`Remove ${item.name} from bundle`"
             title="Remove"
             @click="removeBundleItem(item.id)"
           />
@@ -608,6 +616,7 @@ import { useProjectStore } from "@/stores/project";
 import SynthesisSettingsSection from "./sections/SynthesisSettingsSection.vue";
 
 const emit = defineEmits<{ saved: [] }>();
+defineProps<{ headerAction?: boolean }>();
 
 const toast = useToast();
 const synthesisStore = useSynthesisStore();
@@ -1085,6 +1094,8 @@ const canPreview = computed(
     !previewWavenumberRangeOutsideGrid.value &&
     !outputSizeEstimate.value?.overLimit,
 );
+
+const canSave = computed(() => synthesisBundle.value.length > 0 || canPreview.value);
 
 const sourceStatusText = computed(() => {
   if (settings.source === "nist_quant_ir") {
@@ -1819,7 +1830,7 @@ async function previewSynthesis() {
 }
 
 async function saveSynthesis() {
-  if (saving.value) return;
+  if (saving.value || !canSave.value) return;
   const bundle = synthesisBundle.value;
   const bundleName = resolvedDatasetName.value;
   const projectId = projectStore.currentProjectId;
@@ -1882,12 +1893,6 @@ function addCurrentToBundle() {
     id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     name,
     payload: snapshotPayload(),
-  });
-  toast.add({
-    severity: "success",
-    summary: "Added to bundle",
-    detail: `${name} is ready to save with this My Dataset.`,
-    life: 2500,
   });
 }
 
@@ -2221,7 +2226,11 @@ async function reopenRecipe(recipe: SavedRecipeRecord, title?: string | null): P
 const resolvedDatasetName = computed(() => datasetName.value || (
   synthesisBundle.value.length ? `Synthetic bundle (${synthesisBundle.value.length})` : defaultDatasetName()
 ));
-defineExpose({ reopenRecipe, datasetName: resolvedDatasetName });
+const synthesisSaveLabel = "Add to My Dataset";
+const primary = computed(() => ({
+  label: synthesisSaveLabel, disabled: saving.value || !canSave.value, execute: saveSynthesis,
+}));
+defineExpose({ reopenRecipe, datasetName: resolvedDatasetName, primary });
 
 function isSelected(componentId: string) {
   return selectedComponents.value.some((component) => component.id === componentId);
@@ -2546,15 +2555,11 @@ function variantLabel(component: ComponentSummary) {
   margin-top: 0.75rem;
 }
 
-.selected-component {
-  align-items: center;
-  border: 1px solid var(--ss-border);
-  border-radius: 6px;
-  display: grid;
-  gap: 0.75rem;
-  grid-template-columns: minmax(180px, 1fr) auto auto auto;
-  padding: 0.6rem 0.75rem;
-}
+.selected-components { overflow-x: auto; }
+.selected-components table { border-collapse: collapse; width: 100%; }
+.selected-components th, .selected-components td { padding: .55rem; text-align: left; border-bottom: 1px solid var(--surface-border); }
+.selected-components td { vertical-align: top; }
+.component-actions { min-width: 10rem; }
 
 .selected-component small {
   color: var(--text-color-secondary);
@@ -2753,10 +2758,6 @@ function variantLabel(component: ComponentSummary) {
   .preview-actions {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .selected-component {
-    grid-template-columns: 1fr;
   }
 
   .curve-editor {

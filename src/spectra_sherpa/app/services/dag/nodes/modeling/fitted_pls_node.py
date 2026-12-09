@@ -110,7 +110,20 @@ def _response_identity(source: Any, *, targets: int, bound_names: list[str], emb
     if names and bound_names and names != bound_names:
         raise ValueError("fitted PLS target metadata conflicts with its bound target identity")
     names = names or bound_names or None
-    return _admit_response_identity({"names": names, "units": [unit] * targets}, targets=targets)
+    by_name = getattr(context, "target_units_by_name", None) or {}
+    units = [unit] * targets
+    if names and by_name:
+        selected = getattr(context, "selected_target", None)
+        shared_signal_unit = None if embedded else getattr(source, "units", None)
+        for index, name in enumerate(names):
+            declared = by_name.get(name)
+            common = unit if not selected or selected == name else None
+            if declared is not None and any(
+                value and value.strip() != declared.strip() for value in (common, shared_signal_unit)
+            ):
+                raise ValueError("per-response units conflict with the units of the fitted targets")
+            units[index] = declared or shared_signal_unit or common
+    return _admit_response_identity({"names": names, "units": units}, targets=targets)
 
 
 def _finite_matrix(
@@ -487,6 +500,7 @@ class FittedPLSV2Node(Node):
         response_source: Any = None,
         response_is_embedded: bool = False,
         groups: Any = None,
+        retain_cv_predictions: bool = False,
     ) -> tuple[Any, np.ndarray, np.ndarray, PLSFit, dict[str, object], dict[str, object] | None]:
         dataset = coerce_to_sherpa(input_data, input_name="input_data")
         X = to_numpy_2d(dataset, name="input_data", dtype=np.float64)
@@ -519,7 +533,7 @@ class FittedPLSV2Node(Node):
                 if reason:
                     raise ValueError(f"Automatic PLS response selection unavailable: {reason}")
             selection_curve = self._automatic_component_selection(
-                dataset, X, y, response_identity, params, groups=groups
+                dataset, X, y, response_identity, params, groups=groups, retain_cv_predictions=retain_cv_predictions
             )
             components = cast(int, selection_curve["requested_components"])
         if components < 1 or components > min(X.shape[0] - 1, X.shape[1]):
@@ -592,6 +606,7 @@ class FittedPLSV2Node(Node):
         params: Mapping[str, object],
         *,
         groups: Any = None,
+        retain_cv_predictions: bool,
     ) -> dict[str, object]:
         """Use the canonical fold curve for selection, including within outer folds.
 
@@ -630,6 +645,8 @@ class FittedPLSV2Node(Node):
             groups=groups,
             cv_folds=folds,
             selection_rule="one_standard_error",
+            sample_dataset=dataset if retain_cv_predictions else None,
+            automatic_selection=True,
         )
         cv = cast(dict[str, Any], curve["cross_validation"])
         if cv.get("status") != "available":
@@ -838,7 +855,7 @@ class FittedPLSV2Node(Node):
         embedded = y is None
         response_source = dataset if embedded else y
         dataset, _X, target_matrix, model, state, selection_curve = self._fit_model_and_state(
-            dataset, target, response_source=response_source, response_is_embedded=embedded
+            dataset, target, response_source=response_source, response_is_embedded=embedded, retain_cv_predictions=True
         )
         from .saved_native_model import build_native_model_artifact
 
@@ -880,6 +897,7 @@ class FittedPLSV2Node(Node):
                 groups=None if attached is None else attached.groups,
                 cv_folds=int(folds),
                 cv_unavailable_reason=curve_reason,
+                sample_dataset=dataset,
                 selection_rule=str(params["component_selection_rule"]),
             )
         calibration_comparison = regression_comparison.build_regression_comparison(
@@ -892,6 +910,10 @@ class FittedPLSV2Node(Node):
         if not embedded and isinstance(response_source, SherpaDataset):
             # A typed predictor axis cannot certify a legacy response's origin.
             regression_comparison.restrict_regression_sample_identity(calibration_comparison, response_source)
+            cv = cast(dict[str, Any], component_curve["cross_validation"])
+            retained = cv.get("selected_comparison")
+            if retained is not None:
+                regression_comparison.restrict_regression_sample_identity(retained["comparison"], response_source)
         return NodeResult(
             outputs={
                 "default": predictions,

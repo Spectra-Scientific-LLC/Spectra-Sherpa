@@ -3,7 +3,7 @@
     <template v-if="display !== 'details'">
     <header class="model-summary__header">
       <div>
-        <h3>{{ summary.model?.method ?? "Model summary" }}</h3>
+        <h3 v-if="titled">{{ summary.model?.method ?? "Model summary" }}</h3>
         <p v-if="summary.model?.settings.length" class="model-summary__settings">
           <span v-for="[label, value] in summary.model.settings" :key="label" :title="label">{{ value }}</span>
         </p>
@@ -11,21 +11,41 @@
       <p class="model-summary__populations">
         <span v-for="item in populations" :key="item.role"><strong>{{ item.n }}</strong> {{ item.label.toLowerCase() }}</span>
       </p>
+      <p
+v-for="line in (display === 'context' ? headline : [])" :key="line.target" class="model-summary__headline"
+        :aria-label="headline.length > 1 ? `Headline statistics for ${line.target}` : 'Headline statistics'">
+        <span v-if="headline.length > 1" class="model-summary__response">{{ line.target }}</span>
+        <template v-for="item in line.items" :key="item.role">
+          <span class="model-summary__tile">
+            <span class="model-summary__name">{{ item.rmseName }}</span>
+            <strong>{{ item.rmse }} <small v-if="line.unit">{{ line.unit }}</small></strong>
+          </span>
+          <span v-if="item.r2 != null" class="model-summary__tile">
+            <span class="model-summary__name">{{ item.r2Name }}</span>
+            <strong>{{ item.r2 }}</strong>
+          </span>
+          <span v-if="item.bias != null" class="model-summary__tile">
+            <span class="model-summary__name">{{ item.role === 'cross_validation' ? 'Bias (CV)' : 'Bias (test)' }}</span>
+            <strong>{{ item.bias }} <small v-if="line.unit">{{ line.unit }}</small></strong>
+          </span>
+        </template>
+      </p>
     </header>
-    <p v-if="summary.preprocessing.length" class="model-summary__pretreatment">
-      <span class="model-summary__label">Upstream pretreatment</span>
+    <p v-if="showMethod && summary.preprocessing.length" class="model-summary__pretreatment">
+      <span class="model-summary__label">Method</span>
       {{ summary.preprocessing.join(" → ") }}
     </p>
 
     <p v-if="calibrationOnly" class="model-summary__caution" role="note">
       Calibration fit only; no retained CV or test predictions.
     </p>
-    <p v-if="summary.componentSelection || summary.plsdaComponentSelection || heldOutCount != null"
+    <p v-if="heldOutCount != null || (!developmentRun && (summary.componentSelection || summary.plsdaComponentSelection))"
       class="model-summary__design" role="note">
-      Held-out evaluation:
-      <template v-if="heldOutCount != null">{{ heldOutCount }} held-out samples with retained evaluation.</template>
+      {{ developmentRun ? 'Development test split:' : 'Held-out evaluation:' }}
+      <template v-if="developmentRun && heldOutCount != null">{{ heldOutCount }} test samples with retained evaluation.</template>
+      <template v-else-if="heldOutCount != null">{{ heldOutCount }} held-out samples with retained evaluation.</template>
       <template v-else-if="evidenceSubset">Open the source run for any retained independent test evaluation.</template>
-      <template v-else>Not retained.</template>
+      <template v-else>Evidence is not saved with this run.</template>
     </p>
 
     <ul v-if="compact && compactWarnings.length" class="model-summary__caution" aria-label="Model limitations">
@@ -54,25 +74,32 @@
       </p>
       <p v-else class="model-summary__caution" role="note">Cross-validation unavailable: {{ summary.componentSelection.cvReason }}</p>
       <p v-if="!summary.componentSelection.selectedInCurve" class="model-summary__caution" role="note">The effective LV is not plotted in this bounded curve.</p>
-      <div v-for="response in summary.componentSelection.responses" :key="response.name" class="model-summary__component-response">
+      <div v-for="{ response, plot, rmsecDecimals, rmsecvDecimals } in componentResponses" :key="response.name" class="model-summary__component-response">
         <h5>{{ response.name }}<template v-if="response.unit"> ({{ response.unit }})</template></h5>
-        <figure v-if="componentPlot(response)" class="model-summary__curve">
-
+        <figure v-if="plot" class="model-summary__curve">
           <svg viewBox="0 0 400 125" role="img" :aria-label="`${response.name} error versus latent variables`">
             <path d="M30 5 V100 H390" class="axis" />
-            <path :d="componentPlot(response)?.calibration ?? undefined" class="calibration" />
-            <path v-if="componentPlot(response)?.validation" :d="componentPlot(response)?.validation ?? undefined" class="validation" />
-            <path v-if="componentPlot(response)?.selectedX != null" :d="`M${componentPlot(response)?.selectedX} 5 V100`" class="selected" />
+            <path v-if="plot.calibration" :d="plot.calibration" class="calibration" />
+            <path v-if="plot.validation" :d="plot.validation" class="validation" />
+            <path v-if="plot.selectedX != null" :d="`M${plot.selectedX} 5 V100`" class="selected" />
+            <path v-if="plot.minimumX != null" :d="`M${plot.minimumX} 5 V100`" class="minimum" />
             <text x="32" y="118">1 LV</text><text x="350" y="118">{{ response.rows.length }} LV</text>
           </svg>
-          <p class="model-summary__legend">Calibration RMSEC · Cross-validation RMSECV · Selected LV</p>
+          <figcaption class="model-summary__legend">
+            <span v-if="plot.calibration">Calibration RMSEC</span>
+            <span v-if="plot.validation">Cross-validation RMSECV</span>
+            <span v-if="plot.selectedX != null">
+              {{ summary.componentSelection.selectedComponents }} LV selected{{ summary.componentSelection.automaticFit ? ' (1-SE)' : '' }}
+            </span>
+            <span v-if="plot.minimumX != null">{{ response.minimumMeanFoldRmse }} LV minimum mean fold error</span>
+          </figcaption>
         </figure>
         <div class="model-summary__table">
           <table>
             <thead><tr><th scope="col">LV</th><th scope="col">RMSEC</th><th scope="col">RMSECV</th><th scope="col">R²X cumulative</th><th scope="col">R²Y cumulative</th><th scope="col">Q²</th></tr></thead>
             <tbody><tr v-for="row in response.rows" :key="row.components" :class="{ 'model-summary__selected-row': row.components === summary.componentSelection.selectedComponents }">
               <th scope="row">{{ row.components }}<span v-if="row.components === summary.componentSelection.selectedComponents"> selected</span></th>
-              <td>{{ show(row.rmsec) }}</td><td>{{ show(row.rmsecv) }}</td><td>{{ show(row.r2x) }}</td><td>{{ show(row.r2y) }}</td><td>{{ show(row.q2) }}</td>
+              <td>{{ formatScientificMetric('rmsec', row.rmsec, rmsecDecimals) }}</td><td>{{ formatScientificMetric('rmsecv', row.rmsecv, rmsecvDecimals) }}</td><td>{{ formatScientificMetric('r2', row.r2x) }}</td><td>{{ formatScientificMetric('r2', row.r2y) }}</td><td>{{ formatScientificMetric('q2', row.q2) }}</td>
             </tr></tbody>
           </table>
         </div>
@@ -158,11 +185,11 @@
           <tr>
             <th scope="row">R²</th>
             <td v-for="column in block.columns" :key="column.role" :title="r2Name(column.role)">
-              <span class="model-summary__name">{{ column.role === "cross_validation" ? "Q²" : "R²" }}</span> {{ show(column.r2) }}
+              <span class="model-summary__name">{{ column.role === "cross_validation" ? "Q²" : "R²" }}</span> {{ formatScientificMetric('r2', column.r2) }}
             </td>
           </tr>
-          <tr><th scope="row">Bias</th><td v-for="column in block.columns" :key="column.role">{{ scientificErrorMetricLabel('bias', column) }}: {{ show(column.bias) }}</td></tr>
-          <tr><th scope="row">SEP</th><td v-for="column in block.columns" :key="column.role">{{ scientificErrorMetricLabel('sep', column) }}: {{ show(column.sep) }}</td></tr>
+          <tr><th scope="row">{{ unitLabel('Bias', block.columns) }}</th><td v-for="column in block.columns" :key="column.role" :title="scientificErrorMetricLabel('bias', column)">{{ formatScientificMetric('bias', column.bias) }}</td></tr>
+          <tr><th scope="row">{{ unitLabel('SEP', block.columns) }}</th><td v-for="column in block.columns" :key="column.role" :title="scientificErrorMetricLabel('sep', column)">{{ show(column.sep) }}</td></tr>
           <tr><th scope="row">Slope</th><td v-for="column in block.columns" :key="column.role">{{ show(column.slope) }}</td></tr>
         </tbody>
       </table>
@@ -199,10 +226,12 @@
 <script setup lang="ts">
 import MethodHelp from "@/components/MethodHelp.vue";
 import { computed } from "vue";
-import { evaluationRoleLabel, scientificScalar, scientificErrorMetricLabel, scientificProtocolLabel } from "@/utils/scientificDisplay";
+import { columnDecimals, evaluationRoleLabel, formatScientificMetric, scientificScalar, scientificErrorMetricLabel, scientificProtocolLabel } from "@/utils/scientificDisplay";
 import { r2Name, rmseName, SUMMARY_ROLES, type ClassificationStatistics, type ComponentSelectionResponse, type ModelSummary, type RegressionStatistics, type SummaryRole } from "@/utils/modelSummary";
 
-const props = withDefaults(defineProps<{ summary: ModelSummary | null; canEditSelection?: boolean; evidenceSubset?: boolean; compact?: boolean; display?: 'full' | 'context' | 'details' }>(), { display: 'full' });
+const props = withDefaults(defineProps<{ summary: ModelSummary | null; canEditSelection?: boolean; evidenceSubset?: boolean; compact?: boolean; developmentRun?: boolean; showMethod?: boolean; display?: 'full' | 'context' | 'details';
+  /** False when the page header already names the model. */
+  titled?: boolean }>(), { display: 'full', showMethod: true, titled: true });
 const emit = defineEmits<{ 'edit-selection': [] }>();
 
 const compactWarnings = computed(() => {
@@ -226,14 +255,16 @@ const hasStatistics = computed(() => Boolean(props.summary?.regression.length ||
 const byRole = <T extends { role: SummaryRole }>(items: T[]): T[] =>
   SUMMARY_ROLES.flatMap((role) => items.filter((item) => item.role === role).slice(0, 1));
 
+const GENERIC_RESPONSE = /^(Target \d+|Response( \d+)?|y)$/i;
 const regressionTables = computed(() => {
   const rows = props.summary?.regression ?? [];
   const targets = [...new Set(rows.map((row) => row.target))];
   // Calibration statistics from the model node can name the response
-  // generically ("Target 1") while evaluators carry its name; a single
-  // response is one table either way.
-  if (targets.length > 1 && new Set(rows.map((row) => row.role)).size === rows.length) {
-    return [{ target: targets.find((name) => !/^Target \d+$/.test(name)) ?? targets[0], columns: byRole<RegressionStatistics>(rows) }];
+  // generically ("Target 1") while evaluators carry its name. Only such generic
+  // placeholders join the one named response; two named responses never merge.
+  const named = targets.filter((name) => !GENERIC_RESPONSE.test(name));
+  if (targets.length > 1 && named.length <= 1 && new Set(rows.map((row) => row.role)).size === rows.length) {
+    return [{ target: named[0] ?? targets[0], columns: byRole<RegressionStatistics>(rows) }];
   }
   return targets.map((target) => ({ target, columns: byRole(rows.filter((row) => row.target === target)) }));
 });
@@ -261,21 +292,57 @@ const calibrationOnly = computed(() => {
   return roles.size === 1 && roles.has("calibration");
 });
 
-function componentPlot(response: ComponentSelectionResponse): { calibration: string; validation: string | null; selectedX: number | null } | null {
+const componentResponses = computed(() => (props.summary?.componentSelection?.responses ?? [])
+  .map(response => ({
+    response,
+    plot: componentPlot(response),
+    rmsecDecimals: columnDecimals(response.rows.map(row => row.rmsec)),
+    rmsecvDecimals: columnDecimals(response.rows.map(row => row.rmsecv)),
+  })));
+
+function componentPlot(response: ComponentSelectionResponse) {
   const all = response.rows.flatMap((row) => [row.rmsec, row.rmsecv]).filter((value): value is number => value != null);
   if (!all.length || !response.rows.length) return null;
   const top = Math.max(...all, 1e-12);
   const x = (index: number) => 30 + index * 360 / Math.max(1, response.rows.length - 1);
   const y = (value: number) => 100 - 90 * value / top;
   const path = (key: "rmsec" | "rmsecv") => response.rows
-    .map((row, index) => row[key] == null ? null : `${index === 0 ? "M" : "L"}${x(index)},${y(row[key]!)}`)
+    .map((row, index) => row[key] == null ? null : `${response.rows[index - 1]?.[key] == null ? "M" : "L"}${x(index)},${y(row[key]!)}`)
     .filter(Boolean).join(" ");
   const selected = props.summary?.componentSelection;
-  const selectedX = selected && selected.selectedInCurve ? x(selected.selectedComponents - 1) : null;
-  return { calibration: path("rmsec"), validation: response.rows.some((row) => row.rmsecv != null) ? path("rmsecv") : null, selectedX };
+  const selectedIndex = response.rows.findIndex(row => row.components === selected?.selectedComponents);
+  const minimumIndex = response.rows.findIndex(row => row.components === response.minimumMeanFoldRmse);
+  return {
+    calibration: path("rmsec"),
+    validation: path("rmsecv"),
+    selectedX: selected?.selectedInCurve && selectedIndex >= 0 ? x(selectedIndex) : null,
+    minimumX: minimumIndex >= 0 ? x(minimumIndex) : null,
+  };
 }
 
 const show = (value: number | null) => (value == null ? "—" : scientificScalar(value));
+function unitLabel(name: string, columns: RegressionStatistics[]): string {
+  const label = scientificErrorMetricLabel("rmse", { target_units: columns.map((column) => column.target_units) }, name);
+  return label.replace("(units not declared)", "(units not recorded)");
+}
+// One headline entry per recorded population, in order calibration → CV → held-out.
+// One headline per response, each in its own unit (shown only when recorded; the
+// statistics table says when units are missing).
+const headline = computed(() => regressionTables.value.map((table) => {
+  const unit = unitLabel("", table.columns).trim().replace(/^\(|\)$/g, "");
+  return {
+    target: table.target,
+    unit: table.columns.length && unit !== "units not recorded" ? unit : "",
+    items: table.columns.filter((column) => column.rmse != null).map((column) => ({
+      role: column.role,
+      rmseName: rmseName(column.role),
+      rmse: show(column.rmse),
+      r2Name: column.role === "cross_validation" ? "Q²" : r2Name(column.role),
+      r2: column.r2 == null ? null : formatScientificMetric("r2", column.r2),
+      bias: column.role === "calibration" || column.bias == null ? null : formatScientificMetric("bias", column.bias),
+    })),
+  };
+}).filter((line) => line.items.length));
 const percent = (value: number | null) => (value == null ? "—" : `${Number((value * 100).toPrecision(4))}%`);
 function classificationCvMessage(reason: string | null): string {
   if (!reason) return 'Classification cross-validation is unavailable.';
@@ -316,6 +383,15 @@ function classificationCvMessage(reason: string | null): string {
 .model-summary__component-response { margin-top: .75rem; }
 .model-summary__edit { margin-top: .75rem; color: var(--primary-color); background: transparent; border: 0; text-decoration: underline; cursor: pointer; }
 .model-summary__design, .model-summary__legend { color: var(--text-color-secondary); font-size: .85rem; }
+.model-summary__headline, .model-summary__legend { display: flex; flex-wrap: wrap; gap: .5rem; }
+.model-summary__tile { display: grid; gap: .25rem; padding: .55rem .75rem; border: 1px solid var(--surface-border); border-radius: .5rem; }
+/* Run boards lead with the role's headline numbers, as large tiles. */
+.model-summary__headline:has(.model-summary__tile) { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: .75rem; width: 100%; }
+.model-summary__headline .model-summary__tile { padding: .85rem 1rem; border-radius: 12px; background: var(--surface-card); }
+.model-summary__headline .model-summary__name { font-size: .75rem; color: var(--text-color-secondary); }
+.model-summary__headline .model-summary__tile strong { font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow-wrap: normal; }
+.model-summary__headline .model-summary__tile small { font-size: .8rem; font-weight: 500; color: var(--text-color-secondary); }
+.model-summary__legend span + span::before { content: '·'; padding-right: .5rem; }
 .model-summary__curve { margin: .5rem 0; max-width: 42rem; }
 .model-summary__curve figcaption { font-size: .85rem; }
 .model-summary__curve svg { width: 100%; height: auto; }
@@ -323,6 +399,7 @@ function classificationCvMessage(reason: string | null): string {
 .model-summary__curve .calibration { stroke: var(--ss-action); fill: none; stroke-width: 2; }
 .model-summary__curve .validation { stroke: var(--ss-warning); fill: none; stroke-width: 2; }
 .model-summary__curve .selected { stroke: var(--ss-danger); stroke-dasharray: 4 4; fill: none; }
+.model-summary__curve .minimum { stroke: var(--text-color-secondary); stroke-dasharray: 2 2; fill: none; }
 .model-summary__curve text { fill: var(--text-color-secondary); font-size: 10px; }
 .model-summary__selected-row { background: var(--surface-ground); font-weight: 600; }
 </style>

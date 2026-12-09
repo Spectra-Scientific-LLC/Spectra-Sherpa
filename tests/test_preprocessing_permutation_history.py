@@ -18,7 +18,7 @@ async def test_predecessor_permutation_retained_output_and_report(tmp_path, monk
     recorded = json.loads((Path(__file__).parent / "fixtures/preprocessing_permutation_history.json").read_text())
     assert recorded["producer_contract"] == "1b4d8a3f538be250518594d0bcee7f6530598de60963e8b165427a658c7f1eff"
     assert node_registry.get_metadata("diagnostics.plsda_permutation").resolved_execution_contract().digest == (
-        "7b903722a01c8466003fccc48799a41a76c39e4874152a1a83244e0abe86a5c5"
+        "e21a3b56a458528d55108bdc516932047737371ac05479a364616c802d87479e"
     )
     for relative, content in recorded["members"].items():
         destination = tmp_path / relative

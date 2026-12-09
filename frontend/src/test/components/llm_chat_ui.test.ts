@@ -418,11 +418,23 @@ describe("ChatPanel", () => {
     },
   );
 
+  it("reveals Settings from the chat privacy notice", async () => {
+    mocks.apiGet.mockImplementation((url: string) => Promise.resolve({
+      data: url === "/egress/defaults" ? { allow_llm_chat: false } : [],
+    }));
+    const wrapper = mountWithUiStubs(ChatPanel);
+    await flushPromises();
+    await wrapper.get("button.setup-link").trigger("click");
+    await flushPromises();
+    expect(mocks.routerPush).toHaveBeenCalledWith("/settings");
+    expect(wrapper.emitted("reveal-workspace")).toHaveLength(1);
+  });
+
   it("shows local BYO endpoint setup copy in local mode", async () => {
     const wrapper = mountWithUiStubs(ChatPanel);
     await flushPromises();
 
-    expect(wrapper.text()).toContain("Set CHAT_ENDPOINT_URL and CHAT_ENDPOINT_KEY in your environment, or configure BYO Chat in Settings.");
+    expect(wrapper.text()).toContain("Configure BYO Chat in Settings. Advanced setup uses CHAT_ENDPOINT_URL and CHAT_ENDPOINT_KEY.");
     expect(wrapper.find(".setup-link").exists()).toBe(false);
   });
 
@@ -491,7 +503,7 @@ describe("ChatPanel", () => {
     await flushPromises();
 
     expect(wrapper.text()).toContain("Chat access is disabled in Settings > Data & Privacy.");
-    expect(wrapper.text()).not.toContain("Set CHAT_ENDPOINT_URL and CHAT_ENDPOINT_KEY in your environment, or configure BYO Chat in Settings.");
+    expect(wrapper.text()).not.toContain("Configure BYO Chat in Settings. Advanced setup uses CHAT_ENDPOINT_URL and CHAT_ENDPOINT_KEY.");
   });
 
   it("shows only Sherpa Advisor in demo mode when Sherpa is available", async () => {

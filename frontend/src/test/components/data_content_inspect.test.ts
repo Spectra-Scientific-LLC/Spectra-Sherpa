@@ -8,6 +8,7 @@ enableAutoUnmount(afterEach);
 import api from "@/api/client";
 import type { ReferenceDatasetOption } from "@/stores/workflow-types";
 import DataContent from "@/views/data/DataContent.vue";
+import { createWorkspaceNavigation, workspaceNavigationKey } from "@/composables/useWorkspaceNavigation";
 import { retainedDatasetWorkspace } from "@/utils/retainedInspection";
 import {
   dataSelectionReceiptStorageKey,
@@ -16,7 +17,8 @@ import {
 
 const mocks = vi.hoisted(() => ({
   pro: false,
-  route: { query: {} as Record<string, string> },
+  demo: false,
+  route: { path: "/data", query: {} as Record<string, string> },
   routerPush: vi.fn(),
   routerReplace: vi.fn(),
   toastAdd: vi.fn(),
@@ -121,6 +123,7 @@ const mocks = vi.hoisted(() => ({
     importReferenceDatasets: vi.fn(),
     importRegisteredReference: vi.fn(),
     importLibraryDatasets: vi.fn(),
+    importAcquiredHitranLibrary: vi.fn(),
     fetchDataMatrix: vi.fn(),
     exploreCatalogDataset: vi.fn(),
     generateDataStory: vi.fn(),
@@ -160,7 +163,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("vue-router", () => ({
   useRoute: () => mocks.route,
   useRouter: () => ({
-    push: mocks.routerPush,
+    push: (location) => typeof location === "object" && location.path === (mocks.route as { path?: string }).path && (location.query?.section || location.query?.tab)
+      ? mocks.routerReplace(location)
+      : mocks.routerPush(location),
     replace: mocks.routerReplace.mockImplementation(async ({ query }) => {
       mocks.route.query = query;
     }),
@@ -173,8 +178,8 @@ vi.mock("primevue/usetoast", () => ({
 
 vi.mock("@/composables/useAppConfig", () => ({
   useAppConfig: () => ({
-    appMode: { value: mocks.pro ? "enterprise" : "local" },
-    siteProfile: { value: mocks.pro ? "pro" : "local" },
+    appMode: { value: mocks.pro || mocks.demo ? "enterprise" : "local" },
+    siteProfile: { value: mocks.demo ? "demo" : mocks.pro ? "pro" : "local" },
     isFeatureEnabled: () => true,
     isCapabilityDisabled: (capability: string) => mocks.disabledCapabilities.has(capability),
   }),
@@ -385,6 +390,7 @@ const RenderedColumnStub = defineComponent({
 function mountDataContent() {
   return mount(DataContent, {
     global: {
+      provide: { [workspaceNavigationKey]: createWorkspaceNavigation() },
       stubs: {
         TabView: TabViewStub,
         TabPanel: TabPanelStub,
@@ -411,6 +417,7 @@ function mountDataContent() {
 function mountDataContentWithRenderedColumns() {
   return mount(DataContent, {
     global: {
+      provide: { [workspaceNavigationKey]: createWorkspaceNavigation() },
       stubs: {
         TabView: TabViewStub,
         TabPanel: TabPanelStub,
@@ -525,6 +532,8 @@ type DataContentVm = {
   selectRegisteredReferenceFile: (dataset: Record<string, unknown>) => void;
   onRegisteredReferenceSelection: (event: Event) => Promise<void>;
   onImportSelectedLibraryDatasets: () => Promise<void>;
+  loadLibrarySpectrum: (entry: Record<string, unknown>) => Promise<void>;
+  addLibraryToBasket: (entry: Record<string, unknown>) => void;
   onAddAllVisibleNistToBasket: () => void;
   librarySpectrumParams: (entry: Record<string, unknown>) => Record<string, string | number>;
   persistDataDraftNow: () => void;
@@ -646,6 +655,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
 
   beforeEach(() => {
     mocks.pro = false;
+    mocks.demo = false;
     vi.clearAllMocks();
     localStorage.clear();
     sessionStorage.clear();
@@ -766,7 +776,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(
       wrapper
         .findAll("button")
-        .find((b) => b.text() === "Load")!
+        .find((b) => b.text() === "Choose files or ZIP")!
         .attributes("disabled"),
     ).toBeDefined();
     expect(
@@ -791,7 +801,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(
       wrapper
         .findAll("button")
-        .find((b) => b.text() === "Load")!
+        .find((b) => b.text() === "Choose files or ZIP")!
         .attributes("disabled"),
     ).toBeDefined();
     rejectAccess(new Error("Network interrupted"));
@@ -810,7 +820,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(
       wrapper
         .findAll("button")
-        .find((b) => b.text() === "Load")!
+        .find((b) => b.text() === "Choose files or ZIP")!
         .attributes("disabled"),
     ).toBeUndefined();
     expect(api.get).toHaveBeenLastCalledWith("/commercial/projects/3/availability");
@@ -877,12 +887,43 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     await flushPromises();
     wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 0);
     await flushPromises();
-    expect(wrapper.text()).toContain("Reference catalog");
+    expect(wrapper.get("h1").text()).toBe("Example datasets");
     expect(wrapper.text()).toContain("Automatic provider downloads are unavailable");
     expect(wrapper.text()).not.toContain("Reference import unavailable");
     expect(mocks.dataStore.fetchReferenceCatalog).toHaveBeenCalled();
     expect(mocks.dataStore.fetchCatalog).not.toHaveBeenCalled();
     expect(wrapper.findComponent({ name: "SynthesisPanel" }).exists()).toBe(false);
+  });
+
+  it("opens dataset evidence on My Dataset after the upload section retained its URL", async () => {
+    mocks.pro = true;
+    mocks.route.query = { section: "my-dataset" };
+    const wrapper = mountDataContent();
+    await flushPromises();
+    mocks.route.query = { section: "upload", tab: "upload", experiment: "22", fileId: "99" };
+
+    const destination = (wrapper.vm as unknown as {
+      datasetDetailDestination: (focus: string) => unknown;
+    }).datasetDetailDestination("target");
+    expect(destination).toEqual({
+      path: "/data",
+      query: { section: "my-dataset", focus: "target", experiment: "11" },
+    });
+  });
+
+  it("renders HITRAN and keeps the Synthetic deep link active on Pro", async () => {
+    mocks.pro = true;
+    mocks.route.query = { section: "synthesis" };
+    const wrapper = mountDataContent();
+    await flushPromises();
+
+    expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("1");
+    expect(wrapper.findComponent({ name: "SynthesisPanel" }).exists()).toBe(true);
+
+    wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 3);
+    await flushPromises();
+    expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("3");
+    expect(wrapper.find(".library-panel").exists()).toBe(true);
   });
 
   it("shows a file inventory refusal without trying to inspect a failed first preview", async () => {
@@ -1122,33 +1163,29 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       mocks.route.query = { tab, experiment: "11" };
       const wrapper = mountDataContent();
       await flushPromises();
-      const header = wrapper.get(".workspace-header");
-      const labels = header.findAll("button").map((button) => button.text());
-      expect(labels).not.toContain("Workflow");
-      expect(labels.filter((label) => ["Guide", "Load", "My Dataset"].includes(label)))
-        .toEqual(["synthesis", "library"].includes(tab) ? ["Guide", "My Dataset"] : tab === "upload" ? ["Load", "My Dataset"] : ["My Dataset"]);
+      const header = wrapper.get(".workspace-page-header");
+      expect(header.find('[data-action="open_workflow"]').exists()).toBe(false);
       expect(wrapper.find(".synthesis-toolbar").exists()).toBe(false);
       if (tab === "synthesis") {
-        await header.get('[data-action="synthesis_open_guide"]').trigger("click");
-        expect(mocks.routerPush).toHaveBeenCalledWith("/documentation");
+        const actions = header.getComponent({ name: "ResponsiveHeaderActions" }).props("items");
+        expect(actions).not.toContainEqual(expect.objectContaining({ label: "Dataset checks" }));
       }
-      await header.findAll("button").find((button) => button.text() === "My Dataset")!.trigger("click");
+      wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 5);
       await flushPromises();
       expect(wrapper.find('[data-testid="data-tabs"]').attributes("data-active-index")).toBe("5");
-      expect(wrapper.get(".workspace-header").text()).toContain("Workflow");
+      expect(header.get('[data-action="open_workflow"]').text()).toBe("Build workflow");
       expect(mocks.dataStore.activeExperimentId).toBe(11);
     },
   );
 
   it.each([
     ["import", "importDatasetName"], ["upload", "uploadDatasetName"], ["library", "libraryDatasetName"],
-  ] as const)("shows the actual %s save name in the subtitle", async (tab, field) => {
+  ] as const)("resolves the actual %s save name", async (tab, field) => {
     mocks.route.query = { tab };
     const wrapper = mountDataContent();
     await flushPromises();
     (wrapper.vm as unknown as DataContentVm)[field] = "  Chemometric qualification  ";
     await flushPromises();
-    expect(wrapper.get('[aria-label="Data workspace context"]').text()).toContain("Chemometric qualification");
     const resolved = (wrapper.vm as unknown as Record<string, string>)[
       tab === "import" ? "resolvedImportDatasetName" : tab === "upload" ? "resolvedUploadDatasetName" : "resolvedLibraryDatasetName"
     ];
@@ -1162,13 +1199,13 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       const wrapper = mountDataContent();
       await flushPromises();
       expect(wrapper.find(".library-header").exists()).toBe(false);
-      expect(wrapper.get(".library-database-field").element.firstElementChild?.textContent).toBe("Database");
-      expect(wrapper.get('[aria-label="Data workspace context"]').text()).toContain("2 entries");
+      expect(wrapper.get(".library-source-field").element.firstElementChild?.textContent).toBe("Spectral source");
+      expect(wrapper.get(".workspace-page-identity").text()).toContain("2 entries");
       (wrapper.vm as unknown as DataContentVm).librarySearch = "Acetone";
       await flushPromises();
-      expect(wrapper.get('[aria-label="Data workspace context"]').text()).toContain("1 entry");
-      await wrapper.get(".workspace-header").findAll("button")
-        .find((button) => button.text() === "Guide")!.trigger("click");
+      expect(wrapper.get(".workspace-page-identity").text()).toContain("1 entry");
+      const actions = wrapper.getComponent({ name: "ResponsiveHeaderActions" }).props("items");
+      actions.find((action: { label: string }) => action.label === "Library help").command();
       expect(open).toHaveBeenCalledWith(
         "https://docs.spectrascientific.ai/workflows/references-synthesis/#nist-library",
         "_blank", "noopener,noreferrer",
@@ -1728,18 +1765,25 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     wrapper.unmount();
   });
 
-  it("presents one progressive source chooser instead of separate file, folder, and ZIP buttons", async () => {
+  it("opens the file and folder pickers directly from the same import page", async () => {
     mocks.route.query = { tab: "upload" };
     const wrapper = mountDataContent();
     await flushPromises();
 
-    const actions = wrapper.get(".upload-source-actions");
-    const buttons = wrapper.get(".workspace-header").findAll('button[aria-controls="upload-source-menu"]');
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0].text()).toContain("Load");
-    expect(actions.findAll("button")).toHaveLength(0);
-    expect(wrapper.text()).not.toContain("Files, folders or ZIPs.");
-    expect(actions.findAll('input[type="file"]')).toHaveLength(2);
+    const inputs = wrapper.get(".upload-source-actions").findAll<HTMLInputElement>('input[type="file"]');
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0].attributes("webkitdirectory")).toBeUndefined();
+    expect(inputs[1].attributes("webkitdirectory")).toBeDefined();
+    const files = vi.spyOn(inputs[0].element, "click").mockImplementation(() => {});
+    const folder = vi.spyOn(inputs[1].element, "click").mockImplementation(() => {});
+    const buttons = wrapper.get(".workspace-page-header").findAll("button");
+    await buttons.find(button => button.text() === "Choose files or ZIP")!.trigger("click");
+    expect(files).toHaveBeenCalledOnce();
+    expect(folder).not.toHaveBeenCalled();
+    await buttons.find(button => button.text() === "Choose folder")!.trigger("click");
+    expect(folder).toHaveBeenCalledOnce();
+    expect(files).toHaveBeenCalledOnce();
+    wrapper.unmount();
   });
 
   it("binds the selected dataset and exact file inventory to the definition panel", async () => {
@@ -1961,7 +2005,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(mocks.routerReplace).toHaveBeenCalledTimes(1);
     expect(mocks.routerReplace).toHaveBeenCalledWith({
       path: "/data",
-      query: { tab: "my-dataset", experiment: "12" },
+      query: { section: "my-dataset", experiment: "12" },
     });
   });
 
@@ -1992,7 +2036,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       // The reload/shared-link identity is the committed dataset; the tab is the user's newer choice.
       expect(mocks.routerReplace).toHaveBeenLastCalledWith({
         path: "/data",
-        query: { tab: "synthesis", experiment: "12" },
+        query: { section: "synthesis", experiment: "12" },
       });
       expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("1");
     } finally {
@@ -2215,6 +2259,22 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(mocks.dataStore.fetchFileAssets).not.toHaveBeenCalled();
     expect(api.post).not.toHaveBeenCalled();
     returned.unmount();
+  });
+
+  it("inspects an explicitly selected process view without assembling incompatible sibling targets", async () => {
+    const first = mocks.dataStore.experimentFiles[0];
+    const second = { ...first, id: 23, file_path: "raw/virtual_fab_step_006_psi_deg.json" };
+    mocks.dataStore.experimentFiles = [first, second];
+    mocks.dataStore.experiments[0].file_count = 2;
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    mocks.dataStore.inspectExperimentRawFiles.mockClear();
+    mocks.dataStore.inspectFile.mockClear();
+    await vm.useOnlyDataView(second);
+    expect(mocks.dataStore.inspectFile).toHaveBeenCalledWith(second.id, second.file_path, 11);
+    expect(mocks.dataStore.inspectExperimentRawFiles).not.toHaveBeenCalled();
+    wrapper.unmount();
   });
 
   it("makes a heterogeneous registered package view set explicit and narrows it in one action", async () => {
@@ -2909,7 +2969,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(mocks.routerReplace).toHaveBeenCalledWith({
       path: "/data",
       query: {
-        tab: "my-dataset",
+        section: "my-dataset",
         experiment: "11",
         fileId: "22",
       },
@@ -3443,7 +3503,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       await flushPromises();
       wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 1);
       await flushPromises();
-      expect(mocks.route.query.tab).toBe("synthesis");
+      expect(mocks.route.query.section).toBe("synthesis");
       expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("1");
     } finally { wrapper.unmount(); mocks.route = previous; }
   });
@@ -3472,7 +3532,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       const wrapper = mountDataContent();
       await flushPromises();
       expect(wrapper.get(".reference-acquisition-help").text()).toContain(
-        "Download the provider’s ZIP",
+        "Download the provider’s file",
       );
       expect(wrapper.get(".reference-acquisition-help").text()).toContain("Import downloaded file");
       const providerLinks = wrapper.findAll('a[aria-label$="provider page (opens in a new tab)"]');
@@ -3489,6 +3549,54 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       wrapper.unmount();
     },
   );
+
+  it("offers the exact provider CSV with its citation", async () => {
+    mocks.dataStore.referenceCatalog.registered = [
+      {
+        source: "registered",
+        name: "ecosis-leaf",
+        label: "NASA FFT leaf transmittance",
+        provider_page: "https://ecosis.org/",
+        attribution: "Serbin and Townsend (2014), EcoSIS.",
+        accept: ".csv,text/csv",
+      },
+    ];
+    const wrapper = mountDataContent();
+    try {
+      await flushPromises();
+      const card = wrapper.get(".registered-reference-card");
+      expect(card.text()).toContain("Serbin and Townsend (2014), EcoSIS.");
+      await card.get("button").trigger("click");
+      expect(wrapper.get(".visually-hidden-file-input").attributes("accept")).toBe(".csv,text/csv");
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it("lists exact required provider files once per package", async () => {
+    const pkg = {
+      package_id: "ethanol", package_title: "EthanolLevel",
+      package_description: "Two indexed spectral partitions.",
+      assembly_mode: "heterogeneous_views", artifact_ids: ["archive-test", "archive-train"],
+      instrument: "Archive", cohort: "Publisher", initially_selected: false, relations: [],
+    };
+    mocks.dataStore.referenceCatalog.registered = ["TEST", "TRAIN", "TRAIN"].map((split, index) => ({
+      source: "registered", name: `view-${index}`, label: split,
+      provider_filename: `${split}.ts`, download_url: `https://zenodo.org/files/${split}.ts`, accept: ".ts",
+      dataset_package: { ...pkg, view_id: `view-${index}`, view_label: split },
+    }));
+    const wrapper = mountDataContent();
+    try {
+      await flushPromises();
+      const card = wrapper.get(".registered-reference-card");
+      expect(card.get("summary").text()).toBe("2 required source files");
+      expect(card.findAll("details a").map((link) => link.text())).toEqual(["TEST.ts", "TRAIN.ts"]);
+      await card.get("button").trigger("click");
+      expect(wrapper.get(".visually-hidden-file-input").attributes("accept")).toBe(".ts");
+    } finally {
+      wrapper.unmount();
+    }
+  });
 
   it("opens the exact provider package selected by an analysis starter", async () => {
     mocks.dataStore.referenceCatalog.registered = [
@@ -3537,7 +3645,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     const preview = wrapper.getComponent({ name: "DatasetSourcePreview" });
     expect(preview.props("title")).toBe("Eigenvector Corn M5");
     expect(preview.props("hideHeading")).toBe(true);
-    expect(wrapper.get('[aria-label="Data workspace context"]').text()).toContain("Eigenvector Corn M5");
+    expect(wrapper.get(".workspace-page-identity").text()).toContain("Eigenvector Corn M5");
     expect(preview.props("sourceRef")).toBeNull();
     expect(preview.props("acquisitionRequired")).toBe(true);
   });
@@ -3675,7 +3783,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     const text = wrapper.text();
     expect(text).toContain("Lavender Essential Oil FTIR Corpus v1");
     expect(text).not.toContain("Spectra Scientific synthetic benchmarks");
-    expect(text).not.toContain("User-acquired Eigenvector datasets");
+    expect(text).not.toContain("Download from external provider");
     expect(text).not.toContain("scikit-learn datasets");
   });
 
@@ -3702,7 +3810,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     const builtInIndex = text.indexOf("Built-in reference data");
     const syntheticIndex = text.indexOf("Spectra Scientific synthetic benchmarks");
     const sklearnIndex = text.indexOf("scikit-learn datasets");
-    const acquiredIndex = text.indexOf("User-acquired Eigenvector datasets");
+    const acquiredIndex = text.indexOf("Download from external provider");
     const additionalIndex = text.indexOf("Additional scientific source catalog");
     expect(builtInIndex).toBeGreaterThanOrEqual(0);
     expect(syntheticIndex).toBeGreaterThan(builtInIndex);
@@ -4409,6 +4517,48 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(params.pressure_atm).toBe(0.5);
   });
 
+  it.each([false, true])("imports the exact hosted HITRAN acquisition despite rounded preview bounds (Pro=%s)", async (pro) => {
+    mocks.pro = pro;
+    mocks.demo = !pro;
+    mocks.dataStore.importAcquiredHitranLibrary.mockResolvedValueOnce({ imported: 1, files: [55] });
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    vm.librarySource = "hitran";
+    vm.libraryWavenumberMin = 2321;
+    vm.libraryWavenumberMax = 2369;
+    await flushPromises();
+    const row = {
+      key: "hitran:2", source: "hitran", component_id: "hitran:2",
+      compound_name: "Carbon dioxide", source_label: "HITRAN LBL",
+    };
+    vi.mocked(api.post).mockResolvedValueOnce({
+      data: {
+        spectrum: { ...row, name: "Carbon dioxide", wavenumber: [2321.0012, 2368.9012], intensity: [0.1, 0.2] },
+      },
+    });
+    await vm.loadLibrarySpectrum(row);
+    vm.addLibraryToBasket(row);
+    expect(vm.selectedLibraryRows[row.key].frozen_settings).toMatchObject({
+      wavenumber_min: 2321.0012, wavenumber_max: 2368.9012,
+      acquisition: { wavenumber_min: 2321, wavenumber_max: 2369 },
+    });
+
+    vm.libraryWavenumberMax = 2400;
+    await flushPromises();
+    await vm.onImportSelectedLibraryDatasets();
+
+    expect(mocks.dataStore.importAcquiredHitranLibrary).toHaveBeenCalledWith(33, {
+      source: "hitran",
+      range_mode: "widest",
+      component_specs: [{
+        component_id: "hitran:2", resolution_cm1: 0.1, wavenumber_min: 2321, wavenumber_max: 2369,
+        temperature_k: 293, pressure_atm: 1,
+      }],
+    }, pro);
+    expect(mocks.dataStore.importLibraryDatasets).not.toHaveBeenCalled();
+  });
+
   it("sends HITRAN line-by-line temperature and pressure when importing to My Dataset", async () => {
     const wrapper = mountDataContent();
     await flushPromises();
@@ -4792,7 +4942,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     await flushPromises();
     expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe("1");
     // The committed dataset is recorded for reload, but the URL stays on Synthesis.
-    for (const [call] of mocks.routerReplace.mock.calls) expect(call.query.tab).toBe("synthesis");
+    for (const [call] of mocks.routerReplace.mock.calls) expect(call.query.section).toBe("synthesis");
     expect(mocks.routerReplace.mock.calls.at(-1)?.[0].query.experiment).toBe(String(mocks.dataStore.experiments[0].id));
     wrapper.unmount();
   });
@@ -4819,7 +4969,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       const heldNavigation = new Promise<void>(resolve => { releaseNavigation = resolve; });
       let firstTabNavigation = true;
       const removeGuard = router.beforeEach(to => {
-        if (to.query.tab === "synthesis" && (firstTabNavigation || returnToOriginal)) {
+        if (to.query.section === "synthesis" && (firstTabNavigation || returnToOriginal)) {
           firstTabNavigation = false;
           return heldNavigation;
         }
@@ -4843,13 +4993,13 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
           : vm.onInspectFile(mocks.dataStore.experimentFiles[0]);
       try {
         await flushPromises();
-        const settledTab = router.currentRoute.value.query.tab;
+        const settledTab = router.currentRoute.value.query.section ?? router.currentRoute.value.query.tab;
         wrapper.getComponent({ name: "TabView" }).vm.$emit("update:activeIndex", 1);
         await flushPromises();
         // Vue Router has not committed Synthesis yet. A late selection must
         // not copy the old route's tab into its replacement.
         expect(settledTab).not.toBe("synthesis");
-        expect(router.currentRoute.value.query.tab).toBe(settledTab);
+        expect(router.currentRoute.value.query.section ?? router.currentRoute.value.query.tab).toBe(settledTab);
         finish();
         if (returnToOriginal) {
           await flushPromises();
@@ -4860,7 +5010,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
         releaseNavigation();
         await selecting;
         await flushPromises();
-        expect(router.currentRoute.value.query.tab).toBe(returnToOriginal ? settledTab : "synthesis");
+        expect(router.currentRoute.value.query.section ?? router.currentRoute.value.query.tab).toBe(returnToOriginal ? settledTab : "synthesis");
         expect(router.currentRoute.value.query.experiment).toBe("11");
         if (selection === "file") expect(router.currentRoute.value.query.fileId).toBe("22");
         expect(wrapper.get("[data-testid='data-tabs']").attributes("data-active-index")).toBe(
@@ -4917,7 +5067,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       release();
       await selecting;
       await flushPromises();
-      expect(router.currentRoute.value.query).toMatchObject({ tab: "synthesis", experiment: "10" });
+      expect(router.currentRoute.value.query).toMatchObject({ section: "synthesis", experiment: "10" });
       expect(router.currentRoute.value.query.fileId).toBeUndefined();
     } finally {
       release();
@@ -4975,7 +5125,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       await vm.onExperimentSelect(mocks.dataStore.experiments[1]);
       await flushPromises();
       expect(mocks.routerReplace).toHaveBeenLastCalledWith({
-        path: "/data", query: { tab: "my-dataset", experiment: "12" },
+        path: "/data", query: { section: "my-dataset", experiment: "12" },
       });
       mocks.dataStore.selectExperiment.mockClear();
       finish({ n_samples: 178, n_features: 13, data: [] });

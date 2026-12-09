@@ -276,11 +276,14 @@ class DataMatrixRequest(BaseModel):
     col_start: int = Field(default=0, ge=0)
     col_count: int | None = Field(default=None, ge=1)
     overrides: dict[str, Any] | None = None
+    sample_ids: list[str] | None = Field(default=None, min_length=1, max_length=10_000)
 
 
 class StagedUploadCommitItem(BaseModel):
     staging_id: str
     overrides: dict[str, Any] | None = None
+    asset_id: str | None = Field(default=None, min_length=1, max_length=255)
+    sample_ids: list[str] | None = Field(default=None, min_length=1, max_length=10_000)
 
 
 class StagedUploadCommitRequest(BaseModel):
@@ -564,6 +567,9 @@ def _matrix_response(dataset: SherpaDataset, payload: DataMatrixRequest) -> dict
     if not prepared.is_empty():
         dataset = apply_dataset_prepared_data_overrides(dataset, prepared)
 
+    from spectra_sherpa.app.services.process_selection import select_process_samples
+
+    dataset = select_process_samples(dataset, payload.sample_ids)
     X = np.asarray(dataset.X, dtype=np.float64)
     if X.ndim == 1:
         X = X.reshape(1, -1)
@@ -603,7 +609,12 @@ def _matrix_response(dataset: SherpaDataset, payload: DataMatrixRequest) -> dict
     y_title = _optional_text(dataset.meta.get("data_quantity")) if isinstance(dataset.meta, dict) else None
     y_title = y_title or _optional_text(dataset.domain.data_quantity)
 
+    from spectra_sherpa.app.services.dag.serialize import serialize_for_api
+    from spectra_sherpa.app.services.process_selection import process_sample_axis
+
     return {
+        "sample_axis": process_sample_axis(dataset),
+        "dataset_preview": serialize_for_api(dataset, sanitize_paths=True),
         "shape": [total_rows, total_cols],
         "shape_label": "samples x features",
         "x_title": x_title,
@@ -710,6 +721,13 @@ def _nd_dataset_response(dataset: SherpaDataset, values: np.ndarray) -> dict[str
 
 def _reference_dataset_as_sherpa(source: str, name: str) -> SherpaDataset:
     if source == "builtin":
+        if name.startswith("prepared-"):
+            from spectra_sherpa.app.lib.local_example_pack import prepared_example_view
+
+            try:
+                return prepared_example_view(name)
+            except (OSError, ValueError) as exc:
+                raise HTTPException(status_code=404, detail="Prepared example is unavailable") from exc
         return _builtin_reference_dataset_as_sherpa(name)
     if source == "synthetic":
         from spectra_sherpa.app.lib.synthetic_references import load_synthetic_reference_as_sherpa
@@ -979,22 +997,13 @@ async def _experiment_file_as_sherpa(
 
 
 async def _experiment_contents_as_sherpa(
-    experiment_id: int,
+    experiment: Experiment,
     session: AsyncSession,
     current_user: User,
     *,
     asset_id: str | None = None,
 ) -> tuple[SherpaDataset, list[ExperimentFile], str, str, dict[str, Any]]:
-    result = await session.execute(
-        select(Experiment).where(
-            Experiment.id == experiment_id,
-            Experiment.user_id == current_user.id,
-        )
-    )
-    experiment = result.scalar_one_or_none()
-    if experiment is None:
-        raise HTTPException(status_code=404, detail="Experiment not found")
-
+    experiment_id = experiment.id
     files: list[ExperimentFile] = []
     stage = "raw"
     for candidate_stage in ("raw", "synthetic"):
@@ -1466,10 +1475,10 @@ async def commit_staged_uploads(
         raise HTTPException(status_code=404, detail="Experiment not found")
     if payload.stage not in ALLOWED_STAGES:
         raise HTTPException(status_code=400, detail="Invalid stage")
+    if len({item.staging_id for item in payload.files}) != len(payload.files):
+        raise HTTPException(400, "Duplicate staged upload")
     if uses_managed_project_access():
         await require_scientific_access(session, user_id, experiment.project_id, "write")
-        if len({item.staging_id for item in payload.files}) != len(payload.files):
-            raise HTTPException(400, "Duplicate staged upload")
         incoming = 0
         for item in payload.files:
             source = _resolve_staged_upload(item.staging_id, current_user)
@@ -1493,16 +1502,51 @@ async def commit_staged_uploads(
     created: list[ExperimentFile] = []
 
     try:
+        prepared_items = []
         for item in payload.files:
             source_path = _resolve_staged_upload(item.staging_id, current_user)
             filename = sanitize_filename(source_path.name)
+            subset_artifact = None
+            if item.sample_ids is not None:
+                from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+                from spectra_sherpa.app.services.process_selection import select_process_samples
+
+                dataset = await asyncio.to_thread(
+                    _file_as_sherpa,
+                    source_path,
+                    asset_id=item.asset_id,
+                    prepared_overrides=item.overrides,
+                )
+                dataset = select_process_samples(dataset, item.sample_ids)
+                filename = str(Path(filename).with_suffix(".json"))
+                subset_artifact = await asyncio.to_thread(
+                    build_export_artifact,
+                    dataset,
+                    filename=filename,
+                    format="json",
+                )
+            prepared_items.append((item, source_path, filename, subset_artifact))
+        if uses_managed_project_access():
+            await require_scientific_access(session, user_id, experiment.project_id, "write")
+            growth = sum(
+                max(0, int(artifact["byte_length"]) - source.stat().st_size)
+                for _, source, _, artifact in prepared_items
+                if artifact is not None
+            )
+            await checker(session, user_id=user_id, project_id=experiment.project_id, incoming_bytes=growth)
+        for item, source_path, filename, subset_artifact in prepared_items:
             destination = _unique_destination_path(destination_dir, filename)
             if not destination.is_relative_to(destination_dir.resolve()):
                 raise HTTPException(status_code=400, detail="Invalid destination path")
-            shutil.move(str(source_path), str(destination))
+            if subset_artifact is None:
+                shutil.move(str(source_path), str(destination))
+            else:
+                destination.write_bytes(str(subset_artifact["content"]).encode("utf-8"))
             moved.append(destination)
 
-            prepared = PreparedDataOverrides.from_mapping(item.overrides)
+            # Selected snapshots already contain the applied metadata and target;
+            # do not apply an override twice when they are reopened.
+            prepared = PreparedDataOverrides.from_mapping(item.overrides if subset_artifact is None else None)
             if not prepared.is_empty():
                 save_prepared_data_overrides(prepared, file_path=str(destination))
 
@@ -1522,11 +1566,13 @@ async def commit_staged_uploads(
             (_staging_root(current_user) / f"{item.staging_id}.scope.json").unlink(missing_ok=True)
 
         await session.commit()
-    except BaseException:
+    except BaseException as exc:
         await session.rollback()
         for path in moved:
             if path.exists():
                 path.unlink()
+        if isinstance(exc, ValueError):
+            raise HTTPException(400, detail=str(exc)) from exc
         raise
 
     for file_record in created:
@@ -1542,6 +1588,9 @@ async def _finalize_file_info(
     session: AsyncSession,
     binding: DatasetAnalysisBinding | None = None,
 ) -> dict[str, Any]:
+    from spectra_sherpa.app.services.dataset_target_statistics import target_correlations
+
+    result["target_correlations"] = await asyncio.to_thread(target_correlations, dataset)
     # The UI must not key inclusion edits by display labels or by the original
     # receipt order: canonical row selection/reordering owns this projection.
     result.setdefault("metadata", {}).pop("curation_sample_ids", None)
@@ -1915,6 +1964,19 @@ async def _saved_view_file_info(payload: FileInfoRequest, session: AsyncSession,
     return await _finalize_file_info(result, dataset=loaded.dataset, session=session)
 
 
+async def _owned_file_info_experiment(
+    experiment_id: int | None, session: AsyncSession, user_id: int
+) -> Experiment | None:
+    if experiment_id is None:
+        return None
+    experiment = await session.scalar(
+        select(Experiment).where(Experiment.id == experiment_id, Experiment.user_id == user_id)
+    )
+    if experiment is None:
+        raise HTTPException(status_code=404, detail="Experiment not found")
+    return experiment
+
+
 @router.post("/file-info")
 async def get_file_info(
     payload: FileInfoRequest,
@@ -2048,8 +2110,10 @@ async def get_file_info(
         _project_single_member_metadata(metadata, contents_file_count=contents_file_count)
         return await _finalize_file_info(result, dataset=loaded.dataset, session=session)
 
+    experiment = await _owned_file_info_experiment(payload.experiment_id, session, current_user.id)
+
     if file_path is None:
-        if payload.experiment_id is None:
+        if experiment is None:
             raise HTTPException(status_code=400, detail="Provide file_path or experiment_id")
         try:
             if payload.file_ids is not None:
@@ -2058,11 +2122,8 @@ async def get_file_info(
                 selected_files = list(
                     (
                         await session.execute(
-                            select(ExperimentFile)
-                            .join(Experiment, Experiment.id == ExperimentFile.experiment_id)
-                            .where(
-                                Experiment.user_id == current_user.id,
-                                ExperimentFile.experiment_id == payload.experiment_id,
+                            select(ExperimentFile).where(
+                                ExperimentFile.experiment_id == experiment.id,
                                 ExperimentFile.id.in_(payload.file_ids),
                             )
                         )
@@ -2078,7 +2139,7 @@ async def get_file_info(
                 loaded = await load_project_dataset(
                     session,
                     user_id=current_user.id,
-                    experiment_id=payload.experiment_id,
+                    experiment_id=experiment.id,
                     stage=stages.pop(),
                     file_ids=payload.file_ids,
                     asset_id=payload.asset_id,
@@ -2090,7 +2151,7 @@ async def get_file_info(
                 source_collection = sd.meta.get("source_collection")
             else:
                 sd, files, contents_title, contents_stage, source_collection = await _experiment_contents_as_sherpa(
-                    payload.experiment_id,
+                    experiment,
                     session,
                     current_user,
                     asset_id=payload.asset_id,
@@ -2102,7 +2163,7 @@ async def get_file_info(
                 source_file=selected_files[0] if len(selected_files) == 1 else None,
                 session=session,
             )
-            result = serialize_result(sd, owner_user_id=current_user.id)
+            result = serialize_result(sd, owner_user_id=current_user.id, project_id=experiment.project_id)
             if not isinstance(result, dict):
                 raise ValueError("dataset inspection did not produce a typed response")
             metadata = result.setdefault("metadata", {})
@@ -2121,13 +2182,10 @@ async def get_file_info(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    if payload.experiment_id is not None:
+    if experiment is not None:
         selected_file = await session.scalar(
-            select(ExperimentFile)
-            .join(Experiment, Experiment.id == ExperimentFile.experiment_id)
-            .where(
-                Experiment.user_id == current_user.id,
-                ExperimentFile.experiment_id == payload.experiment_id,
+            select(ExperimentFile).where(
+                ExperimentFile.experiment_id == experiment.id,
                 ExperimentFile.file_path == file_path,
             )
         )
@@ -2136,7 +2194,7 @@ async def get_file_info(
         stage_hint = Path(file_path).parts[0] if file_path else ""
         if stage_hint in ALLOWED_STAGES:
             contents_stage = stage_hint
-        exp_dir = experiment_dir(payload.experiment_id)
+        exp_dir = experiment_dir(experiment.id)
         full_path = (exp_dir / file_path).resolve()
         file_path = str(full_path.relative_to(settings.data_dir))
 
@@ -2158,7 +2216,9 @@ async def get_file_info(
             session=session,
         )
 
-        result = serialize_result(sd, owner_user_id=current_user.id)
+        result = serialize_result(
+            sd, owner_user_id=current_user.id, project_id=experiment.project_id if experiment is not None else None
+        )
         if not isinstance(result, dict):
             raise ValueError("dataset inspection did not produce a typed response")
 
@@ -2236,7 +2296,7 @@ def _registered_reference_dataset_options() -> list[dict[str, Any]]:
 
     from spectra_sherpa.app.lib.reference_artifacts import registered_reference_catalog
 
-    return registered_reference_catalog()
+    return registered_reference_catalog(site_profile=app_config.site_profile)
 
 
 def _builtin_dataset_options() -> list[dict[str, Any]]:
@@ -2255,7 +2315,9 @@ def _builtin_dataset_options() -> list[dict[str, Any]]:
             option["files"] = files
             option["file_count"] = len(files)
         available.append(option)
-    return available
+    from spectra_sherpa.app.lib.local_example_pack import prepared_examples
+
+    return [*available, *(row.catalog_card() for row in prepared_examples())]
 
 
 def _synthetic_dataset_options() -> list[dict[str, Any]]:

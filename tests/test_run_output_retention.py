@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pytest
 
+from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
 from spectra_sherpa.app.schemas.run_evidence import RunEvidence
 from spectra_sherpa.app.services import run_output_retention as retention
 from spectra_sherpa.app.services.serialization import serialize_result
@@ -242,7 +243,7 @@ def test_previews_and_nonfinite_values_are_not_called_exact():
 
 def test_quota_and_materialization_limits_fail_before_publication(monkeypatch):
     with pytest.raises(ValueError, match="materialization"):
-        retention.admit_retained_value(np.zeros(retention.MAX_OUTPUT_VALUES + 1))
+        retention.admit_retained_value(np.zeros(retention.settings.run_output_max_values + 1))
     monkeypatch.setattr(retention, "USER_BYTES_LIMIT", 10)
     with pytest.raises(ValueError, match="quota"):
         retention.retain_output(1, [1, 2])
@@ -378,6 +379,37 @@ def test_full_projection_retains_matrix_and_sample_labels():
     assert value["metadata"]["api_serialization"]["mode"] == "full"
 
 
+def test_retain_wide_scientific_matrix_exceeds_former_cell_and_byte_ceilings():
+    dataset = SherpaDataset(np.random.default_rng(17).normal(size=(640, 1600)))
+    evidence = RunEvidence.model_validate(retention.retain_run_outputs(1, {"source": dataset}, {}))
+    output = evidence.outputs["source"]["default"]
+    assert output.byte_count is not None and output.byte_count > 16 * 1024 * 1024
+    np.testing.assert_array_equal(retention.read_output(1, output)["data"], dataset.X)
+
+
+def test_configured_materialization_limit_is_shared_by_writer_and_dataset_projection(monkeypatch):
+    from dataclasses import replace
+
+    from spectra_sherpa.app.core import config
+
+    dataset = SherpaDataset(np.arange(800, dtype=float).reshape(40, 20))
+    small = replace(retention.settings, run_output_max_values=700)
+    monkeypatch.setattr(retention, "settings", small)
+    monkeypatch.setattr(config, "settings", small)
+    with pytest.raises(ValueError, match="materialization"):
+        serialize_result(dataset, retain_full=True)
+    too_large = RunEvidence.model_validate(retention.retain_run_outputs(1, {"source": dataset}, {}))
+    assert too_large.outputs["source"]["default"].state == "missing"
+
+    larger = replace(small, run_output_max_values=10_000)
+    monkeypatch.setattr(retention, "settings", larger)
+    monkeypatch.setattr(config, "settings", larger)
+    evidence = RunEvidence.model_validate(retention.retain_run_outputs(1, {"source": dataset}, {}))
+    output = evidence.outputs["source"]["default"]
+    assert output.state == "exact"
+    np.testing.assert_array_equal(retention.read_output(1, output)["data"], dataset.X)
+
+
 def test_nonfinite_dataset_wire_is_explicitly_reduced():
     dataset, _ = reference_matrix()
     dataset.X[0, 0] = np.nan
@@ -405,7 +437,18 @@ async def test_metadata_and_independent_retrieval_are_project_authorized(test_se
     project = Project(user_id=test_user.id, name="Retention")
     test_session.add(project)
     await test_session.flush()
-    evidence = retention.retain_run_outputs(test_user.id, {"center": {"default": [[1, 2], [3, 4]]}}, {})
+    from spectra_sherpa.app.lib.axes import SampleAxis
+    from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
+
+    frozen_input = SherpaDataset(
+        np.array([[1, 2], [3, 4]]),
+        sample_axis=SampleAxis(
+            sample_table={"specimen_id": ["corn-001", "corn-002"], "sample_id": ["mp5-001", "mp5-002"]}
+        ),
+    )
+    evidence = retention.retain_run_outputs(
+        test_user.id, {"center": {"default": [[1, 2], [3, 4]]}, "__application__": {"input": frozen_input}}, {}
+    )
     row = ExecutionRun(
         user_id=test_user.id,
         project_id=project.id,
@@ -426,6 +469,21 @@ async def test_metadata_and_independent_retrieval_are_project_authorized(test_se
         row.id, "center", "default", project_id=project.id, session=test_session, current_user=test_user
     )
     assert output["value"] == [[1, 2], [3, 4]]
+    identity = await get_retained_run_output(
+        row.id,
+        "__application__",
+        "input",
+        project_id=project.id,
+        projection="application_identity",
+        session=test_session,
+        current_user=test_user,
+    )
+    assert identity["application_identity"] == {
+        "n_samples": 2,
+        "specimen_ids": ["corn-001", "corn-002"],
+        "sample_ids": ["mp5-001", "mp5-002"],
+    }
+
     with pytest.raises(HTTPException) as denied:
         await get_retained_run_output(
             row.id, "center", "default", project_id=project.id + 1, session=test_session, current_user=test_user
@@ -461,6 +519,73 @@ async def test_metadata_and_independent_retrieval_are_project_authorized(test_se
 
 
 @pytest.mark.asyncio
+async def test_inspect_serializes_retained_evaluation_and_application_lineage(
+    auth_client, test_session, test_user, monkeypatch
+):
+    from spectra_sherpa.app.models.execution_run import ExecutionRun
+    from spectra_sherpa.app.models.model_artifact import ModelArtifact
+    from spectra_sherpa.app.models.project import Project
+    from spectra_sherpa.app.services import run_lineage
+
+    project = Project(user_id=test_user.id, name="Corn lineage")
+    test_session.add(project)
+    await test_session.flush()
+    run_fields = {
+        "user_id": test_user.id,
+        "project_id": project.id,
+        "status": "completed",
+        "executed_at": datetime.now(timezone.utc),
+        "params_snapshot": {},
+        "results_summary": {},
+    }
+    development = ExecutionRun(name="Development", run_kind="training", **run_fields)
+    evaluation = ExecutionRun(name="Held-out", run_kind="training", **run_fields)
+    test_session.add_all([development, evaluation])
+    await test_session.flush()
+    artifact = ModelArtifact(
+        artifact_uid="corn-m5-model",
+        user_id=test_user.id,
+        project_id=project.id,
+        source_run_id=evaluation.id,
+        node_id="fit",
+        model_type="pls",
+        name="Corn M5 model",
+        artifact_dir="corn-m5-model",
+        integrity_hash="a" * 64,
+        n_features=2,
+    )
+    application = ExecutionRun(
+        name="MP5 predictions",
+        run_kind="batch_inference",
+        succeeded_artifact_uids=[artifact.artifact_uid],
+        **run_fields,
+    )
+    test_session.add_all([artifact, application])
+    await test_session.commit()
+
+    async def hosted_links(_session, actor_id, project_id, run_ids):
+        assert (actor_id, project_id) == (test_user.id, project.id)
+        if evaluation.id in run_ids:
+            return [(development.id, evaluation.id)]
+        return []
+
+    monkeypatch.setattr(run_lineage, "_hosted_links", hosted_links)
+    for run, expected in (
+        (evaluation, {"development_run_id": development.id, "is_held_out_evaluation": True}),
+        (application, {"application_of_run_id": evaluation.id}),
+    ):
+        response = await auth_client.get(f"/api/v1/runs/{run.id}/evidence", params={"project_id": project.id})
+        assert response.status_code == 200, response.text
+        assert response.json()["lineage"] == {
+            "development_run_id": None,
+            "held_out_run_ids": [],
+            "application_of_run_id": None,
+            "is_held_out_evaluation": False,
+            **expected,
+        }
+
+
+@pytest.mark.asyncio
 async def test_historical_results_are_explicitly_unverified(test_session, test_user):
     from spectra_sherpa.app.api.v1.routes.runs import inspect_run_evidence
     from spectra_sherpa.app.models.execution_run import ExecutionRun
@@ -477,6 +602,7 @@ async def test_historical_results_are_explicitly_unverified(test_session, test_u
     test_session.add(row)
     await test_session.commit()
     metadata = await inspect_run_evidence(row.id, project_id=None, session=test_session, current_user=test_user)
+    assert metadata["lineage"] is None
     assert metadata["evidence"]["qualification"] == "unverified"
     assert metadata["evidence"]["outputs"]["pca"]["scores"]["state"] == "unverified"
 
@@ -621,7 +747,8 @@ def test_typed_outlier_evaluation_is_retained_and_nonfinite_is_reduced(nonfinite
     assert restored == expected
 
 
-def test_ascii_artifact_is_charged_by_encoded_size_not_six_times_its_length():
+def test_ascii_artifact_is_charged_by_encoded_size_not_six_times_its_length(monkeypatch):
+    monkeypatch.setattr(retention, "OUTPUT_BYTES_LIMIT", 16 * 1024 * 1024)
     text = "sample,value\n" + "sample,1.23456789\n" * 200_000
     assert len(text) * 6 > retention.OUTPUT_BYTES_LIMIT
     evidence = retention.retain_output(1, {"csv": text})
@@ -734,5 +861,5 @@ def test_account_capacity_can_increase_without_relaxing_output_budgets(monkeypat
     assert retention.retained_results_usage(1)["usedBytes"] == existing_usage + saved.byte_count
     with pytest.raises(ValueError, match="user quota"):
         retention.retain_output(2, {"value": 42})
-    assert retention.OUTPUT_BYTES_LIMIT == 16 * mib
-    assert retention.RUN_BYTES_LIMIT == 64 * mib
+    assert retention.OUTPUT_BYTES_LIMIT == 32 * mib
+    assert retention.RUN_BYTES_LIMIT == 96 * mib

@@ -16,20 +16,43 @@ import shutil
 import tempfile
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any
 
 from spectra_sherpa.app.core.config import settings
 from spectra_sherpa.app.schemas.run_evidence import OutputEvidence, RunEvidence
+from spectra_sherpa.core.scientific_output_limits import RETAINED_OUTPUT_MAX_BYTES
 
 logger = logging.getLogger(__name__)
 
 FORMAT_VERSION = 1
-FORMAT_OUTPUT_BYTES_LIMIT = 16 * 1024 * 1024
+FORMAT_OUTPUT_BYTES_LIMIT = RETAINED_OUTPUT_MAX_BYTES
 OUTPUT_BYTES_LIMIT = settings.run_output_max_bytes
 RUN_BYTES_LIMIT = settings.run_output_run_max_bytes
 USER_BYTES_LIMIT = settings.run_output_user_max_bytes
-MAX_OUTPUT_VALUES = 1_000_000
+_read_budget: ContextVar[list[int] | None] = ContextVar("retained_read_budget", default=None)
+
+
+@contextmanager
+def retained_read_budget(max_bytes: int):
+    """Bound aggregate file I/O for one inspection, including repeated reads.
+
+    A mutable counter follows copied async/thread contexts. Ordinary Workbench
+    reads retain their existing limits when no inspection budget is installed.
+    """
+    if type(max_bytes) is not int or max_bytes < 1 or _read_budget.get() is not None:
+        raise ValueError("Invalid or nested retained read budget")
+    remaining = [max_bytes]
+    token = _read_budget.set(remaining)
+    try:
+        yield
+        if remaining[0] < 0:
+            raise ValueError("Retained inspection read budget exceeded")
+    finally:
+        _read_budget.reset(token)
+
+
 INLINE_BUDGET_BYTES = 2 * 1024 * 1024
 DETAIL_METADATA_BUDGET_BYTES = 512 * 1024
 TRUNCATION_FLAGS = {
@@ -50,7 +73,7 @@ def admit_retained_value(value: Any) -> None:
     """Apply configured storage limits to the shared materialization guard."""
     from spectra_sherpa.app.services.dag.serialize import admit_retained_value as admit
 
-    admit(value, max_values=MAX_OUTPUT_VALUES, max_bytes=OUTPUT_BYTES_LIMIT)
+    admit(value, max_values=settings.run_output_max_values, max_bytes=OUTPUT_BYTES_LIMIT)
 
 
 @contextmanager
@@ -331,7 +354,8 @@ def retain_run_outputs(
     ).model_dump()
 
 
-def read_output(user_id: int, evidence: OutputEvidence) -> Any:
+def read_output_bytes(user_id: int, evidence: OutputEvidence) -> bytes:
+    """Read the original verified envelope for lossless retained transport."""
     if evidence.storage != "file" or evidence.sha256 is None:
         raise FileNotFoundError(evidence.reason or "This historical output was not retained.")
     path = _user_directory(user_id) / f"{evidence.sha256}.json"
@@ -339,7 +363,19 @@ def read_output(user_id: int, evidence: OutputEvidence) -> Any:
         raise ValueError("Invalid retained output storage")
     if path.stat().st_size > FORMAT_OUTPUT_BYTES_LIMIT:
         raise ValueError("Retained output exceeds the supported byte limit")
-    payload = path.read_bytes()
+    budget = _read_budget.get()
+    if budget is None:
+        payload = path.read_bytes()
+    else:
+        # Validate the recorded size before allocating, then read at most one
+        # byte beyond it to detect growth between stat and read.
+        size = path.stat().st_size
+        if size != evidence.byte_count or size + 1 > budget[0]:
+            budget[0] = -1
+            raise ValueError("Retained inspection read budget or size mismatch")
+        budget[0] -= size + 1
+        with path.open("rb") as stream:
+            payload = stream.read(size + 1)
     if len(payload) != evidence.byte_count or hashlib.sha256(payload).hexdigest() != evidence.sha256:
         raise ValueError("Retained output checksum mismatch")
     envelope = json.loads(payload)
@@ -347,7 +383,11 @@ def read_output(user_id: int, evidence: OutputEvidence) -> Any:
         raise ValueError("Unsupported retained output format")
     if "value" not in envelope:
         raise ValueError("Retained output has no value")
-    return envelope["value"]
+    return payload
+
+
+def read_output(user_id: int, evidence: OutputEvidence) -> Any:
+    return json.loads(read_output_bytes(user_id, evidence))["value"]
 
 
 def prune_unreferenced_outputs(user_id: int, retained_digests: set[str], *, grace_seconds: int = 86400) -> int:

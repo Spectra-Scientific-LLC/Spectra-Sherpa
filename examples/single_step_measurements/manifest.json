@@ -1,0 +1,20 @@
+{
+  "fixture": "single-step-measurements/1",
+  "seed": 705,
+  "data_license": "CC0-1.0",
+  "purpose": "Artificial software import and validation fixture; not measured or simulated fab data",
+  "limitations": [
+    "Algebraic signals have no validated optical relationship to layer thickness",
+    "The response is an artificial numeric label with declared example units",
+    "No reference-method uncertainty, gauge R&R or operational fitness is established",
+    "One-wafer data cannot establish unseen-wafer performance"
+  ],
+  "files_sha256": {
+    "multi-wafer-measurements.csv": "0c6ac8ef9fce6338eef159b01afdd9161936f1a210cd1f8e4b24fa006993a3dd",
+    "multi-wafer-references.csv": "79287e81d67b8f7b22643b51a82523ea259cd679db8fca8b3884f044d3fcacd6",
+    "multi-wafer-spectra.json": "d7b0dd4e0a98ff36a15e508f30042c8bcc67d4558fb9ea57f3e0121a6581694f",
+    "one-wafer-measurements.csv": "c327799292b6814d72dd74b50c9da17e6221371d4c514f4c9d0e11783acec64e",
+    "one-wafer-references.csv": "a75be31095a61129b793dc2bd026928ea87c0a3021d1ea001086d6975b2e75df",
+    "one-wafer-spectra.json": "0b3d5dc2e531a21d4cb46163078cd32aa2b42349f3135b838b1031250ffcf88f"
+  }
+}

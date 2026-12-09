@@ -250,12 +250,15 @@ export const useProjectStore = defineStore("project", () => {
 
   // ── CRUD ───────────────────────────────────────────────────────
 
-  async function fetchProjects(): Promise<void> {
+  async function fetchProjects(includeTargetProgress = false): Promise<void> {
     const request = projectListRead.begin();
     beginLoading(request);
     error.value = null;
     try {
-      const { data } = await api.get<components["schemas"]["ProjectSummary"][]>("/projects", { signal: request.signal });
+      const { data } = await api.get<components["schemas"]["ProjectSummary"][]>("/projects", {
+        signal: request.signal,
+        params: includeTargetProgress ? { include_target_progress: true } : undefined,
+      });
       if (!request.isCurrent()) return;
       projects.value = data.map(projectSummary);
     } catch (e) {
@@ -671,14 +674,17 @@ export const useProjectStore = defineStore("project", () => {
 
   // ── Export / Import ───────────────────────────────────────────
 
-  async function exportProject(id: number): Promise<void> {
+  async function exportProject(id: number, retainedRunIds: readonly number[] = []): Promise<void> {
     if (exportingProjectIds.value.includes(id)) return;
     const request = captureMutationScope();
     error.value = null;
     lastExportOmittedModels.value = 0;
     exportingProjectIds.value = [...exportingProjectIds.value, id];
     try {
+      const params = new URLSearchParams();
+      for (const runId of retainedRunIds) params.append("retained_run_ids", String(runId));
       const response = await api.get(`/projects/${id}/export/sherpa`, {
+        params,
         responseType: "blob",
         signal: request.signal,
       });

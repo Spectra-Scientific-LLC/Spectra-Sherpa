@@ -1,12 +1,12 @@
 <template>
   <section class="models-content">
-    <WorkspaceHeader title="Runs" :actions="headerActionItems">
-      <span v-show="activeTab === TAB_INSPECT" ref="inspectActionsTarget" />
-      <Button
-        :label="activeTab === TAB_MODELS ? 'Copy model metadata' : 'Export'" :icon="activeTab === TAB_MODELS ? 'pi pi-copy' : 'pi pi-download'" class="p-button-text p-button-sm"
-        :title="activeTab === TAB_MODELS ? selectedModel ? 'Copy metadata as text; use Project export to transfer the fitted model.' : 'Select a model to copy its metadata.' : undefined"
-        :disabled="!canExportActiveTab" @click="exportActiveTab" />
-    </WorkspaceHeader>
+    <WorkspacePageHeader
+      :title="inspectedHeader?.title || compareTitle || (activeTab === TAB_MODELS ? 'Models' : activeTab === TAB_BATCH ? 'Batch' : 'Runs')" :role="inspectedHeader?.role" :identity="inspectedHeader?.identity || runsIdentity || modelsIdentity || (activeTab === TAB_BATCH ? batchTab?.summary : undefined)"
+      :actions="headerActionItems" :primary="runsPrimary">
+      <template v-if="activeTab === TAB_INSPECT" #primary>
+        <div ref="inspectPrimaryActionsTarget" />
+      </template>
+    </WorkspacePageHeader>
 
     <WorkspaceState v-if="!projectStore.currentProjectId" kind="empty" variant="page" message="No project selected.">
       <Button
@@ -19,24 +19,15 @@
     </WorkspaceState>
 
     <template v-else>
-      <WorkspaceContext label="Runs context">
+      <WorkspaceContext v-if="activeTab !== TAB_INSPECT && activeTab !== TAB_RUN_HISTORY && activeTab !== TAB_MODELS && activeTab !== TAB_BATCH && !(activeTab === TAB_COMPARE && runsStore.comparison)" label="Runs context">
         <WorkspaceContextItem :label="activeSubtabLabel" :value="activeSubtabValue">{{ activeSubtabDetail }}</WorkspaceContextItem>
-        <WorkspaceContextItem
-          v-if="inspectedIdentity"
-          label="Run identity"
-          :value="`Workflow SHA ${inspectedIdentity.workflowSha?.slice(0, 12) || 'Not recorded'}`"
-          :detail="`Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}`"
-          :aria-label="`Run #${inspectedIdentity.runId}; Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}; Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`"
-        >
-          <span class="run-identity-build">
-            <span :title="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`" :aria-label="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`">Build SHA {{ inspectedIdentity.buildSha?.slice(0, 12) || 'Not recorded' }}</span>
-            <Button
-              icon="pi pi-copy" class="p-button-text p-button-sm" title="Copy run identity"
-              :aria-label="`Copy run identity for Run #${inspectedIdentity.runId}`"
-              :disabled="!inspectedIdentity.workflowSha && !inspectedIdentity.buildSha" @click="copyRunIdentity" />
-          </span>
-        </WorkspaceContextItem>
       </WorkspaceContext>
+      <label class="runs-section-picker">
+        Runs section
+        <select v-model="activeTabId">
+          <option v-for="id in MODEL_SUBSCOPES" :key="id" :value="id">{{ MODEL_SUBSCOPE_TITLES[id] }}</option>
+        </select>
+      </label>
       <WorkspaceTabs v-model="activeTabId" :tab-ids="MODEL_SUBSCOPES">
         <TabPanel header="History">
           <WorkspaceState v-if="runsStore.loadError" kind="error" :message="runsStore.loadError">
@@ -60,7 +51,7 @@
           <div v-else class="run-history-panel">
             <div class="run-history-toolbar">
               <div class="run-kind-filter">
-                <label for="run-kind-filter">Kind</label>
+                <label for="run-kind-filter">Role</label>
                 <Dropdown
                   id="run-kind-filter"
                   v-model="runKindFilter"
@@ -70,16 +61,17 @@
                   class="run-kind-dropdown"
                 />
               </div>
-              <span class="run-history-count">
+              <span v-if="filteredRuns.length !== runsStore.total" class="run-history-count">
                 {{ filteredRuns.length }} of {{ runsStore.total }} runs
               </span>
               <Button v-if="usedModelFilter" :label="`Using ${usedModelFilter}`" icon="pi pi-times" class="p-button-text" @click="clearModelFilter" />
               <Button
-                :label="`Compare (${runsStore.selectedCount})`"
-                icon="pi pi-chart-bar"
-                :disabled="runsStore.selectedCount < 2 || runsStore.selectedCount > 10"
-                :loading="runsStore.comparisonLoading"
-                @click="handleCompareRuns"
+                v-if="runsStore.selectedCount"
+                label="Download project with runs"
+                icon="pi pi-download"
+                class="p-button-text p-button-sm"
+                :loading="projectStore.exportingProjectIds.includes(projectStore.currentProjectId)"
+                @click="downloadProjectWithRuns"
               />
             </div>
 
@@ -109,8 +101,7 @@
               <Column field="name" header="Name" sortable style="min-width: 220px">
                 <template #body="{ data }">
                   <div class="run-name-cell">
-                    <Button :label="data.display_name || data.name" class="p-button-link p-button-sm" @click="inspectRun(data.id)" />
-                    <small>Run #{{ data.id }}</small>
+                    <Button :label="runIdentityLabel(data)" class="p-button-link p-button-sm" @click="inspectRun(data.id)" />
                     <RetainedRunMapLink :run-id="data.id" :project-id="projectStore.currentProjectId" />
                   </div>
                 </template>
@@ -126,7 +117,7 @@
                 </template>
               </Column>
 
-              <Column field="run_kind" header="Kind" sortable style="width: 140px">
+              <Column field="run_kind" header="Role" sortable style="width: 140px">
                 <template #body="{ data }">
                   <Tag
                     :value="formatRunKind(data.run_kind)"
@@ -174,11 +165,9 @@
 
               <Column style="width: 60px">
                 <template #body="{ data }">
-                  <Button
-                    icon="pi pi-trash"
-                    class="p-button-text p-button-sm p-button-danger"
-                    title="Delete run"
-                    @click="confirmDelete(data)"
+                  <RowActions
+                    :subject="runIdentityLabel(data)"
+                    :actions="[{ label: 'Delete run', icon: 'pi pi-trash', danger: true, command: () => confirmDelete(data) }]"
                   />
                 </template>
               </Column>
@@ -187,7 +176,25 @@
         </TabPanel>
 
         <TabPanel header="Inspect">
-          <RunDetailContent v-if="activeTab === TAB_INSPECT && route.params?.runId" ref="inspectContent" :actions-target="inspectActionsTarget" @renamed="refreshRuns" />
+          <RunDetailContent v-if="activeTab === TAB_INSPECT && route.params?.runId" ref="inspectContent" actions-in-menu :primary-actions-target="inspectPrimaryActionsTarget" @renamed="refreshRuns">
+            <template #provenance>
+            <WorkspaceContextItem
+              v-if="inspectedIdentity"
+              label="Run identity"
+              :value="`Workflow SHA ${inspectedIdentity.workflowSha?.slice(0, 12) || 'Not recorded'}`"
+              :detail="`Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}`"
+              :aria-label="`Run #${inspectedIdentity.runId}; Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}; Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`"
+            >
+              <span class="run-identity-build">
+                <span :title="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`" :aria-label="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`">Build SHA {{ inspectedIdentity.buildSha?.slice(0, 12) || 'Not recorded' }}</span>
+                <Button
+                  icon="pi pi-copy" class="p-button-text p-button-sm" title="Copy run identity"
+                  :aria-label="`Copy run identity for Run #${inspectedIdentity.runId}`"
+                  :disabled="!inspectedIdentity.workflowSha && !inspectedIdentity.buildSha" @click="copyRunIdentity" />
+              </span>
+            </WorkspaceContextItem>
+            </template>
+          </RunDetailContent>
           <WorkspaceState v-else-if="latestInspectionLoading" kind="loading" variant="page" message="Opening the latest run…" />
           <WorkspaceState v-else :kind="latestInspectionError ? 'error' : 'empty'" variant="page" :message="latestInspectionError || 'Choose a run in History.'">
             <Button label="Open History" icon="pi pi-arrow-left" class="p-button-text" @click="activeTabId = 'run_history'" />
@@ -203,6 +210,7 @@
             :diff="runsStore.comparison.diff"
             :rankable-metrics="runsStore.comparison.rankable_metric_keys"
             :scientific-comparison="runsStore.comparison.scientific_comparison"
+            :show-toolbar="false"
             @back="activeTab = TAB_RUN_HISTORY"
           />
           <WorkspaceState v-else kind="empty" variant="page" message="Select 2–10 runs in History to compare.">
@@ -235,6 +243,7 @@
             />
           </div>
 
+          <div class="models-board">
           <div v-if="filteredModels.length" class="object-list">
             <div
               v-for="model in filteredModels"
@@ -283,6 +292,7 @@
                 </div>
               </div>
               <div class="detail-actions">
+                <ContextualActions v-if="activeTab === TAB_MODELS && selectedModelActionContext" :context="selectedModelActionContext" />
                 <Button
                   v-if="!isDemoMode || privatePredictionAllowed"
                   :label="selectedModel.is_deploy_ready ? 'Withdraw deploy-ready' : isLocalApplication ? 'Make Application' : 'Review for promotion'"
@@ -290,13 +300,6 @@
                   class="p-button-sm p-button-text"
                   :disabled="makingApplication"
                   @click="toggleSelectedDeployReady"
-                />
-                <Button
-                  v-if="selectedModel.is_deploy_ready && selectedModel.workflow_version_id"
-                  label="Open Deploy"
-                  icon="pi pi-external-link"
-                  class="p-button-sm p-button-text"
-                  @click="openSelectedModelDeploy"
                 />
               </div>
             </header>
@@ -402,6 +405,7 @@
             />
             <MethodHelp v-else topic="qualification" label="Model qualification" />
           </section>
+          </div>
           </Panel>
           <Panel header="Saved Models" toggleable collapsed class="model-section">
             <SavedModelProjectTable
@@ -421,6 +425,7 @@
 
         <TabPanel header="Batch">
           <BatchRunTab
+            ref="batchTab"
             :artifacts="models"
             @completed="handleBatchCompleted"
           />
@@ -535,7 +540,11 @@ import { useToast } from "primevue/usetoast";
 import api from "@/api/client";
 import LabelChips from "@/components/LabelChips.vue";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
-import WorkspaceHeader from "@/components/workspace/WorkspaceHeader.vue";
+import ContextualActions from "@/components/ContextualActions.vue";
+import type { HostActionContext } from "@/extension-contract/v1";
+import WorkspacePageHeader, { type PagePrimaryAction } from "@/components/workspace/WorkspacePageHeader.vue";
+import RowActions from "@/components/RowActions.vue";
+import { runIdentityLabel } from "@/utils/runIdentityLabel";
 import { focusSection } from "@/lib/sherpaAttention";
 import { useAdvisorStore } from "@/stores/advisor";
 import { useProjectStore } from "@/stores/project";
@@ -609,7 +618,7 @@ watch(
   },
   { immediate: true },
 );
-const inspectActionsTarget = ref<HTMLElement | null>(null);
+const inspectPrimaryActionsTarget = ref<HTMLElement | null>(null);
 const inspectContent = ref<InstanceType<typeof RunDetailContent> | null>(null);
 const inspectedIdentity = computed(() => {
   const identity = inspectContent.value?.retainedIdentity;
@@ -619,6 +628,40 @@ const inspectedIdentity = computed(() => {
     && (route.query.project == null || Number(route.query.project) === projectStore.currentProjectId)
     ? identity : null;
 });
+// History's one decision is comparing the runs ticked below.
+const batchTab = ref<InstanceType<typeof BatchRunTab> | null>(null);
+const runsPrimary = computed<PagePrimaryAction | null>(() => activeTab.value === TAB_BATCH ? batchTab.value?.primary ?? null
+  : activeTab.value === TAB_MODELS ? modelsPrimary.value : activeTab.value !== TAB_RUN_HISTORY ? null : {
+  label: runsStore.selectedCount >= 2 ? `Compare ${runsStore.selectedCount} runs` : "Compare runs",
+  icon: "pi pi-chart-bar",
+  title: runsStore.selectedCount > 10 ? "Choose at most 10 runs." : runsStore.selectedCount < 2 ? "Tick 2 to 10 runs to compare." : undefined,
+  disabled: runsStore.selectedCount < 2 || runsStore.selectedCount > 10,
+  loading: runsStore.comparisonLoading,
+  run: () => handleCompareRuns(),
+});
+// Models' one decision is applying the chosen application model in Deploy.
+const modelsPrimary = computed<PagePrimaryAction | null>(() => {
+  const model = selectedModel.value;
+  if (!model?.is_deploy_ready || !model.workflow_version_id) return null;
+  return { label: "Apply model", icon: "pi pi-send", title: "Open this application model in Deploy.", run: () => openSelectedModelDeploy() };
+});
+const modelsIdentity = computed(() => {
+  if (activeTab.value !== TAB_MODELS || !models.value.length) return undefined;
+  const ready = models.value.filter(model => model.is_deploy_ready).length;
+  return [`${models.value.length} saved`, ready ? `${ready} application${ready === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
+});
+// Compare names what is compared: the shared response and how many runs.
+const compareTitle = computed(() => {
+  const comparison = activeTab.value === TAB_COMPARE ? runsStore.comparison : null;
+  if (!comparison?.runs.length) return undefined;
+  const items = (comparison.scientific_comparison as { items?: Array<{ population?: { response?: string | null } }> } | null)?.items ?? [];
+  const responses = [...new Set(items.map(item => item.population?.response).filter((value): value is string => Boolean(value)))];
+  return [responses.length === 1 ? responses[0] : null, `${comparison.runs.length} runs`].filter(Boolean).join(" · ");
+});
+const runsIdentity = computed(() => activeTab.value !== TAB_RUN_HISTORY || !runsStore.total ? undefined
+  : [`${runsStore.total} run${runsStore.total === 1 ? "" : "s"}`,
+    models.value.length ? `${models.value.length} model${models.value.length === 1 ? "" : "s"}` : null].filter(Boolean).join(" · "));
+const inspectedHeader = computed(() => activeTab.value === TAB_INSPECT && inspectedIdentity.value ? inspectContent.value?.retainedHeader : undefined);
 async function copyRunIdentity() {
   const identity = inspectedIdentity.value;
   if (!identity || (!identity.workflowSha && !identity.buildSha)) return;
@@ -635,6 +678,8 @@ async function copyRunIdentity() {
 }
 const headerActionItems = computed(() => [
   ...(activeTab.value === TAB_INSPECT ? inspectContent.value?.headerActions || [] : []),
+  ...(activeTab.value === TAB_COMPARE && runsStore.comparison
+    ? [{ label: "Change runs", icon: "pi pi-arrow-left", command: () => { activeTab.value = TAB_RUN_HISTORY; } }] : []),
   {
     label: activeTab.value === TAB_MODELS ? "Copy model metadata" : "Export",
     icon: activeTab.value === TAB_MODELS ? "pi pi-copy" : "pi pi-download",
@@ -646,6 +691,12 @@ const headerActionItems = computed(() => [
 const models = ref<ModelSummary[]>([]);
 const modelOverviewRevision = ref(0);
 const selectedModel = ref<ModelSummary | null>(null);
+const selectedModelActionContext = computed<HostActionContext | null>(() => {
+  const model = selectedModel.value;
+  const projectId = projectStore.currentProjectId;
+  if (!model?.source_run_id || projectId == null) return null;
+  return { surface: "model", projectId, runId: model.source_run_id, artifactUid: model.artifact_uid };
+});
 const localModelsCollapsed = ref(false);
 const selectedReferenceEvidence = ref<ReferenceValueEvidence | null>(null);
 const selectedReferenceFitRows = ref<number | null>(null);
@@ -734,26 +785,33 @@ function openSelectedModelWorkflow() {
   } });
 }
 async function openSelectedModelDeploy(): Promise<void> {
-  if (!selectedModel.value) return;
+  // Capture what was chosen; a project, session or selection change while waiting cancels the hand-off.
+  const model = selectedModel.value;
+  const projectId = projectStore.currentProjectId;
+  const actor = authStore.user?.id;
+  const revision = authStore.sessionRevision;
+  if (!model?.is_deploy_ready || !model.workflow_version_id || projectId == null) return;
   let applicationHandle: string | undefined;
   if (!isHostedPro.value) {
     try {
       const { data } = await api.get<Array<{ handle?: string; model_artifact_uid?: string }>>(
         "/deploy/applications",
-        { params: { project_id: projectStore.currentProjectId } },
+        { params: { project_id: projectId } },
       );
-      applicationHandle = data.find((item) => item.model_artifact_uid === selectedModel.value?.artifact_uid)?.handle;
+      applicationHandle = data.find((item) => item.model_artifact_uid === model.artifact_uid)?.handle;
     } catch {
       // Older Workbenches do not expose the release registry; Deploy resolves
       // the legacy artifact query during the rolling-upgrade window.
     }
   }
+  if (selectedModel.value?.artifact_uid !== model.artifact_uid || projectStore.currentProjectId !== projectId
+    || authStore.user?.id !== actor || authStore.sessionRevision !== revision) return;
   await router.push({
     path: "/deploy",
     query: {
-      artifact: selectedModel.value.artifact_uid,
+      artifact: model.artifact_uid,
       ...(applicationHandle ? { application: applicationHandle } : {}),
-      project: projectStore.currentProjectId,
+      project: projectId,
     },
   });
 }
@@ -848,13 +906,20 @@ function runSelectionAccessibility(options: { parent?: { props?: { value?: RunLi
 
 const selectedRows = computed({
   get: () => runsStore.runs.filter((run) => runsStore.selectedRunIds.has(run.id)),
+  // Ticks on this page replace only this page's choices; runs ticked on other pages stay selected.
   set: (rows: RunListItem[]) => {
-    runsStore.selectedRunIds = new Set(rows.map((run) => run.id));
+    const visible = new Set(runsStore.runs.map((run) => run.id));
+    runsStore.selectedRunIds = new Set([
+      ...[...runsStore.selectedRunIds].filter((id) => !visible.has(id)),
+      ...rows.map((run) => run.id),
+    ]);
   },
 });
 
 const canSaveRun = computed(
-  () => workflowStore.workflowId != null && workflowStore.lastExecutionResults != null && workflowStore.restoredRunId != null && !workflowStore.isExecuting && !workflowStore.isWorkflowStale,
+  () => workflowStore.workflowId != null && workflowStore.lastExecutionResults != null &&
+    workflowStore.restoredRunId != null && !workflowStore.isExecuting &&
+    !workflowStore.isWorkflowStale && !workflowStore.restoredDefinitionUnverified,
 );
 
 const selectedArtifactUidList = computed(() => [...selectedArtifactUids.value]);
@@ -868,7 +933,7 @@ const applicationActions = useScopedRequest(
 
 const runKindOptions = [
   { label: "All", value: "all" },
-  { label: "Training", value: "training" },
+  { label: "Development", value: "training" },
   { label: "Batch inference", value: "batch_inference" },
   { label: "Data", value: "data" },
   { label: "Other", value: "other" },
@@ -964,7 +1029,10 @@ const latestInspectionScope = useScopedRequest(
   () => [authStore.user?.id, authStore.sessionRevision, projectStore.currentProjectId, activeTab.value, route.fullPath],
   () => { latestInspectionLoading.value = false; latestInspectionError.value = null; },
 );
-async function openLatestInspection(query: typeof route.query = { ...route.query, tab: "inspect" }): Promise<void> {
+async function openLatestInspection(
+  query: typeof route.query = { ...route.query, tab: "inspect" },
+  replace = false,
+): Promise<void> {
   const projectId = projectStore.currentProjectId;
   if (projectId == null || route.params?.runId || inspectedRunId.value) return;
   const request = latestInspectionScope.begin();
@@ -977,8 +1045,10 @@ async function openLatestInspection(query: typeof route.query = { ...route.query
     });
     if (!request.isCurrent()) return;
     const id = data.runs[0]?.id;
+    if (id == null && replace) return;
     if (id != null) inspectedRunId.value = String(id);
-    await router.push({ path: id == null ? "/runs" : `/runs/${id}`, query });
+    const destination = { path: id == null ? "/runs" : `/runs/${id}`, query };
+    await (replace ? router.replace(destination) : router.push(destination));
   } catch {
     if (request.isCurrent()) latestInspectionError.value = "The latest run could not be loaded. Open History to retry.";
   } finally {
@@ -996,11 +1066,12 @@ async function applyArtifactDeepLink(): Promise<void> {
   await selectOverviewModel(uid);
 }
 
-function clearRouteQueryParam(name: string): void {
-  if (!(name in route.query)) return;
-  const query = { ...route.query };
-  delete query[name];
-  void router.replace({ query });
+
+/** The Runs tab an address names; v0.7.0 links called it `section`. */
+function runsTabQuery(): string | undefined {
+  const value = route.query.tab ?? route.query.section;
+  const tab = typeof value === "string" ? value : undefined;
+  return tab === "history" ? "run_history" : tab;
 }
 
 function applyRunDeepLink(): void {
@@ -1009,14 +1080,23 @@ function applyRunDeepLink(): void {
     activeTab.value = TAB_INSPECT;
     return;
   }
-  const linkedTab = MODEL_SUBSCOPES.indexOf(route.query.tab as typeof MODEL_SUBSCOPES[number]);
+  const linkedTab = MODEL_SUBSCOPES.indexOf(runsTabQuery() as typeof MODEL_SUBSCOPES[number]);
   if (linkedTab >= 0) activeTab.value = linkedTab;
   // Back from a run lands on a run-free address, which cannot show Inspect
   // content. Return to the workspace tab instead of an empty Inspect page.
   else if (activeTab.value === TAB_INSPECT) restoreActiveRunsTab();
   const target = route.query.run;
   const raw = typeof target === "string" && target.length > 0 ? Number.parseInt(target, 10) : NaN;
-  if (!Number.isFinite(raw)) return;
+  if (!Number.isFinite(raw)) {
+    if (linkedTab === TAB_INSPECT && projectContextReady && !restoringRunList) {
+      if (inspectedRunId.value) {
+        void router.replace({ path: `/runs/${inspectedRunId.value}`, query: route.query });
+      } else {
+        void openLatestInspection(route.query, true);
+      }
+    }
+    return;
+  }
   activeTab.value = TAB_RUN_HISTORY;
   runKindFilter.value = "all";
   void inspectRun(raw);
@@ -1034,11 +1114,12 @@ onMounted(async () => {
   }
   projectContextReady = true;
   restoreActiveRunsTab();
-  if (route.query.tab === "models" || route.query.tab === "artifacts") activeTab.value = TAB_MODELS;
-  if (route.query.tab === "compare") activeTab.value = TAB_COMPARE;
-  if (route.query.tab === "batch") activeTab.value = TAB_BATCH;
-  if (route.query.tab === "run_history") activeTab.value = TAB_RUN_HISTORY;
-  const kind = String(route.query.kind || "all");
+  if (runsTabQuery() === "models" || runsTabQuery() === "artifacts") activeTab.value = TAB_MODELS;
+  if (runsTabQuery() === "compare") activeTab.value = TAB_COMPARE;
+  if (runsTabQuery() === "batch") activeTab.value = TAB_BATCH;
+  if (runsTabQuery() === "run_history") activeTab.value = TAB_RUN_HISTORY;
+  // Earlier links named the development role directly.
+  const kind = route.query.kind === "development" ? "training" : String(route.query.kind || "all");
   if (runKindOptions.some(option => option.value === kind)) runKindFilter.value = kind;
   const offset = Number(route.query.offset);
   if (Number.isSafeInteger(offset) && offset >= 0) runOffset.value = offset;
@@ -1052,12 +1133,11 @@ onMounted(async () => {
   restoringRunList = false;
   applyArtifactDeepLink();
   applyRunDeepLink();
-  if (activeTab.value === TAB_INSPECT && !inspectedRunId.value && !route.query.run) void openLatestInspection();
   void syncAdvisorForModelsTab();
 });
 
 watch(
-  () => [route.query.artifact, route.query.run, route.query.tab, route.params?.runId] as const,
+  () => [route.query.artifact, route.query.run, runsTabQuery(), route.params?.runId] as const,
   () => {
     applyArtifactDeepLink();
     applyRunDeepLink();
@@ -1068,6 +1148,9 @@ watch(
   () => projectStore.currentProjectId,
   async (projectId, previousProjectId) => {
     ++overviewSelectionRequest;
+    // A delete confirmation belongs to the project it was opened in.
+    showDeleteDialog.value = false;
+    deleteTarget.value = null;
     inspectedRunId.value = null;
     selectedModel.value = null;
     models.value = [];
@@ -1381,12 +1464,23 @@ function collectModelIds(value: unknown, ids: Set<string>): void {
   }
 }
 
+async function downloadProjectWithRuns(): Promise<void> {
+  const projectId = projectStore.currentProjectId;
+  if (projectId == null || !runsStore.selectedCount) return;
+  await projectStore.exportProject(projectId, [...runsStore.selectedRunIds]);
+  if (projectStore.currentProjectId === projectId && projectStore.error) {
+    toast.add({ severity: "error", summary: "Could not download the selected runs", detail: projectStore.error, life: 4000 });
+  }
+}
+
 async function handleCompareRuns(): Promise<void> {
   const projectId = projectStore.currentProjectId;
-  if (projectId == null || runsStore.selectedCount < 2) return;
+  if (projectId == null || runsStore.selectedCount < 2 || runsStore.selectedCount > 10) return;
+  // A result that arrives after the user has moved on must not rewrite the page they are on.
+  const origin = route.fullPath;
   try {
     await runsStore.compareProjectRuns(projectId, [...runsStore.selectedRunIds]);
-    if (projectStore.currentProjectId === projectId && runsStore.comparison) {
+    if (projectStore.currentProjectId === projectId && route.fullPath === origin && runsStore.comparison) {
       const query = { ...route.query };
       query.tab = 'compare';
       delete query.evidence;
@@ -1394,6 +1488,7 @@ async function handleCompareRuns(): Promise<void> {
       activeTab.value = TAB_COMPARE;
     }
   } catch (err: any) {
+    if (projectStore.currentProjectId !== projectId || route.fullPath !== origin) return;
     toast.add({
       severity: "error",
       summary: "Compare failed",
@@ -1424,10 +1519,15 @@ function confirmDelete(run: RunListItem): void {
 
 async function handleDelete(): Promise<void> {
   const projectId = projectStore.currentProjectId;
-  if (projectId == null || !deleteTarget.value) return;
+  const target = deleteTarget.value;
+  // Only a run of the open project can be deleted from this list.
+  if (projectId == null || !target || (target.project_id != null && target.project_id !== projectId)) {
+    showDeleteDialog.value = false;
+    return;
+  }
   deleting.value = true;
   try {
-    await runsStore.deleteProjectRun(projectId, deleteTarget.value.id);
+    await runsStore.deleteProjectRun(projectId, target.id);
     showDeleteDialog.value = false;
     toast.add({
       severity: "info",
@@ -1608,14 +1708,13 @@ async function promotionConfirmed(): Promise<void> {
 }
 
 function modelSubtitle(model: ModelSummary): string {
-  const parts: string[] = [model.model_type, `${model.n_features} feat`];
-  if (model.n_components != null) {
-    parts.push(`${model.n_components} LV`);
-  }
+  // Method, size and result first; node and workflow IDs stay in the model's record.
+  const parts: string[] = [String(model.model_type ?? "model").toUpperCase()];
+  if (model.n_components != null) parts.push(`${model.n_components} LV`);
+  if (typeof model.n_features === "number") parts.push(`${model.n_features.toLocaleString()} features`);
   const metric = modelMetricSummary(model.metrics ?? null);
   if (metric) parts.push(metric);
-  if (model.node_id) parts.push(`node ${model.node_id}`);
-  if (model.workflow_id != null) parts.push(`wf #${model.workflow_id}`);
+  if (model.source_run_id != null) parts.push(`from Run #${model.source_run_id}`);
   return parts.join(" · ");
 }
 
@@ -1832,43 +1931,6 @@ function collectMetricScalars(
   }
 }
 
-function collectMetricValues(
-  value: unknown,
-  out: Record<string, number | number[]>,
-  depth = 0,
-): void {
-  if (depth > 5 || !value || typeof value !== "object" || Array.isArray(value)) return;
-  const record = regressionMetricPresentation(value as Record<string, unknown>);
-  const canonical = flattenClassificationMetricsContract(record);
-  if (canonical) {
-    for (const [key, candidate] of Object.entries(canonical)) out[key] ??= candidate;
-    return;
-  }
-  let hasCanonicalChild = false;
-  for (const childKey of ["metrics", "classification_metrics"]) {
-    const childMetrics = flattenClassificationMetricsContract(record[childKey]);
-    if (childMetrics) {
-      for (const [key, candidate] of Object.entries(childMetrics)) out[key] ??= candidate;
-      hasCanonicalChild = true;
-    }
-  }
-  for (const [key, candidate] of Object.entries(record)) {
-    if (hasCanonicalChild && AMBIGUOUS_CLASSIFICATION_KEYS.has(key)) continue;
-    if (!METRIC_KEY_SET.has(key) || key in out) continue;
-    if (typeof candidate === "number" && Number.isFinite(candidate)) {
-      out[key] = candidate;
-    } else if (
-      Array.isArray(candidate) &&
-      candidate.length > 0 &&
-      candidate.every((item) => typeof item === "number" && Number.isFinite(item))
-    ) {
-      out[key] = candidate as number[];
-    }
-  }
-  for (const key of METRIC_NESTED_KEYS) {
-    collectMetricValues(record[key], out, depth + 1);
-  }
-}
 
 type MetricCategory =
   | "classification"
@@ -1945,91 +2007,8 @@ const RUN_HISTORY_CATEGORY_PRIORITY: MetricCategory[] = [
   "data",
 ];
 
-function inferMetricCategory(
-  nodeId: string,
-  metrics: Record<string, unknown>,
-  values: Record<string, number | number[]>,
-): MetricCategory {
-  const hint = [
-    nodeId,
-    metrics.type,
-    metrics.output_type,
-    metrics.model_type,
-    metrics.task_type,
-  ]
-    .filter((value) => typeof value === "string")
-    .join(" ")
-    .toLowerCase();
-  const hasAny = (keys: string[]) => keys.some((key) => key in values);
 
-  if (
-    /classification|classifier|plsda|simca|knn|lda|qda|logistic/.test(hint) ||
-    hasAny(["cv_accuracy", "train_accuracy", "accuracy", "balanced_accuracy", "f1", "f1_macro", "cv_f1_macro"])
-  ) {
-    return "classification";
-  }
-  if (
-    /selection|cars|ipls|interval|variable/.test(hint) ||
-    hasAny(["n_selected", "best_rmsecv", "mean_n_selected", "selection_stability", "best_interval"])
-  ) {
-    return "selection";
-  }
-  if (/cluster|hca|kmeans/.test(hint) || hasAny(["silhouette_score", "n_clusters", "inertia"])) {
-    return "clustering";
-  }
-  if (
-    /regression|calibration|pls|pcr|svr|linear/.test(hint) ||
-    hasAny(["r2_cv", "r2_test", "r2", "rmsecv", "rmse", "q2", "mae"])
-  ) {
-    return "regression";
-  }
-  if (
-    /pca|mcr|als|nmf|ica|efa|decomposition|scores|loadings/.test(hint) ||
-    hasAny(["explained_variance_ratio", "explained_variance", "reconstruction_error", "n_outliers"])
-  ) {
-    return "decomposition";
-  }
-  return "data";
-}
 
-function metricCategoryRank(category: MetricCategory): number {
-  const idx = RUN_HISTORY_CATEGORY_PRIORITY.indexOf(category);
-  return idx === -1 ? RUN_HISTORY_CATEGORY_PRIORITY.length : idx;
-}
-
-function orderedMetricEntriesForRunHistory(
-  nodeId: string,
-  metrics: Record<string, unknown>,
-): Array<[string, string, number | number[]]> {
-  const values: Record<string, number | number[]> = {};
-  collectMetricValues(metrics, values);
-  const category = inferMetricCategory(nodeId, metrics, values);
-  const seen = new Set<string>();
-  const entries: Array<[string, string, number | number[]]> = [];
-  for (const { key, label } of RUN_HISTORY_METRIC_ORDER[category]) {
-    if (
-      category === "decomposition" &&
-      key === "explained_variance_ratio" &&
-      "cumulative_variance" in values
-    ) {
-      continue;
-    }
-    if (key in values) {
-      entries.push([key, label, values[key]]);
-      seen.add(key);
-    }
-  }
-  for (const { key, label } of METRIC_PRIORITY) {
-    if (!seen.has(key) && key in values) {
-      entries.push([key, label, values[key]]);
-      seen.add(key);
-    }
-  }
-  for (const [key, value] of Object.entries(values)) {
-    if (!seen.has(key)) entries.push([key, key, value]);
-  }
-  return entries;
-}
 
 function extractMetrics(
   results: Record<string, unknown>,
@@ -2101,7 +2080,7 @@ function statusSeverity(status: string): "success" | "danger" | "warning" | "inf
 function formatRunKind(kind: string | null | undefined): string {
   switch (kind) {
     case "training":
-      return "Training";
+      return "Development";
     case "batch_inference":
       return "Batch";
     case "data":
@@ -2113,76 +2092,9 @@ function formatRunKind(kind: string | null | undefined): string {
   }
 }
 
-function hasInvalidModelNumber(model: ModelSummary): boolean {
-  if (!Number.isFinite(model.n_features)) return true;
-  if (model.n_components != null && !Number.isFinite(model.n_components)) return true;
-  return containsInvalidNumber(model.metrics);
-}
 
-function containsInvalidNumber(value: unknown): boolean {
-  if (typeof value === "number") return !Number.isFinite(value);
-  if (Array.isArray(value)) return value.some((item) => containsInvalidNumber(item));
-  if (value && typeof value === "object") {
-    return Object.values(value as Record<string, unknown>).some((item) => containsInvalidNumber(item));
-  }
-  return false;
-}
 
-function formatMetricsPreview(
-  summary: Record<string, Record<string, unknown>>,
-): string {
-  const qualifications = Object.values(summary).filter(value => value && typeof value === "object").map(regressionMetricQualification).filter(Boolean);
-  const candidates: Array<{
-    rank: number;
-    nodeIndex: number;
-    metricIndex: number;
-    key: string;
-    label: string;
-    value: number | number[];
-  }> = [];
-  Object.entries(summary).forEach(([nodeId, metrics], nodeIndex) => {
-    if (typeof metrics !== "object" || !metrics) return;
-    const values: Record<string, number | number[]> = {};
-    collectMetricValues(metrics, values);
-    const category = inferMetricCategory(nodeId, metrics, values);
-    if (category === "data") return;
-    orderedMetricEntriesForRunHistory(nodeId, metrics).forEach(([key, label, value], metricIndex) => {
-      candidates.push({
-        rank: metricCategoryRank(category),
-        nodeIndex,
-        metricIndex,
-        key,
-        label,
-        value,
-      });
-    });
-  });
-  const parts = candidates
-    .sort((a, b) => (
-      a.rank - b.rank ||
-      a.nodeIndex - b.nodeIndex ||
-      a.metricIndex - b.metricIndex
-    ))
-    .slice(0, 3)
-    .map(({ key, label, value }) => `${label}=${formatRunHistoryMetricValue(key, value)}`);
-  if (qualifications.length) parts.push(qualifications[0] as string);
-  return parts.length > 0 ? parts.join(", ") : "—";
-}
 
-function formatRunHistoryMetricValue(key: string, value: number | number[]): string {
-  if (Array.isArray(value)) {
-    if (key === "explained_variance_ratio") {
-      const total = value.reduce((sum, item) => sum + item, 0);
-      return `${(total * 100).toFixed(1)}%`;
-    }
-    if (key === "cumulative_variance") {
-      return value.length ? `${(value[value.length - 1] * 100).toFixed(1)}%` : "—";
-    }
-    return value.length ? formatMetric(value[0]) : "—";
-  }
-  // Same rounding as the artifact detail panel; counts stay whole.
-  return Number.isInteger(value) ? String(value) : formatMetricValue(value);
-}
 
 function safeFilename(value: string): string {
   return value
@@ -2465,6 +2377,12 @@ function safeFilename(value: string): string {
 }
 
 .run-kind-filter label,
+/* Run names read as links, as in the History board, not as outlined buttons. */
+.run-name-cell :deep(.p-button-link) { border: 0; padding: 0; background: none; font-weight: 600; text-align: left; }
+/* Models list beside the chosen model's detail, as the Models board lays them out. */
+.models-board { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+.models-board > .object-list, .models-board > .object-empty { flex: 1 1 20rem; min-width: 0; max-width: 100%; }
+.models-board > #selected-model-detail { flex: 999 1 32rem; min-width: 0; margin-top: 0; }
 .run-history-count {
   color: var(--text-color-secondary);
   font-size: 0.8125rem;
@@ -2893,6 +2811,29 @@ function safeFilename(value: string): string {
   .context-head {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+.runs-section-picker {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .runs-section-picker {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .runs-section-picker select {
+    color: var(--text-color);
+    background: var(--surface-card);
+    border: 1px solid var(--ss-border-strong);
+    border-radius: 6px;
+    font: inherit;
+    padding: 0.375rem 0.5rem;
   }
 }
 </style>

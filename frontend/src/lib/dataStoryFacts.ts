@@ -4,9 +4,17 @@ import { summarizeDatasetAxis } from "@/utils/datasetAxisSets";
 
 type StoryFacts = Record<string, unknown>;
 const MAX_FACTS_CHARS = 12_000;
+export const MAX_DATA_STORY_VIEWS = 16;
 const OMIT_FIELD = /^(data|target|recipe|synthetic\.metadata|ground_truth(?:[._].*)?|raw.*|.*(?:_path|Path)|path|.*(?:api_?key|secret|token|password|credential|authorization)|.*_matrix|.*_spectra)$/i;
 const USER_CHOICE_FIELD = /^(?:selection|selected(?:_|$)|active(?:_|$)|current(?:_|$)|preview(?:_|$)|include(?:_|$)|included(?:_|$)|exclude(?:_|$)|excluded(?:_|$)|inclusion(?:_|$)|exclusion(?:_|$)|sample_(?:mask|inclusion|exclusion)(?:_|$)|dataset_view(?:_|$)|data_portfolio(?:_|$)|curation(?:_|$)|user_filter(?:_|$))/i;
-const isSourceFact = (key: string): boolean => !OMIT_FIELD.test(key) && !USER_CHOICE_FIELD.test(key);
+const ROW_FIELDS = /^(?:properties|sample_table|sample_labels|sample_classes|curation_sample_ids|source_observations|supervision_binding)$/i;
+const isSourceFact = (key: string): boolean =>
+  !OMIT_FIELD.test(key) && !USER_CHOICE_FIELD.test(key) && !ROW_FIELDS.test(key);
+
+function sampleAxisSummary(axis: StoryFacts): unknown {
+  return bounded(Object.fromEntries(Object.entries(axis)
+    .filter(([key]) => !["sample_table", "labels", "label_sets", "alternate_label_sets", "class_sets"].includes(key))));
+}
 
 const shortText = (value: unknown, limit = 240): string | null =>
   typeof value === "string" && value.trim() ? value.trim().slice(0, limit) : null;
@@ -197,7 +205,7 @@ function acquisitionSummary(metadata: StoryFacts): StoryFacts | null {
 export function buildDataStoryFacts(dataset: StoryFacts): StoryFacts {
   if (Array.isArray(dataset.source_views)) {
     const views = dataset.source_views;
-    if (!views.length || views.length > 16) throw new Error("Data Story supports packages with one to sixteen inspected views.");
+    if (!views.length || views.length > MAX_DATA_STORY_VIEWS) throw new Error("Data Story supports packages with one to sixteen inspected views.");
     const facts: StoryFacts = {
       scope: "complete source package, with each view inspected independently",
       view_count: views.length,
@@ -227,8 +235,6 @@ export function buildDataStoryFacts(dataset: StoryFacts): StoryFacts {
   const sampleAxis = object(dataset.sample_axis);
   const yAxis = object(dataset.y_axis);
   const axisWithTable = Object.keys(object(sampleAxis.sample_table)).length ? sampleAxis : yAxis;
-  const { sample_table: _sampleTable, ...sampleAxisWithoutRows } = sampleAxis;
-  const { sample_table: _ySampleTable, ...yAxisWithoutRows } = yAxis;
   const facts: StoryFacts = {
     dataset: shortText(dataset.label ?? dataset.title),
     source: shortText(dataset.source),
@@ -246,8 +252,8 @@ export function buildDataStoryFacts(dataset: StoryFacts): StoryFacts {
     data_role: shortText(dataset.data_role),
     signal: signalSummary(dataset.data),
     x_axis: { ...object(bounded(axis)), ...axisSummary, units: shortText(axisSummary.units ?? metadata.x_units) },
-    y_axis: bounded(yAxisWithoutRows),
-    sample_axis: bounded(sampleAxisWithoutRows),
+    y_axis: sampleAxisSummary(yAxis),
+    sample_axis: sampleAxisSummary(sampleAxis),
     sample_metadata_columns: sampleTableSummary(axisWithTable),
     inner_axes: bounded(dataset.inner_axes),
     domain: bounded(domain),
@@ -259,7 +265,7 @@ export function buildDataStoryFacts(dataset: StoryFacts): StoryFacts {
     property_stats: bounded(dataset.property_stats),
     feature_names: shortNames(dataset.feature_names),
     warnings: bounded(dataset.warnings ?? dataset.warning),
-    metadata: bounded(metadata),
+    metadata: bounded(Object.fromEntries(Object.entries(metadata).filter(([key]) => key !== "labels"))),
     metadata_summary: bounded(dataset.metadata_summary),
     descriptive: bounded(dataset.descriptive),
     file_metadata: bounded(dataset.file_metadata),

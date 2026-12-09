@@ -6,6 +6,7 @@ unavailable, even when both global screening statistics are within their limits.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -17,6 +18,15 @@ SCHEMA = "spectrasherpa.pls-global-screening/2"
 LEGACY_SCHEMA = "spectrasherpa.pls-global-screening/1"
 METHOD = "prediction_f_and_residual_spectrum_0.95_strict_greater"
 LEGACY_METHOD = "calibration_quantile_linear_0.95_strict_greater"
+
+
+def _same_computed_limit(retained: float | None, computed: float | None) -> bool:
+    if retained is None or computed is None:
+        return retained is computed
+    # Replaying a serialized limit through another platform's math library can
+    # differ by a few ulps. Keep the retained value; admit only roundoff, with no
+    # absolute tolerance that could hide a contradiction near zero.
+    return math.isclose(retained, computed, rel_tol=8 * np.finfo(float).eps, abs_tol=0.0)
 
 
 def fit_screening(X: np.ndarray, model: Any) -> dict[str, Any]:
@@ -155,10 +165,12 @@ def validate_screening(value: Any, *, features: int, components: int, samples: i
         q_authority, method = residual_q_limit(value["q_residual_eigenvalues"], 0.95)
         if value["q_limit_method"] != method:
             raise ValueError("PLS residual limit method contradicts its spectrum")
-        if reason is None and value["t2_limit"] != hotelling_t2_limit(samples, components, 0.95, prediction=True):
+        if reason is None and not _same_computed_limit(
+            value["t2_limit"], hotelling_t2_limit(samples, components, 0.95, prediction=True)
+        ):
             raise ValueError("PLS prediction T2 limit contradicts its reference dimensions")
     expected_limit = None if q_reason else max(q_authority, value["q_numerical_tolerance"])
-    if value["q_unavailable_reason"] != q_reason or value["q_limit"] != expected_limit:
+    if value["q_unavailable_reason"] != q_reason or not _same_computed_limit(value["q_limit"], expected_limit):
         raise ValueError("PLS screening Q authority contradicts retained method")
     return out
 

@@ -35,7 +35,7 @@ for (const alias of ["project", "project_id"]) {
     const second = await createDataset(request, `Copy second ${alias}`, { source: "sklearn", name: "iris" });
     await page.goto(`/data?${alias}=${first.project.id}&tab=upload`);
     await expect(page.locator(".project-value")).toHaveText(first.project.name);
-    await expect(page.locator(".workspace-header").getByRole("button", { name: "Load", exact: true })).toBeVisible();
+    await expect(page.locator(".workspace-page-header").getByRole("button", { name: "Choose files or ZIP", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Add scientific files", exact: true })).toHaveCount(0);
     await page.locator(".project-dropdown").click();
     await page.getByRole("option", { name: new RegExp(second.project.name) }).click();
@@ -51,6 +51,24 @@ for (const alias of ["project", "project_id"]) {
   });
 }
 
+test("Project Provenance stays with the project its link names", async ({ page, request }) => {
+  const first = await createDataset(request, "Provenance first project", { source: "sklearn", name: "iris" });
+  const second = await createDataset(request, "Provenance second project", { source: "sklearn", name: "iris" });
+  const identity = page.locator(".workspace-page-identity");
+  const verify = page.getByRole("button", { name: "Recheck evidence", exact: true });
+  // Open the second project first, so a link to the first must switch rather than reuse the selection.
+  await page.goto(`/project/provenance?project_id=${second.project.id}`);
+  await expect(identity).toHaveText(second.project.name);
+  await page.goto(`/project/provenance?project_id=${first.project.id}`);
+  await expect(identity).toHaveText(first.project.name);
+  await expect(verify).toBeVisible();
+  await page.reload();
+  await expect(identity).toHaveText(first.project.name);
+  await page.goto(`/project/provenance?project=${second.project.id}&project_id=${first.project.id}`);
+  await expect(page.getByRole("alert")).toHaveText("Project unavailable — invalid project link.");
+  await expect(verify).toHaveCount(0);
+});
+
 test("workspace sections keep actions and context without duplicate introductions", async ({ page, request }, testInfo) => {
   const { project, experiment } = await createDataset(request, "Copy layout", { source: "sklearn", name: "iris" });
   for (const [tab, removed] of [
@@ -59,27 +77,33 @@ test("workspace sections keep actions and context without duplicate introduction
     ["synthesis", "FTIR Synthesis"],
   ]) {
     await page.goto(`/data?project=${project.id}&tab=${tab}`);
-    await expect(page.getByRole("heading", { name: "Data", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: ({ upload: "Import spectra", import: "Example datasets", library: "Import spectra", "multi-well": "Multi-well acquisition", synthesis: "Synthetic mixtures" } as Record<string, string>)[tab], exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: removed, exact: true })).toHaveCount(0);
     const header = page.locator(".workspace-header");
-    await expect(header.getByRole("button", { name: "My Dataset", exact: true })).toBeVisible();
+    await header.getByRole("button", { name: "Actions", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "My Dataset", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(header.getByRole("button", { name: "Workflow", exact: true })).toHaveCount(0);
     if (tab === "upload") {
-      await expect(header.getByRole("button", { name: "Load", exact: true })).toBeVisible();
+      await expect(header.getByRole("button", { name: "Choose files or ZIP", exact: true })).toBeVisible();
       await expect(page.getByText("Files, folders or ZIPs.", { exact: true })).toHaveCount(0);
       await testInfo.attach("upload-reduced", { body: await page.screenshot(), contentType: "image/png" });
     }
-    if (tab === "library" || tab === "synthesis") {
-      await expect(header.getByRole("button", { name: "Guide", exact: true })).toBeVisible();
+    if (tab === "library") {
+      await header.getByRole("button", { name: "Actions", exact: true }).click();
+      await expect(page.getByRole("menuitem", { name: "Library help", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
+    if (tab === "synthesis") {
+      await expect(header.getByRole("button", { name: "Guide", exact: true })).toHaveCount(0);
     }
     if (tab === "multi-well") {
-      await expect(page.locator('[aria-label="Data workspace context"]')).toContainText(experiment.name);
-      await expect(page.locator('[aria-label="Data workspace context"]')).toContainText("0 wells configured");
+      await expect(header.locator(".workspace-page-identity")).toContainText("0 wells configured");
       await expect(page.getByRole("button", { name: "Save acquisition plan", exact: true })).toHaveCount(0);
     }
   }
   await page.goto("/runs?tab=batch");
-  await expect(page.getByRole("heading", { name: "Batch", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Batch", exact: true })).toHaveCount(1); // the page title only
   await expect(page.getByRole("radio", { name: "Apply trained model — no refit" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Run workflow — train/evaluate" })).toBeVisible();
   await page.goto("/runs?tab=inspect");
@@ -132,13 +156,14 @@ test("Inspect opens its exact fitted model under Models without promoting it @sm
   const header = page.locator('.workspace-header');
   await expect(inspect.getByRole("button", { name: "Review for promotion", exact: true })).toHaveCount(0);
   await expect(inspect.getByRole("button", { name: "Open model", exact: true })).toHaveCount(0);
-  await expect(header.getByRole('button', { name: 'Back to Runs', exact: true })).toBeVisible();
-  await expect(header.getByRole('button', { name: /^Workflow/ })).toBeVisible();
-  await expect(header.getByRole('button', { name: 'Report', exact: true })).toBeVisible();
-  await expect(header.getByRole('button', { name: 'Open Deploy', exact: true })).toBeVisible();
-  const exportBox = await header.getByRole('button', { name: 'Export', exact: true }).boundingBox();
-  const modelBox = await header.getByRole('button', { name: 'Open model', exact: true }).boundingBox();
-  expect(Math.abs(modelBox!.y + modelBox!.height / 2 - exportBox!.y - exportBox!.height / 2)).toBeLessThanOrEqual(1);
+  // The run's actions sit in the header Actions menu (design: Actions ▾ plus one primary).
+  await header.getByRole('button', { name: 'Actions', exact: true }).click();
+  for (const name of ['History', 'Workflow', 'Report', 'Open Deploy', 'Open model', 'Export'])
+    await expect(page.getByRole('menuitem', { name, exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Inspect opens on the run's Summary board; the step results are one click away.
+  await expect(inspect.getByRole('button', { name: 'Summary', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await inspect.getByRole('button', { name: 'Results', exact: true }).click();
   await expect(inspect.locator('.plotly-canvas .main-svg').first()).toBeVisible();
   const panels = inspect.locator('.p-panel');
   expect(await panels.evaluateAll(elements => new Set(elements.map(element => element.getBoundingClientRect().left)).size)).toBe(1);
@@ -148,7 +173,8 @@ test("Inspect opens its exact fitted model under Models without promoting it @sm
   await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await expect(inspect.getByRole('button', { name: 'Validation', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await inspect.getByRole('button', { name: 'Summary', exact: true }).click();
-  await expect(inspect.getByRole('button', { name: 'Summary', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  await expect(inspect.getByRole('button', { name: 'Summary', exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await expect(inspect.getByRole('button', { name: 'Results', exact: true })).toHaveAttribute('aria-expanded', 'true');
   await page.setViewportSize({ width: 700, height: 1000 });
   await header.getByRole('button', { name: 'Actions', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Open model', exact: true }).click();

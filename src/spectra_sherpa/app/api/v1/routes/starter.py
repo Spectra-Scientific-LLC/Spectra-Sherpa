@@ -10,6 +10,7 @@ from spectra_sherpa.app.api.deps import get_current_user, get_session, require_p
 from spectra_sherpa.app.contracts.project_access import uses_managed_project_access
 from spectra_sherpa.app.contracts.scientific_access import require_scientific_access, scientific_project_ids
 from spectra_sherpa.app.contracts.starter_planning import classify_goal_with_model, goal_classifier_available
+from spectra_sherpa.app.core.config import app_config
 from spectra_sherpa.app.core.security import check_egress_permission
 from spectra_sherpa.app.lib.dataset_compatibility import build_compatibility_matrix
 from spectra_sherpa.app.lib.reference_artifacts import model_neutral_dataset_catalog
@@ -132,7 +133,7 @@ def _reference_candidates(templates: dict[str, WorkflowTemplate | None]) -> list
         }
         for template in unique.values()
     ]
-    catalog = model_neutral_dataset_catalog()
+    catalog = model_neutral_dataset_catalog(site_profile=app_config.site_profile)
     from spectra_sherpa.app.services.experiments import builtin_lavender_source_files
 
     if not builtin_lavender_source_files():
