@@ -77,7 +77,7 @@ def package(*, lots=2, wafers=2, late_type="Rs/Rp"):
         for lot in range(1, lots + 1):
             lot_id = f"{lot:07x}"
             for wafer in range(1, wafers + 1):
-                wafer_id = f"{lot*100+wafer:011x}"
+                wafer_id = f"{lot * 100 + wafer:011x}"
                 timestamp = (
                     (
                         datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -328,6 +328,8 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
     import spectra_sherpa.app.services.dag.nodes  # noqa: F401
     from spectra_sherpa.app.services.dag.node_base import node_registry
     from spectra_sherpa.core.contract_compatibility import (
+        _CSV_STREAMING_PREDECESSORS,
+        _csv_streaming_source_inspection_reader,
         _multipart_source_inspection_reader,
         _v076_reflectance_bindings,
         _v077_typed_sample_id_bindings,
@@ -341,7 +343,10 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
     assert set(bindings) == {"data.file_load", "data.collection_load", "data.load_group"}
     for operation, record in bindings.items():
         current = node_registry.get_metadata(operation).resolved_execution_contract()
-        pre_multipart = _multipart_source_inspection_reader(current)
+        pre_csv = _csv_streaming_source_inspection_reader(current)
+        assert pre_csv.digest == _CSV_STREAMING_PREDECESSORS[operation]
+        assert _csv_streaming_source_inspection_reader(pre_csv) is pre_csv
+        pre_multipart = _multipart_source_inspection_reader(pre_csv)
         assert pre_multipart.digest == record["consumer_digest"]
         assert _multipart_source_inspection_reader(pre_multipart) is pre_multipart
         assert not stateless_application_predecessor_is_compatible(operation, pre_multipart.digest, current.digest)

@@ -2121,6 +2121,48 @@ def _source_holdout_inspection_reader(current: NodeExecutionContract) -> NodeExe
     return preceding
 
 
+# Streaming CSV admission and blank-cell metadata (public #291) change the shared
+# reader implementation identity. Inspection reads the exact preceding
+# declarations, then continues through the earlier reader chain.
+_CSV_STREAMING_SOURCE_CONSUMERS = {
+    "data.collection_load": "50b154d1ede1aa54403c7b6ff842a74fdde2c26a702aa5f753a3c615ff528663",
+    "data.file_load": "9434fcf93fed302c335d31c056d9ade2c01c58a8173a698f25316f0d945fd35a",
+    "data.load_group": "3a95c5aa2fbbeef6419185dfc02d190d47e1ac80c6853c23b5d6b41e43051ccb",
+    "data.nist_library": "b7e347a767c4abfbc5c137dfc60ab04159f2fd6724798b4607e7dbe2afdcbea3",
+}
+_CSV_STREAMING_PREDECESSORS = {
+    "data.collection_load": "393847cc3ad9ad2e9ef44b5e5008ca6c94c1c46e2a9063d367f6a36790f406d4",
+    "data.file_load": "ed931a4045aebb0e78532a436f22e367368b545f67557505e5d3cc2ca7abe3b0",
+    "data.load_group": "fe5ccc3aea215589e429eb44ecb8639e6cd6494a2a8f059ce53c900c42e8bfc2",
+    "data.nist_library": "ba71afa99dadd161845436ff1a834463ce348bfe4c6082c8d2cf7af0f8fdd960",
+}
+_PRE_CSV_STREAMING_SOURCE_COMPONENTS = {
+    "spectra_sherpa.app.lib.io": "31eaa70206e4ae2a82875e2890d8da370e13dc86628689dfdea90dcbfb0a0c50",
+    "spectra_sherpa.core.prepared_data": "ea3feddc955c9dc0168a2bef84062e80fcf1ed9aa80adeab6b6ad1e0eb17c714",
+    "spectra_sherpa.io.formats._text_limits": "57c586230f62402781a68dc680a68e00068cb8b4e10796b3e79daa5edb18bfd4",
+    "spectra_sherpa.io.formats.csv": "ede5ae1838a98d26252cf4f6c09d3cd2af517978c0d1dca282e42cc490ed4231",
+}
+
+
+def _csv_streaming_source_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    operation = current.payload["operation_id"]
+    if _CSV_STREAMING_SOURCE_CONSUMERS.get(operation) != current.digest:
+        return current
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        component_id = component["component_id"]
+        if component_id in _PRE_CSV_STREAMING_SOURCE_COMPONENTS:
+            component["digest"] = _PRE_CSV_STREAMING_SOURCE_COMPONENTS[component_id]
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != _CSV_STREAMING_PREDECESSORS[operation]:
+        raise ValueError("streaming CSV source inspection predecessor identity mismatch")
+    return previous
+
+
 # The multipart change affects shared reader implementation identity. Inspection
 # can still read the exact public pre-multipart declarations for these sources.
 _MULTIPART_SOURCE_CONSUMERS = {
@@ -2155,6 +2197,7 @@ def _multipart_source_inspection_reader(current: NodeExecutionContract) -> NodeE
 
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     """Keep historical inspection on its exact preceding consumer identity."""
+    current = _csv_streaming_source_inspection_reader(current)
     current = _multipart_source_inspection_reader(current)
     current = _source_holdout_inspection_reader(current)
     merge_record = _v071_merge_bindings()["readers"].get(current.payload["operation_id"])
