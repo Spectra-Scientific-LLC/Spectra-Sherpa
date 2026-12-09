@@ -220,7 +220,7 @@ class TestPlsScaleDefault:
         missing: list[str] = []
 
         for path in templates_dir.glob("*.yaml"):
-            doc = yaml.safe_load(path.read_text())
+            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
             nodes = (doc.get("template_data") or {}).get("nodes") or []
             for node in nodes:
                 if node.get("node_type") in pls_node_types:
@@ -234,7 +234,7 @@ class TestPlsScaleDefault:
 class TestChemometricTemplatePresentationWiring:
     def _template(self, slug: str) -> dict:
         path = Path(__file__).resolve().parents[1] / f"src/spectra_sherpa/data/templates/{slug}.yaml"
-        return yaml.safe_load(path.read_text())
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
 
     def _nodes(self, slug: str) -> dict[str, dict]:
         doc = self._template(slug)

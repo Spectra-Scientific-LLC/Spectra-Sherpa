@@ -48,7 +48,7 @@ def test_registered_execute_signature_accepts_declared_ports(node_type, node_cla
     ids=lambda path: path.stem,
 )
 def test_template_parameters_and_edges_are_current(path):
-    template = yaml.safe_load(path.read_text())
+    template = yaml.safe_load(path.read_text(encoding="utf-8"))
     graph = template["template_data"]
     admit_saved_workflow_graph(graph["nodes"], graph.get("edges", []), current_graph=True)
 

@@ -1406,7 +1406,8 @@ def test_csv_preflight_does_not_read_a_full_source_copy(monkeypatch, tmp_path: P
 
     monkeypatch.setattr(BoundedSource, "read_all", reject_full_read)
     path = tmp_path / "observations.csv"
-    path.write_text('SampleID,Description,350,351\n1,"a quoted,\nmultiline field",1,2\n', encoding="utf-8")
+    # Exact bytes: text mode would write CRLF inside the quoted field on Windows.
+    path.write_bytes(b'SampleID,Description,350,351\n1,"a quoted,\nmultiline field",1,2\n')
     dataset = ingest(path).assets[0].dataset
     np.testing.assert_array_equal(dataset.X, [[1, 2]])
     assert dataset.get_extra("properties") == {"Description": ["a quoted,\nmultiline field"]}
