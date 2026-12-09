@@ -1,5 +1,6 @@
 """Native process subsets preserve typed sample/target authority and source bytes."""
 
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -88,7 +89,8 @@ def commit_context(dataset, tmp_path, monkeypatch):
     for key in ("first", "second"):
         path = tmp_path / key / "spectra.json"
         path.parent.mkdir()
-        path.write_text(str(build_export_artifact(dataset, filename="spectra.json", format="json")["content"]))
+        artifact = build_export_artifact(dataset, filename="spectra.json", format="json")
+        path.write_bytes(str(artifact["content"]).encode("utf-8"))
         sources[key] = path
     session = SimpleNamespace(
         execute=AsyncMock(return_value=Mock(scalar_one_or_none=Mock(return_value=SimpleNamespace(project_id=1)))),
@@ -104,8 +106,15 @@ def commit_context(dataset, tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_upload_commit_saves_only_selected_rows_in_native_wire(commit_context, dataset):
-    sources, session, destination = commit_context
+async def test_upload_commit_saves_only_selected_rows_in_native_wire(commit_context, dataset, monkeypatch):
+    _, session, destination = commit_context
+    write_text = Path.write_text
+
+    # Exercise the Windows text-mode default on every CI platform.
+    def write_with_windows_default(path, data, encoding=None, errors=None, newline=None):
+        return write_text(path, data, encoding, errors, "\r\n" if newline is None else newline)
+
+    monkeypatch.setattr(Path, "write_text", write_with_windows_default)
     result = await builder.commit_staged_uploads(
         builder.StagedUploadCommitRequest(
             experiment_id=1, stage="raw", files=[{"staging_id": "first", "sample_ids": ["d", "b"]}]
@@ -116,6 +125,7 @@ async def test_upload_commit_saves_only_selected_rows_in_native_wire(commit_cont
     assert result["imported"] == 1
     paths = list((destination / "raw").glob("*.json"))
     assert len(paths) == 1
+    assert b"\r\n" not in paths[0].read_bytes()
     reopened = load_canonical_file_as_sherpa(paths[0])
     np.testing.assert_array_equal(reopened.X, dataset.X[[1, 3]])
     np.testing.assert_array_equal(reopened.target, dataset.target[[1, 3]])

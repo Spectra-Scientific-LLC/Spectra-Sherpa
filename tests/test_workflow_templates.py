@@ -188,6 +188,7 @@ def test_pls_starter_uses_explicit_csv_training_validation_assignment(tmp_path: 
         "split_method": "group_holdout",
         "test_size": 0.25,
         "held_out_groups": ["Validation"],
+        "validation_goal": "source_assignment",
     }
 
 
@@ -335,31 +336,49 @@ async def test_pls_starter_instantiates_with_csv_training_validation_assignment(
     assert preview_response.json()["decisions"], preview_response.text
     decision = next(d for d in preview_response.json()["decisions"] if d["template_slug"] == "pls_calibration")
     assert decision["validation_preview"]["status"] == ("refused" if training_rows == 4 else "feasible")
-    response = await auth_client.post(
-        f"/api/v1/workflow-templates/{template.id}/instantiate",
-        json={
-            "workflow_name": "CSV PLS starter",
-            "project_id": project.id,
-            "launch_mode": "user",
-            "data_bindings": {
-                "data_1": {
-                    "source": "experiment",
-                    "experiment_id": experiment.id,
-                    **scope,
-                    "stage": "raw",
-                    "target_authority": authority,
-                }
-            },
-        },
-    )
+    project_id = project.id
+    binding = {
+        "source": "experiment",
+        "experiment_id": experiment.id,
+        **scope,
+        "stage": "raw",
+        "target_authority": authority,
+    }
+    payload = {
+        "workflow_name": "CSV PLS starter",
+        "project_id": project_id,
+        "launch_mode": "user",
+        "data_bindings": {"data_1": binding},
+    }
+    url = f"/api/v1/workflow-templates/{template.id}/instantiate"
+    response = await auth_client.post(url, json=payload)
     if training_rows == 4:
         assert response.status_code == 409, response.text
         assert "Automatic PLS selection needs" in response.text
-        return
+        await test_session.refresh(test_user)
+        fixed_preview = await auth_client.post(
+            "/api/v1/workflow-templates/binding-compatibility-preview",
+            json={"project_id": project_id, "binding": binding, "pls_components": 2},
+        )
+        assert fixed_preview.status_code == 200, fixed_preview.text
+        decision = next(d for d in fixed_preview.json()["decisions"] if d["template_slug"] == "pls_calibration")
+        assert decision["validation_preview"]["status"] == "feasible"
+        oversized = await auth_client.post(url, json={**payload, "pls_components": 3})
+        assert oversized.status_code == 409 and "training dimensions" in oversized.text
+        await test_session.refresh(test_user)
+        response = await auth_client.post(url, json={**payload, "pls_components": 2})
     assert response.status_code == 201, response.text
-    split = next(node for node in response.json()["nodes"] if node["node_type"] == "data.train_test_split")
+    nodes = response.json()["nodes"]
+    split = next(node for node in nodes if node["node_type"] == "data.train_test_split")
     assert split["parameters"]["split_method"] == "group_holdout"
     assert split["parameters"]["held_out_groups"] == ["Validation"]
+    assert split["parameters"]["validation_goal"] == "source_assignment"
+    if training_rows == 4:
+        fitted = next(node for node in nodes if node["node_type"] == "model.fitted_pls")
+        assert fitted["parameters"]["component_fit_mode"] == "manual"
+        assert fitted["parameters"]["n_components"] == 2
+        workflows = (await test_session.scalars(select(Workflow).where(Workflow.project_id == project_id))).all()
+        assert len(workflows) == 1
 
 
 def _builder_client() -> TestClient:
@@ -2206,6 +2225,33 @@ async def test_instantiate_draft_mode_allows_unbound_project_starter(
     nodes_by_id = {node["node_id"]: node for node in data["nodes"]}
     assert nodes_by_id["data_1"]["node_type"] == "data.file_load"
     assert nodes_by_id["data_1"]["parameters"] == {}
+
+
+@pytest.mark.asyncio
+async def test_canonical_pls_draft_creates_only_unbound_analysis(
+    auth_client: AsyncClient, test_session: AsyncSession, test_user: User
+):
+    definition = next(item for item in TemplateLoader().load_all() if item["slug"] == "pls_calibration")
+    assert definition["template_data"]["canonical_project"]["managed_candidate"]
+    template = WorkflowTemplate(
+        slug=definition["slug"],
+        name=definition["name"],
+        description=definition["description"],
+        category=definition["category"],
+        template_data=definition["template_data"],
+        is_active=True,
+    )
+    project = Project(user_id=test_user.id, name="Canonical PLS draft", description="")
+    test_session.add_all([template, project])
+    await test_session.flush()
+    project_id = project.id
+    response = await auth_client.post(
+        f"/api/v1/workflow-templates/{template.id}/instantiate",
+        json={"workflow_name": "Draft PLS", "project_id": project_id, "launch_mode": "draft"},
+    )
+    assert response.status_code == 201, response.text
+    workflows = (await test_session.scalars(select(Workflow).where(Workflow.project_id == project_id))).all()
+    assert [item.name for item in workflows] == ["Draft PLS"]
 
 
 @pytest.mark.parametrize("primary_role", ["X_spectra", "X_features"])

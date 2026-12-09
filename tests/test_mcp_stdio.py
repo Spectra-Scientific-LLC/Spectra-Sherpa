@@ -56,7 +56,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
         name="Retained run",
         status="completed",
         run_kind="data",
-        params_snapshot={},
+        params_snapshot={"model": {"n_components": 4}},
         results_summary={},
         executed_at=datetime.now(timezone.utc),
     )
@@ -144,6 +144,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                         "inspect_workflow",
                         "list_runs",
                         "get_run",
+                        "get_run_settings",
                         "get_results",
                         "get_diagnostics",
                         "compare_runs",
@@ -199,6 +200,9 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     assert not page.is_error and page.structured_content["runs"][0]["id"] == run.id
                     detail = await client.call_tool("get_run", {"run_id": run.id})
                     assert not detail.is_error and detail.structured_content["name"] == "Retained run"
+                    steps = await client.call_tool("get_run_settings", {"run_id": run.id})
+                    assert not steps.is_error
+                    assert steps.structured_content["steps"][0]["settings"] == {"n_components": 4}
                     metrics = await client.call_tool("get_results", {"run_id": run.id})
                     assert not metrics.is_error and metrics.structured_content["availability"] == "unavailable"
                     denied = await client.call_tool("run_workflow", {})
