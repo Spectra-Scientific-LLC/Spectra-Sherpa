@@ -24,6 +24,7 @@ nav:
       - Import a Measurement Step: workflows/import-measurements.md
       - Explore Process Groups: workflows/process-selection.md
       - 3.2. Data Import: workflows/data-import.md
+      - RamanBench pilot: workflows/ramanbench-pilot.md
       - 3.3. Datasets and Providers: workflows/datasets-and-providers.md
       - 3.4. Projects, Datasets, and Runs: workflows/projects-datasets-runs.md
       - 3.5. Preprocessing Spectra: workflows/preprocessing.md

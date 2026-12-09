@@ -19,7 +19,16 @@ from typing import Any
 from urllib.parse import urlparse
 
 from spectra_sherpa.app.lib.dataset_compatibility import normalize_analysis_profile
-from spectra_sherpa.io.reference_pilots import DRYAD_CONTRACT, JPL_CONTRACT, OPUS_CONTRACT, ROD_CONTRACT, TS_CONTRACT
+from spectra_sherpa.io.reference_pilots import (
+    CONGO_RED_CONTRACT,
+    DRYAD_CONTRACT,
+    HOWE_CSV_CONTRACT,
+    JPL_CONTRACT,
+    OPUS_CONTRACT,
+    ROD_CONTRACT,
+    TS_CLASSIFICATION_CONTRACT,
+    TS_CONTRACT,
+)
 
 REFERENCE_ARTIFACT_REGISTRY_SCHEMA = "spectra-sherpa-reference-artifact-registry/2"
 REFERENCE_ARTIFACT_REGISTRY_PATH = Path(__file__).resolve().parents[2] / "data" / "reference_artifacts_v2.json"
@@ -30,26 +39,32 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ECOSIS_CSV_CONTRACT = "spectrasherpa.ecosis-csv/1"
 _DIRECT_MEDIA = {
-    "text/csv": (".csv", ECOSIS_CSV_CONTRACT),
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": (".xlsx", DRYAD_CONTRACT),
-    "text/plain": (".txt", JPL_CONTRACT),
-    "application/x-bruker-opus": (".0", OPUS_CONTRACT),
-    "application/x-raman-open-database": (".rod", ROD_CONTRACT),
-    "application/x-uea-ts": (".ts", TS_CONTRACT),
+    "text/csv": (".csv", (ECOSIS_CSV_CONTRACT, HOWE_CSV_CONTRACT)),
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": (
+        ".xlsx",
+        (DRYAD_CONTRACT, CONGO_RED_CONTRACT),
+    ),
+    "text/plain": (".txt", (JPL_CONTRACT,)),
+    "application/x-bruker-opus": (".0", (OPUS_CONTRACT,)),
+    "application/x-raman-open-database": (".rod", (ROD_CONTRACT,)),
+    "application/x-uea-ts": (".ts", (TS_CONTRACT, TS_CLASSIFICATION_CONTRACT)),
 }
-NATIVE_CATEGORICAL_CONTRACTS = frozenset({DRYAD_CONTRACT, TS_CONTRACT})
-DIRECT_REFERENCE_CONTRACTS = frozenset(contract for _, contract in _DIRECT_MEDIA.values())
+NATIVE_CATEGORICAL_CONTRACTS = frozenset({DRYAD_CONTRACT, TS_CONTRACT, TS_CLASSIFICATION_CONTRACT})
+DIRECT_REFERENCE_CONTRACTS = frozenset(contract for _, contracts in _DIRECT_MEDIA.values() for contract in contracts)
 _PROVIDER_ARTIFACTS = {
-    "Eigenvector Research": ("application/zip", frozenset({"eigenvector.com", "www.eigenvector.com"})),
-    "EcoSIS": ("text/csv", frozenset({"ecosis.org", "www.ecosis.org"})),
-    "Dryad": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", frozenset({"datadryad.org"})),
-    "NASA JPL ECOSTRESS": ("text/plain", frozenset({"speclib.jpl.nasa.gov"})),
-    "Mendeley Data": ("application/x-bruker-opus", frozenset({"data.mendeley.com"})),
+    "Eigenvector Research": (("application/zip",), frozenset({"eigenvector.com", "www.eigenvector.com"})),
+    "EcoSIS": (("text/csv",), frozenset({"ecosis.org", "www.ecosis.org"})),
+    "Dryad": (("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",), frozenset({"datadryad.org"})),
+    "NASA JPL ECOSTRESS": (("text/plain",), frozenset({"speclib.jpl.nasa.gov"})),
+    "Mendeley Data": (
+        ("application/x-bruker-opus", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        frozenset({"data.mendeley.com"}),
+    ),
     "Raman Open Database": (
-        "application/x-raman-open-database",
+        ("application/x-raman-open-database",),
         frozenset({"solsa.crystallography.net", "raw.githubusercontent.com"}),
     ),
-    "Zenodo": ("application/x-uea-ts", frozenset({"zenodo.org"})),
+    "Zenodo": (("application/x-uea-ts", "text/csv"), frozenset({"zenodo.org"})),
 }
 _TOP_FIELDS = frozenset({"schema_version", "artifacts", "projections"})
 _ARTIFACT_FIELDS = frozenset(
@@ -213,7 +228,7 @@ def load_reference_artifact_registry(
         contract = projection_data["native_reader_contract"]
         direct = _DIRECT_MEDIA.get(artifact["media_type"])
         if (direct is None and contract in DIRECT_REFERENCE_CONTRACTS) or (
-            direct is not None and contract != direct[1]
+            direct is not None and contract not in direct[1]
         ):
             raise ReferenceArtifactRegistryError("registered reader contract disagrees with the provider file type")
     return ReferenceArtifactRegistry(artifacts=artifacts, projections=projections)
@@ -577,14 +592,15 @@ def _validate_artifact(value: Any) -> dict[str, Any]:
     supported = _PROVIDER_ARTIFACTS.get(result["provider"])
     if supported is None:
         raise ReferenceArtifactRegistryError("reference artifact provider is unsupported")
-    media_type, allowed_hosts = supported
+    allowed_media, allowed_hosts = supported
+    media_type = result["media_type"]
     for field in ("provider_page", "download_url"):
         parsed = urlparse(result[field])
         if parsed.scheme != "https" or parsed.hostname not in allowed_hosts or parsed.username or parsed.password:
             raise ReferenceArtifactRegistryError(f"artifact.{field} must be provider-controlled HTTPS")
     _require_positive_int(result["expected_size_bytes"], "artifact.expected_size_bytes")
     _require_digest(result["sha256"], "artifact.sha256")
-    if result["media_type"] != media_type:
+    if media_type not in allowed_media:
         raise ReferenceArtifactRegistryError("reference artifact must use the provider's qualified media type")
     if result["redistribution"] != "upstream_only_not_redistributed":
         raise ReferenceArtifactRegistryError("reference artifact redistribution boundary changed")

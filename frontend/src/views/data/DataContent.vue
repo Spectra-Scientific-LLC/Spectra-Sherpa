@@ -317,7 +317,7 @@
                 <template #header>
                   <span class="ref-panel-header">
                     <i class="pi pi-verified"></i>
-                    From the provider · you download
+                    Download from external provider
                     <Tag
                       :value="String(filteredRegisteredReferences.length)"
                       severity="info"
