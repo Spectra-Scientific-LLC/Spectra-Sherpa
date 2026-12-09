@@ -2016,7 +2016,7 @@ bind_stable_execution_contract(
     runtime_family=RuntimeFamily.SHERPA_NATIVE,
     lifecycle_kind=LifecycleKind.STATELESS_TRANSFORM,
     implementation_id="spectrasherpa.output.plot",
-    implementation_version="2.3.0",
+    implementation_version="2.2.0",
     implementation_modules=(
         comparison_identity,
         sample_identity,
