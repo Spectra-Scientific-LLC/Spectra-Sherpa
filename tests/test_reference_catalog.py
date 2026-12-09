@@ -335,15 +335,10 @@ async def test_reference_dataset_catalog_exposes_known_source_filenames():
     }
     assert all(entry["technical_summary"].endswith(".") for entry in registered)
 
-    diesel = next(entry for entry in catalog["eigenvector"] if entry["name"] == "diesel_nir")
-    assert diesel["file_path"] == "diesel_csv/diesel_spec.csv"
-    assert diesel["files"] == ["diesel_csv/diesel_spec.csv", "diesel_csv/diesel_prop.csv"]
-    assert diesel["requires_runtime_download"] is True
-    assert diesel["download_page"] == "https://eigenvector.com/resources/data-sets/"
-
-    corn = next(entry for entry in catalog["eigenvector"] if entry["name"] == "corn_m5")
-    assert corn["files"] == ["corn_mat/corn.mat"]
-    assert corn["target_fields"] == ["Moisture", "Oil", "Protein", "Starch"]
+    # The runtime-download Eigenvector and OES listings are retired; registered
+    # provider packages supersede them.
+    assert catalog["eigenvector"] == []
+    assert catalog["oes"] == []
 
     synthetic = next(entry for entry in catalog["synthetic"] if entry["name"] == "Synthetic_atmospheric-6")
     assert synthetic["files"] == ["Synthetic_atmospheric-6.npz"]
@@ -359,8 +354,6 @@ async def test_reference_dataset_catalog_exposes_known_source_filenames():
     wine = next(entry for entry in catalog["sklearn"] if entry["name"] == "wine")
     assert wine["target_fields"] == ["target"]
 
-    oes = next(entry for entry in catalog["oes"] if entry["name"] == "uvspectra10")
-    assert oes["files"] == ["UVSpectra10.csv"]
 
 
 @pytest.mark.anyio
