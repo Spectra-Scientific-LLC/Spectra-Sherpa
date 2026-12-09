@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from shutil import copyfile
 
 import pytest
 from httpx import AsyncClient
@@ -13,6 +14,7 @@ from sqlalchemy.orm import selectinload
 
 from spectra_sherpa.app.api.v1.routes import workflow_templates as workflow_template_routes
 from spectra_sherpa.app.core.template_loader import TemplateLoader
+from spectra_sherpa.app.lib.local_example_pack import BUNDLED_PACK
 from spectra_sherpa.app.models.experiment import Experiment
 from spectra_sherpa.app.models.experiment_file import ExperimentFile
 from spectra_sherpa.app.models.project import Project
@@ -23,6 +25,7 @@ from spectra_sherpa.app.services.dag import node_catalog_contract
 from spectra_sherpa.app.services.dag.executor_types import WorkflowEdge, WorkflowNode
 from spectra_sherpa.app.services.dag.integrity import compute_workflow_hash
 from spectra_sherpa.app.services.dag.workflow_preflight import preflight_workflow
+from spectra_sherpa.app.services.reproduction_evidence import TEMPLATE_ID, oland_claim
 from spectra_sherpa.app.types import type_registry
 
 _READY_TEMPLATE_SLUGS = tuple(
@@ -44,6 +47,7 @@ async def _bound_source(
     user: User,
     project: Project,
     node_id: str,
+    fixture: Path | None = None,
 ) -> tuple[Experiment, ExperimentFile]:
     experiment = Experiment(
         user_id=user.id,
@@ -70,15 +74,18 @@ async def _bound_source(
     # rather than relying on the retired database-only file stub.
     source_path = workflow_template_routes.experiment_dir(experiment.id) / source_file.file_path
     source_path.parent.mkdir(parents=True, exist_ok=True)
-    source_path.write_text(
-        "sample_id,100,200,300,400,500,600,Moisture,target,response,coefficient_matrix\n"
-        + "".join(
-            f"sample-{i + 1},{i + 1}.0,{i + 2}.0,{i + 3}.0,{i + 4}.0,{i + 5}.0,{i + 6}.0,{i + 10}.0,"
-            f"class-{'a' if i % 2 == 0 else 'b'},{i / 10},{i / 20}\n"
-            for i in range(20)
-        ),
-        encoding="utf-8",
-    )
+    if fixture is not None:
+        copyfile(fixture, source_path)
+    else:
+        source_path.write_text(
+            "sample_id,100,200,300,400,500,600,Moisture,target,response,coefficient_matrix\n"
+            + "".join(
+                f"sample-{i + 1},{i + 1}.0,{i + 2}.0,{i + 3}.0,{i + 4}.0,{i + 5}.0,{i + 6}.0,{i + 10}.0,"
+                f"class-{'a' if i % 2 == 0 else 'b'},{i / 10},{i / 20}\n"
+                for i in range(20)
+            ),
+            encoding="utf-8",
+        )
     source_file.file_size_bytes = source_path.stat().st_size
     return experiment, source_file
 
@@ -158,6 +165,7 @@ async def test_ready_template_persists_its_exact_preflighted_analysis_dag(
         if isinstance(role, dict) and role.get("required", True) and role.get("binding_mode") == "separate_source"
     }
     data_bindings: dict[str, dict[str, object]] = {}
+    fixture = BUNDLED_PACK / oland_claim()["source"]["bundled_file"] if slug == TEMPLATE_ID else None
     for source_id in sorted(required_source_ids):
         source_node = declared_nodes[source_id]
         assert source_node["node_type"] == "data.file_load", f"{slug} role binds to non-source node {source_id}"
@@ -166,6 +174,7 @@ async def test_ready_template_persists_its_exact_preflighted_analysis_dag(
             user=test_user,
             project=project,
             node_id=source_id,
+            fixture=fixture,
         )
         binding: dict[str, object] = {
             "source": "experiment",
