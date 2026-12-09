@@ -7,60 +7,76 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn(), 
 vi.mock('@/api/client', () => ({ default: mocks }));
 vi.mock('@/stores/project', () => ({ useProjectStore: () => mocks.project }));
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => mocks.auth }));
-const connection = { client_id: 'client-a', project_id: 1, client_label: 'Test client', expires_at: '2026-12-01T00:00:00Z', revoked_at: null, credential: 'ssmcp_secret' };
+const connection = { client_id: 'client-a', project_id: 1, client_label: 'Claude', project_summaries: true, retained_results: true, expires_at: '2026-12-01T00:00:00Z', revoked_at: null, credential: 'ssmcp_secret' };
+const setup = { workbench_url: 'http://127.0.0.1:8791', command: '/Users/me/Application Support/env/bin/python', args: ['-m', 'spectra_sherpa', 'mcp'], credential_env: 'SPECTRA_INSPECTION_CREDENTIAL', adapter_installed: true };
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.project = reactive({ currentProjectId: 1, currentProject: { name: 'First' } });
   mocks.auth = reactive({ user: { id: 1 }, sessionRevision: 0 });
-  mocks.get.mockResolvedValue({ data: [] });
+  mocks.get.mockImplementation((url: string) => Promise.resolve({ data: url === '/inspection-setup' ? setup : [] }));
   mocks.post.mockResolvedValue({ data: connection });
   mocks.delete.mockResolvedValue({});
 });
 
-async function issue(wrapper: ReturnType<typeof mount>) {
+async function issue(wrapper: ReturnType<typeof mount>, access = 'results') {
   await flushPromises();
-  await wrapper.get('input[maxlength]').setValue('Test client');
-  await wrapper.get('input[name=confirm_external_provider]').setValue(true);
+  await wrapper.get(`input[name=access_level][value=${access}]`).setValue(true);
   await wrapper.get('form').trigger('submit');
 }
 
-describe('project-scoped inspection credentials', () => {
-  it('requires acknowledgement and clears the secret on project switch', async () => {
+describe('Connect Claude procedure', () => {
+  it('requires one explicit access choice and clears the secret on project switch', async () => {
     const wrapper = mount(InspectionSettingsSection);
     await flushPromises();
+    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(0);
+    expect(wrapper.findAll('input[name=access_level]:checked')).toHaveLength(0);
     expect(wrapper.get('button[type=submit]').attributes('disabled')).toBeDefined();
     await issue(wrapper);
     await flushPromises();
     expect((wrapper.get('input[readonly]').element as HTMLInputElement).value).toBe(connection.credential);
-    expect(mocks.post.mock.calls[0][1]).toMatchObject({ confirm_external_provider: true, ttl_seconds: 86400, project_summaries: false, retained_results: false });
+    expect(mocks.post.mock.calls[0][1]).toEqual({ client_label: 'Claude', confirm_external_provider: true, ttl_seconds: 86400, project_summaries: true, retained_results: true });
+    expect(wrapper.findAll('input[name=access_level]:checked')).toHaveLength(0);
     mocks.project.currentProjectId = 2;
     await nextTick();
     expect(wrapper.find('input[readonly]').exists()).toBe(false);
     wrapper.unmount();
   });
-  it('requires separate project summary opt-in and resets it after issuance', async () => {
+  it.each([
+    ['catalog', false, false],
+    ['summaries', true, false],
+    ['results', true, true],
+  ])('maps the %s level to the existing consents', async (access, projectSummaries, retainedResults) => {
     const wrapper = mount(InspectionSettingsSection);
+    await issue(wrapper, access);
     await flushPromises();
-    const checkbox = wrapper.get('input[name=project_summaries]');
-    expect((checkbox.element as HTMLInputElement).checked).toBe(false);
-    await checkbox.setValue(true);
-    await issue(wrapper);
-    await flushPromises();
-    expect(mocks.post.mock.calls[0][1].project_summaries).toBe(true);
-    expect((checkbox.element as HTMLInputElement).checked).toBe(false);
+    expect(mocks.post.mock.calls[0][1]).toMatchObject({ project_summaries: projectSummaries, retained_results: retainedResults });
     wrapper.unmount();
   });
-  it('keeps retained-result consent separate from project summaries', async () => {
+  it('fills the client ID, credential and launch command into both Claude configurations', async () => {
     const wrapper = mount(InspectionSettingsSection);
-    await flushPromises();
-    const checkbox = wrapper.get('input[name=retained_results]');
-    expect((checkbox.element as HTMLInputElement).checked).toBe(false);
-    await checkbox.setValue(true);
+    expect(wrapper.find('pre[data-snippet=desktop]').exists()).toBe(false);
     await issue(wrapper);
     await flushPromises();
-    expect(mocks.post.mock.calls[0][1]).toMatchObject({ retained_results: true, project_summaries: false });
-    expect((checkbox.element as HTMLInputElement).checked).toBe(false);
+    const desktop = JSON.parse(wrapper.get('pre[data-snippet=desktop]').text());
+    expect(desktop).toEqual({ mcpServers: { 'spectra-sherpa-project-1': {
+      command: setup.command,
+      args: ['-m', 'spectra_sherpa', 'mcp', '--workbench-url', 'http://127.0.0.1:8791', '--project-id', '1', '--client-id', 'client-a'],
+      env: { SPECTRA_INSPECTION_CREDENTIAL: 'ssmcp_secret' },
+    } } });
+    expect(wrapper.get('pre[data-snippet=code]').text()).toBe(
+      'claude mcp add --transport stdio --scope user --env SPECTRA_INSPECTION_CREDENTIAL=ssmcp_secret spectra-sherpa-project-1 -- '
+      + '"/Users/me/Application Support/env/bin/python" -m spectra_sherpa mcp --workbench-url http://127.0.0.1:8791 --project-id 1 --client-id client-a',
+    );
+    await wrapper.get('button.done').trigger('click');
+    expect(wrapper.find('pre[data-snippet=desktop]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+  it('shows the install command only when the adapter is missing', async () => {
+    mocks.get.mockImplementation((url: string) => Promise.resolve({ data: url === '/inspection-setup' ? { ...setup, adapter_installed: false } : [] }));
+    const wrapper = mount(InspectionSettingsSection);
+    await flushPromises();
+    expect(wrapper.get('pre[data-snippet=install]').text()).toBe('"/Users/me/Application Support/env/bin/python" -m pip install "spectra-sherpa[mcp]"');
     wrapper.unmount();
   });
   it('does not display a late issued credential after A to B to A', async () => {

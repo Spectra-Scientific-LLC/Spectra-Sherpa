@@ -1553,7 +1553,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1590,7 +1589,6 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1598,7 +1596,6 @@
             "anyOf": [
               {
                 "contentMediaType": "application/octet-stream",
-                "format": "binary",
                 "type": "string"
               },
               {
@@ -1645,7 +1642,6 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1653,7 +1649,6 @@
             "anyOf": [
               {
                 "contentMediaType": "application/octet-stream",
-                "format": "binary",
                 "type": "string"
               },
               {
@@ -1672,7 +1667,6 @@
               {
                 "items": {
                   "contentMediaType": "application/octet-stream",
-                  "format": "binary",
                   "type": "string"
                 },
                 "type": "array"
@@ -1695,7 +1689,6 @@
           "file": {
             "items": {
               "contentMediaType": "application/octet-stream",
-              "format": "binary",
               "type": "string"
             },
             "title": "File",
@@ -1734,7 +1727,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1749,7 +1741,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1764,7 +1755,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1779,7 +1769,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1794,7 +1783,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1809,13 +1797,11 @@
         "properties": {
           "fixture": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "Fixture",
             "type": "string"
           },
           "package": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "Package",
             "type": "string"
           },
@@ -1825,7 +1811,6 @@
           },
           "publisher_keys": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "Publisher Keys",
             "type": "string"
           }
@@ -1844,7 +1829,6 @@
           "files": {
             "items": {
               "contentMediaType": "application/octet-stream",
-              "format": "binary",
               "type": "string"
             },
             "title": "Files",
@@ -1872,7 +1856,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1909,7 +1892,6 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1951,7 +1933,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -6535,6 +6516,43 @@
           "revoked_at"
         ],
         "title": "InspectionClientInfo",
+        "type": "object"
+      },
+      "InspectionSetup": {
+        "description": "What a local MCP client needs to launch the stdio adapter on this machine.",
+        "properties": {
+          "adapter_installed": {
+            "title": "Adapter Installed",
+            "type": "boolean"
+          },
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Args",
+            "type": "array"
+          },
+          "command": {
+            "title": "Command",
+            "type": "string"
+          },
+          "credential_env": {
+            "title": "Credential Env",
+            "type": "string"
+          },
+          "workbench_url": {
+            "title": "Workbench Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workbench_url",
+          "command",
+          "args",
+          "credential_env",
+          "adapter_installed"
+        ],
+        "title": "InspectionSetup",
         "type": "object"
       },
       "InstantiateTemplateRequest": {
@@ -24140,6 +24158,36 @@
         "summary": "Health Check",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/v1/inspection-setup": {
+      "get": {
+        "description": "Describe this installation's adapter launch; no credential is involved.",
+        "operationId": "inspection_setup_api_v1_inspection_setup_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionSetup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Inspection Setup",
+        "tags": [
+          "inspection"
         ]
       }
     },

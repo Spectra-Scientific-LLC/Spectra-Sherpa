@@ -19,6 +19,7 @@ nav:
       - 2.6. Scientific Assistance: onboarding/scientific-assistance.md
       - 2.7. Canonical Workflows from Python: onboarding/python-canonical-workflows.md
       - 2.8. Migrate to 0.6: onboarding/migrate-to-0.6.md
+      - 2.9. Connect Claude: onboarding/connect-claude.md
   - 3. Working with Data:
       - 3.1. Build a Workflow on the Canvas: workflows/build-a-workflow.md
       - Import a Measurement Step: workflows/import-measurements.md

@@ -1882,6 +1882,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspection-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspection Setup
+         * @description Describe this installation's adapter launch; no credential is involved.
+         */
+        get: operations["inspection_setup_api_v1_inspection_setup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspection/{project_id}/{client_id}/call": {
         parameters: {
             query?: never;
@@ -5140,10 +5160,7 @@ export interface components {
         };
         /** Body_attach_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_put */
         Body_attach_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_put: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_import_canonical_project_archive_api_v1_projects_canonical_import_post */
@@ -5152,10 +5169,7 @@ export interface components {
             commercial_subscription_id?: number | null;
             /** Commercial Workspace Id */
             commercial_workspace_id?: number | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Publisher Trust Anchors */
             publisher_trust_anchors?: string | null;
@@ -5171,10 +5185,7 @@ export interface components {
             commercial_subscription_id?: number | null;
             /** Commercial Workspace Id */
             commercial_workspace_id?: number | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Publisher Trust Anchors */
             publisher_trust_anchors?: string | null;
@@ -5197,62 +5208,38 @@ export interface components {
         };
         /** Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post */
         Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post */
         Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post */
         Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post */
         Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_preview_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_preview_post */
         Body_preview_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_preview_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post */
         Body_reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post: {
-            /**
-             * Fixture
-             * Format: binary
-             */
+            /** Fixture */
             fixture: string;
-            /**
-             * Package
-             * Format: binary
-             */
+            /** Package */
             package: string;
             /** Projection Id */
             projection_id: string;
-            /**
-             * Publisher Keys
-             * Format: binary
-             */
+            /** Publisher Keys */
             publisher_keys: string;
         };
         /** Body_stage_upload_batch_api_v1_builder_upload_stage_batch_post */
@@ -5264,10 +5251,7 @@ export interface components {
         };
         /** Body_stage_upload_file_api_v1_builder_upload_stage_post */
         Body_stage_upload_file_api_v1_builder_upload_stage_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Project Id */
             project_id?: number | null;
@@ -5276,10 +5260,7 @@ export interface components {
         Body_upload_experiment_file_api_v1_experiments__experiment_id__files_post: {
             /** Data Role */
             data_role?: string | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Stage */
             stage: string;
@@ -5290,10 +5271,7 @@ export interface components {
         };
         /** Body_validate_sherpa_object_api_v1_projects_objects_validate_post */
         Body_validate_sherpa_object_api_v1_projects_objects_validate_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** BranchRequest */
@@ -6854,6 +6832,22 @@ export interface components {
             retained_results: boolean;
             /** Revoked At */
             revoked_at: string | null;
+        };
+        /**
+         * InspectionSetup
+         * @description What a local MCP client needs to launch the stdio adapter on this machine.
+         */
+        InspectionSetup: {
+            /** Adapter Installed */
+            adapter_installed: boolean;
+            /** Args */
+            args: string[];
+            /** Command */
+            command: string;
+            /** Credential Env */
+            credential_env: string;
+            /** Workbench Url */
+            workbench_url: string;
         };
         /**
          * InstantiateTemplateRequest
@@ -15027,6 +15021,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    inspection_setup_api_v1_inspection_setup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionSetup"];
                 };
             };
         };

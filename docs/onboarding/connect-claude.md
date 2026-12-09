@@ -1,0 +1,86 @@
+# Connect Claude to a Local Project
+
+Claude Desktop and Claude Code can read a local Spectra Sherpa project through a
+read-only connection. Claude can list your runs, compare validation errors and
+explain diagnostics. It cannot run, change or delete anything.
+
+The whole procedure is on **Settings → Integrations → Connect Claude** in the
+local browser Workbench. The page fills in every value for you.
+
+## 1. Install the Claude adapter
+
+The page says whether the optional adapter is installed. If it is not, copy the
+install command it shows. The command uses the exact Python that runs Spectra
+Sherpa, and adds only the adapter to it. Then restart Spectra Sherpa. To install
+Spectra Sherpa itself, see [Local Onboarding](local-30-minutes.md).
+
+```bash
+python -m pip install "spectra-sherpa[mcp]"
+```
+
+## 2. Create a connection
+
+Select the project first. Then choose what Claude can read:
+
+| Choice | Claude can read |
+|---|---|
+| Analysis methods only | The catalog of processing and modelling nodes; nothing from the project |
+| Methods and project summaries | Also the project's dataset and workflow summaries |
+| Methods, summaries and run results | Also run settings, validation metrics, diagnostics and comparisons |
+
+Raw spectra and sample identities are never shared, and the Data & Privacy
+settings still apply. Choose an expiry, then select **Agree and create
+connection**. You are agreeing that Claude sends what it reads to its AI
+provider, Anthropic, to answer you.
+
+## 3. Add the connection to Claude
+
+The page then shows two values:
+
+- **Client ID** names the connection. It is not secret.
+- **Credential** is the connection's password. It is shown only once. If you
+  lose it, revoke the connection and create a new one.
+
+You do not need to copy either one separately. Both are already filled into the
+configuration for your Claude app:
+
+- **Claude Desktop:**
+  1. Open Settings → Developer → Edit Config.
+  2. Add the copied `mcpServers` entry to `claude_desktop_config.json`. If the
+     file already has `"mcpServers"`, add only the inner entry.
+- **Claude Code:** run the copied `claude mcp add …` command once in a terminal.
+  It contains the credential, so your shell history keeps a copy.
+
+Claude keeps the credential in its own settings and gives it to the adapter as
+the `SPECTRA_INSPECTION_CREDENTIAL` environment variable.
+
+## 4. Restart Claude and ask
+
+Spectra Sherpa must be running. Restart Claude:
+
+- **Claude Desktop:** quit it and open it again.
+- **Claude Code:** start a new session.
+
+Then ask, for example:
+
+> Using Spectra Sherpa, list the runs in my project and compare their validation
+> errors.
+
+**Recent requests from Claude**, on the same page, records each request and its
+outcome. It never shows credentials or response contents.
+
+## Stopping access
+
+Select **Revoke** next to the connection. Access stops immediately, even after a
+restart. Then remove the entry from Claude's configuration. The connection also
+stops when it expires; to continue, create a new connection and replace the
+entry.
+
+## Troubleshooting
+
+- **Claude does not show Spectra Sherpa tools.** Check that Spectra Sherpa is
+  running on the port in the configuration, then restart Claude.
+- **Claude reports that the adapter is not installed.** Install the adapter
+  (step 1) into the Python shown in the configuration's `command`.
+- **Every request is refused.** The connection was revoked or has expired.
+  Create a new one and replace the entry in Claude.
