@@ -68,6 +68,8 @@ jobs:
           # Fetching that tag later does not remove a depth-one boundary.
           fetch-depth: 0
           persist-credentials: false
+          # The wheel bundles the reference datasets stored in Git LFS.
+          lfs: true
 
       - name: Set up release-build Python
         uses: actions/setup-python@v7
@@ -142,6 +144,7 @@ jobs:
             "jsonschema==4.25.1" \
             "twine==6.2.0"
           mkdir -p release/dist
+          python scripts/verify_reference_pack.py
           python -m build --outdir release/dist
           python -m twine check release/dist/*
           python scripts/verify_protected_benchmarks.py \

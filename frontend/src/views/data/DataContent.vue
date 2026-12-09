@@ -225,6 +225,12 @@
                     <a v-if="ds.provider_page" :href="ds.provider_page" target="_blank"
                       rel="noopener noreferrer" @click.stop
                       :aria-label="`${ds.label}: original source (opens in a new tab)`">Original source</a>
+                    <small v-if="previewRefKey === dsKey(ds) && (ds.license_url || ds.paper_status)" class="ref-ds-meta">
+                      <a v-if="ds.license_url" :href="ds.license_url" target="_blank" rel="noopener noreferrer" @click.stop>{{ ds.license_id }}</a>
+                      <span v-if="ds.license_url && ds.paper_status"> · </span>
+                      <a v-if="ds.paper_url" :href="ds.paper_url" target="_blank" rel="noopener noreferrer" @click.stop>Paper · {{ ds.paper_status }}</a>
+                      <span v-else-if="ds.paper_status">{{ ds.paper_status }}</span>
+                    </small>
                   </span>
                 </div>
               </Panel>
@@ -308,7 +314,7 @@
               </Panel>
 
               <Panel
-                v-if="filteredRegisteredReferences.length"
+                v-if="filteredRegisteredReferences.length || filteredExternalReferences.length"
                 :toggleable="!referenceFiltering"
                 :collapsed="!referenceFiltering && registeredCollapsed"
                 @update:collapsed="registeredCollapsed = $event"
@@ -319,13 +325,13 @@
                     <i class="pi pi-verified"></i>
                     Download from external provider
                     <Tag
-                      :value="String(filteredRegisteredReferences.length)"
+                      :value="String(filteredRegisteredReferences.length + filteredExternalReferences.length)"
                       severity="info"
                       rounded
                     />
                   </span>
                 </template>
-                <p class="reference-acquisition-help" role="status">
+                <p v-if="filteredRegisteredReferences.length" class="reference-acquisition-help" role="status">
                   Download the provider’s file, then choose “Import downloaded file”.
                 </p>
                 <article
@@ -380,6 +386,31 @@
                   >
                     {{ registeredImportState[ds.name]?.message }}
                   </small>
+                </article>
+                <article
+                  v-for="ds in filteredExternalReferences"
+                  :key="ds.name"
+                  class="registered-reference-card external-provider-reference-card"
+                >
+                  <div class="registered-reference-card__heading">
+                    <div>
+                      <strong>{{ ds.label }}</strong>
+                      <small>{{ [ds.technique, ds.provider].filter(Boolean).join(" · ") }}</small>
+                    </div>
+                  </div>
+                  <div class="registered-reference-card__actions">
+                    <a
+                      :href="ds.provider_page ?? undefined" target="_blank" rel="noopener noreferrer"
+                      :aria-label="`${ds.label}: provider page (opens in a new tab)`">Provider page</a>
+                    <a
+                      v-if="ds.download_url" :href="ds.download_url" target="_blank" rel="noopener noreferrer"
+                      :aria-label="`${ds.label}: download original file (opens in a new tab)`">Download original file</a>
+                    <a
+                      v-else-if="ds.download_page" :href="ds.download_page" target="_blank" rel="noopener noreferrer"
+                      :aria-label="`${ds.label}: source file list (opens in a new tab)`">Source file list</a>
+                    <a v-if="ds.paper_url" :href="ds.paper_url" target="_blank" rel="noopener noreferrer">Paper · {{ ds.paper_status }}</a>
+                    <a v-if="ds.companion_paper_url" :href="ds.companion_paper_url" target="_blank" rel="noopener noreferrer">Companion study</a>
+                  </div>
                 </article>
                 <input
                   ref="registeredReferenceInputRef"
@@ -4443,6 +4474,7 @@ const allReferenceDatasets = computed<ReferenceDatasetOption[]>(() => {
     ...syntheticReferenceDatasets.value,
     ...catalog.sklearn,
     ...userAcquiredReferenceDatasets.value,
+    ...(catalog.external ?? []),
   ];
 });
 
@@ -4502,6 +4534,7 @@ const filteredBuiltinReferences = computed(() => (dataStore.referenceCatalog?.bu
 const filteredSyntheticReferences = computed(() => syntheticReferenceDatasets.value.filter(matchesReferenceFilters));
 const filteredSklearnReferences = computed(() => (dataStore.referenceCatalog?.sklearn ?? []).filter(matchesReferenceFilters));
 const filteredRegisteredReferences = computed(() => userAcquiredReferenceDatasets.value.filter(matchesReferenceFilters));
+const filteredExternalReferences = computed(() => (dataStore.referenceCatalog?.external ?? []).filter(matchesReferenceFilters));
 
 function conciseTechnicalSummary(dataset: ReferenceDatasetOption): string {
   if (dataset.source === "builtin" && dataset.name === "lavender-essential-oil-v1") {
@@ -4534,7 +4567,7 @@ const previewRefDataset = computed(() =>
 );
 const previewRefSource = computed<DataMatrixRef | null>(() => {
   const dataset = previewRefDataset.value;
-  if (!dataset || dataset.source === "registered") return null;
+  if (!dataset || dataset.source === "registered" || dataset.source === "external") return null;
   return {
     kind: "reference",
     project_id: projectStore.currentProjectId,

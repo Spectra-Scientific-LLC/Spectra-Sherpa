@@ -1,0 +1,1713 @@
+{
+  "schema": "spectrasherpa-local-examples/1",
+  "examples": [
+    {
+      "id": "prepared-dryad-avocado-oo-benchtop-snv-nir-manual",
+      "label": "Avocado oo benchtop snv",
+      "technique": "NIR",
+      "provider": "Peishih Liang",
+      "attribution": "Peishih Liang. https://doi.org/10.5061/dryad.98sf7m0rj",
+      "provider_page": "https://doi.org/10.5061/dryad.98sf7m0rj",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "Avocado variety"
+      ],
+      "files": [
+        {
+          "name": "prepared-dryad-avocado-oo-benchtop-snv-nir-manual-01-ea0ad60fe3aa.csv",
+          "sha256": "ea0ad60fe3aa0c6a1b717688c88c82b42e805442aa97b37c482915cb7577921d"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1371/journal.pone.0303532",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-beech-leaf-second-derivative-nir-manual",
+      "label": "Beech leaf second derivative",
+      "technique": "NIR",
+      "provider": "Andrew Miles",
+      "attribution": "Andrew Miles; Eliana Torres-Bedoya; Enrico Bonello; Anna Conrad. https://doi.org/10.5061/dryad.m37pvmdgv",
+      "provider_page": "https://doi.org/10.5061/dryad.m37pvmdgv",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-beech-leaf-second-derivative-nir-manual-01-ee0aea42da51.csv",
+          "sha256": "ee0aea42da515e7ced5a12c4596870853ea7a4028286e029441e2efa7e2b7ee4"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.3389/ffgc.2026.1782331",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-beetle-reflectance-manual",
+      "label": "Beetle",
+      "technique": "NIR",
+      "provider": "Laura Ospina Rozo",
+      "attribution": "Laura Ospina Rozo; Jegadesan Subbiah; Ainsley Seago; Devi Stuart-Fox. https://doi.org/10.5061/dryad.7wm37pvx4",
+      "provider_page": "https://doi.org/10.5061/dryad.7wm37pvx4",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Temperature rise after 5 min of NIR illumination"
+      ],
+      "files": [
+        {
+          "name": "prepared-dryad-beetle-reflectance-manual-01-03fe985e3580.csv",
+          "sha256": "03fe985e3580d1b6c194d910acb035baaee8e4b7b33189e8276c1e1142c69946"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1093/iob/obac036",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-beetle-transmittance-top-manual",
+      "label": "Beetle transmittance top",
+      "technique": "NIR",
+      "provider": "Laura Ospina Rozo",
+      "attribution": "Laura Ospina Rozo; Jegadesan Subbiah; Ainsley Seago; Devi Stuart-Fox. https://doi.org/10.5061/dryad.7wm37pvx4",
+      "provider_page": "https://doi.org/10.5061/dryad.7wm37pvx4",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Temperature rise after 5 min of NIR illumination"
+      ],
+      "files": [
+        {
+          "name": "prepared-dryad-beetle-transmittance-top-manual-01-7fd070e6e4af.csv",
+          "sha256": "7fd070e6e4af4348a73a004b5f2339f89da62a65d4ad36a799ec69b6a4ec69de"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1093/iob/obac036",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-beetle-transmittance-ventral-manual",
+      "label": "Beetle transmittance ventral",
+      "technique": "NIR",
+      "provider": "Laura Ospina Rozo",
+      "attribution": "Laura Ospina Rozo; Jegadesan Subbiah; Ainsley Seago; Devi Stuart-Fox. https://doi.org/10.5061/dryad.7wm37pvx4",
+      "provider_page": "https://doi.org/10.5061/dryad.7wm37pvx4",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Temperature rise after 5 min of NIR illumination"
+      ],
+      "files": [
+        {
+          "name": "prepared-dryad-beetle-transmittance-ventral-manual-01-47ef1933c6f7.csv",
+          "sha256": "47ef1933c6f76ab24da756efcdb135ccb3865acf4729b5405c49384cd953b65d"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1093/iob/obac036",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-bird-nh-reflectance-manual",
+      "label": "Bird dorsal plumage reflectance, normal–hemispherical NIR subset",
+      "technique": "NIR",
+      "provider": "Thomas Lee",
+      "attribution": "Thomas Lee; Meghan Barrett; Laurent Pilon; Allison Shultz; Terry McGlynn. https://doi.org/10.5061/dryad.fxpnvx13b",
+      "provider_page": "https://doi.org/10.5061/dryad.fxpnvx13b",
+      "description": "Local descriptive PCA reference. Exact 700.000–2499.581 nm from the original 42 observations and 6,622 native channels. The two geometries share 27 specimen labels. Original authors combined instruments. Sherpa selected native channels and converted wavelengths from µm to nm. https://doi.org/10.1093/iob/obag006",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-bird-nh-reflectance-manual-01-d5cf9182afe8.csv",
+          "sha256": "d5cf9182afe86c9eabbba7e638129f77ac3459df889da430022b448dc5847bb1"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1093/iob/obag006",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-bird-nn-reflectance-manual",
+      "label": "Bird dorsal plumage reflectance, normal–normal NIR subset",
+      "technique": "NIR",
+      "provider": "Thomas Lee",
+      "attribution": "Thomas Lee; Meghan Barrett; Laurent Pilon; Allison Shultz; Terry McGlynn. https://doi.org/10.5061/dryad.fxpnvx13b",
+      "provider_page": "https://doi.org/10.5061/dryad.fxpnvx13b",
+      "description": "Local descriptive PCA reference. Exact 700.161–2499.581 nm from the original 45 observations and 6,525 native channels. Shared specimens prevent an independent NH-versus-NN cohort claim. https://doi.org/10.1093/iob/obag006",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-bird-nn-reflectance-manual-01-47bef73134c7.csv",
+          "sha256": "47bef73134c70741c4251331829892dd2454dfb4a965e2675de2cc4b7afbd774"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1093/iob/obag006",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-dragon-lizard-reflectance-manual",
+      "label": "Dragon lizard",
+      "technique": "NIR",
+      "provider": "Kathleeen R. Smith",
+      "attribution": "Kathleeen R. Smith; Viviana Cadena; John A. Endler; Warren P. Porter; Michael R. Kearney; Devi Stuart-Fox; Kathleen R. Smith. https://doi.org/10.5061/dryad.t34qq",
+      "provider_page": "https://doi.org/10.5061/dryad.t34qq",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-dragon-lizard-reflectance-manual-01-da0beeae28f1.csv",
+          "sha256": "da0beeae28f1acf36923a5fe4c99afc3bfa0df5d1d0291ca65e8cd4c936c8b75"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1098/rspb.2016.0626",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-drosophila-spc-nir-manual",
+      "label": "Drosophila spc",
+      "technique": "NIR",
+      "provider": "Wen Chyuan Aw",
+      "attribution": "Wen Chyuan Aw; J. William Ballard. https://doi.org/10.5061/dryad.324ch00",
+      "provider_page": "https://doi.org/10.5061/dryad.324ch00",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-drosophila-spc-nir-manual-01-773a120daecb.csv",
+          "sha256": "773a120daecb54ffafb02d71f643801c5e1c74549b3db639311f5912105801d1"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1002/ece3.4847",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-grassland-hyspex-species-manual",
+      "label": "Grassland hyspex species",
+      "technique": "NIR",
+      "provider": "Thomas Astor",
+      "attribution": "Thomas Astor; Jonas Dalmayne; Oskar Löfgren; Honor C. Prenctice; Karin Hall. https://doi.org/10.5061/dryad.cfxpnvx9w",
+      "provider_page": "https://doi.org/10.5061/dryad.cfxpnvx9w",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-grassland-hyspex-species-manual-01-feb22819f0dd.csv",
+          "sha256": "feb22819f0ddac7550f9f8598a92c5ad7742fadf1d18e3f3c0cb8ef4aa1a6681"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1111/avsc.70060",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-guava-leaf-infestation-visnir-manual",
+      "label": "Guava leaf infestation visnir",
+      "technique": "NIR",
+      "provider": "Souradji Idrissou Bachirou",
+      "attribution": "Souradji Idrissou Bachirou; Pedro Gomes Peixoto; David Luciano Rosalen. https://doi.org/10.5061/dryad.tx95x6bbn",
+      "provider_page": "https://doi.org/10.5061/dryad.tx95x6bbn",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-guava-leaf-infestation-visnir-manual-01-e33c82042df5.csv",
+          "sha256": "e33c82042df5b78b53af899a8777432358389d856cacec42c7dd20b4b7cbdb04"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1111/afe.70045",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-herbarium-resurvey-nirs-manual",
+      "label": "dryad_herbarium_resurvey_nirs_manual-view1",
+      "technique": "NIR",
+      "provider": "Paul Kühn",
+      "attribution": "Paul Kühn; Raymond Umazekabiri; Christine Römermann; Helge Bruelheide; Karsten Wesche. https://doi.org/10.5061/dryad.z34tmpgpw",
+      "provider_page": "https://doi.org/10.5061/dryad.z34tmpgpw",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-herbarium-resurvey-nirs-manual-01-d13f054caaa4.csv",
+          "sha256": "d13f054caaa4f08736597cd81d681aeb6610751c270c2fcba095f97f6146046e"
+        },
+        {
+          "name": "prepared-dryad-herbarium-resurvey-nirs-manual-02-6ecbfb73a214.csv",
+          "sha256": "6ecbfb73a2143d999bce9ccc250532d02eaa2aefbfc5807f5c396156e1b47a04"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1111/1365-2745.14474",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-rice-leaf-reflectance-manual",
+      "label": "dryad_rice_leaf_reflectance_manual-view1",
+      "technique": "NIR",
+      "provider": "Hao Zhang",
+      "attribution": "Hao Zhang; Zheng Duan; Yiyun Li; Guangyu Zhao; Shiming Zhu; Wei Fu; Ting Peng; Quanzhi Zhao; Sune Svanberg; Jiandong Hu. https://doi.org/10.5061/dryad.p8pq7fq",
+      "provider_page": "https://doi.org/10.5061/dryad.p8pq7fq",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-rice-leaf-reflectance-manual-01-2955300e2297.csv",
+          "sha256": "2955300e2297815ad5f29f2345914030a52b1360f55fb9614aa4a2e5286b3a21"
+        },
+        {
+          "name": "prepared-dryad-rice-leaf-reflectance-manual-02-6038acaada93.csv",
+          "sha256": "6038acaada938d44f44e56be6dae0c6570810e0a2522fbeb13685941588a1ec0"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1098/rsos.191132",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-scarab-reflectance-firstbatch-manual",
+      "label": "Scarab reflectance firstbatch",
+      "technique": "NIR",
+      "provider": "Laura Bibiana Ospina-Rozo",
+      "attribution": "Laura Bibiana Ospina-Rozo. https://doi.org/10.5061/dryad.rv15dv4f7",
+      "provider_page": "https://doi.org/10.5061/dryad.rv15dv4f7",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-scarab-reflectance-firstbatch-manual-01-70440136ff76.csv",
+          "sha256": "70440136ff76fc380096e507b641dfe19e080f05efa59820c06e181af212c70e"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1038/s41598-024-80325-1",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-sea-cucumber-representative-nir-manual",
+      "label": "Sea cucumber representative NIR spectra, common native grid",
+      "technique": "NIR",
+      "provider": "Xiuhan Guo",
+      "attribution": "Xiuhan Guo; Rui Cai; Shisheng Wang; Bo Tang; Yueqing Li; Weijie Zhao. https://doi.org/10.5061/dryad.n1066",
+      "provider_page": "https://doi.org/10.5061/dryad.n1066",
+      "description": "Local descriptive PCA reference. 61 of 62 source archive members on the exact common grid. The remaining OPUS spectrum is a separate singleton grid; the scoped local reference covers descriptive signal QA.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-sea-cucumber-representative-nir-manual-01-e9b0e4105875.csv",
+          "sha256": "e9b0e4105875a37c27a5dab1636175d73db4a1306cf50641ca929c8273eb3c2e"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1098/rsos.170714",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-tree-leaf-girdling-visnir-manual",
+      "label": "Tree leaf girdling visnir",
+      "technique": "NIR",
+      "provider": "Chris Doughty",
+      "attribution": "Chris Doughty; Alexander Cheesman; Terhi Ruitta; Andrew Nottingham. https://doi.org/10.5061/dryad.d51c5b01n",
+      "provider_page": "https://doi.org/10.5061/dryad.d51c5b01n",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-dryad-tree-leaf-girdling-visnir-manual-01-72064622ab4e.csv",
+          "sha256": "72064622ab4e6c7fbe29deceb1abe94d21f37d1757ad2693d1d067d4fb9db551"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1111/btp.12901",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-dryad-walnut-moisture-nir-manual",
+      "label": "Walnut moisture",
+      "technique": "NIR",
+      "provider": "Dan Peng",
+      "attribution": "Dan Peng. https://doi.org/10.5061/dryad.xksn02vfp",
+      "provider_page": "https://doi.org/10.5061/dryad.xksn02vfp",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Moisture"
+      ],
+      "files": [
+        {
+          "name": "prepared-dryad-walnut-moisture-nir-manual-01-7d93155704f0.csv",
+          "sha256": "7d93155704f00a99137e6f2c0813e28203aa2a0cad3a5b04bc930ef8485a8a2e"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1155/2021/9986940",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-ecosis-intact-and-ground-leaf-litter-spectra-from-cedar-creek-reflectance-nirs",
+      "label": "Cedar Creek and Minneapolis leaf litter, intact and ground views",
+      "technique": "NIR",
+      "provider": "Shan Kothari, Sarah Hobbie, Jeannine Cavender-Bares",
+      "attribution": "Shan Kothari, Sarah Hobbie, Jeannine Cavender-Bares. https://doi.org/10.5061/dryad.hdr7sqvrk",
+      "provider_page": "https://doi.org/10.5061/dryad.hdr7sqvrk",
+      "description": "Local descriptive PCA reference. Intact and ground runs qualified independently on the original 400–2400 nm grid. 322 intact and 321 ground original spectra, with 321 exact shared specimen IDs. Two preparations of one candidate. https://doi.org/10.5061/dryad.hdr7sqvrk",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-ecosis-intact-and-ground-leaf-litter-spectra-from-cedar-creek-reflectance-nirs-01-94abe1559c05.csv",
+          "sha256": "94abe1559c05d0fd52c03b9d81bd1c9456af1ee5118858eebae3ba0071fd8897"
+        },
+        {
+          "name": "prepared-ecosis-intact-and-ground-leaf-litter-spectra-from-cedar-creek-reflectance-nirs-02-cf7f33e6d345.csv",
+          "sha256": "cf7f33e6d345ff63f65b7156cdee2ba728dc4fa3adb3c90ea076d9e47ea3b5a3"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1139/cjfr-2023-0280",
+      "companion_paper_url": null,
+      "license_id": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+    },
+    {
+      "id": "prepared-ecosis-ngee-arctic-2017-canopy-spectral-reflectance-seward-pen-reflectance-nirs",
+      "label": "Seward Peninsula canopy reflectance, screened 350–1818 nm",
+      "technique": "NIR",
+      "provider": "Shawn P. Serbin  Daryl Yang  Ran Meng  Andrew McMahon  Wouter Hantson  Daniel Hayes  Kim Ely",
+      "attribution": "Shawn P. Serbin  Daryl Yang  Ran Meng  Andrew McMahon  Wouter Hantson  Daniel Hayes  Kim Ely. https://doi.org/10.5440/1783190",
+      "provider_page": "https://doi.org/10.5440/1783190",
+      "description": "Local descriptive PCA reference. All 511 original spectra are within the documented percent bounds on the screened detector range. The band is empirical rather than an instrument calibration range. https://doi.org/10.5440/1783190",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-ecosis-ngee-arctic-2017-canopy-spectral-reflectance-seward-pen-reflectance-nirs-01-34436df2f416.csv",
+          "sha256": "34436df2f416d14e04ef81f7b45d0dc7903d52243e0d06eb275187300dfa4cfc"
+        }
+      ],
+      "paper_status": "Method or companion paper only",
+      "paper_url": "https://doi.org/10.1111/nph.16123",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-ecosis-ngee-tropics-gliht-puerto-rico-campaign-leaf-spectral-r-reflectance-nirs",
+      "label": "Ngee tropics gliht puerto rico campaign leaf spectral r",
+      "technique": "NIR",
+      "provider": "Shawn Serbin  Ran Meng  Jin Wu  Kim Ely",
+      "attribution": "Shawn Serbin  Ran Meng  Jin Wu  Kim Ely. https://doi.org/10.15486/NGT/1495204",
+      "provider_page": "https://doi.org/10.15486/NGT/1495204",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-ecosis-ngee-tropics-gliht-puerto-rico-campaign-leaf-spectral-r-reflectance-nirs-01-cd29a81f7212.csv",
+          "sha256": "cd29a81f72129324f6296695b22f4fd1ccc6e47b7531bbd718fe2830036699a6"
+        }
+      ],
+      "paper_status": "Related version or subset",
+      "paper_url": "https://doi.org/10.1111/nph.16123",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-ecosis-ngee-tropics-gliht-puerto-rico-campaign-leaf-spectral-r-transmittance-nirs",
+      "label": "Puerto Rico relative leaf transmittance, screened 506–1901 nm",
+      "technique": "NIR",
+      "provider": "Shawn Serbin  Ran Meng  Jin Wu  Kim Ely",
+      "attribution": "Shawn Serbin  Ran Meng  Jin Wu  Kim Ely. https://doi.org/10.15486/NGT/1495204",
+      "provider_page": "https://doi.org/10.15486/NGT/1495204",
+      "description": "Local descriptive PCA reference. All 223 source spectra are physically bounded on the original 1,396 selected channels. Shared labels with the reflectance arm prevent treating the two as independent cohorts. The band is an empirical range screen. https://doi.org/10.15486/NGT/1495204",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-ecosis-ngee-tropics-gliht-puerto-rico-campaign-leaf-spectral-r-transmittance-nirs-01-89190f681363.csv",
+          "sha256": "89190f68136309fd4a7c384cf70d044ef8f3016bea27f64b9ca01d5f213fa379"
+        }
+      ],
+      "paper_status": "Method or companion paper only",
+      "paper_url": "https://doi.org/10.1111/nph.16123",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-ecosis-seasonal-canopy-spectra-and-traits-blackhawk-island-wi-reflectance-nirs",
+      "label": "Blackhawk Island seasonal canopy reflectance",
+      "technique": "NIR",
+      "provider": "Adam Chlus, Philip A. Townsend",
+      "attribution": "Adam Chlus, Philip A. Townsend. https://data.ecosis.org/dataset/seasonal-canopy-spectra-and-traits--blackhawk-island--wi",
+      "provider_page": "https://data.ecosis.org/dataset/seasonal-canopy-spectra-and-traits--blackhawk-island--wi",
+      "description": "Local descriptive PCA reference. 80 original scans and the irregular 187-channel native axis. Descriptive QA only.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-ecosis-seasonal-canopy-spectra-and-traits-blackhawk-island-wi-reflectance-nirs-01-8a9bee97b620.csv",
+          "sha256": "8a9bee97b620bc7d143c21defbde9559bdd08ae64fa9b18145c02c13e950e6bb"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.rse.2022.113023",
+      "companion_paper_url": null,
+      "license_id": "PDDL-1.0",
+      "license_url": "https://opendatacommons.org/licenses/pddl/1-0/"
+    },
+    {
+      "id": "prepared-ecosis-tabletop-leaf-drydowns-to-relate-leaf-spectra-and-leaf-reflectance-nirs",
+      "label": "Tabletop leaf drydowns to relate leaf spectra and leaf",
+      "technique": "NIR",
+      "provider": "Jean Allen, Leander D. L. Anderegg, Dar Roberts, Anna T. Trugman",
+      "attribution": "Jean Allen, Leander D. L. Anderegg, Dar Roberts, Anna T. Trugman. https://data.ecosis.org/dataset/tabletop-leaf-drydowns-to-relate-leaf-spectra-and-leaf-water--santa-barbara--ca-",
+      "provider_page": "https://data.ecosis.org/dataset/tabletop-leaf-drydowns-to-relate-leaf-spectra-and-leaf-water--santa-barbara--ca-",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-ecosis-tabletop-leaf-drydowns-to-relate-leaf-spectra-and-leaf-reflectance-nirs-01-1b3de0254738.csv",
+          "sha256": "1b3de02547387ba695a5fe6e99c0592d358e01abe2520868b45e5d26b267178b"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1111/nph.71450",
+      "companion_paper_url": null,
+      "license_id": "PDDL-1.0",
+      "license_url": "https://opendatacommons.org/licenses/pddl/1-0/"
+    },
+    {
+      "id": "prepared-mendeley-agricultural-soil-fertility-nir",
+      "label": "Agricultural soil fertility nir",
+      "technique": "NIR",
+      "provider": "Munawar, Agus Arip",
+      "attribution": "Munawar, Agus Arip. https://data.mendeley.com/datasets/h8mht3jsbz/1",
+      "provider_page": "https://data.mendeley.com/datasets/h8mht3jsbz/1",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Soil nitrogen"
+      ],
+      "files": [
+        {
+          "name": "prepared-mendeley-agricultural-soil-fertility-nir-01-63c32224de46.csv",
+          "sha256": "63c32224de4633219fe200b091655cf5296c534f8710e279ca6e7552648f3f16"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7163313/",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-mendeley-animal-feed-quality-nir",
+      "label": "Animal feed quality nir",
+      "technique": "NIR",
+      "provider": "Munawar, Agus Arip",
+      "attribution": "Munawar, Agus Arip. https://data.mendeley.com/datasets/r6fjtx943d/1",
+      "provider_page": "https://data.mendeley.com/datasets/r6fjtx943d/1",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Neutral detergent fiber"
+      ],
+      "files": [
+        {
+          "name": "prepared-mendeley-animal-feed-quality-nir-01-1a65ffa74d2c.csv",
+          "sha256": "1a65ffa74d2cacaa4179a26ddff17c8bf19fae27494bc7027379ca741a5bf4b2"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.dib.2020.105211",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-mendeley-chicken-meat-authenticity-handheld-nir",
+      "label": "Chicken meat authenticity handheld nir",
+      "technique": "NIR",
+      "provider": "Geert van Kollenburg",
+      "attribution": "Geert van Kollenburg. https://data.mendeley.com/datasets/cp2hdhkys3/6",
+      "provider_page": "https://data.mendeley.com/datasets/cp2hdhkys3/6",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "Source freshness condition"
+      ],
+      "files": [
+        {
+          "name": "prepared-mendeley-chicken-meat-authenticity-handheld-nir-01-e63e5096c945.csv",
+          "sha256": "e63e5096c945e4ed4964d31c5b8891ef55e44517f21a288f29105d63a4328ec0"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.dib.2020.105357",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-mendeley-cocoa-beans-moisture-fat-nir",
+      "label": "Cocoa beans moisture fat nir",
+      "technique": "NIR",
+      "provider": "Agussabti, Agussabti",
+      "attribution": "Agussabti, Agussabti. https://data.mendeley.com/datasets/7734j4fd98/1",
+      "provider_page": "https://data.mendeley.com/datasets/7734j4fd98/1",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Reported moisture content"
+      ],
+      "files": [
+        {
+          "name": "prepared-mendeley-cocoa-beans-moisture-fat-nir-01-ecfe1dbadf79.csv",
+          "sha256": "ecfe1dbadf793cdb371fb243ac33aa78134733b902f6e43a961d948e2d4f8bbf"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7021542/",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-mendeley-coffee-drying-ftnir-moisture",
+      "label": "Coffee drying ftnir moisture",
+      "technique": "NIR",
+      "provider": "Ordoñez Lozano, Kevy Sandrith",
+      "attribution": "Ordoñez Lozano, Kevy Sandrith; Collazos-Escobar, Gentil Andres; Bahamón Monje, Andrés Felipe; Gutierrez Guzman, Nelson. https://data.mendeley.com/datasets/7c6gx7rr6d/1",
+      "provider_page": "https://data.mendeley.com/datasets/7c6gx7rr6d/1",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Wet-basis moisture"
+      ],
+      "files": [
+        {
+          "name": "prepared-mendeley-coffee-drying-ftnir-moisture-01-1d0a5e4792af.csv",
+          "sha256": "1d0a5e4792afe6dc0819433cd14b40de25e70cd15526cc3d1f37ebcbff68f328"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11950784/",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-mendeley-cucurbitaceae-fruits-visnir",
+      "label": "Cucurbitaceae fruits visnir",
+      "technique": "NIR",
+      "provider": "Hadiwijaya, Yuda",
+      "attribution": "Hadiwijaya, Yuda. https://data.mendeley.com/datasets/k55b8mvs84/1",
+      "provider_page": "https://data.mendeley.com/datasets/k55b8mvs84/1",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Water content"
+      ],
+      "files": [
+        {
+          "name": "prepared-mendeley-cucurbitaceae-fruits-visnir-01-a425b87b4959.csv",
+          "sha256": "a425b87b4959261f9054559aec45e7bc76a09e9ee65579fe28299848b2f4e783"
+        }
+      ],
+      "paper_status": "Preprint or thesis",
+      "paper_url": "https://arxiv.org/abs/2607.25636",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-mendeley-homemade-soil-om-tc-nir",
+      "label": "Homemade soil om tc nir",
+      "technique": "NIR",
+      "provider": "Santasup, Natchanon",
+      "attribution": "Santasup, Natchanon. https://data.mendeley.com/datasets/yt78nwnhbd/1",
+      "provider_page": "https://data.mendeley.com/datasets/yt78nwnhbd/1",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Soil organic matter"
+      ],
+      "files": [
+        {
+          "name": "prepared-mendeley-homemade-soil-om-tc-nir-01-9f078d603f51.csv",
+          "sha256": "9f078d603f51784db412bca2b6068733e3c36b940c5bbd1d0e4032497d93eb5d"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12269513/",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-mendeley-specialty-coffee-green-roasted-ftnir",
+      "label": "Specialty coffee FT-NIR, green and roasted views",
+      "technique": "NIR",
+      "provider": "Collazos-Escobar, Gentil Andres",
+      "attribution": "Collazos-Escobar, Gentil Andres; Morales-Angulo, Ever M.; Bahamón Monje, Andrés Felipe; Gutierrez Guzman, Nelson. https://data.mendeley.com/datasets/nz2fr76trm/3",
+      "provider_page": "https://data.mendeley.com/datasets/nz2fr76trm/3",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Roasted coffee sensory cup quality"
+      ],
+      "files": [
+        {
+          "name": "prepared-mendeley-specialty-coffee-green-roasted-ftnir-01-3845e0b5694a.csv",
+          "sha256": "3845e0b5694a060e055da9c843c28e5c032b1575194ff335d08a716f98b73a88"
+        },
+        {
+          "name": "prepared-mendeley-specialty-coffee-green-roasted-ftnir-02-b7924a69aab6.csv",
+          "sha256": "b7924a69aab62d2c4822641a981349480020dd93f325ce9f7fc56483613d2397"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12142347/",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-mendeley-tobacco-leaf-chemical-nir-manual",
+      "label": "Tobacco leaf chemical",
+      "technique": "NIR",
+      "provider": "chen, hexin",
+      "attribution": "chen, hexin; Guo, Junwei; Wang, Hongbo; Zhao, Le. https://data.mendeley.com/datasets/9z7dgdtggk/1",
+      "provider_page": "https://data.mendeley.com/datasets/9z7dgdtggk/1",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Laboratory pH"
+      ],
+      "files": [
+        {
+          "name": "prepared-mendeley-tobacco-leaf-chemical-nir-manual-01-1c8b4c730d67.csv",
+          "sha256": "1c8b4c730d676f748ac77f11763f78919cf281f675fa0d28589704542e348c52"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.dib.2025.112418",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-adenine-colloidal-gold",
+      "label": "Adenine colloidal gold",
+      "technique": "Raman",
+      "provider": "Fornasaro, Stefano",
+      "attribution": "Fornasaro, Stefano; Alsamad, Fatima; Baia, Monica; Batista de Carvalho, Luis A. E.; Beleites, Claudia; Byrne, Hugh J.; Chiadò, Alessandro; Chis, Mihaela; Chisanga, Malama; Daniel, Amuthachelvi; Dybas, Jakub; Eppe, Gauthier; Falgayrac, Guillaume; Faulds, Karen; Gebavi, Hrvoje; Giorgis, Fabrizio; Goodacre, Royston; Graham, Duncan; La Manna, Pietro; Laing, Stacey; Litti, Lucio; Lyng, Fiona M.; Malek, Kamilla; Malherbe, Cedric; Marques, Maria Paula M.; Meneghetti, Moreno; Mitri, Elisa; Mohaček-Grošev, Vlasta; Morasso, Carlo; Muhamadali, Howbeer; Musto, Pellegrino; Novara, Chiara; Pannico, Marianna; Penel, Guillaume; Piot, Olivier; Rindzevicius, Tomas; Rusu, Elena; Schmidt, Michael S.; Sergo, Valter; Sockalingum, Ganesh D.; Untereiner, Valérie; Vanna, Renzo; Wiercigroch, Ewelina; Bonifacio, Alois. https://doi.org/10.5281/zenodo.3572359",
+      "provider_page": "https://doi.org/10.5281/zenodo.3572359",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Adenine"
+      ],
+      "files": [
+        {
+          "name": "prepared-adenine-colloidal-gold-01-45c2c4f2cc27.csv",
+          "sha256": "45c2c4f2cc279db799d45fa7eb2d122fcd3468373981f46fc5c313e9bdffd922"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1021/acs.analchem.9b05658",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-adenine-colloidal-silver",
+      "label": "Adenine on colloidal silver, 532 and 785 nm excitation",
+      "technique": "Raman",
+      "provider": "Fornasaro, Stefano",
+      "attribution": "Fornasaro, Stefano; Alsamad, Fatima; Baia, Monica; Batista de Carvalho, Luis A. E.; Beleites, Claudia; Byrne, Hugh J.; Chiadò, Alessandro; Chis, Mihaela; Chisanga, Malama; Daniel, Amuthachelvi; Dybas, Jakub; Eppe, Gauthier; Falgayrac, Guillaume; Faulds, Karen; Gebavi, Hrvoje; Giorgis, Fabrizio; Goodacre, Royston; Graham, Duncan; La Manna, Pietro; Laing, Stacey; Litti, Lucio; Lyng, Fiona M.; Malek, Kamilla; Malherbe, Cedric; Marques, Maria Paula M.; Meneghetti, Moreno; Mitri, Elisa; Mohaček-Grošev, Vlasta; Morasso, Carlo; Muhamadali, Howbeer; Musto, Pellegrino; Novara, Chiara; Pannico, Marianna; Penel, Guillaume; Piot, Olivier; Rindzevicius, Tomas; Rusu, Elena; Schmidt, Michael S.; Sergo, Valter; Sockalingum, Ganesh D.; Untereiner, Valérie; Vanna, Renzo; Wiercigroch, Ewelina; Bonifacio, Alois. https://doi.org/10.5281/zenodo.3572359",
+      "provider_page": "https://doi.org/10.5281/zenodo.3572359",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Adenine"
+      ],
+      "files": [
+        {
+          "name": "prepared-adenine-colloidal-silver-01-e3ff2cc06001.csv",
+          "sha256": "e3ff2cc06001589ac4ab44c7b6bf69adf42dbdc2cadcc905dca983b82dacb590"
+        },
+        {
+          "name": "prepared-adenine-colloidal-silver-02-5a9a937236b1.csv",
+          "sha256": "5a9a937236b1ea69fdff0656b8549eaba6caf88492e8996dc2d8cec3cbd9f67d"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1021/acs.analchem.9b05658",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-adenine-solid-gold",
+      "label": "Adenine solid gold",
+      "technique": "Raman",
+      "provider": "Fornasaro, Stefano",
+      "attribution": "Fornasaro, Stefano; Alsamad, Fatima; Baia, Monica; Batista de Carvalho, Luis A. E.; Beleites, Claudia; Byrne, Hugh J.; Chiadò, Alessandro; Chis, Mihaela; Chisanga, Malama; Daniel, Amuthachelvi; Dybas, Jakub; Eppe, Gauthier; Falgayrac, Guillaume; Faulds, Karen; Gebavi, Hrvoje; Giorgis, Fabrizio; Goodacre, Royston; Graham, Duncan; La Manna, Pietro; Laing, Stacey; Litti, Lucio; Lyng, Fiona M.; Malek, Kamilla; Malherbe, Cedric; Marques, Maria Paula M.; Meneghetti, Moreno; Mitri, Elisa; Mohaček-Grošev, Vlasta; Morasso, Carlo; Muhamadali, Howbeer; Musto, Pellegrino; Novara, Chiara; Pannico, Marianna; Penel, Guillaume; Piot, Olivier; Rindzevicius, Tomas; Rusu, Elena; Schmidt, Michael S.; Sergo, Valter; Sockalingum, Ganesh D.; Untereiner, Valérie; Vanna, Renzo; Wiercigroch, Ewelina; Bonifacio, Alois. https://doi.org/10.5281/zenodo.3572359",
+      "provider_page": "https://doi.org/10.5281/zenodo.3572359",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Adenine"
+      ],
+      "files": [
+        {
+          "name": "prepared-adenine-solid-gold-01-193999ecd3a3.csv",
+          "sha256": "193999ecd3a340009ede79541baba787f1e3576e2f774dda0fb853644ff0d38b"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1021/acs.analchem.9b05658",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-adenine-solid-silver",
+      "label": "Adenine on solid silver, 532 and 785 nm excitation",
+      "technique": "Raman",
+      "provider": "Fornasaro, Stefano",
+      "attribution": "Fornasaro, Stefano; Alsamad, Fatima; Baia, Monica; Batista de Carvalho, Luis A. E.; Beleites, Claudia; Byrne, Hugh J.; Chiadò, Alessandro; Chis, Mihaela; Chisanga, Malama; Daniel, Amuthachelvi; Dybas, Jakub; Eppe, Gauthier; Falgayrac, Guillaume; Faulds, Karen; Gebavi, Hrvoje; Giorgis, Fabrizio; Goodacre, Royston; Graham, Duncan; La Manna, Pietro; Laing, Stacey; Litti, Lucio; Lyng, Fiona M.; Malek, Kamilla; Malherbe, Cedric; Marques, Maria Paula M.; Meneghetti, Moreno; Mitri, Elisa; Mohaček-Grošev, Vlasta; Morasso, Carlo; Muhamadali, Howbeer; Musto, Pellegrino; Novara, Chiara; Pannico, Marianna; Penel, Guillaume; Piot, Olivier; Rindzevicius, Tomas; Rusu, Elena; Schmidt, Michael S.; Sergo, Valter; Sockalingum, Ganesh D.; Untereiner, Valérie; Vanna, Renzo; Wiercigroch, Ewelina; Bonifacio, Alois. https://doi.org/10.5281/zenodo.3572359",
+      "provider_page": "https://doi.org/10.5281/zenodo.3572359",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Adenine"
+      ],
+      "files": [
+        {
+          "name": "prepared-adenine-solid-silver-01-02222ac47959.csv",
+          "sha256": "02222ac47959a8334532b73c25f11f212957f03f5321972746607f8ad36d226a"
+        },
+        {
+          "name": "prepared-adenine-solid-silver-02-a308baa80351.csv",
+          "sha256": "a308baa80351c483e3b4f7a75a6ddb34bc0fe73b358f84fc3d4a4947881bb1e0"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1021/acs.analchem.9b05658",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-aged-oils-raman-1a",
+      "label": "Aged oils raman 1a",
+      "technique": "Raman",
+      "provider": "Gilbraith, William",
+      "attribution": "Gilbraith, William; Carter, Chance; Adams, Kristl; Sota-Uba, Isio; Lavine, Barry; Ottaway, Josh; Booksh, Karl. https://data.mendeley.com/datasets/ctgg7k4m5g/2",
+      "provider_page": "https://data.mendeley.com/datasets/ctgg7k4m5g/2",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "peroxide_value"
+      ],
+      "files": [
+        {
+          "name": "prepared-aged-oils-raman-1a-01-248c68d4d97f.csv",
+          "sha256": "248c68d4d97fb51f3fc61b5730c8b8fc687b9710a1bf4507cf9e4cdbfc23c06d"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1177/27551857251340426",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-aged-oils-raman-2",
+      "label": "Aged oils raman 2",
+      "technique": "Raman",
+      "provider": "Gilbraith, William",
+      "attribution": "Gilbraith, William; Carter, Chance; Adams, Kristl; Sota-Uba, Isio; Lavine, Barry; Ottaway, Josh; Booksh, Karl. https://data.mendeley.com/datasets/ctgg7k4m5g/2",
+      "provider_page": "https://data.mendeley.com/datasets/ctgg7k4m5g/2",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "peroxide_value"
+      ],
+      "files": [
+        {
+          "name": "prepared-aged-oils-raman-2-01-b5f317a87c4d.csv",
+          "sha256": "b5f317a87c4dfd3e51ea987687806a42a36b959fe4edea245c94a917b2d84a28"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1177/27551857251340426",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-bioprocess-analytes-anton-532",
+      "label": "Bioprocess analytes anton 532",
+      "technique": "Raman",
+      "provider": "chlange",
+      "attribution": "chlange. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton532/tree/84761d16f33c086e7127f5162f5dcc9b72b3ad87",
+      "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton532/tree/84761d16f33c086e7127f5162f5dcc9b72b3ad87",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-bioprocess-analytes-anton-532-01-a5ea10b524f4.csv",
+          "sha256": "a5ea10b524f48c4c92854578b071a0881d2e9715fa688df6282a176735f7f07e"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-bioprocess-analytes-anton-785",
+      "label": "Bioprocess analytes anton 785",
+      "technique": "Raman",
+      "provider": "chlange",
+      "attribution": "chlange. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton785/tree/ad5a3c7de8d4009e74d4d4623e53906daec8839c",
+      "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton785/tree/ad5a3c7de8d4009e74d4d4623e53906daec8839c",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-bioprocess-analytes-anton-785-01-df56762b98c3.csv",
+          "sha256": "df56762b98c307abd109da72d632bb76340c0be114b77b9a9a44517133a5f2b4"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-bioprocess-analytes-kaiser",
+      "label": "Bioprocess analytes kaiser",
+      "technique": "Raman",
+      "provider": "chlange",
+      "attribution": "chlange. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesKaiser/tree/416eb7cad1592298c4500e70ef7d7e57b6829135",
+      "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesKaiser/tree/416eb7cad1592298c4500e70ef7d7e57b6829135",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-bioprocess-analytes-kaiser-01-0d08edf5aa2c.csv",
+          "sha256": "0d08edf5aa2cb7bb555ba2d3544a83614cce9a4fa6d87de4d1ad752bec7292d0"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-bioprocess-analytes-metrohm",
+      "label": "Bioprocess analytes metrohm",
+      "technique": "Raman",
+      "provider": "chlange",
+      "attribution": "chlange. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMetrohm/tree/0dbc22c3a06ab1f743a4fecdec4877a9b36cd6f3",
+      "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMetrohm/tree/0dbc22c3a06ab1f743a4fecdec4877a9b36cd6f3",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-bioprocess-analytes-metrohm-01-cc063f51e245.csv",
+          "sha256": "cc063f51e2453c76aa24d1b55e5c3b70d2a523cffc588b3c7732c5f366065ac6"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-bioprocess-analytes-mettler-toledo",
+      "label": "Bioprocess analytes mettler toledo",
+      "technique": "Raman",
+      "provider": "chlange",
+      "attribution": "chlange. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMettlerToledo/tree/2d474a03dc5a0bd9c753e39ae25abb6a347dc7fc",
+      "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMettlerToledo/tree/2d474a03dc5a0bd9c753e39ae25abb6a347dc7fc",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-bioprocess-analytes-mettler-toledo-01-7102f860bcb6.csv",
+          "sha256": "7102f860bcb6b4d73fcb9acd737d88b0a29fefb9a27e58f9477f8c2d0a33387f"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-bioprocess-analytes-tec5",
+      "label": "Bioprocess analytes tec5",
+      "technique": "Raman",
+      "provider": "chlange",
+      "attribution": "chlange. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTec5/tree/440f59ed1bd93d57a6c712430030cd846159ddb1",
+      "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTec5/tree/440f59ed1bd93d57a6c712430030cd846159ddb1",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-bioprocess-analytes-tec5-01-2b88edc250aa.csv",
+          "sha256": "2b88edc250aab09a4af012d0845ba6bc6615207884d32f941eb6cedd24a3d9aa"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-bioprocess-analytes-timegate",
+      "label": "Bioprocess analytes timegate",
+      "technique": "Raman",
+      "provider": "chlange",
+      "attribution": "chlange. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTimegate/tree/4b1abd46446960db516e14219ba0c3cba0d92ad3",
+      "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTimegate/tree/4b1abd46446960db516e14219ba0c3cba0d92ad3",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-bioprocess-analytes-timegate-01-a0adfab844e4.csv",
+          "sha256": "a0adfab844e454bc09880ec28d40dcbff1d7ab27fd874991889065d31394af50"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-bioprocess-analytes-tornado",
+      "label": "Bioprocess analytes tornado",
+      "technique": "Raman",
+      "provider": "chlange",
+      "attribution": "chlange. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTornado/tree/ced56e901a28244035e68be0ecccd0fbe703b336",
+      "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTornado/tree/ced56e901a28244035e68be0ecccd0fbe703b336",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-bioprocess-analytes-tornado-01-524426bf38b6.csv",
+          "sha256": "524426bf38b61231d6ce92fd5e8cf1910951ccc87ecaa34a4470befd37749411"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-bioprocess-substrates",
+      "label": "Bioprocess substrates",
+      "technique": "Raman",
+      "provider": "chlange",
+      "attribution": "chlange. https://huggingface.co/datasets/chlange/SubstrateMixRaman/tree/887cf66d8cb25b2b953ee0a36889812f684de03e",
+      "provider_page": "https://huggingface.co/datasets/chlange/SubstrateMixRaman/tree/887cf66d8cb25b2b953ee0a36889812f684de03e",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-bioprocess-substrates-01-83ec6b3db0c8.csv",
+          "sha256": "83ec6b3db0c86fc6224f6785aa548753d71ac9ce1596cecd6ec385b4a882c099"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.measurement.2025.118884",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-cspp-serum-metabolites",
+      "label": "Cspp serum metabolites",
+      "technique": "Raman",
+      "provider": "Esposito, Alessandro",
+      "attribution": "Esposito, Alessandro; Bonifacio, Alois; Sergo, Valter; Fornasaro, Stefano. https://doi.org/10.5281/zenodo.5644790",
+      "provider_page": "https://doi.org/10.5281/zenodo.5644790",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "published_class"
+      ],
+      "files": [
+        {
+          "name": "prepared-cspp-serum-metabolites-01-e7fb243ba824.csv",
+          "sha256": "e7fb243ba824ec89eaa3d39a2e1cbdef1f802f3300ba78a959ff02c64588e56b"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.3390/bios11110467",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-ecoli-fermentation",
+      "label": "Ecoli fermentation",
+      "technique": "Raman",
+      "provider": "chlange",
+      "attribution": "chlange. https://huggingface.co/datasets/chlange/RamanSpectraEcoliFermentation/tree/9db6a392de62ca8855b76bdd5a2f93d41fa2fa12",
+      "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraEcoliFermentation/tree/9db6a392de62ca8855b76bdd5a2f93d41fa2fa12",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-ecoli-fermentation-01-c9f86f26cd38.csv",
+          "sha256": "c9f86f26cd38a90bb0c70da96bcb71cf78e18ca879d547dadf919b0cde88604a"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1002/bit.70006",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-ecoli-metabolites",
+      "label": "Ecoli metabolites",
+      "technique": "Raman",
+      "provider": "HTW-KI-Werkstatt",
+      "attribution": "HTW-KI-Werkstatt. https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolites/tree/c91285686a6058b5839e2465917a76adaae35e79",
+      "provider_page": "https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolites/tree/c91285686a6058b5839e2465917a76adaae35e79",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-ecoli-metabolites-01-9898e298de05.csv",
+          "sha256": "9898e298de05e7d54c99f0e3e8aaff7bf084a1de851ed1f98438f47c88ddcf41"
+        }
+      ],
+      "paper_status": "No paper verified",
+      "paper_url": null,
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-ecoli-metabolites-dig4bio",
+      "label": "Ecoli metabolites dig4bio",
+      "technique": "Raman",
+      "provider": "HTW-KI-Werkstatt",
+      "attribution": "HTW-KI-Werkstatt. https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolitesDig4Bio/tree/4b468ab3392c67dd83a8084d43244ed53eecd2ca",
+      "provider_page": "https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolitesDig4Bio/tree/4b468ab3392c67dd83a8084d43244ed53eecd2ca",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-ecoli-metabolites-dig4bio-01-c23c42892413.csv",
+          "sha256": "c23c428924136919b61e2674264d1266cf7c7f0eca36195ecd787011f8baac2e"
+        }
+      ],
+      "paper_status": "Method or companion paper only",
+      "paper_url": "https://doi.org/10.1002/bit.70006",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-hair-dyes-sers",
+      "label": "Hair dyes sers",
+      "technique": "Raman",
+      "provider": "Samantha Higgins",
+      "attribution": "Samantha Higgins; Dmitry Kurouski. https://doi.org/10.5281/zenodo.18881751",
+      "provider_page": "https://doi.org/10.5281/zenodo.18881751",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "Brand"
+      ],
+      "files": [
+        {
+          "name": "prepared-hair-dyes-sers-01-54a03ea263fb.csv",
+          "sha256": "54a03ea263fb26b88f0bbfca59c0e9c6f936fbdfa481b624c35dfa5bc5b00d52"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.talanta.2022.123762",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-ht-raman-bio-catalysis-axp",
+      "label": "Ht raman bio catalysis axp",
+      "technique": "Raman",
+      "provider": "chlange",
+      "attribution": "chlange. https://huggingface.co/datasets/chlange/HTRamanBioCatalysisAXP/tree/e6fb0fbc19d71f70d19f19ee9664c1436749e2c6",
+      "provider_page": "https://huggingface.co/datasets/chlange/HTRamanBioCatalysisAXP/tree/e6fb0fbc19d71f70d19f19ee9664c1436749e2c6",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Adenosine"
+      ],
+      "files": [
+        {
+          "name": "prepared-ht-raman-bio-catalysis-axp-01-73953a3032ad.csv",
+          "sha256": "73953a3032adab08515fb4c50c334aecc30e35429328e1a99b6e571a4580c71a"
+        }
+      ],
+      "paper_status": "Method or companion paper only",
+      "paper_url": "https://doi.org/10.1002/bit.70006",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-infant-formula-raman",
+      "label": "Infant formula raman",
+      "technique": "Raman",
+      "provider": "Zhang, Yinsheng",
+      "attribution": "Zhang, Yinsheng. https://data.mendeley.com/datasets/4j8bj5vv52/2",
+      "provider_page": "https://data.mendeley.com/datasets/4j8bj5vv52/2",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "original_sales_channel"
+      ],
+      "files": [
+        {
+          "name": "prepared-infant-formula-raman-01-1807e94ec883.csv",
+          "sha256": "1807e94ec883cf3a346cfa77094ba47b4f4fef7ab12ef228bd2a54976b21168f"
+        }
+      ],
+      "paper_status": "No paper verified",
+      "paper_url": null,
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-locust-phase-hemolymph",
+      "label": "Locust phase hemolymph",
+      "technique": "Raman",
+      "provider": "Aidan P. Holman",
+      "attribution": "Aidan P. Holman; Audélia Mechti; Andie C. Miller; Maeva A. Techer; Nicolas K. Goff; Hojun Song; Spencer T. Behmer; Dmitry Kurouski; Gregory A. Sword. https://doi.org/10.5281/zenodo.19653302",
+      "provider_page": "https://doi.org/10.5281/zenodo.19653302",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "Rearing environment"
+      ],
+      "files": [
+        {
+          "name": "prepared-locust-phase-hemolymph-01-b7c07e06feb5.csv",
+          "sha256": "b7c07e06feb5ab27d4721c456c1ca844f4e9fdb4f5bee68d45b942a53d610783"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1098/rsif.2026.0471",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-microplastics-weathered",
+      "label": "Microplastics weathered",
+      "technique": "Raman",
+      "provider": "Luo, Zejiao",
+      "attribution": "Luo, Zejiao. https://data.mendeley.com/datasets/kpygrf9fg6/2",
+      "provider_page": "https://data.mendeley.com/datasets/kpygrf9fg6/2",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "author_library_polymer"
+      ],
+      "files": [
+        {
+          "name": "prepared-microplastics-weathered-01-4a6749e9c43e.csv",
+          "sha256": "4a6749e9c43ec5daaa36d597cf10dd64002cd8558e02108fffeb8ed13aa1683a"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.scitotenv.2020.139990",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-nanoplastics-individual",
+      "label": "Nanoplastics individual",
+      "technique": "Raman",
+      "provider": "Lifang Xie",
+      "attribution": "Lifang Xie. https://doi.org/10.6084/m9.figshare.22682512.v2",
+      "provider_page": "https://doi.org/10.6084/m9.figshare.22682512.v2",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "Polymer"
+      ],
+      "files": [
+        {
+          "name": "prepared-nanoplastics-individual-01-621d21d3d7dc.csv",
+          "sha256": "621d21d3d7dc101fc75dc970d900dc7d41e7e5414cefe0641e12eee5503b5896"
+        }
+      ],
+      "paper_status": "Related version or subset",
+      "paper_url": "https://doi.org/10.1021/acs.est.3c03210",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-ocean-polymers-raw",
+      "label": "Ocean polymers raw",
+      "technique": "Raman",
+      "provider": "Emily Miller and coauthors",
+      "attribution": "Emily Miller and coauthors. https://osf.io/7cqv4/",
+      "provider_page": "https://osf.io/7cqv4/",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "source_material_family"
+      ],
+      "files": [
+        {
+          "name": "prepared-ocean-polymers-raw-01-9a1b8416f43f.csv",
+          "sha256": "9a1b8416f43fd0312b58015c6015a05d1294ead7c00b0b7ec39e01cb6dd69dca"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1038/s41597-022-01883-5",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-olive-sunflower-mixtures",
+      "label": "Olive sunflower mixtures",
+      "technique": "Raman",
+      "provider": "GRAPPE, École Supérieure des Agricultures and INRAE",
+      "attribution": "GRAPPE, École Supérieure des Agricultures and INRAE. Deposited by Pierre Picouet. Original data last updated 28 April 2023. https://www.data.gouv.fr/datasets/spectres-raman-de-melanges-dhuiles-dolive-et-de-tournesol-raman-spectra-of-olive-and-sunflower-oil-mixtures",
+      "provider_page": "https://www.data.gouv.fr/datasets/spectres-raman-de-melanges-dhuiles-dolive-et-de-tournesol-raman-spectra-of-olive-and-sunflower-oil-mixtures",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "EVOO"
+      ],
+      "files": [
+        {
+          "name": "prepared-olive-sunflower-mixtures-01-8e9560ce8755.csv",
+          "sha256": "8e9560ce8755fca48fc02f06c6b44dd5cfbe0ba01ba9ce70be6eb5345b4a3d2a"
+        }
+      ],
+      "paper_status": "No paper verified",
+      "paper_url": null,
+      "companion_paper_url": null,
+      "license_id": "Etalab Open Licence 2.0",
+      "license_url": "https://www.data.gouv.fr/pages/legal/licences/etalab-2-0"
+    },
+    {
+      "id": "prepared-organic-compounds-preprocess",
+      "label": "Organic compounds preprocess",
+      "technique": "Raman",
+      "provider": "Bo Li",
+      "attribution": "Bo Li; Mikkel Nørgaard Schmidt; Tommy Sonne Alstrøm. https://doi.org/10.11583/DTU.20222331.v1",
+      "provider_page": "https://doi.org/10.11583/DTU.20222331.v1",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "compound_id"
+      ],
+      "files": [
+        {
+          "name": "prepared-organic-compounds-preprocess-01-48389b420950.csv",
+          "sha256": "48389b42095090650bae840ee26606268836e3431e44a311eba6d2d1afaa928f"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1039/d2an00403h",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-organic-compounds-raw",
+      "label": "Organic compounds raw",
+      "technique": "Raman",
+      "provider": "Bo Li",
+      "attribution": "Bo Li; Mikkel Nørgaard Schmidt; Tommy Sonne Alstrøm. https://doi.org/10.11583/DTU.20222331.v1",
+      "provider_page": "https://doi.org/10.11583/DTU.20222331.v1",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "compound_id"
+      ],
+      "files": [
+        {
+          "name": "prepared-organic-compounds-raw-01-acf4c9bcad1a.csv",
+          "sha256": "acf4c9bcad1a3dc93316189fb2136f3aac7defd600cc08aed00e8352247eddbc"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1039/d2an00403h",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-pharmaceutical-ingredients",
+      "label": "Pharmaceutical ingredients Raman reference library",
+      "technique": "Raman",
+      "provider": "Aaron R. Flanagan",
+      "attribution": "Aaron R. Flanagan; Frank G. Glavin. https://doi.org/10.6084/m9.figshare.27931131.v1",
+      "provider_page": "https://doi.org/10.6084/m9.figshare.27931131.v1",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-pharmaceutical-ingredients-01-47f741b8ea56.csv",
+          "sha256": "47f741b8ea566478286dfe9886513df3a91d8a188fad661b2210186926dc0059"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1038/s41597-025-04848-6",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-raman-mpi",
+      "label": "Raman mpi",
+      "technique": "Raman",
+      "provider": "Smith, Rodney",
+      "attribution": "Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. https://doi.org/10.5683/SP3/8UQQQN",
+      "provider_page": "https://doi.org/10.5683/SP3/8UQQQN",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "author_particle_vs_background"
+      ],
+      "files": [
+        {
+          "name": "prepared-raman-mpi-01-03efc8dea356.csv",
+          "sha256": "03efc8dea35627cc0e94b717dce824694482c0eef40442d33a4131de0d2e10a6"
+        },
+        {
+          "name": "prepared-raman-mpi-02-fb3162ea6b96.csv",
+          "sha256": "fb3162ea6b96cb1d543c8700ef83ddd1ec8519f6979695b8536de0bc8cb61789"
+        },
+        {
+          "name": "prepared-raman-mpi-03-a8f7341df25d.csv",
+          "sha256": "a8f7341df25d87d89639cf24756ec012892ec92f2f65121a35821dbe87e1657d"
+        },
+        {
+          "name": "prepared-raman-mpi-04-4e34d102c839.csv",
+          "sha256": "4e34d102c839332fdf121956fce529f910452f46a1137b91271c453bbb24d15a"
+        },
+        {
+          "name": "prepared-raman-mpi-05-65b9e86ff7cf.csv",
+          "sha256": "65b9e86ff7cf51b6ac96d0e598ffcfe3e0eecab15826a34fa255489cfc1fdd7f"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1038/s41597-026-07103-8",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-raman-spi",
+      "label": "Raman spi",
+      "technique": "Raman",
+      "provider": "Smith, Rodney",
+      "attribution": "Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. https://doi.org/10.5683/SP3/8UQQQN",
+      "provider_page": "https://doi.org/10.5683/SP3/8UQQQN",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "author_polymer_type"
+      ],
+      "files": [
+        {
+          "name": "prepared-raman-spi-01-2e4a837002fe.csv",
+          "sha256": "2e4a837002fe9736b523a96d2e3eba06df767dd37ac9007a733e4e3f228b6a12"
+        },
+        {
+          "name": "prepared-raman-spi-02-2a3253a69c6f.csv",
+          "sha256": "2a3253a69c6fffee566015edcda4726feae17b1719106aff5beeec3cb0ad6544"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1038/s41597-026-07103-8",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-sers-gna-bacteria",
+      "label": "Sers gna bacteria",
+      "technique": "Raman",
+      "provider": "erkankaratas-eng",
+      "attribution": "Can Gulmus, Feyzanur; Oncer, Nazli; Karatas, Erkan; Gormez, Arzu; Yilmaz, Asli; Yilmaz, Mehmet. https://github.com/erkankaratas-eng/sers-gna-bacteria/tree/1028526d22d499568c4baf135b8633b7aadb90b0",
+      "provider_page": "https://github.com/erkankaratas-eng/sers-gna-bacteria/tree/1028526d22d499568c4baf135b8633b7aadb90b0",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "categorical",
+      "target_fields": [
+        "Species"
+      ],
+      "files": [
+        {
+          "name": "prepared-sers-gna-bacteria-01-2764ae545c77.csv",
+          "sha256": "2764ae545c77330d45759f6b3a72f9aafa2e555ccf775b717c505aa0968c8ad9"
+        }
+      ],
+      "paper_status": "No paper verified",
+      "paper_url": null,
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-sugar-mixtures-high-snr",
+      "label": "Sugar mixtures high snr",
+      "technique": "Raman",
+      "provider": "Georgiev, Dimitar",
+      "attribution": "Georgiev, Dimitar; Fernández-Galiana, Álvaro; Vilms Pedersen, Simon; Papadopoulos, Georgios; Stevens, Molly M.; Barahona, Mauricio. https://doi.org/10.5281/zenodo.10779223",
+      "provider_page": "https://doi.org/10.5281/zenodo.10779223",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Nominal glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-sugar-mixtures-high-snr-01-6136d37c771c.csv",
+          "sha256": "6136d37c771c7671415eb28ce574104e4cf6944bc76bc316ca1063187cf8a35a"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1073/pnas.2407439121",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-sugar-mixtures-low-snr",
+      "label": "Sugar mixtures low snr",
+      "technique": "Raman",
+      "provider": "Georgiev, Dimitar",
+      "attribution": "Georgiev, Dimitar; Fernández-Galiana, Álvaro; Vilms Pedersen, Simon; Papadopoulos, Georgios; Stevens, Molly M.; Barahona, Mauricio. https://doi.org/10.5281/zenodo.10779223",
+      "provider_page": "https://doi.org/10.5281/zenodo.10779223",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Nominal glucose"
+      ],
+      "files": [
+        {
+          "name": "prepared-sugar-mixtures-low-snr-01-751ac9c4dcf2.csv",
+          "sha256": "751ac9c4dcf229c2cbba34b7cc57936fc041d15e52c58e1e90c2fb3c28977953"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1073/pnas.2407439121",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-turmeric-lead-chromate",
+      "label": "Turmeric lead chromate",
+      "technique": "Raman",
+      "provider": "Erasmus, Sara",
+      "attribution": "Erasmus, Sara; van Hasselt, Lisanne; Ebbinge, Linda; van Ruth, Saskia. https://doi.org/10.5281/zenodo.6014148",
+      "provider_page": "https://doi.org/10.5281/zenodo.6014148",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Lead chromate"
+      ],
+      "files": [
+        {
+          "name": "prepared-turmeric-lead-chromate-01-941f0e312e8b.csv",
+          "sha256": "941f0e312e8b35014ffe00d95e213544aeffaace9a051907638ea213fb37fa3e"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1016/j.foodcont.2020.107714",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-water-quality-ions",
+      "label": "Water quality ions",
+      "technique": "Raman",
+      "provider": "Luciani, Lorenzo",
+      "attribution": "Luciani, Lorenzo; Nocera, Antonio; Raimondi, Michela; Sbrollini, Agnese; Morettini, Micaela; Galassi, Rossana. https://data.mendeley.com/datasets/cxf3zxsc3k/3",
+      "provider_page": "https://data.mendeley.com/datasets/cxf3zxsc3k/3",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "nitrate"
+      ],
+      "files": [
+        {
+          "name": "prepared-water-quality-ions-01-93f41d3fa443.csv",
+          "sha256": "93f41d3fa4439ff736a6f9f12114906f8f164e19bba2e683ce4e7dd51e10f58d"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13720158/",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-wheat-lines",
+      "label": "Wheat lines Raman reference subset",
+      "technique": "Raman",
+      "provider": "Ayse SEN",
+      "attribution": "Ayse SEN; Ibrahim KECOGLU; Muhammad AHMED; Ugur PARLATAN; Mehmet Burcin UNLU. https://doi.org/10.5281/zenodo.7644521",
+      "provider_page": "https://doi.org/10.5281/zenodo.7644521",
+      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "target_type": null,
+      "target_fields": [],
+      "files": [
+        {
+          "name": "prepared-wheat-lines-01-b15dfddb1b1f.csv",
+          "sha256": "b15dfddb1b1f21b7a5a02b1b70af101d3a87eca9a21a3fdb7ae2b39d7b714a32"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.3389/fpls.2023.1116876",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-yeast-bioreactor-fermentation",
+      "label": "Yeast bioreactor fermentation",
+      "technique": "Raman",
+      "provider": "Klaverdijk, Maarten",
+      "attribution": "Klaverdijk, Maarten. https://doi.org/10.4121/4fbcf35e-1954-48a4-a2a3-693e19c753e7",
+      "provider_page": "https://doi.org/10.4121/4fbcf35e-1954-48a4-a2a3-693e19c753e7",
+      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "target_type": "continuous",
+      "target_fields": [
+        "Ethanol"
+      ],
+      "files": [
+        {
+          "name": "prepared-yeast-bioreactor-fermentation-01-888af9747c5c.csv",
+          "sha256": "888af9747c5c2977c636e7f9a58b1706e68b182b7630d06f3960161546571f29"
+        }
+      ],
+      "paper_status": "Preprint or thesis",
+      "paper_url": "https://research.tudelft.nl/en/publications/rapid-calibration-of-raman-spectroscopy-models-for-bioreactor-mon/",
+      "companion_paper_url": null,
+      "license_id": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    }
+  ]
+}

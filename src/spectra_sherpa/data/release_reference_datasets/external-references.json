@@ -1,0 +1,441 @@
+{
+  "schema": "spectrasherpa-local-external-references/1",
+  "references": [
+    {
+      "id": "external-ecosis-2008-university-of-wisconsin-biotron-fresh-leaf-spectra-reflectance-nirs",
+      "label": "2008 university of wisconsin biotron fresh leaf spectra",
+      "technique": "NIR",
+      "provider": "Shawn P Serbin Dylan N Dillaway Eric L Kruger Philip A Townsend",
+      "provider_page": "https://ecosis.org/package/2008-university-of-wisconsin-biotron-fresh-leaf-spectra-and-gas-exchange-leaf-traits",
+      "download_url": "https://www.ecosis.org/api/package/03e46f54-7d68-4a8c-896a-fcea87e9cf10/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22022f5676-004a-40ca-9494-2296d06b4c51%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": "continuous",
+      "target_fields": [
+        "Leaf nitrogen on a mass basis"
+      ]
+    },
+    {
+      "id": "external-ecosis-2018-cedar-creek-pressed-leaves-reflectance-nirs",
+      "label": "2018 cedar creek pressed leaves",
+      "technique": "NIR",
+      "provider": "Shan Kothari, Megan Erding, Jeannine Cavender-Bares",
+      "provider_page": "https://ecosis.org/package/2018-cedar-creek-pressed-leaves",
+      "download_url": "https://www.ecosis.org/api/package/e384a3ed-9778-49b9-8f84-5c86170b3ea4/export?filters=%5B%7B%22ecosis.resource_id%22%3A%220c48eebd-08d9-4411-a2e2-25437fa0950f%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": "continuous",
+      "target_fields": [
+        "Deposited leaf nitrogen"
+      ]
+    },
+    {
+      "id": "external-ecosis-cabo-2018-2019-leaf-level-spectra-v2-nirs",
+      "label": "ecosis_cabo_2018_2019_leaf_level_spectra_v2_nirs-view1",
+      "technique": "NIR",
+      "provider": "Shan Kothari, Rosalie Beauchamp-Rioux, Florence Blanchard, Anna L. Crofts, Alizée Girard, Xavier Guilbeault-Mayers, Paul W. Hacker",
+      "provider_page": "https://ecosis.org/package/cabo-2018-2019-leaf-level-spectra-v2",
+      "download_url": "https://www.ecosis.org/api/package/a12286ac-929f-4e3e-9b9c-517e10fe4087/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22a8f5093c-4383-40ad-85ae-4ad0d7a22eff%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-canopy-spectra-of-boreal-tree-species-from-alberta-pott-reflectance-nirs",
+      "label": "Canopy spectra of boreal tree species from alberta pott",
+      "technique": "NIR",
+      "provider": "Ran Wang, Kyle R. Springer, John A. Gamon",
+      "provider_page": "https://ecosis.org/package/canopy-spectra-of-boreal-tree-species-from-alberta-potted-tree-experiment",
+      "download_url": "https://www.ecosis.org/api/package/b89c301e-aa03-43c3-870e-e29c60ef5716/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22121ea0c1-b3b1-4502-95a1-d13fae6d1323%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-cucurbita-pepo-two-stresses-leaf-canopy-reflectance-nirs",
+      "label": "Cucurbita pepo two stresses leaf canopy",
+      "technique": "NIR",
+      "provider": "Angela C Burnett  Shawn P Serbin  Alistair Rogers",
+      "provider_page": "https://ecosis.org/package/leaf-and-canopy-spectroscopy-and-biochemical-data-of-field-grown-cucurbita-pepo-under-two-stresses",
+      "download_url": "https://www.ecosis.org/api/package/563709f2-37c1-4b8d-b577-bf6c5cf63a94/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22a9282ba1-4b8e-4318-88bf-cda8b9dd42a6%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": "continuous",
+      "target_fields": [
+        "Deposited relative water content"
+      ]
+    },
+    {
+      "id": "external-ecosis-dessain-project-reflectance-spectra-reflectance-nirs",
+      "label": "Dessain project reflectance spectra",
+      "technique": "NIR",
+      "provider": "Shan Kothari, Aurélie Dessain, Rosalie Beauchamp-Rioux, Florence Blanchard, Anna L. Crofts, Alizée Girard, Xavier Guilbeault-Mayer",
+      "provider_page": "https://ecosis.org/package/dessain-project-reflectance-spectra",
+      "download_url": "https://www.ecosis.org/api/package/ddca5025-2d9a-4769-b7b8-40153d64559d/export?filters=%5B%7B%22ecosis.resource_id%22%3A%2299529cc2-5cd8-4379-ba2f-c9d6e012566a%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-fab-leaf-spectra-across-a-light-gradient-at-cedar-creek-reflectance-nirs",
+      "label": "Fab leaf spectra across a light gradient at cedar creek",
+      "technique": "NIR",
+      "provider": "Shan Kothari, Rebecca Montgomery, Jeannine Cavender-Bares",
+      "provider_page": "https://ecosis.org/package/fab-leaf-spectra-across-a-light-gradient-at-cedar-creek-lter",
+      "download_url": "https://www.ecosis.org/api/package/9d3af7b3-37c9-4ae0-87c7-a898ab9fd7f4/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22a3b4c504-c975-423c-9abb-0a8075cefc85%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-freeze-dried-leaf-spectra-and-measured-traits-from-the-reflectance-nirs",
+      "label": "Freeze dried leaf spectra and measured traits from the",
+      "technique": "NIR",
+      "provider": "Cecilia Vanden Heuvel, Natalie Queally, Ting Zheng, Laura Berman, Zach Breuer, Joel Cryer, Callan Lapinskas, Annabelle Majerus, El",
+      "provider_page": "https://ecosis.org/package/freeze-dried-leaf-spectra-and-measured-traits-from-the-sierra-nevada--ca--in-july-2023",
+      "download_url": "https://www.ecosis.org/api/package/cd421eda-ed75-409a-99ae-a2385515c2ed/export?filters=%5B%7B%22ecosis.resource_id%22%3A%2233d4f97e-591c-4e6f-a913-f8f6465fa735%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": "continuous",
+      "target_fields": [
+        "Leaf mass per area"
+      ]
+    },
+    {
+      "id": "external-ecosis-fresh-leaf-cabo-spectra-from-herbarium-project-v2-reflectance-nirs",
+      "label": "Fresh leaf cabo spectra from herbarium project v2",
+      "technique": "NIR",
+      "provider": "Shan Kothari, Rosalie Beauchamp-Rioux, Etienne Laliberté, Jeannine Cavender-Bares",
+      "provider_page": "https://ecosis.org/package/fresh-leaf-cabo-spectra-from-herbarium-project-v2",
+      "download_url": "https://www.ecosis.org/api/package/ecd277ba-0b09-4b88-aa2b-5bfbaa482af7/export?filters=%5B%7B%22ecosis.resource_id%22%3A%224c0bdc9f-a767-4b2b-be22-bdb10edb2a67%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-greater-cape-floristic-region-leaf-spectral-library-reflectance-nirs",
+      "label": "Greater cape floristic region leaf spectral library",
+      "technique": "NIR",
+      "provider": "Frye  H.  Aeillo-Lammens  M. E.  Euston-Brown  D.  Jones  C. S.  Kilroy Mollmann  H.  Merow  C.  Slingsby  J. A.  van der Merwe  H",
+      "provider_page": "https://ecosis.org/package/greater-cape-floristic-region-leaf-spectral-library",
+      "download_url": "https://www.ecosis.org/api/package/93d2c85a-4b7b-4fb8-b54e-1a0c09f643c6/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22cb7a912b-174c-48a7-8846-d028947b422d%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-ground-leaf-cabo-spectra-from-herbarium-project-v2-reflectance-nirs",
+      "label": "Ground leaf cabo spectra from herbarium project v2",
+      "technique": "NIR",
+      "provider": "Shan Kothari, Rosalie Beauchamp-Rioux, Etienne Laliberté, Jeannine Cavender-Bares",
+      "provider_page": "https://ecosis.org/package/ground-leaf-cabo-spectra-from-herbarium-project-v2",
+      "download_url": "https://www.ecosis.org/api/package/970fdfc6-2d58-4cf3-934d-42a9f3b6968f/export?filters=%5B%7B%22ecosis.resource_id%22%3A%222dcfc28e-d7f5-432b-a469-5d71e37384d8%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-hyperspectral-leaf-reflectance-biochemistry-and-physiol-leaf-spectra-reflectance-nirs",
+      "label": "Hyperspectral leaf reflectance biochemistry and physiol leaf spectra",
+      "technique": "NIR",
+      "provider": "Angela C Burnett  Shawn P Serbin  Kenneth J Davidson  Kim S Ely  Alistair Rogers",
+      "provider_page": "https://ecosis.org/package/hyperspectral-leaf-reflectance--biochemistry--and-physiology-of-droughted-and-watered-crops",
+      "download_url": "https://www.ecosis.org/api/package/5090905b-176c-4d17-bf60-59a69939eea6/export?filters=%5B%7B%22ecosis.resource_id%22%3A%225d2620d2-c530-44aa-b234-a39ccc362b23%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-hyperspectral-leaf-reflectance-biochemistry-and-physiol-reflectance-nirs",
+      "label": "Hyperspectral leaf reflectance biochemistry and physiol",
+      "technique": "NIR",
+      "provider": "Angela C Burnett  Shawn P Serbin  Kenneth J Davidson  Kim S Ely  Alistair Rogers",
+      "provider_page": "https://ecosis.org/package/hyperspectral-leaf-reflectance--biochemistry--and-physiology-of-droughted-and-watered-crops",
+      "download_url": "https://www.ecosis.org/api/package/5090905b-176c-4d17-bf60-59a69939eea6/export?filters=%5B%7B%22ecosis.resource_id%22%3A%228c9139b5-5f24-4925-8d7d-bb4453cfb68d%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": "continuous",
+      "target_fields": [
+        "Deposited relative water content"
+      ]
+    },
+    {
+      "id": "external-ecosis-leaf-spectra-of-4-plant-species-from-belgian-dune-grass-reflectance-nirs",
+      "label": "Coastal grassland leaf reflectance, Belgium and northern Japan",
+      "technique": "NIR",
+      "provider": "Kenny Helsen  Leonardo Bassi  Hannes Feilhauer  Teja Kattenborn  Hajime Matsushima  Elisa Van Cleemput  Ben Somers  Olivier Honnay",
+      "provider_page": "https://ecosis.org/package/leaf-spectra-of-4-plant-species-from-belgian-dune-grasslands---rosa-rugosa-from-the-northern-japan",
+      "download_url": "https://www.ecosis.org/api/package/e88b832d-d7da-48b5-af59-25a8079a0ab6/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22ee8fe8de-aab0-4d69-834d-bf9178e16c2a%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-leaf-spectra-of-boreal-tree-species-from-alberta-potted-reflectance-nirs",
+      "label": "Leaf spectra of boreal tree species from alberta potted",
+      "technique": "NIR",
+      "provider": "Ran Wang, Kyle R. Springer , John A. Gamon",
+      "provider_page": "https://ecosis.org/package/leaf-spectra-of-boreal-tree-species-from-alberta-potted-tree-experiment",
+      "download_url": "https://www.ecosis.org/api/package/533f0739-9bc0-4634-b1f7-6b18e507279f/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22bdfae3cc-844a-47e7-bf17-fb9111ae9467%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-leaf-spectra-structural-and-biochemical-leaf-traits-of-reflectance-nirs",
+      "label": "Leaf spectra structural and biochemical leaf traits of",
+      "technique": "NIR",
+      "provider": "Ely K.S.   Serbin S.P.   Lieberman-Cribbin W.   Rogers  A.",
+      "provider_page": "https://ecosis.org/package/leaf-spectra--structural-and-biochemical-leaf-traits-of-eight-crop-species",
+      "download_url": "https://www.ecosis.org/api/package/25770ad9-d47c-428b-bf99-d1543a4b0ec9/export?filters=%5B%7B%22ecosis.resource_id%22%3A%228d4fa096-d8cd-4ba2-91b4-fe18c6877794%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-nasa-fft-project-leaf-reflectance-morphology-and-bioche-reflectance-nirs",
+      "label": "NASA FFT leaf reflectance, screened 378–2500 nm",
+      "technique": "NIR",
+      "provider": "Shawn P. Serbin Philip A. Townsend",
+      "provider_page": "https://ecosis.org/package/nasa-fft-project-leaf-reflectance-morphology-and-biochemistry-for-northern-temperate-forests",
+      "download_url": "https://www.ecosis.org/api/package/fea0294d-2d39-4576-aab5-7200fdc87068/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22791c77e6-5484-4088-a287-ed87a7d01732%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-ngee-arctic-2017-leaf-spectral-reflectance-teller-water-reflectance-nirs",
+      "label": "Teller watershed leaf reflectance, screened 374–2500 nm",
+      "technique": "NIR",
+      "provider": "Shawn P. Serbin  Daryl Yang  Ran Meng  Andrew McMahon  Wouter Hantson  Daniel Hayes  Kim Ely",
+      "provider_page": "https://ecosis.org/package/ngee-arctic-2017-leaf-spectral-reflectance-teller-watershed-seward-peninsula-alaska",
+      "download_url": "https://www.ecosis.org/api/package/b64174d0-c426-4e90-b9ed-c3afdcb8bb73/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22d313ca44-f906-4603-8fe8-2d739c2f14f3%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-ngee-tropics-february-2017-leaf-spectral-reflectance-me-reflectance-nirs",
+      "label": "PA-SLZ canopy crane leaf reflectance, screened 362–2500 nm",
+      "technique": "NIR",
+      "provider": "Shawn P. Serbin  Jin Wu  Kim Ely",
+      "provider_page": "https://ecosis.org/package/ngee-tropics-february-2017-leaf-spectral-reflectance-measured-in-panama-at-the-pa-slz-canopy-crane",
+      "download_url": "https://www.ecosis.org/api/package/c4ce128e-7984-4325-8e8d-e8d54b3f783e/export?filters=%5B%7B%22ecosis.resource_id%22%3A%2299ee2704-7308-40cc-8db7-927ce34eacb1%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-ngee-tropics-leaf-spectral-reflectance-measured-in-pana-reflectance-nirs",
+      "label": "Panama 2016 leaf reflectance, February to April",
+      "technique": "NIR",
+      "provider": "Shawn Serbin  Kim Ely  Alistair Rogers  Turin Dickman  Matteo Detto  Jin Wu  Brett Wolfe  Nate McDowell  Charlotte Grossiord  Sean",
+      "provider_page": "https://ecosis.org/package/ngee-tropics-leaf-spectral-reflectance-measured-in-panama-collected-february-to-april-2016",
+      "download_url": "https://www.ecosis.org/api/package/22dc6b53-5d4a-45c6-9d02-000d0f0ec5a0/export?filters=%5B%7B%22ecosis.resource_id%22%3A%2278a97d90-36b1-4e4b-9c93-7e2db590f154%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-oven-dried-leaf-spectra-and-measured-traits-from-the-si-reflectance-nirs",
+      "label": "Oven dried leaf spectra and measured traits from the si",
+      "technique": "NIR",
+      "provider": "Cecilia Vanden Heuvel, Natalie Queally, Ting Zheng, Laura Berman, Zach Breuer, Joel Cryer, Callan Lapinskas, Annabelle Majerus, El",
+      "provider_page": "https://ecosis.org/package/oven-dried-leaf-spectra-and-measured-traits-from-the-sierra-nevada--ca--in-july-2023",
+      "download_url": "https://www.ecosis.org/api/package/c4d146b6-a9ed-497a-99af-606d2e24d4d4/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22132d4f67-b37d-4211-b685-5adea4527c75%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": "continuous",
+      "target_fields": [
+        "Leaf mass per area"
+      ]
+    },
+    {
+      "id": "external-ecosis-pressed-leaf-cabo-spectra-from-herbarium-project-v2-reflectance-nirs",
+      "label": "Pressed leaf cabo spectra from herbarium project v2",
+      "technique": "NIR",
+      "provider": "Shan Kothari, Rosalie Beauchamp-Rioux, Etienne Laliberté, Jeannine Cavender-Bares",
+      "provider_page": "https://ecosis.org/package/pressed-leaf-cabo-spectra-from-herbarium-project-v2",
+      "download_url": "https://www.ecosis.org/api/package/03a3ac84-7dc2-45c7-93d2-0571d09a08f4/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22547c6be0-6045-4840-a05a-e009a8557f83%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-productivity-and-characterization-of-soybean-foliar-tra-reflectance-nirs",
+      "label": "Soybean leaf reflectance under aphid pressure, screened 351–2500 nm",
+      "technique": "NIR",
+      "provider": "Aditya Singh",
+      "provider_page": "https://ecosis.org/package/productivity-and-characterization-of-soybean-foliar-traits-under-aphid-pressure",
+      "download_url": "https://www.ecosis.org/api/package/cdbb6b09-b481-4022-a0da-ad95a8b085d8/export?filters=%5B%7B%22ecosis.resource_id%22%3A%2245af66fa-7a19-4c29-b52d-733b8fc433ff%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-seasonal-measurements-of-photosynthesis-and-leaf-traits-reflectance-nirs",
+      "label": "Seasonal measurements of photosynthesis and leaf traits",
+      "technique": "NIR",
+      "provider": "Angela C Burnett  Shawn P Serbin  Julien Lamour  Jeremiah Anderson  Kenneth J Davidson  Dedi Yang  Alistair Rogers",
+      "provider_page": "https://ecosis.org/package/seasonal-measurements-of-photosynthesis-and-leaf-traits-in-scarlet-oak",
+      "download_url": "https://www.ecosis.org/api/package/50b4415a-4773-409c-9a31-bcb068c07f36/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22944364af-9869-44ee-b857-377e397e89dc%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": "continuous",
+      "target_fields": [
+        "Deposited leaf mass per area"
+      ]
+    },
+    {
+      "id": "external-ecosis-uw-bnl-nasa-hyspiri-airborne-campaign-leaf-and-canopy-s-reflectance-nirs",
+      "label": "HyspIRI LC-acquired vegetation, physical-range reflectance QA",
+      "technique": "NIR",
+      "provider": "Shawn P. Serbin   Sean DuBois  Andrew Jablonski  Alexey Shiklomanov  Ankur Desai  Eric L. Kruger   Philip A. Townsend",
+      "provider_page": "https://ecosis.org/package/uw-bnl-nasa-hyspiri-airborne-campaign-leaf-and-canopy-spectra-and-trait-data",
+      "download_url": "https://www.ecosis.org/api/package/dd94f09c-1794-44f4-82e9-a7ca707a1ec0/export?filters=%5B%7B%22ecosis.resource_id%22%3A%22db21126e-7517-4fa2-a578-dfedb9df88bf%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-ecosis-uw-bnl-nasa-hyspiri-california-airborne-campaign-ground-reflectance-nirs",
+      "label": "Uw bnl nasa hyspiri california airborne campaign ground",
+      "technique": "NIR",
+      "provider": "Shawn Serbin  Sean DuBois Andrew Jablonski Ankur Desai Eric Kruger  Philip Townsend",
+      "provider_page": "https://ecosis.org/package/uw-bnl-nasa-hyspiri-california-airborne-campaign-ground-target-spectra",
+      "download_url": "https://www.ecosis.org/api/package/3c43dcb1-feb3-4a8b-8d34-fb493c2dba2e/export?filters=%5B%7B%22ecosis.resource_id%22%3A%222874cc96-3343-4124-bd05-89b8082f78f0%22%7D%5D&metadata=true",
+      "download_page": null,
+      "target_type": null,
+      "target_fields": []
+    },
+    {
+      "id": "external-mendeley-human-arm-muscle-vis-swir-reflectance",
+      "label": "Human arm muscle vis swir reflectance",
+      "technique": "NIR",
+      "provider": "Bonifazi, Giuseppe",
+      "provider_page": "https://data.mendeley.com/datasets/24pg3ywxs5/1",
+      "download_url": "https://data.mendeley.com/public-api/zip/24pg3ywxs5/download/1",
+      "download_page": null,
+      "target_type": "categorical",
+      "target_fields": [
+        "Acquisition side"
+      ]
+    },
+    {
+      "id": "external-breast-cancer-subtypes",
+      "label": "Breast cancer subtypes",
+      "technique": "Raman",
+      "provider": "Zhu, Zhiyu",
+      "provider_page": "https://doi.org/10.5281/zenodo.20042934",
+      "download_url": "https://zenodo.org/api/records/20042934/files/DATASET.xlsx/content",
+      "download_page": null,
+      "target_type": "categorical",
+      "target_fields": [
+        "Histopathology"
+      ]
+    },
+    {
+      "id": "external-comfile-stroke",
+      "label": "Comfile stroke",
+      "technique": "Raman",
+      "provider": "Bingsen Xue",
+      "provider_page": "https://figshare.com/articles/dataset/ComFilE_/28107431",
+      "download_url": null,
+      "download_page": "https://api.figshare.com/v2/articles/28107431/versions/1",
+      "target_type": "categorical",
+      "target_fields": [
+        "published_class"
+      ]
+    },
+    {
+      "id": "external-glaucoma-enigma-18m",
+      "label": "Glaucoma enigma 18m",
+      "technique": "Raman",
+      "provider": "Udensi, Joy",
+      "provider_page": "https://data.mendeley.com/datasets/8pwpbcrjd8/1",
+      "download_url": "https://data.mendeley.com/public-api/zip/8pwpbcrjd8/download/1",
+      "download_page": null,
+      "target_type": "continuous",
+      "target_fields": [
+        "MPOD_at_0.23_degrees"
+      ]
+    },
+    {
+      "id": "external-glaucoma-enigma-baseline",
+      "label": "Glaucoma enigma baseline",
+      "technique": "Raman",
+      "provider": "Udensi, Joy",
+      "provider_page": "https://data.mendeley.com/datasets/8pwpbcrjd8/1",
+      "download_url": "https://data.mendeley.com/public-api/zip/8pwpbcrjd8/download/1",
+      "download_page": null,
+      "target_type": "continuous",
+      "target_fields": [
+        "MPOD_at_0.23_degrees"
+      ]
+    },
+    {
+      "id": "external-head-neck-cancer",
+      "label": "Head and neck cancer Raman spectra, plasma and saliva",
+      "technique": "Raman",
+      "provider": "Koster, Hanna J.",
+      "provider_page": "https://doi.org/10.5281/zenodo.7044324",
+      "download_url": "https://zenodo.org/api/records/7044324/files/Raw%20data.zip/content",
+      "download_page": null,
+      "target_type": "categorical",
+      "target_fields": [
+        "author_cohort"
+      ]
+    },
+    {
+      "id": "external-stroke-urine-sers-532",
+      "label": "Stroke urine sers 532",
+      "technique": "Raman",
+      "provider": "yu, wenrou",
+      "provider_page": "https://doi.org/10.5281/zenodo.19369604",
+      "download_url": "https://zenodo.org/api/records/19369604/files/data.rar/content",
+      "download_page": null,
+      "target_type": "categorical",
+      "target_fields": [
+        "author_phenotype_code"
+      ]
+    },
+    {
+      "id": "external-stroke-urine-sers-633",
+      "label": "Stroke urine sers 633",
+      "technique": "Raman",
+      "provider": "yu, wenrou",
+      "provider_page": "https://doi.org/10.5281/zenodo.19369604",
+      "download_url": "https://zenodo.org/api/records/19369604/files/data.rar/content",
+      "download_page": null,
+      "target_type": "categorical",
+      "target_fields": [
+        "author_phenotype_code"
+      ]
+    },
+    {
+      "id": "external-fuel-benchtop",
+      "label": "Fuel benchtop",
+      "technique": "Raman",
+      "provider": "Robin Legner, Melanie Voigt, Andreas Wirtz, Alexander Friesen, Stefan Haefner and Martin Jaeger. Pinned distribution by chlange",
+      "provider_page": "https://huggingface.co/datasets/chlange/FuelRamanSpectraBenchtop",
+      "download_url": null,
+      "download_page": "https://huggingface.co/datasets/chlange/FuelRamanSpectraBenchtop/tree/4498921e6047da42d57f2b25b1455d3ca262311f",
+      "target_type": "continuous",
+      "target_fields": [
+        "RON"
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1021/acs.energyfuels.9b02944",
+      "companion_paper_url": "https://doi.org/10.1016/j.fuel.2018.09.006"
+    },
+    {
+      "id": "external-fuel-handheld",
+      "label": "Fuel handheld",
+      "technique": "Raman",
+      "provider": "Robin Legner, Melanie Voigt, Andreas Wirtz, Alexander Friesen, Stefan Haefner and Martin Jaeger. Pinned distribution by HTW-KI-Werkstatt",
+      "provider_page": "https://huggingface.co/datasets/HTW-KI-Werkstatt/FuelRamanSpectraHandheld",
+      "download_url": null,
+      "download_page": "https://huggingface.co/datasets/HTW-KI-Werkstatt/FuelRamanSpectraHandheld/tree/3df97e5a9c90bfc5bd0db2c512eb773a67201605",
+      "target_type": "continuous",
+      "target_fields": [
+        "RON"
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1021/acs.energyfuels.9b02944",
+      "companion_paper_url": "https://doi.org/10.1016/j.fuel.2018.09.006"
+    }
+  ]
+}

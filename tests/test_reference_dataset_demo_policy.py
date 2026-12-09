@@ -33,6 +33,8 @@ def _clear_demo_policy_provider():
 
 @pytest.mark.anyio
 async def test_demo_reference_catalog_keeps_server_supplied_sources(monkeypatch) -> None:
+    # Isolate from the bundled reference pack; its serving is tested separately.
+    monkeypatch.setattr("spectra_sherpa.app.lib.local_example_pack.BUNDLED_PACK", Path("/nonexistent-reference-pack"))
     monkeypatch.setattr(app_config, "site_profile", "demo")
     monkeypatch.setattr(experiment_services, "builtin_lavender_source_files", lambda: ["data/fixture.spa"])
 
@@ -62,6 +64,8 @@ def test_demo_reference_import_policy_allows_builtin_lavender(monkeypatch) -> No
 
 @pytest.mark.anyio
 async def test_builtin_lavender_preview_applies_validated_collection_definition(tmp_path, monkeypatch) -> None:
+    # Isolate from the bundled reference pack; its serving is tested separately.
+    monkeypatch.setattr("spectra_sherpa.app.lib.local_example_pack.BUNDLED_PACK", Path("/nonexistent-reference-pack"))
     archive_path = tmp_path / "lavender-essential-oil-v1.zip"
     fixture_path = Path(__file__).parent / "fixtures" / "omnic" / "openspecy-polyethylene-reflectance.spa"
     content = fixture_path.read_bytes()

@@ -116,6 +116,7 @@ export interface CatalogDatasetInfo {
 export interface ReferenceCatalog {
   builtin: ReferenceDatasetOption[];
   registered: ReferenceDatasetOption[];
+  external?: ReferenceDatasetOption[];
   synthetic: ReferenceDatasetOption[];
   eigenvector: ReferenceDatasetOption[];
   oes: ReferenceDatasetOption[];

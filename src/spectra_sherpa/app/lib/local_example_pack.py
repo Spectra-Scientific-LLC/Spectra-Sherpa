@@ -19,8 +19,17 @@ class ExampleFile(BaseModel):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
-class PreparedExample(BaseModel):
+class ReferenceCitation(BaseModel):
+    paper_status: str | None = None
+    paper_url: str | None = Field(default=None, pattern=r"^https://")
+    companion_paper_url: str | None = Field(default=None, pattern=r"^https://")
+
+
+class PreparedExample(ReferenceCitation):
     model_config = ConfigDict(extra="forbid")
+
+    license_id: str | None = None
+    license_url: str | None = Field(default=None, pattern=r"^https://")
     id: str = Field(pattern=r"^prepared-[a-z0-9-]+$", max_length=110)
     label: str = Field(min_length=1, max_length=160)
     technique: str
@@ -43,6 +52,11 @@ class PreparedExample(BaseModel):
             "description": self.description,
             "provider": self.provider,
             "attribution": self.attribution,
+            "license_id": self.license_id,
+            "license_url": self.license_url,
+            "paper_status": self.paper_status,
+            "paper_url": self.paper_url,
+            "companion_paper_url": self.companion_paper_url,
             "provider_page": self.provider_page,
             "target_type": self.target_type,
             "target_fields": self.target_fields,
@@ -52,26 +66,41 @@ class PreparedExample(BaseModel):
         }
 
 
+BUNDLED_PACK = Path(__file__).resolve().parents[2] / "data" / "release_reference_datasets"
+
+
+def _pack_source() -> tuple[Path | None, str | None]:
+    """The pack root and, for a pinned staging mount, its expected manifest digest.
+
+    A configured mount overrides the pack bundled with the installed package:
+    ``SPECTRA_LOCAL_EXAMPLE_PACK`` for a local Workbench and the digest-pinned
+    ``SPECTRA_STAGING_REFERENCE_PACK`` for Demo. Otherwise every profile (local,
+    Demo and Pro) serves the bundled pack when the package carries it.
+    """
+    if app_config.mode == "local" and app_config.site_profile in (None, "local"):
+        if location := os.environ.get("SPECTRA_LOCAL_EXAMPLE_PACK"):
+            return Path(location).resolve(), None
+    elif app_config.site_profile == "demo" and (
+        expected := os.environ.get("SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256")
+    ):
+        if location := os.environ.get("SPECTRA_STAGING_REFERENCE_PACK"):
+            return Path(location).resolve(), expected
+    return (BUNDLED_PACK, None) if BUNDLED_PACK.is_dir() else (None, None)
+
+
 def _pack_root() -> Path | None:
-    if app_config.mode == "local" and app_config.site_profile == "local":
-        location = os.environ.get("SPECTRA_LOCAL_EXAMPLE_PACK")
-    elif app_config.site_profile == "demo" and os.environ.get("SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256"):
-        location = os.environ.get("SPECTRA_STAGING_REFERENCE_PACK")
-    else:
-        location = None
-    return Path(location).resolve() if location else None
+    return _pack_source()[0]
 
 
 def prepared_examples() -> list[PreparedExample]:
-    pack_root = _pack_root()
+    pack_root, expected = _pack_source()
     manifest = pack_root / "examples.json" if pack_root else None
     if manifest is None or not manifest.is_file():
         return []
     if manifest.stat().st_size > 512_000:
         raise ValueError("Local example manifest exceeds its size limit")
     manifest_bytes = manifest.read_bytes()
-    if app_config.site_profile == "demo":
-        expected = os.environ["SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256"]
+    if expected is not None:
         if hashlib.sha256(manifest_bytes).hexdigest() != expected:
             raise ValueError("Staging reference manifest differs from its recorded SHA-256")
     payload = json.loads(manifest_bytes)
@@ -127,3 +156,37 @@ def verified_example_bytes(path: Path, sha256: str) -> bytes:
     if hashlib.sha256(data).hexdigest() != sha256:
         raise ValueError(f"Local example {path.name} differs from its recorded SHA-256")
     return data
+
+
+class ExternalReference(ReferenceCitation):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(pattern=r"^external-[a-z0-9-]+$", max_length=110)
+    label: str = Field(min_length=1, max_length=160)
+    technique: str
+    provider: str
+    provider_page: str = Field(pattern=r"^https://")
+    download_url: str | None = Field(default=None, pattern=r"^https://")
+    download_page: str | None = Field(default=None, pattern=r"^https://")
+    target_type: Literal["categorical", "continuous"] | None = None
+    target_fields: list[str] = Field(default_factory=list)
+
+    def catalog_card(self) -> dict[str, Any]:
+        card = self.model_dump(exclude={"id"})
+        return {"name": self.id, "source": "external", **card}
+
+
+def local_external_reference_catalog() -> list[dict[str, Any]]:
+    """List link-only provider references from the served pack, on every profile."""
+    pack_root = _pack_root()
+    manifest = pack_root / "external-references.json" if pack_root else None
+    if manifest is None or not manifest.is_file():
+        return []
+    if manifest.stat().st_size > 512_000:
+        raise ValueError("Local external reference manifest exceeds its size limit")
+    payload = json.loads(manifest.read_bytes())
+    if payload.get("schema") != "spectrasherpa-local-external-references/1":
+        raise ValueError("Local external reference manifest has an unsupported schema")
+    rows = [ExternalReference.model_validate(row) for row in payload["references"]]
+    if len({row.id for row in rows}) != len(rows):
+        raise ValueError("Local external reference IDs must be unique")
+    return [row.catalog_card() for row in rows]

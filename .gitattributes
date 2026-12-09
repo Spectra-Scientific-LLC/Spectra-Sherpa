@@ -1,3 +1,6 @@
 # Preserve scientific fixture, source and evidence bytes in the standalone OSS repo.
 * -text
 /poetry.lock text eol=lf
+
+# Bundled v0.7.7 reference datasets: prepared CSV members are stored in Git LFS.
+/src/spectra_sherpa/data/release_reference_datasets/*.csv filter=lfs diff=lfs merge=lfs -text
