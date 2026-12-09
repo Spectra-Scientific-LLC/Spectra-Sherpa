@@ -89,7 +89,7 @@ def save_view(output, name, matrix, axis, labels, fields, target, context):
     )
     output_file = output / f"{name}.csv"
     artifact = build_export_artifact(data, filename=output_file.name, format="portable_csv")
-    output_file.write_text(artifact["content"], encoding="utf-8")
+    output_file.write_bytes(str(artifact["content"]).encode("utf-8"))
     reread = ingest(output_file).assets[0].dataset
     np.testing.assert_array_equal(reread.X, matrix)
     np.testing.assert_array_equal(reread.feature_axis.values, axis)
