@@ -1712,6 +1712,13 @@ async def test_staged_and_persisted_opus_preview_requires_one_exact_asset(auth_c
     assert selected_info.status_code == 200
     assert selected_info.json()["n_features"] == 2126
 
+    ambiguous_collection = await auth_client.post(
+        "/api/v1/builder/file-info",
+        json={"experiment_id": experiment["id"]},
+    )
+    assert ambiguous_collection.status_code == 400
+    assert ambiguous_collection.json()["detail"]["code"] == "scientific_asset_selection_required"
+
     collection_info = await auth_client.post(
         "/api/v1/builder/file-info",
         json={"experiment_id": experiment["id"], "asset_id": "a"},

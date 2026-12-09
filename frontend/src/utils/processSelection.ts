@@ -1,4 +1,5 @@
 import type { DatasetPlotSource } from "@/types";
+import type { DatasetAxisWire } from "@/utils/datasetAxisSets";
 import type { DataMatrixRef, DataMatrixResponse } from "@/stores/data";
 
 /** Browser view models derived from typed sample axes; never a genealogy declaration. */
@@ -21,14 +22,26 @@ export const PROCESS_FIELDS = {
   time: ["timestamp_utc", "timestamp", "acquired_at", "time_utc"],
 } as const;
 
+/** Check the already-inspected axis before requesting per-file process matrices. */
+export function hasProcessMetadata(axis: DatasetAxisWire | undefined, sampleCount: number): boolean {
+  return processActivated(rowsFromProcessAxis("", axis, sampleCount));
+}
+
 export function processRows(source: string, matrix: DataMatrixResponse): ProcessRow[] {
-  const axis = matrix.sample_axis;
+  return rowsFromProcessAxis(source, matrix.sample_axis, matrix.total_rows);
+}
+
+function rowsFromProcessAxis(
+  source: string,
+  axis: DatasetAxisWire | undefined,
+  sampleCount: number,
+): ProcessRow[] {
   const table = axis?.sample_table;
   const ids = table?.sample_id;
   if (
     !table ||
     !Array.isArray(ids) ||
-    ids.length !== matrix.total_rows ||
+    ids.length !== sampleCount ||
     ids.some((id) => typeof id !== "string" || !id) ||
     new Set(ids).size !== ids.length
   )

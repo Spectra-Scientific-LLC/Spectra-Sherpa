@@ -5,13 +5,17 @@ from __future__ import annotations
 from spectra_sherpa.io.types import IngestionResult, SpectralAsset
 
 
+class AssetSelectionRequired(ValueError):
+    """A source offers more than one scientific asset and needs an exact selector."""
+
+
 def select_asset(result: IngestionResult, *, asset_id: str | None = None) -> SpectralAsset:
     """Return one exact asset; never infer among several scientific results."""
     if asset_id is None:
         if len(result.assets) == 1:
             return result.assets[0]
         available = ", ".join(asset.asset_id for asset in result.assets)
-        raise ValueError(
+        raise AssetSelectionRequired(
             f"Source contains {len(result.assets)} scientific assets ({available}); select one exact asset_id"
         )
     if not isinstance(asset_id, str) or not asset_id.strip() or asset_id != asset_id.strip():
@@ -23,4 +27,4 @@ def select_asset(result: IngestionResult, *, asset_id: str | None = None) -> Spe
     return matches[0]
 
 
-__all__ = ["select_asset"]
+__all__ = ["AssetSelectionRequired", "select_asset"]
