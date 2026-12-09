@@ -5160,7 +5160,10 @@ export interface components {
         };
         /** Body_attach_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_put */
         Body_attach_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_put: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_import_canonical_project_archive_api_v1_projects_canonical_import_post */
@@ -5169,7 +5172,10 @@ export interface components {
             commercial_subscription_id?: number | null;
             /** Commercial Workspace Id */
             commercial_workspace_id?: number | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Publisher Trust Anchors */
             publisher_trust_anchors?: string | null;
@@ -5185,7 +5191,10 @@ export interface components {
             commercial_subscription_id?: number | null;
             /** Commercial Workspace Id */
             commercial_workspace_id?: number | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Publisher Trust Anchors */
             publisher_trust_anchors?: string | null;
@@ -5208,38 +5217,62 @@ export interface components {
         };
         /** Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post */
         Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post */
         Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post */
         Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post */
         Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_preview_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_preview_post */
         Body_preview_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_preview_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post */
         Body_reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post: {
-            /** Fixture */
+            /**
+             * Fixture
+             * Format: binary
+             */
             fixture: string;
-            /** Package */
+            /**
+             * Package
+             * Format: binary
+             */
             package: string;
             /** Projection Id */
             projection_id: string;
-            /** Publisher Keys */
+            /**
+             * Publisher Keys
+             * Format: binary
+             */
             publisher_keys: string;
         };
         /** Body_stage_upload_batch_api_v1_builder_upload_stage_batch_post */
@@ -5251,7 +5284,10 @@ export interface components {
         };
         /** Body_stage_upload_file_api_v1_builder_upload_stage_post */
         Body_stage_upload_file_api_v1_builder_upload_stage_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Project Id */
             project_id?: number | null;
@@ -5260,7 +5296,10 @@ export interface components {
         Body_upload_experiment_file_api_v1_experiments__experiment_id__files_post: {
             /** Data Role */
             data_role?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Stage */
             stage: string;
@@ -5271,7 +5310,10 @@ export interface components {
         };
         /** Body_validate_sherpa_object_api_v1_projects_objects_validate_post */
         Body_validate_sherpa_object_api_v1_projects_objects_validate_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** BranchRequest */
