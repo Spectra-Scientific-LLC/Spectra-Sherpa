@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -12,10 +13,13 @@ import numpy as np
 from spectra_sherpa.app.lib.axes import FeatureAxis, SampleAxis, SpectralAxis
 from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset, TargetContext
 
+CONGO_RED_CONTRACT = "spectrasherpa.congo-red-uvvis-xlsx/1"
+HOWE_CSV_CONTRACT = "spectrasherpa.howe-uvvis-csv/1"
 DRYAD_CONTRACT = "spectrasherpa.dryad-avocado-xlsx/1"
 JPL_CONTRACT = "spectrasherpa.jpl-spectral-text/1"
 ROD_CONTRACT = "spectrasherpa.rod-native/1"
 TS_CONTRACT = "spectrasherpa.ethanollevel-ts/1"
+TS_CLASSIFICATION_CONTRACT = "spectrasherpa.uea-ts-classification/1"
 OPUS_CONTRACT = "spectrasherpa.opus-reference/1"
 
 
@@ -127,11 +131,82 @@ def read_rod(path: Path, object_name: str, shape: tuple[int, int]) -> SherpaData
     )
 
 
-def read_ethanol_ts(path: Path, partition: str, shape: tuple[int, int]) -> SherpaDataset:
-    labels = {"1": "E35", "2": "E38", "3": "E40", "4": "E45"}
+def read_congo_red(path: Path, sheet: str, shape: tuple[int, int]) -> SherpaDataset:
+    """Select the publisher's measured, pH-labeled spectrum block."""
+    from openpyxl import load_workbook
+
+    n_spectra, n_wavelengths = shape
+    workbook = load_workbook(path, read_only=True, data_only=True, keep_links=False)
+    try:
+        ws = workbook[sheet]
+        if ws.max_row != n_wavelengths + 1 or ws.max_column < n_spectra + 1:
+            raise ValueError("Unexpected Congo Red wavelength table shape")
+        headers, *rows = ws.iter_rows(max_col=n_spectra + 1, values_only=True)
+    finally:
+        workbook.close()
+    labels = list(headers[1:])
+    if any(not isinstance(label, str) or not re.fullmatch(r"pH=[0-9]+\.[0-9]+", label) for label in labels):
+        raise ValueError("Congo Red spectra require the publisher's pH headings")
+    ph = [float(label.removeprefix("pH=")) for label in labels]
+    matrix = np.asarray(rows, dtype=np.float64)
+    wavelengths = matrix[:, 0]
+    if not np.array_equal(wavelengths, np.arange(250, 801)) or not np.isfinite(matrix).all():
+        raise ValueError("Expected complete Congo Red spectra on 250–800 nm")
+    return _source(
+        matrix[:, 1:].T,
+        SpectralAxis(values=wavelengths, title="Wavelength", quantity="wavelength", units="nm"),
+        labels,
+        {"pH": ph},
+        units="absorbance",
+    )
+
+
+def read_howe_uvvis(path: Path, object_name: str, shape: tuple[int, int]) -> SherpaDataset:
+    """Read the documented complete-channel view with all source observations."""
+    properties = ("Volume", "Bromide", "Fluopyram", "Diflufenican", "Mesosulfuron", "Port", "Season", "Soil", "Storm")
+    full_axis = np.arange(200.0, 752.5, 2.5)
+    if object_name != "complete-channels" or shape[1] != len(full_axis) - 6:
+        raise ValueError("Unexpected Howe UV/Vis projection")
+    # Five final channels are entirely missing; 200 nm is missing for one row.
+    # Keeping the shared complete range avoids imputation and retains every row.
+    axis = full_axis[1:-5]
+    fields: dict[str, list[Any]] = {name: [] for name in properties}
+    matrix = np.empty(shape, dtype=np.float64)
+    row_count = 0
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.reader(stream)
+        header = next(reader, [])
+        if tuple(header[: len(properties)]) != properties or not np.array_equal(
+            np.asarray(header[len(properties) :], dtype=np.float64), full_axis
+        ):
+            raise ValueError("Unexpected Howe UV/Vis source columns")
+        for row in reader:
+            if row_count >= shape[0] or len(row) != len(header):
+                raise ValueError("Unexpected Howe UV/Vis table shape")
+            for name, value in zip(properties, row[: len(properties)], strict=True):
+                fields[name].append(float(value) if name in properties[:5] else value)
+            matrix[row_count] = [float(cell) for cell in row[len(properties) + 1 : -5]]
+            row_count += 1
+    if row_count != shape[0] or not np.isfinite(matrix).all():
+        raise ValueError("Incomplete Howe UV/Vis spectra in the declared complete range")
+    return _source(
+        matrix,
+        SpectralAxis(values=axis, title="Wavelength", quantity="wavelength", units="nm"),
+        [f"howe-uvvis:{i + 1}" for i in range(shape[0])],
+        fields,
+        units="absorbance",
+    )
+
+
+def _read_ts_partition(
+    path: Path,
+    shape: tuple[int, int],
+    *,
+    problem: str,
+    expected_codes: set[str] | None = None,
+) -> tuple[np.ndarray, list[str]]:
+    """Read a finite, equal-length univariate classification partition."""
     expected = {"@timestamps": "false", "@univariate": "true", "@equallength": "true", "@missing": "false"}
-    if partition not in {"TRAIN", "TEST"}:
-        raise ValueError("Expected a publisher TRAIN or TEST partition")
     header: dict[str, str] = {}
     matrix = np.empty(shape, dtype=np.float64)
     classes: list[str] = []
@@ -145,17 +220,23 @@ def read_ethanol_ts(path: Path, partition: str, shape: tuple[int, int]) -> Sherp
                 break
             if key in header or len(parts) != 2:
                 raise ValueError("Malformed or duplicate .ts field")
-            header[key] = parts[1].casefold()
+            header[key] = parts[1]
         else:
             raise ValueError("Missing .ts data marker")
         flags = header.get("@classlabel", "").split()
         if (
-            any(header.get(key) != value for key, value in expected.items())
+            any(header.get(key, "").casefold() != value for key, value in expected.items())
             or header.get("@serieslength") != str(shape[1])
-            or flags[:1] != ["true"]
-            or sorted(flags[1:]) != sorted(labels)
+            or not flags
+            or flags[0].casefold() != "true"
+            or len(flags) < 3
+            or len(set(flags[1:])) != len(flags) - 1
+            or header.get("@problemname", "").casefold() != problem.casefold()
         ):
-            raise ValueError("Unexpected univariate EthanolLevel header or classes")
+            raise ValueError("Unexpected univariate .ts header or classes")
+        labels = set(flags[1:])
+        if expected_codes is not None and labels != expected_codes:
+            raise ValueError("Unexpected .ts class codes")
         for raw in stream:
             line = raw.strip()
             if not line:
@@ -164,21 +245,47 @@ def read_ethanol_ts(path: Path, partition: str, shape: tuple[int, int]) -> Sherp
             if not separator or label not in labels or len(classes) >= shape[0] or values.count(",") != shape[1] - 1:
                 raise ValueError("Unexpected .ts row count, width or class")
             matrix[len(classes)] = [float(value) for value in values.split(",")]
-            classes.append(labels[label])
-    if len(classes) != shape[0]:
-        raise ValueError("Incomplete .ts partition")
+            classes.append(label)
+    if len(classes) != shape[0] or not np.isfinite(matrix).all():
+        raise ValueError("Incomplete .ts partition or nonfinite spectral values")
+    return matrix, classes
+
+
+def read_ethanol_ts(path: Path, partition: str, shape: tuple[int, int]) -> SherpaDataset:
+    if partition not in {"TRAIN", "TEST"}:
+        raise ValueError("Expected a publisher TRAIN or TEST partition")
+    labels = {"1": "E35", "2": "E38", "3": "E40", "4": "E45"}
+    matrix, codes = _read_ts_partition(path, shape, problem="EthanolLevel", expected_codes=set(labels))
+    return _ts_dataset(matrix, [labels[code] for code in codes], partition, partition, "Ethanol level")
+
+
+def read_uea_classification_ts(path: Path, object_name: str, shape: tuple[int, int]) -> SherpaDataset:
+    problem, separator, partition = object_name.partition(":")
+    if not problem or not separator or partition not in {"TRAIN", "TEST"}:
+        raise ValueError("Expected a problem name and publisher TRAIN or TEST partition")
+    matrix, labels = _read_ts_partition(path, shape, problem=problem)
+    return _ts_dataset(matrix, labels, partition, object_name, "Class label")
+
+
+def _ts_dataset(
+    matrix: np.ndarray, classes: list[str], partition: str, sample_prefix: str, target_name: str
+) -> SherpaDataset:
+    shape = matrix.shape
     return _source(
         matrix,
         FeatureAxis(values=np.arange(shape[1]), quantity="index", title="Channel index"),
-        [f"{partition}:{i + 1}" for i in range(shape[0])],
-        {"source_partition": [partition] * shape[0], "Ethanol level": classes},
-        target_name="Ethanol level",
+        [f"{sample_prefix}:{i + 1}" for i in range(shape[0])],
+        {"source_partition": [partition] * shape[0], target_name: classes},
+        target_name=target_name,
     )
 
 
 PILOT_READERS: dict[str, Callable[[Path, str, tuple[int, int]], SherpaDataset]] = {
+    CONGO_RED_CONTRACT: read_congo_red,
+    HOWE_CSV_CONTRACT: read_howe_uvvis,
     DRYAD_CONTRACT: read_dryad_bench,
     JPL_CONTRACT: read_jpl_xy,
     ROD_CONTRACT: read_rod,
     TS_CONTRACT: read_ethanol_ts,
+    TS_CLASSIFICATION_CONTRACT: read_uea_classification_ts,
 }
