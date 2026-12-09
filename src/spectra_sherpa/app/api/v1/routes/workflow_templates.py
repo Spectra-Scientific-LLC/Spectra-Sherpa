@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast, get_args
 
 import numpy as np
 import pandas as pd
@@ -50,7 +50,7 @@ from spectra_sherpa.app.models.user import User
 from spectra_sherpa.app.models.workflow import Workflow
 from spectra_sherpa.app.models.workflow_data_selection_revision import WorkflowDataSelectionRevision
 from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
-from spectra_sherpa.app.schemas.template_schema import TemplateCanonicalProject, TemplateStatus
+from spectra_sherpa.app.schemas.template_schema import ExampleDatasetSource, TemplateCanonicalProject, TemplateStatus
 from spectra_sherpa.app.schemas.workflows import WorkflowDetail
 from spectra_sherpa.app.services.dag.canonical_workbench_baseline import (
     CanonicalWorkbenchBaselineError,
@@ -118,7 +118,6 @@ logger = logging.getLogger(__name__)
 
 TargetType = Literal["continuous", "categorical"]
 LaunchMode = Literal["example", "user", "draft"]
-ExampleSource = Literal["eigenvector", "sklearn", "oes", "synthetic"]
 DataModality = Literal["spectra", "features", "hsi"]
 
 
@@ -735,7 +734,7 @@ def _extract_example_reference(source_node: dict) -> tuple[str, str] | None:
         return None
     source = binding.get("source")
     dataset_name = binding.get("dataset_name")
-    if source in {"eigenvector", "sklearn", "oes", "synthetic"}:
+    if source in get_args(ExampleDatasetSource):
         if isinstance(dataset_name, str) and dataset_name:
             return (source, dataset_name)
     return None
@@ -2343,7 +2342,7 @@ def _normalize_binding_target_authority(
 class ExampleBindingSpec(BaseModel):
     """Selected bundled example dataset for a source node."""
 
-    source: ExampleSource = Field(..., description="Reference dataset source")
+    source: ExampleDatasetSource = Field(..., description="Reference dataset source")
     dataset_name: str = Field(..., min_length=1, description="Dataset name from the source catalog")
     selected_target: str | None = Field(None, min_length=1, description="Exact response name")
     target_type: TargetType | None = None
@@ -2941,6 +2940,23 @@ async def _prepare_template_bindings(
         nodes_data, edges_data = project_graph(template, nodes_data, edges_data)
 
     if payload.launch_mode != "draft":
+        from spectra_sherpa.app.services.reproduction_evidence import (
+            TEMPLATE_ID,
+            oland_claim,
+            oland_graph_issue,
+            oland_population_issue,
+        )
+
+        if template.slug == TEMPLATE_ID:
+            claim = oland_claim()
+            issue = oland_graph_issue({"nodes": nodes_data, "edges": edges_data}, claim) or oland_population_issue(
+                admitted_sources.get("data_1"), claim
+            )
+            if issue:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"code": issue, "message": "Use the bundled Öland data and the published PCA settings."},
+                )
         await _require_starter_validation(
             nodes_data,
             edges_data,

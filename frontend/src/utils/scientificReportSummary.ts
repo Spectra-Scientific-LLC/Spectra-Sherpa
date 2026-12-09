@@ -1,3 +1,4 @@
+import { reproductionColumns, reproductionContext, reproductionRows } from "./reportReproduction";
 import type { ReportData, RunReportEntry } from "./reportGenerator";
 import { reportGroups, reportRows, reportMarkdownText } from "./reportValues";
 import { scientificErrorMetricLabel, scientificMetricKey } from "./scientificDisplay";
@@ -204,6 +205,18 @@ function runGroups(run: RunReportEntry): SummaryGroup[] {
   if (!validation) notices.push("Validation population unavailable.");
   if (run.selection_provenance?.state === "unavailable") notices.push(run.selection_provenance.reason || "Saved data selection unavailable.");
   const groups: SummaryGroup[] = [{ title: run.name, rows: context, notices }];
+  const reproduction = run.reproduction;
+  if (reproduction?.schema_version === 1) {
+    const { scope, citation, reason } = reproductionContext(reproduction);
+    groups.push({
+      title: "Published PCA variance shares",
+      rows: [],
+      notices: [scope, citation, ...(reason ? [reason] : [])],
+      ...(reproduction.components.length ? {
+        table: { headers: reproductionColumns, rows: reproductionRows(reproduction) },
+      } : {}),
+    });
+  }
   const regression = validation?.regression_results ?? [];
   const roles: Record<string, string> = {
     calibration: "Calibration / training", cross_validation: "Cross-validation",

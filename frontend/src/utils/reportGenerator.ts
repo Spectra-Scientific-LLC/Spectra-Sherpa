@@ -1,3 +1,4 @@
+import { reproductionColumns, reproductionContext, reproductionRows, type ReproductionReport } from "./reportReproduction";
 import { standaloneThemeCss } from "@/theme/interfaceTheme";
 import { predictionScopeLines, type PredictionContext } from "./predictionScope";
 import { reportNodePlotsHtml, type ReportNodePlotSection } from "./reportNodePlots";
@@ -50,6 +51,7 @@ export interface ReportRegressionResult {
 }
 
 export interface RunReportEntry {
+  reproduction?: ReproductionReport;
   node_plots?: ReportNodePlotSection[];
   validation_summary?: { schema_version: string; run_id: number; rows: { label: string; value: string; row_level?: boolean }[]; summary_rows?: { label: string; value: string }[]; figures?: ValidationFigure[]; regression_results?: ReportRegressionResult[] };
   id: number;
@@ -390,6 +392,20 @@ function buildRunSection(run: RunReportEntry, nodes: ReportNode[]): string {
       html += `<tr><th>${escapeHtml(row.label)}</th><td>${escapeHtml(row.value)}</td></tr>`;
     }
     html += '</table>';
+  }
+  const reproduction = run.reproduction;
+  if (reproduction?.schema_version === 1) {
+    const { scope, citation, reason } = reproductionContext(reproduction);
+    html += `<h4>Published PCA variance shares</h4><p>${escapeHtml(scope)}</p>`;
+    html += `<p>${escapeHtml(citation)}</p>`;
+    if (reason) html += `<p>${escapeHtml(reason)}</p>`;
+    if (reproduction.components.length) {
+      html += `<table class="params-table"><thead><tr>${reproductionColumns.map((cell) => `<th>${cell}</th>`).join("")}</tr></thead><tbody>`;
+      for (const row of reproductionRows(reproduction)) {
+        html += `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`;
+      }
+      html += "</tbody></table>";
+    }
   }
   html += reportNodePlotsHtml(run);
   if (run.workflow_identity) {

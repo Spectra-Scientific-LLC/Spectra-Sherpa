@@ -92,18 +92,40 @@ def _pack_root() -> Path | None:
     return _pack_source()[0]
 
 
-def prepared_examples() -> list[PreparedExample]:
-    pack_root, expected = _pack_source()
-    manifest = pack_root / "examples.json" if pack_root else None
-    if manifest is None or not manifest.is_file():
-        return []
+def _read_manifest(pack_root: Path, expected: str | None) -> dict[str, Any] | None:
+    manifest = pack_root / "examples.json"
+    if not manifest.is_file():
+        return None
     if manifest.stat().st_size > 512_000:
         raise ValueError("Local example manifest exceeds its size limit")
     manifest_bytes = manifest.read_bytes()
-    if expected is not None:
-        if hashlib.sha256(manifest_bytes).hexdigest() != expected:
-            raise ValueError("Staging reference manifest differs from its recorded SHA-256")
-    payload = json.loads(manifest_bytes)
+    if expected is not None and hashlib.sha256(manifest_bytes).hexdigest() != expected:
+        raise ValueError("Staging reference manifest differs from its recorded SHA-256")
+    return json.loads(manifest_bytes)
+
+
+def expected_reproduction_datasets(*, bundled: bool = False) -> list[dict[str, Any]]:
+    pack, expected = (BUNDLED_PACK, None) if bundled else _pack_source()
+    if pack is None:
+        return []
+    manifest = _read_manifest(pack, expected)
+    if manifest is None or "expected_results_sha256" not in manifest:
+        return []
+    path = pack / "expected-results.json"
+    if path.resolve().parent != pack or path.stat().st_size > 256_000:
+        raise ValueError("Invalid expected reproduction record")
+    record = verified_example_bytes(path, manifest["expected_results_sha256"])
+    payload = json.loads(record)
+    if payload.get("schema") != "spectra-sherpa.expected-reproduction-results/v1":
+        raise ValueError("Unsupported expected reproduction result schema")
+    return payload["datasets"]
+
+
+def prepared_examples() -> list[PreparedExample]:
+    pack_root, expected = _pack_source()
+    payload = _read_manifest(pack_root, expected) if pack_root is not None else None
+    if payload is None or pack_root is None:
+        return []
     if payload.get("schema") != "spectrasherpa-local-examples/1":
         raise ValueError("Local example manifest has an unsupported schema")
     rows = [PreparedExample.model_validate(row) for row in payload["examples"]]

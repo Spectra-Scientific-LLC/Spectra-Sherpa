@@ -1,3 +1,4 @@
+import { reproductionColumns, reproductionContext, reproductionRows } from "./reportReproduction";
 import { reportNodePlotsMarkdown } from "./reportNodePlots";
 import { predictionScopeLines } from "./predictionScope";
 /**
@@ -127,6 +128,19 @@ function buildRunsSection(runs: RunReportEntry[], nodes: ReportNode[]): string {
       lines.push('\n#### Validation summary\n');
       const plain = (text: string) => text.replace(/[\\`*_{}[\]()#+.!<>|]/g, '\\$&').replace(/\r?\n/g, ' ');
       for (const row of run.validation_summary.rows) lines.push(`- **${plain(row.label)}**: ${plain(row.value)}`);
+    }
+    const reproduction = run.reproduction;
+    if (reproduction?.schema_version === 1) {
+      const { scope, citation, reason } = reproductionContext(reproduction);
+      lines.push("", "#### Published PCA variance shares", "");
+      lines.push(reportMarkdownText(scope), reportMarkdownText(citation));
+      if (reason) lines.push(reportMarkdownText(reason));
+      if (reproduction.components.length) {
+        lines.push("", `| ${reproductionColumns.join(" | ")} |`, "| --- | --- | --- | --- | --- | --- |");
+        for (const row of reproductionRows(reproduction)) {
+          lines.push(`| ${row.map(reportMarkdownText).join(" | ")} |`);
+        }
+      }
     }
     lines.push("", reportNodePlotsMarkdown(run));
     if (run.workflow_identity) {

@@ -1,3 +1,4 @@
+import type { ReproductionReport } from "@/utils/reportReproduction";
 import { sherpaResponseTimeoutMs } from "@/lib/sherpaTimeouts";
 import type { ValidationFigure } from "@/utils/validationReportPlots";
 import type { ReportRegressionResult } from "@/utils/reportGenerator";
@@ -62,6 +63,7 @@ interface RunOption {
 }
 
 export interface RunReportData {
+  reproduction?: ReproductionReport;
   node_plots?: ReportNodePlotSection[];
   validation_summary?: {
     schema_version: string;

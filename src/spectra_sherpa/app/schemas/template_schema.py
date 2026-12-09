@@ -40,7 +40,7 @@ BindingMode = Literal[
 
 TargetType = Literal["continuous", "categorical"]
 DataModalityType = Literal["spectra", "features", "hsi"]
-ExampleDatasetSource = Literal["eigenvector", "sklearn", "oes", "synthetic"]
+ExampleDatasetSource = Literal["eigenvector", "sklearn", "oes", "synthetic", "builtin"]
 
 
 # ---------------------------------------------------------------------------

@@ -3,7 +3,7 @@
   "datasets": [
     {
       "dataset_id": "prepared-dryad-grassland-hyspex-species-manual",
-      "reproduction_status": "Unverified",
+      "reproduction_status": "Partly reproduced",
       "claims": [
         {
           "id": "lofgren-2026-oland-pca-explained-variance",
@@ -94,7 +94,8 @@
             ]
           }
         }
-      ]
+      ],
+      "scope": "All ten PCA variance shares matched. The species-distribution analysis remains untested."
     }
   ]
 }

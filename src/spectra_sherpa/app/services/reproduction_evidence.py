@@ -1,0 +1,136 @@
+"""Retain a comparison with the published Öland PCA claim."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from functools import lru_cache
+from typing import Any
+
+import numpy as np
+import sklearn
+
+from spectra_sherpa.app.lib.local_example_pack import expected_reproduction_datasets
+from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
+from spectra_sherpa.app.services.audit.reproducibility import get_environment_snapshot
+
+TEMPLATE_ID = "oland-grassland-pca"
+
+
+@lru_cache(maxsize=1)
+def oland_claim() -> dict[str, Any]:
+    return next(
+        claim
+        for dataset in expected_reproduction_datasets(bundled=True)
+        for claim in dataset["claims"]
+        if claim["template"]["id"] == TEMPLATE_ID
+    )
+
+
+def _variance_comparison(claim: dict[str, Any], ratios: Any) -> list[dict[str, Any]]:
+    components = claim["metric"]["components"]
+    shares = np.asarray(ratios, dtype=float)
+    if shares.shape != (len(components),) or not np.isfinite(shares).all() or ((shares < 0) | (shares > 1)).any():
+        raise ValueError("invalid_variance_shares")
+    rows = []
+    for component, ratio in zip(components, shares, strict=True):
+        observed = Decimal(str(ratio)) * 100
+        delta = observed - Decimal(component["published_value"])
+        rows.append(
+            {
+                **component,
+                "observed_percent": float(observed),
+                "difference_pp": float(delta),
+                "within_tolerance": abs(delta) <= Decimal(component["absolute_tolerance"]),
+            }
+        )
+    return rows
+
+
+def oland_graph_issue(definition: dict[str, Any], claim: dict[str, Any]) -> str | None:
+    """Admit the fixed descriptive graph and the published PCA settings."""
+    nodes = {node["node_id"]: node for node in definition["nodes"]}
+    if {node_id: node["node_type"] for node_id, node in nodes.items()} != {
+        "data_1": "data.file_load",
+        "model_1": "model.pca",
+    }:
+        return "settings_mismatch"
+    edges = [
+        (edge["from_node_id"], edge.get("from_output"), edge["to_node_id"], edge.get("to_input"))
+        for edge in definition["edges"]
+    ]
+    if edges != [("data_1", "default", "model_1", "default")]:
+        return "settings_mismatch"
+    settings = claim["settings"]
+    parameters = nodes["model_1"]["parameters"]
+    if (
+        str(parameters.get("n_components")) != str(settings["n_components"])
+        or parameters.get("standardized") is not (settings["center"] and settings["scale"])
+        or parameters.get("scaled", False) is not False
+    ):
+        return "settings_mismatch"
+    return None
+
+
+def oland_population_issue(source: Any, claim: dict[str, Any]) -> str | None:
+    """Check the native ingestion receipt and the actual fitted population."""
+    if not isinstance(source, SherpaDataset):
+        return "source_mismatch"
+    authority = source.get_extra("ingestion.authority")
+    members = authority.get("source_members", []) if isinstance(authority, dict) else []
+    if len(members) != 1 or members[0].get("sha256") != claim["source"]["sha256"]:
+        return "source_mismatch"
+    population = claim["population"]
+    if source.shape != (population["samples"], population["spectral_bands"]):
+        return "population_mismatch"
+    return None
+
+
+def capture_oland_comparison(
+    definition: dict[str, Any], outputs: dict[str, Any], run_status: str
+) -> dict[str, Any] | None:
+    origin = definition.get("template_origin") or {}
+    if origin.get("name") != "Öland Grassland PCA":
+        return None
+    claim = oland_claim()
+    environment = get_environment_snapshot()
+    report = {
+        "schema_version": 1,
+        "claim_id": claim["id"],
+        "claim_revision": claim["revision"],
+        "publication": claim["publication"],
+        "source": claim["source"],
+        "template": claim["template"],
+        "population": claim["population"],
+        "settings": claim["settings"],
+        "environment": {
+            "sherpa": environment.software_version,
+            "build_sha": environment.git_commit_sha,
+            "numpy": np.__version__,
+            "scikit_learn": sklearn.__version__,
+        },
+        "status": "Unverified",
+        "reason": None,
+        "components": [],
+    }
+    source = outputs.get("data_1", {}).get("default")
+    issue = oland_graph_issue(definition, claim) or oland_population_issue(source, claim)
+    if origin.get("revision") != str(claim["template"]["revision"]):
+        issue = "settings_mismatch"
+    if issue is not None or run_status != "completed":
+        return {**report, "reason": issue or "run_incomplete"}
+
+    model = outputs.get("model_1", {})
+    scores = model.get("scores")
+    if not isinstance(scores, SherpaDataset) or scores.shape != (source.n_samples, claim["settings"]["n_components"]):
+        return {**report, "reason": "population_mismatch"}
+    try:
+        rows = _variance_comparison(claim, model.get("explained_variance"))
+    except (TypeError, ValueError):
+        return {**report, "reason": "invalid_variance_shares"}
+    matched = all(row["within_tolerance"] for row in rows)
+    return {
+        **report,
+        "status": "Reproduced" if matched else "Unverified",
+        "reason": None if matched else "outside_published_tolerance",
+        "components": rows,
+    }

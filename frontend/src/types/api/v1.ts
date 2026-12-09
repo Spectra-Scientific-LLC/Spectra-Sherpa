@@ -6216,7 +6216,7 @@ export interface components {
              * @description Reference dataset source
              * @enum {string}
              */
-            source: "eigenvector" | "sklearn" | "oes" | "synthetic";
+            source: "eigenvector" | "sklearn" | "oes" | "synthetic" | "builtin";
             /** Target Type */
             target_type?: ("continuous" | "categorical") | null;
         };
