@@ -1,5 +1,6 @@
 {
   "schema": "spectrasherpa-local-examples/1",
+  "expected_results_sha256": "f3e9dab9d1ead6dbd5f7e6365ed219cf092a0b4bbc9a92f0288ad216a3757dcc",
   "examples": [
     {
       "id": "prepared-dryad-avocado-oo-benchtop-snv-nir-manual",
