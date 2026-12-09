@@ -2130,7 +2130,7 @@ _CSV_STREAMING_SOURCE_CONSUMERS = {
     "data.load_group": "3a95c5aa2fbbeef6419185dfc02d190d47e1ac80c6853c23b5d6b41e43051ccb",
     "data.nist_library": "b7e347a767c4abfbc5c137dfc60ab04159f2fd6724798b4607e7dbe2afdcbea3",
 }
-_CSV_STREAMING_PREDECESSORS = {
+_CSV_STREAMING_INSPECTION_DIGESTS = {
     "data.collection_load": "393847cc3ad9ad2e9ef44b5e5008ca6c94c1c46e2a9063d367f6a36790f406d4",
     "data.file_load": "ed931a4045aebb0e78532a436f22e367368b545f67557505e5d3cc2ca7abe3b0",
     "data.load_group": "fe5ccc3aea215589e429eb44ecb8639e6cd6494a2a8f059ce53c900c42e8bfc2",
@@ -2158,7 +2158,7 @@ def _csv_streaming_source_inspection_reader(current: NodeExecutionContract) -> N
         json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
     previous = NodeExecutionContract.from_dict(payload)
-    if previous.digest != _CSV_STREAMING_PREDECESSORS[operation]:
+    if previous.digest != _CSV_STREAMING_INSPECTION_DIGESTS[operation]:
         raise ValueError("streaming CSV source inspection predecessor identity mismatch")
     return previous
 

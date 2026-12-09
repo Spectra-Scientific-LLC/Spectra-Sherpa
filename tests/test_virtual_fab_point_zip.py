@@ -328,7 +328,7 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
     import spectra_sherpa.app.services.dag.nodes  # noqa: F401
     from spectra_sherpa.app.services.dag.node_base import node_registry
     from spectra_sherpa.core.contract_compatibility import (
-        _CSV_STREAMING_PREDECESSORS,
+        _CSV_STREAMING_INSPECTION_DIGESTS,
         _csv_streaming_source_inspection_reader,
         _multipart_source_inspection_reader,
         _v076_reflectance_bindings,
@@ -344,7 +344,7 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
     for operation, record in bindings.items():
         current = node_registry.get_metadata(operation).resolved_execution_contract()
         pre_csv = _csv_streaming_source_inspection_reader(current)
-        assert pre_csv.digest == _CSV_STREAMING_PREDECESSORS[operation]
+        assert pre_csv.digest == _CSV_STREAMING_INSPECTION_DIGESTS[operation]
         assert _csv_streaming_source_inspection_reader(pre_csv) is pre_csv
         pre_multipart = _multipart_source_inspection_reader(pre_csv)
         assert pre_multipart.digest == record["consumer_digest"]
