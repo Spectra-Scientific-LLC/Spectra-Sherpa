@@ -167,8 +167,8 @@ def local_external_reference_catalog() -> list[dict[str, Any]]:
     """List link-only references from the local pack."""
     if app_config.mode != "local" or app_config.site_profile != "local":
         return []
-    root = _pack_root()
-    manifest = root / "external-references.json" if root else None
+    pack_root = _pack_root()
+    manifest = pack_root / "external-references.json" if pack_root else None
     if manifest is None or not manifest.is_file():
         return []
     if manifest.stat().st_size > 512_000:
