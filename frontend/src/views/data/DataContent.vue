@@ -332,7 +332,7 @@
                   </span>
                 </template>
                 <p v-if="filteredRegisteredReferences.length" class="reference-acquisition-help" role="status">
-                  For registered references, download the provider file, then select “Import downloaded file”.
+                  Download the provider’s file, then choose “Import downloaded file”.
                 </p>
                 <article
                   v-for="ds in filteredRegisteredReferences"
