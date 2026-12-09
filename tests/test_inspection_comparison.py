@@ -42,6 +42,11 @@ async def test_comparison_matches_authority_and_independent_rmse(compared_runs):
     cv = next(section for section in result["sections"] if section["role"] == "training_cv")
     assert cv["state"] == "comparable"
     assert cv["metric_values"]["rmse"] == pytest.approx({"left": 0.1, "right": 0.2})
+    # Step ids and their executed settings are workflow metadata, read like get_run_settings.
+    assert {(row["node_id"], row["setting"]) for row in result["setting_differences"]} == {
+        ("different-node-1", None),
+        ("different-node-2", None),
+    }
     encoded = json.dumps(result)
     for secret in (
         "sample_ids",
@@ -49,7 +54,6 @@ async def test_comparison_matches_authority_and_independent_rmse(compared_runs):
         "predictions",
         "source:0",
         "parameters",
-        "different-node",
         "partition_digest",
     ):
         assert secret not in encoded

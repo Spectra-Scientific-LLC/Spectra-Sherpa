@@ -18,6 +18,7 @@ from spectra_sherpa.core.contract_compatibility import (
     _CV_LEDGER_APPLICATION_PREDECESSORS,
     _CV_LEDGER_FITTED_READERS,
     _PACK_RETENTION_APPLICATION_PREDECESSORS,
+    _SOURCE_HOLDOUT_CONSUMERS,
     _v071_merge_bindings,
     _v071_merge_saved_state_compatibilities,
     _v075_import_bindings,
@@ -27,6 +28,7 @@ from spectra_sherpa.core.contract_compatibility import (
     pack_retention_inspection_registration,
     previous_board_inspection_reader,
     saved_state_predecessor_is_compatible,
+    stateless_application_predecessor_is_compatible,
 )
 from spectra_sherpa.execution_contract_vocabulary import NodeExecutionContract
 
@@ -149,6 +151,18 @@ def test_direct_readers_are_closed_and_directional(entry):
     assert not saved_state_predecessor_is_compatible(
         entry.predecessor_digest, entry.consumer_digest, operation_id=entry.operation_id, serializer="unknown"
     )
+
+
+@pytest.mark.parametrize("operation", sorted(_SOURCE_HOLDOUT_CONSUMERS))
+def test_source_holdout_readers_keep_legacy_application_directional(operation):
+    consumer, predecessor, archived = _SOURCE_HOLDOUT_CONSUMERS[operation]
+    current = node_registry.get_metadata(operation).resolved_execution_contract()
+    assert current.digest == consumer
+    assert previous_board_inspection_reader(current).digest == archived
+    assert stateless_application_predecessor_is_compatible(operation, predecessor, consumer)
+    assert stateless_application_predecessor_is_compatible(operation, archived, consumer)
+    assert not stateless_application_predecessor_is_compatible(operation, consumer, predecessor)
+    assert not stateless_application_predecessor_is_compatible(operation, "f" * 64, consumer)
 
 
 REGISTRATIONS = json.loads(files("spectra_sherpa.core").joinpath("contract_inspection_pack_retention.json").read_text())

@@ -144,6 +144,7 @@ async def qualify(root: Path) -> dict:
                         "inspect_workflow",
                         "list_runs",
                         "get_run",
+                        "get_run_settings",
                         "get_results",
                         "get_diagnostics",
                         "compare_runs",

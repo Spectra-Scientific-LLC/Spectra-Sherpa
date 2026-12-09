@@ -148,10 +148,43 @@
             </WorkspaceState>
 
             <div v-else-if="dataStore.referenceCatalog" class="ref-catalog-groups">
+              <div class="reference-filters" role="search" aria-label="Find example datasets">
+                <label>
+                  Search datasets
+                  <input v-model="referenceSearch" type="search" placeholder="Name, provider, or target" />
+                </label>
+                <label>
+                  Modality
+                  <select v-model="referenceModality" aria-label="Modality">
+                    <option value="">All modalities</option>
+                    <option v-for="option in referenceModalities" :key="option" :value="option">
+                      {{ option }} ({{ referenceModalityCounts.get(option) }})
+                    </option>
+                  </select>
+                </label>
+                <label>
+                  Targets
+                  <select v-model="referenceTargets" aria-label="Targets">
+                    <option value="">All datasets</option>
+                    <option value="with">With targets</option>
+                    <option value="continuous">Continuous targets</option>
+                    <option value="categorical">Class labels</option>
+                    <option value="without">Without targets</option>
+                  </select>
+                </label>
+              </div>
+              <p class="reference-filter-count" role="status">
+                {{ matchingReferenceDatasets.length }} of {{ allReferenceDatasets.length }} datasets
+              </p>
+              <WorkspaceState
+                v-if="!matchingReferenceDatasets.length"
+                kind="empty"
+                message="No datasets match these filters."
+              />
               <Panel
-                v-if="dataStore.referenceCatalog.builtin.length"
-                :toggleable="true"
-                :collapsed="builtinCollapsed"
+                v-if="filteredBuiltinReferences.length"
+                :toggleable="!referenceFiltering"
+                :collapsed="!referenceFiltering && builtinCollapsed"
                 @update:collapsed="builtinCollapsed = $event"
                 class="ref-group-panel"
               >
@@ -160,14 +193,14 @@
                     <i class="pi pi-box"></i>
                     Built-in reference data
                     <Tag
-                      :value="String(dataStore.referenceCatalog.builtin.length)"
+                      :value="String(filteredBuiltinReferences.length)"
                       severity="info"
                       rounded
                     />
                   </span>
                 </template>
                 <div
-                  v-for="ds in dataStore.referenceCatalog.builtin"
+                  v-for="ds in filteredBuiltinReferences"
                   :key="ds.name"
                   class="ref-dataset-item"
                   :class="{
@@ -182,15 +215,25 @@
                     @click.stop
                     @update:model-value="toggleRefDataset(ds)"
                   />
-                  <span class="ref-ds-label">{{ ds.label }}<small v-if="referenceDatasetSummary(ds)" class="ref-ds-meta">{{ referenceDatasetSummary(ds) }}</small></span>
+                  <span class="ref-ds-label">
+                    {{ ds.label }}
+                    <small v-if="referenceDatasetSummary(ds)" class="ref-ds-meta">{{ referenceDatasetSummary(ds) }}</small>
+                    <small v-if="ds.attribution" class="ref-ds-meta">{{ ds.attribution }}</small>
+                    <small v-if="ds.provider_page && ds.description && previewRefKey === dsKey(ds)" class="ref-ds-meta">
+                      {{ ds.description }}
+                    </small>
+                    <a v-if="ds.provider_page" :href="ds.provider_page" target="_blank"
+                      rel="noopener noreferrer" @click.stop
+                      :aria-label="`${ds.label}: original source (opens in a new tab)`">Original source</a>
+                  </span>
                 </div>
               </Panel>
 
               <!-- Spectra Scientific synthetic benchmarks -->
               <Panel
-                v-if="dataStore.referenceCatalog.synthetic.length"
-                :toggleable="true"
-                :collapsed="syntheticCollapsed"
+                v-if="filteredSyntheticReferences.length"
+                :toggleable="!referenceFiltering"
+                :collapsed="!referenceFiltering && syntheticCollapsed"
                 @update:collapsed="syntheticCollapsed = $event"
                 class="ref-group-panel"
               >
@@ -199,14 +242,14 @@
                     <i class="pi pi-sparkles"></i>
                     Spectra Scientific synthetic benchmarks
                     <Tag
-                      :value="String(dataStore.referenceCatalog.synthetic.length)"
+                      :value="String(filteredSyntheticReferences.length)"
                       severity="info"
                       rounded
                     />
                   </span>
                 </template>
                 <div
-                  v-for="ds in dataStore.referenceCatalog.synthetic"
+                  v-for="ds in filteredSyntheticReferences"
                   :key="ds.name"
                   class="ref-dataset-item"
                   :class="{
@@ -227,9 +270,9 @@
 
               <!-- sklearn -->
               <Panel
-                v-if="dataStore.referenceCatalog.sklearn.length"
-                :toggleable="true"
-                :collapsed="sklearnCollapsed"
+                v-if="filteredSklearnReferences.length"
+                :toggleable="!referenceFiltering"
+                :collapsed="!referenceFiltering && sklearnCollapsed"
                 @update:collapsed="sklearnCollapsed = $event"
                 class="ref-group-panel"
               >
@@ -238,14 +281,14 @@
                     <i class="pi pi-cog"></i>
                     scikit-learn datasets
                     <Tag
-                      :value="String(dataStore.referenceCatalog.sklearn.length)"
+                      :value="String(filteredSklearnReferences.length)"
                       severity="info"
                       rounded
                     />
                   </span>
                 </template>
                 <div
-                  v-for="ds in dataStore.referenceCatalog.sklearn"
+                  v-for="ds in filteredSklearnReferences"
                   :key="ds.name"
                   class="ref-dataset-item"
                   :class="{
@@ -265,9 +308,9 @@
               </Panel>
 
               <Panel
-                v-if="visibleRegisteredReferences.length"
-                :toggleable="true"
-                :collapsed="registeredCollapsed"
+                v-if="filteredRegisteredReferences.length"
+                :toggleable="!referenceFiltering"
+                :collapsed="!referenceFiltering && registeredCollapsed"
                 @update:collapsed="registeredCollapsed = $event"
                 class="ref-group-panel"
               >
@@ -276,7 +319,7 @@
                     <i class="pi pi-verified"></i>
                     From the provider · you download
                     <Tag
-                      :value="String(userAcquiredReferenceDatasets.length)"
+                      :value="String(filteredRegisteredReferences.length)"
                       severity="info"
                       rounded
                     />
@@ -286,7 +329,7 @@
                   Download the provider’s file, then choose “Import downloaded file”.
                 </p>
                 <article
-                  v-for="ds in userAcquiredReferenceDatasets"
+                  v-for="ds in filteredRegisteredReferences"
                   :key="ds.name"
                   class="registered-reference-card"
                 >
@@ -350,9 +393,9 @@
               </Panel>
 
               <Panel
-                v-if="legacyReferenceDatasets.length"
-                :toggleable="true"
-                :collapsed="legacyCollapsed"
+                v-if="filteredLegacyReferences.length"
+                :toggleable="!referenceFiltering"
+                :collapsed="!referenceFiltering && legacyCollapsed"
                 @update:collapsed="legacyCollapsed = $event"
                 class="ref-group-panel"
               >
@@ -360,11 +403,11 @@
                   <span class="ref-panel-header">
                     <i class="pi pi-folder-open"></i>
                     Additional scientific source catalog
-                    <Tag :value="String(legacyReferenceDatasets.length)" severity="info" rounded />
+                    <Tag :value="String(filteredLegacyReferences.length)" severity="info" rounded />
                   </span>
                 </template>
                 <article
-                  v-for="ds in legacyReferenceDatasets"
+                  v-for="ds in filteredLegacyReferences"
                   :key="dsKey(ds)"
                   class="registered-reference-card"
                 >
@@ -1431,7 +1474,8 @@
                         </div>
                         <div class="file-actions">
                           <Button
-                            v-if="registeredPackageView(file.file_path)"
+                            v-if="registeredPackageView(file.file_path) ||
+                              (isLocalExampleView(file) && dataStore.experimentFiles.length > 1)"
                             label="Use only"
                             class="p-button-text p-button-sm"
                             :title="`Use only ${dataViewLabel(file)} for preview and workflow modeling`"
@@ -4438,10 +4482,20 @@ const userAcquiredReferenceDatasets = computed<ReferenceDatasetOption[]>(() => {
   return visibleRegisteredReferences.value;
 });
 
+const hiddenSyntheticReferenceNames = new Set(["msc_reference_spectra", "msc_application_spectra"]);
+const legacyCornNames = new Set(["corn_m5", "corn_mp5", "corn_mp6"]);
+const syntheticReferenceDatasets = computed(() =>
+  (dataStore.referenceCatalog?.synthetic ?? []).filter((dataset) => !hiddenSyntheticReferenceNames.has(dataset.name)),
+);
+
 const legacyReferenceDatasets = computed<ReferenceDatasetOption[]>(() => {
   const catalog = dataStore.referenceCatalog;
   if (!catalog) return [];
-  return [...catalog.eigenvector, ...catalog.oes];
+  const hasRegisteredCorn = visibleRegisteredReferences.value.some(
+    (dataset) => dataset.dataset_package?.package_id === "eigenvector-corn-v1",
+  );
+  const eigenvector = catalog.eigenvector.filter((dataset) => !hasRegisteredCorn || !legacyCornNames.has(dataset.name));
+  return [...eigenvector, ...catalog.oes];
 });
 
 const allReferenceDatasets = computed<ReferenceDatasetOption[]>(() => {
@@ -4449,12 +4503,70 @@ const allReferenceDatasets = computed<ReferenceDatasetOption[]>(() => {
   if (!catalog) return [];
   return [
     ...catalog.builtin,
-    ...catalog.synthetic,
+    ...syntheticReferenceDatasets.value,
     ...catalog.sklearn,
     ...userAcquiredReferenceDatasets.value,
     ...legacyReferenceDatasets.value,
   ];
 });
+
+const referenceSearch = ref("");
+const referenceModality = ref("");
+const referenceTargets = ref("");
+
+function referenceKeywords(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function datasetModalities(dataset: ReferenceDatasetOption): string[] {
+  const technique = dataset.technique?.toLowerCase() ?? "";
+  const modalities = [
+    [/raman/, "Raman"],
+    [/\bftir\b|\bft.ir\b|mid.ir/, "FTIR / mid-IR"],
+    [/\bnir\b|near.infrared/, "NIR"],
+    [/uv[\s/–-]*vis|ultraviolet|\bvisible\b/, "UV/Vis"],
+  ] as const;
+  const matches = modalities.filter(([pattern]) => pattern.test(technique)).map(([, label]) => label);
+  return matches.length ? matches : [dataset.technique || "Other"];
+}
+
+const referenceModalityCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const dataset of allReferenceDatasets.value) {
+    for (const modality of datasetModalities(dataset)) {
+      counts.set(modality, (counts.get(modality) ?? 0) + 1);
+    }
+  }
+  return counts;
+});
+const referenceModalities = computed(() => Array.from(referenceModalityCounts.value.keys()).sort());
+const referenceFiltering = computed(() => Boolean(
+  referenceSearch.value.trim() || referenceModality.value || referenceTargets.value,
+));
+
+function matchesReferenceFilters(dataset: ReferenceDatasetOption): boolean {
+  const targetFields = dataset.target_fields ?? dataset.analysis_profile?.target_fields ?? [];
+  const targetType = dataset.target_type ?? dataset.analysis_profile?.target_type;
+  const hasTarget = Boolean(dataset.has_embedded_target || targetFields.length || targetType);
+  const targets = referenceTargets.value;
+  if (targets === "with" && !hasTarget) return false;
+  if (targets === "without" && hasTarget) return false;
+  if ((targets === "continuous" || targets === "categorical") && targetType !== targets) return false;
+  const modalities = datasetModalities(dataset);
+  if (referenceModality.value && !modalities.includes(referenceModality.value)) return false;
+  const keywords = referenceKeywords([
+    dataset.label, dataset.name, dataset.provider, dataset.source, dataset.provider_filename,
+    dataset.description, dataset.technical_summary, dataset.technique, dataset.attribution, ...targetFields, ...modalities,
+  ].filter(Boolean).join(" "));
+  return referenceKeywords(referenceSearch.value).every((word) => keywords.some((keyword) => keyword.includes(word)));
+}
+
+const matchingReferenceDatasets = computed(() => allReferenceDatasets.value.filter(matchesReferenceFilters));
+const filteredBuiltinReferences = computed(() => (dataStore.referenceCatalog?.builtin ?? []).filter(matchesReferenceFilters));
+const filteredSyntheticReferences = computed(() => syntheticReferenceDatasets.value.filter(matchesReferenceFilters));
+const filteredSklearnReferences = computed(() => (dataStore.referenceCatalog?.sklearn ?? []).filter(matchesReferenceFilters));
+const filteredRegisteredReferences = computed(() => userAcquiredReferenceDatasets.value.filter(matchesReferenceFilters));
+const filteredLegacyReferences = computed(() => legacyReferenceDatasets.value.filter(matchesReferenceFilters));
 
 function legacySourceRequirement(dataset: ReferenceDatasetOption): string {
   if (dataset.requires_runtime_download) {
@@ -4633,7 +4745,13 @@ async function onImportSelectedDatasets(): Promise<boolean> {
     if (!request.isCurrent()) return false;
     activeTab.value = TAB_MY_DATASET;
     persistActiveDataTab();
-    await showExperimentContents(admittedExperimentId);
+    const initialFileId = result.initial_file_ids?.[0] ?? null;
+    const initialFile = result.files.find((file) => file.id === initialFileId);
+    if (initialFile) {
+      const { id, file_path, stage } = initialFile;
+      setExperimentPlotSelection(admittedExperimentId, [{ id, file_path, stage }]);
+    }
+    await showExperimentContents(admittedExperimentId, initialFileId);
     return request.isCurrent();
   } catch (err: unknown) {
     if (!request.isCurrent()) return false;
@@ -6570,6 +6688,11 @@ async function showExperimentContents(
   preferredAssetId: string | null = null,
   exactSelection = false,
 ): Promise<boolean> {
+  const preparedFiles = dataStore.experimentFiles.filter(isLocalExampleView);
+  if (preparedFiles.length > 0 && plotFileSelections.value[experimentId] == null) {
+    const file = preparedFiles.find((candidate) => candidate.id === preferredFileId) ?? preparedFiles[0];
+    setExperimentPlotSelection(experimentId, [{ id: file.id, file_path: file.file_path, stage: file.stage }]);
+  }
   const restored = restoredInspection;
   if (preferredFileId === null && preferredAssetId === null && !exactSelection &&
       restored?.experiment_id === experimentId && restored.files_key === inspectionFilesKey(experimentId)) {
@@ -7332,6 +7455,10 @@ function registeredPackageView(filePath: string): string | null {
   };
   if (stem in labels) return labels[stem];
   return null;
+}
+
+function isLocalExampleView(file: ExperimentFile): boolean {
+  return file.stage === "raw" && file.file_path.startsWith("raw/local-example/");
 }
 
 function dataViewLabel(file: ExperimentFile): string {
@@ -8212,6 +8339,43 @@ function formatDate(dateStr: string): string {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.reference-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.reference-filters label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.reference-filters input,
+.reference-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 8px;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  background: var(--p-form-field-background);
+  border: 1px solid var(--p-form-field-border-color);
+  border-radius: 5px;
+}
+
+.reference-filter-count {
+  margin: 2px 0;
+  color: var(--ss-text-secondary);
+}
+
+@media (max-width: 680px) {
+  .reference-filters { grid-template-columns: minmax(0, 1fr); }
 }
 
 .ref-group-panel {

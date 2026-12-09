@@ -19,7 +19,7 @@ from spectra_sherpa.app.lib.collection_definition import (
     scientific_collection_identity,
     validate_collection_definition,
 )
-from spectra_sherpa.app.lib.sherpa_dataset import DomainContext, SherpaDataset
+from spectra_sherpa.app.lib.sherpa_dataset import DomainContext, SherpaDataset, TargetContext
 from spectra_sherpa.app.models.project_data_source import ProjectDataSource
 from spectra_sherpa.app.services.collection_definitions import (
     collection_definition_path,
@@ -78,6 +78,61 @@ def test_collection_accepts_cosmetic_axis_unit_and_title_variants() -> None:
     result = assemble_collection(members, title="Alias-compatible collection")
 
     assert result.shape == (2, 2)
+
+
+def test_collection_retains_explicit_assignment_in_row_order() -> None:
+    members = _members()
+    for member, phase in zip(members, ("train", "test"), strict=True):
+        axis = member.dataset.sample_axis
+        member.dataset.sample_axis = axis.model_copy(update={"sample_table": {**axis.sample_table, "phase": [phase]}})
+        member.dataset.meta["csv.assignment_column"] = "phase"
+
+    result = assemble_collection(members, title="Original partition")
+
+    assert result.meta["csv.assignment_column"] == "phase"
+    assert result.sample_axis.sample_table["phase"] == ["train", "test"]
+
+
+@pytest.mark.parametrize("other_assignment", [None, "different_phase"])
+def test_collection_rejects_inconsistent_explicit_assignment(other_assignment: str | None) -> None:
+    members = _members()
+    members[0].dataset.meta["csv.assignment_column"] = "phase"
+    if other_assignment is not None:
+        members[1].dataset.meta["csv.assignment_column"] = other_assignment
+
+    with pytest.raises(ValueError, match="agree on the selected source assignment"):
+        assemble_collection(members, title="Inconsistent partition")
+
+
+def test_collection_preserves_portable_observation_ids_as_labels() -> None:
+    members = _members()
+    expected = ["experiment:measurements.csv:1", "experiment:measurements.csv:2"]
+    for member, identity in zip(members, expected, strict=True):
+        axis = member.dataset.sample_axis
+        member.dataset.sample_axis = axis.model_copy(
+            update={
+                "labels": [identity],
+                "sample_table": {**axis.sample_table, "sample_id": [identity]},
+            }
+        )
+
+    result = assemble_collection(members, title="Portable observation collection")
+
+    assert result.sample_axis.labels == expected
+    assert result.sample_axis.sample_table["sample_id"] == expected
+
+
+def test_collection_accepts_lossless_unicode_categorical_widths() -> None:
+    members = _members()
+    for member, label in zip(members, ["PE", "Polyester"], strict=True):
+        member.dataset.target = np.asarray([label])
+        member.dataset.target_context = TargetContext(
+            target_type="categorical", target_name="Polymer", target_names=["Polymer"]
+        )
+
+    result = assemble_collection(members, title="Multiple polymer files")
+
+    assert result.target.tolist() == ["PE", "Polyester"]
 
 
 def test_collection_refuses_raman_shift_as_absolute_wavenumber() -> None:

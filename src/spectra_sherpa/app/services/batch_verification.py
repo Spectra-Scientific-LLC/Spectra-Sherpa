@@ -153,7 +153,11 @@ def preflight_source_partition(definition, dataset):
             random_seed=parameters["random_seed"],
             distance_metric=parameters["distance_metric"],
             n_components=parameters["n_components"],
-            groups=bind_split_groups(dataset, use_source_assignment=parameters["split_method"] == "group_holdout"),
+            groups=bind_split_groups(
+                dataset,
+                use_source_assignment=parameters["split_method"] == "group_holdout",
+                require_source_assignment=parameters.get("validation_goal") == "source_assignment",
+            ),
             held_out_groups=parameters.get("held_out_groups") or [],
         )
 

@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
@@ -23,6 +23,7 @@ from spectra_sherpa.app.services.inspection_science import (
     authorize_scientific_reader,
     read_scientific_facts,
 )
+from spectra_sherpa.app.services.inspection_settings import RunSettingsArguments, read_run_settings
 from spectra_sherpa.app.services.tools.builtin.runs import RunArguments
 
 
@@ -57,6 +58,8 @@ class WorkbenchEvidence:
     identity: InspectionIdentity
     facts: dict
     prediction: dict[int, dict]
+    # Executed step settings per run, bounded by their own reader budget.
+    settings: dict[int, dict] = field(default_factory=dict)
 
     async def revalidate(self, sessions):
         async with sessions() as session:
@@ -80,6 +83,8 @@ class WorkbenchEvidence:
                 await authorize_comparison(
                     session, self.identity, ComparisonArguments(run_ids=self.view.run_ids), self.facts["compare_runs"]
                 )
+            for run_id in self.settings:
+                await authorize_run_reader(session, self.identity, RunArguments(run_id=run_id))
 
 
 async def _read_evidence(sessions, actor_id: int, view: WorkbenchView) -> WorkbenchEvidence:
@@ -106,6 +111,9 @@ async def _read_evidence(sessions, actor_id: int, view: WorkbenchView) -> Workbe
             run, _ = await authorize_scientific_reader(session, identity, args, metrics)
         if context := retained_prediction_context(run.source_metadata):
             evidence.prediction[run.id] = context
+        evidence.settings[view.run_id] = await read_run_settings(
+            sessions, identity, RunSettingsArguments(run_id=view.run_id)
+        )
     elif view.run_ids is not None:
         args = ComparisonArguments(run_ids=view.run_ids)
         comparison = await read_comparison(sessions, identity, args)
@@ -115,6 +123,8 @@ async def _read_evidence(sessions, actor_id: int, view: WorkbenchView) -> Workbe
         for run, _ in snapshots:
             if context := retained_prediction_context(run.source_metadata):
                 evidence.prediction[run.id] = context
+        for run_id in view.run_ids:
+            evidence.settings[run_id] = await read_run_settings(sessions, identity, RunSettingsArguments(run_id=run_id))
     if len(json.dumps(evidence.facts, allow_nan=False).encode()) > MAX_RESPONSE_BYTES:
         raise InspectionRefused("response_limit")
     return evidence
