@@ -101,6 +101,10 @@ def _parameter_conditions(node_type: str | None) -> tuple[dict[str, dict[str, li
         for parameter in metadata.parameters
         if isinstance(parameter.visible_when, dict) and parameter.visible_when
     }
+    # The fitted PLS node uses the recorded choice basis in the manual
+    # component-curve path. Automatic fits choose their own basis and count.
+    if metadata.node_type == "model.fitted_pls":
+        conditions["component_selection_rule"] = conditions["n_components"]
     return conditions, {parameter.name: parameter.default for parameter in metadata.parameters}
 
 

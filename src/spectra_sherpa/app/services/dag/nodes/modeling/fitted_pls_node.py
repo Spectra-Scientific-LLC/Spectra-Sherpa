@@ -294,7 +294,6 @@ class FittedPLSV2Node(Node):
             NodeParameter(
                 name="component_selection_rule",
                 label="Component choice basis",
-                visible_when={"component_fit_mode": ["manual"]},
                 param_type="select",
                 default="manual_parameter",
                 options=["manual_parameter", "minimum_mean_fold_rmse", "one_standard_error"],
