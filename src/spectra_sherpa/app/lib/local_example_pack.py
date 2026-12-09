@@ -66,29 +66,41 @@ class PreparedExample(ReferenceCitation):
         }
 
 
+BUNDLED_PACK = Path(__file__).resolve().parents[2] / "data" / "release_reference_datasets"
+
+
+def _pack_source() -> tuple[Path | None, str | None]:
+    """The pack root and, for a pinned staging mount, its expected manifest digest.
+
+    A configured mount overrides the pack bundled with the installed package:
+    ``SPECTRA_LOCAL_EXAMPLE_PACK`` for a local Workbench and the digest-pinned
+    ``SPECTRA_STAGING_REFERENCE_PACK`` for Demo. Otherwise every profile (local,
+    Demo and Pro) serves the bundled pack when the package carries it.
+    """
+    if app_config.mode == "local" and app_config.site_profile in (None, "local"):
+        if location := os.environ.get("SPECTRA_LOCAL_EXAMPLE_PACK"):
+            return Path(location).resolve(), None
+    elif app_config.site_profile == "demo" and (
+        expected := os.environ.get("SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256")
+    ):
+        if location := os.environ.get("SPECTRA_STAGING_REFERENCE_PACK"):
+            return Path(location).resolve(), expected
+    return (BUNDLED_PACK, None) if BUNDLED_PACK.is_dir() else (None, None)
+
+
 def _pack_root() -> Path | None:
-    if app_config.mode == "local" and app_config.site_profile == "local":
-        location = os.environ.get("SPECTRA_LOCAL_EXAMPLE_PACK")
-        if location is None:
-            bundled = Path(__file__).resolve().parents[2] / "data" / "release_reference_datasets"
-            return bundled if bundled.is_dir() else None
-    elif app_config.site_profile == "demo" and os.environ.get("SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256"):
-        location = os.environ.get("SPECTRA_STAGING_REFERENCE_PACK")
-    else:
-        location = None
-    return Path(location).resolve() if location else None
+    return _pack_source()[0]
 
 
 def prepared_examples() -> list[PreparedExample]:
-    pack_root = _pack_root()
+    pack_root, expected = _pack_source()
     manifest = pack_root / "examples.json" if pack_root else None
     if manifest is None or not manifest.is_file():
         return []
     if manifest.stat().st_size > 512_000:
         raise ValueError("Local example manifest exceeds its size limit")
     manifest_bytes = manifest.read_bytes()
-    if app_config.site_profile == "demo":
-        expected = os.environ["SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256"]
+    if expected is not None:
         if hashlib.sha256(manifest_bytes).hexdigest() != expected:
             raise ValueError("Staging reference manifest differs from its recorded SHA-256")
     payload = json.loads(manifest_bytes)
@@ -164,9 +176,7 @@ class ExternalReference(ReferenceCitation):
 
 
 def local_external_reference_catalog() -> list[dict[str, Any]]:
-    """List link-only references from the local pack."""
-    if app_config.mode != "local" or app_config.site_profile != "local":
-        return []
+    """List link-only provider references from the served pack, on every profile."""
     pack_root = _pack_root()
     manifest = pack_root / "external-references.json" if pack_root else None
     if manifest is None or not manifest.is_file():

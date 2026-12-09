@@ -12,6 +12,8 @@ Run:
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -358,6 +360,8 @@ async def test_reference_dataset_catalog_exposes_known_source_filenames():
 @pytest.mark.anyio
 @pytest.mark.parametrize("site_profile", ["demo", "pro"])
 async def test_hosted_reference_catalog_advertises_only_governed_inputs(monkeypatch, site_profile):
+    # Isolate from the bundled reference pack; its serving is tested separately.
+    monkeypatch.setattr("spectra_sherpa.app.lib.local_example_pack.BUNDLED_PACK", Path("/nonexistent-reference-pack"))
     import spectra_sherpa.app.api.v1.routes.builder as builder
     import spectra_sherpa.app.services.experiments as experiment_services
 
@@ -381,6 +385,8 @@ async def test_hosted_reference_catalog_advertises_only_governed_inputs(monkeypa
 
 @pytest.mark.anyio
 async def test_unmounted_builtin_is_not_advertised_as_available(monkeypatch):
+    # Isolate from the bundled reference pack; its serving is tested separately.
+    monkeypatch.setattr("spectra_sherpa.app.lib.local_example_pack.BUNDLED_PACK", Path("/nonexistent-reference-pack"))
     import spectra_sherpa.app.api.v1.routes.builder as builder
     import spectra_sherpa.app.services.experiments as experiment_services
 

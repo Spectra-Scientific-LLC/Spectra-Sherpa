@@ -334,6 +334,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The release-parity build packages the bundled reference datasets.
+          lfs: true
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v7
@@ -408,6 +411,7 @@ jobs:
           python scripts/qualify_release_artifacts.py compare-frontends \
             --left src/spectra_sherpa/static \
             --right /tmp/spectra-sherpa-static-rebuild
+          python scripts/verify_reference_pack.py
           python -m pip install "build==1.4.4"
           python -m build --outdir /tmp/spectra-sherpa-release-ci/dist
           python scripts/qualify_release_artifacts.py verify-frontends \

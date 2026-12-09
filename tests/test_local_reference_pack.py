@@ -58,7 +58,7 @@ def test_prepared_pack_preserves_file_identity_and_exposes_citation(catalog: Pat
     assert pack.verified_example_bytes(catalog / filename, digest) == content
 
 
-def test_provider_entries_are_link_only_and_local(catalog: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_provider_entries_are_link_only_on_every_profile(catalog: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     record = {
         "id": "external-synthetic-grid",
         "label": "Synthetic grid",
@@ -81,11 +81,63 @@ def test_provider_entries_are_link_only_and_local(catalog: Path, monkeypatch: py
     _write_manifest(manifest, schema, "references", [{**record, "download_page": "http://example.org/files"}])
     with pytest.raises(ValidationError, match="download_page"):
         pack.local_external_reference_catalog()
-    monkeypatch.setattr(pack.app_config, "site_profile", "demo")
-    assert pack.local_external_reference_catalog() == []
+    _write_manifest(manifest, schema, "references", [record])
+    # Provider links carry no data, so every profile lists them from the served pack.
+    monkeypatch.delenv("SPECTRA_LOCAL_EXAMPLE_PACK")
+    monkeypatch.setattr(pack, "BUNDLED_PACK", catalog)
+    for mode, profile in (("local", None), ("enterprise", "demo"), ("enterprise", "pro")):
+        monkeypatch.setattr(pack.app_config, "mode", mode)
+        monkeypatch.setattr(pack.app_config, "site_profile", profile)
+        assert [card["name"] for card in pack.local_external_reference_catalog()] == [record["id"]]
 
 
 def test_retired_nasa_transmittance_is_absent_from_registered_catalog() -> None:
     names = {card["name"] for card in registered_reference_catalog()}
     assert "public-ecosis-nasa-fft-transmittance-v1" not in names
     assert "public-corn-m5-moisture-v1" in names
+
+
+@pytest.mark.parametrize(
+    ("mode", "profile"), [("local", None), ("local", "local"), ("enterprise", "demo"), ("enterprise", "pro")]
+)
+def test_bundled_pack_is_served_on_every_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode, profile
+) -> None:
+    bundled = tmp_path / "bundled"
+    bundled.mkdir()
+    (bundled / "a.csv").write_bytes(b"sample_id,1,2\ns1,0.1,0.2\n")
+    digest = hashlib.sha256((bundled / "a.csv").read_bytes()).hexdigest()
+    example = {
+        "id": "prepared-bundled-check",
+        "label": "Bundled check",
+        "technique": "NIR",
+        "provider": "Example provider",
+        "attribution": "Example attribution",
+        "provider_page": "https://example.org/data",
+        "description": "Bundled example",
+        "files": [{"name": "a.csv", "sha256": digest}],
+    }
+    _write_manifest(bundled / "examples.json", "spectrasherpa-local-examples/1", "examples", [example])
+    monkeypatch.delenv("SPECTRA_LOCAL_EXAMPLE_PACK", raising=False)
+    monkeypatch.delenv("SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256", raising=False)
+    monkeypatch.setattr(pack, "BUNDLED_PACK", bundled)
+    monkeypatch.setattr(pack.app_config, "mode", mode)
+    monkeypatch.setattr(pack.app_config, "site_profile", profile)
+    assert [row.id for row in pack.prepared_examples()] == ["prepared-bundled-check"]
+    assert pack.is_prepared_example("prepared-bundled-check")
+
+
+def test_pinned_staging_mount_overrides_the_bundled_pack_and_checks_its_digest(
+    catalog: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pack, "BUNDLED_PACK", tmp_path / "absent")
+    monkeypatch.setattr(pack.app_config, "mode", "enterprise")
+    monkeypatch.setattr(pack.app_config, "site_profile", "demo")
+    monkeypatch.setenv("SPECTRA_STAGING_REFERENCE_PACK", str(catalog))
+    _write_manifest(catalog / "examples.json", "spectrasherpa-local-examples/1", "examples", [])
+    monkeypatch.setenv("SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256", "0" * 64)
+    with pytest.raises(ValueError, match="differs from its recorded SHA-256"):
+        pack.prepared_examples()
+    good = hashlib.sha256((catalog / "examples.json").read_bytes()).hexdigest()
+    monkeypatch.setenv("SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256", good)
+    assert pack.prepared_examples() == []
