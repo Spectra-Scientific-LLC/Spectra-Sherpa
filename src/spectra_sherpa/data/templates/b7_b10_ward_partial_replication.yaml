@@ -1,0 +1,100 @@
+schema_version: 1
+name: B7/B10 Ward clustering · partial replication
+slug: b7_b10_ward_partial_replication
+description: Partial replication of Abdull Manap et al. (2023, doi:10.22146/ijc.82499)
+  using nine lot IDs matched to the Invenio-R release (doi:10.17632/d7sx7bf2hk.1).
+  The paper used Alpha II spectra. Shell lot D0_SL5_868 is absent. Both inclusive
+  bands use the stored transmittance, Ward linkage and Euclidean distance, with no
+  additional spectral preprocessing or label input to the clustering. The higher band
+  uses the methods text lower bound of 1697 cm⁻¹.
+category: clustering
+status: ready
+is_active: true
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Load the nine shared lots
+    parameters: {}
+    position_x: 210
+    position_y: 80
+  - node_id: clip_high
+    node_type: preprocess.clip_range
+    label: Keep 1697–1777 cm⁻¹
+    parameters:
+      minimum: 1697
+      maximum: 1777
+    position_x: 45
+    position_y: 260
+  - node_id: ward_high
+    node_type: model.hca
+    label: Ward clustering · 1697–1777 cm⁻¹
+    parameters:
+      n_clusters: 2
+      linkage: ward
+      metric: euclidean
+    position_x: 45
+    position_y: 455
+  - node_id: dendrogram_high
+    node_type: output.plot
+    label: Dendrogram · 1697–1777 cm⁻¹
+    parameters:
+      plot_type: dendrogram
+    position_x: 45
+    position_y: 660
+  - node_id: clip_low
+    node_type: preprocess.clip_range
+    label: Keep 1164–1224 cm⁻¹
+    parameters:
+      minimum: 1164
+      maximum: 1224
+    position_x: 425
+    position_y: 260
+  - node_id: ward_low
+    node_type: model.hca
+    label: Ward clustering · 1164–1224 cm⁻¹
+    parameters:
+      n_clusters: 2
+      linkage: ward
+      metric: euclidean
+    position_x: 425
+    position_y: 455
+  - node_id: dendrogram_low
+    node_type: output.plot
+    label: Dendrogram · 1164–1224 cm⁻¹
+    parameters:
+      plot_type: dendrogram
+    position_x: 425
+    position_y: 660
+  edges:
+  - from_node_id: data_1
+    to_node_id: clip_high
+  - from_node_id: clip_high
+    to_node_id: ward_high
+  - from_node_id: ward_high
+    from_output: dendrogram_data
+    to_node_id: dendrogram_high
+  - from_node_id: data_1
+    to_node_id: clip_low
+  - from_node_id: clip_low
+    to_node_id: ward_low
+  - from_node_id: ward_low
+    from_output: dendrogram_data
+    to_node_id: dendrogram_low
+  canvas_state:
+    zoom: 0.85
+    pan_x: 0
+    pan_y: 0
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Nine matched Invenio-R lots on a wavenumber axis in cm⁻¹.
+      accepted_data_roles:
+      - X_spectra
+      accepted_techniques:
+      - FTIR

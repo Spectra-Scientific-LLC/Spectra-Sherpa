@@ -123,6 +123,37 @@ sample-table upload is not required. These values are synthetic ground truth,
 not independent laboratory measurements. Viewing them does not alter the
 source dataset or its scientific identity.
 
+### Prepare B7/B10 for modeling
+
+The provider card imports the native sample and reference channels. For supervised
+classification, use the stored processed transmittance and the publisher's fuel
+blend and brand labels. The preparation script verifies all 30 original OPUS files
+by size and SHA-256. This includes `DO_CX3_868.0`, whose processed transmittance
+can be read separately. The script keeps the original values on the common
+wavenumber grid and records source and output hashes in a JSON receipt.
+[Mendeley Data V1](https://data.mendeley.com/datasets/d7sx7bf2hk/1) ·
+[Publisher's lot and label table](https://pmc.ncbi.nlm.nih.gov/articles/PMC11245933/#tbl0002)
+
+Download and extract the Mendeley V1 files. From the Spectra Sherpa source
+checkout, with its Python environment active, run:
+
+```bash
+python -m pip install 'brukeropus==1.4.3'
+python scripts/prepare_b7_b10.py /path/to/extracted-opus /path/to/output
+```
+
+- For classification, import `b7-b10-processed-transmittance.csv` into **My Dataset**
+  and use `fuel_blend` as the target. The table has 10 B7 and 20 B10 lots. Use
+  `brand` if the evaluation is intended to hold out brands.
+- For clustering, import `b7-b10-ward-partial-nine-lots.csv` as a separate dataset.
+  Open **B7/B10 Ward clustering · partial replication**, connect the nine-lot
+  table, and run it. Open both dendrogram outputs in **Runs > Inspect**.
+  The template uses Ward linkage with Euclidean distance on the inclusive
+  1697–1777 and 1164–1224 cm⁻¹ ranges, without additional spectral preprocessing.
+  The published study used Bruker Alpha II measurements on ten lots. This
+  template uses Bruker Invenio-R measurements on the nine shared lots and omits
+  the unavailable Shell lot `D0_SL5_868`. [Ward clustering paper](https://doi.org/10.22146/ijc.82499)
+
 ## Generate Synthetic Spectra
 
 **Data > Synthesis** builds synthetic FTIR datasets from line-by-line or reference data, which is useful for method development and benchmarking when ground truth is known. You choose components, define concentration profiles, and set acquisition parameters:

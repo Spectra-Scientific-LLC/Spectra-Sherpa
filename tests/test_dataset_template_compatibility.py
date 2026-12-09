@@ -359,7 +359,7 @@ def test_registered_projection_template_matrix_is_total() -> None:
         "registered:public-nir-shootout-validation1-assay-v1",
         "registered:public-nir-shootout-validation2-assay-v1",
     ]
-    assert len(templates) == 34
+    assert len(templates) == 35
     registered_ids = {
         f"registered:{projection.projection_id}" for projection in load_reference_artifact_registry().projections
     }
@@ -370,9 +370,9 @@ def test_registered_projection_template_matrix_is_total() -> None:
     assert {(item["dataset_id"], item["template_slug"]) for item in matrix} == expected_pairs
     assert len(matrix) == len(expected_pairs)
     assert Counter(item["status"] for item in matrix if item["dataset_id"] in legacy_dataset_ids) == {
-        "compatible": 327,
+        "compatible": 346,
         "needs_input": 254,
-        "incompatible": 199,
+        "incompatible": 206,
         "pending": 104,
     }
     assert all(item["status"] in {"compatible", "needs_input", "incompatible", "pending"} for item in matrix)
