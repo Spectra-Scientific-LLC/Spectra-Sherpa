@@ -355,7 +355,6 @@ async def test_reference_dataset_catalog_exposes_known_source_filenames():
     assert wine["target_fields"] == ["target"]
 
 
-
 @pytest.mark.anyio
 @pytest.mark.parametrize("site_profile", ["demo", "pro"])
 async def test_hosted_reference_catalog_advertises_only_governed_inputs(monkeypatch, site_profile):
