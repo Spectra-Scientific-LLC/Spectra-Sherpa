@@ -80,6 +80,9 @@ async def test_partial_route_scopes_admission_and_executor_but_full_run_stays_st
         return {}
 
     monkeypatch.setattr(route.DAGExecutor, "execute_node", inspect_scope)
+    # Partial runs also capture their input identity; this fixture has no stored
+    # dataset, and capture is covered by the saved-execution admission tests.
+    monkeypatch.setattr(route, "can_freeze_workflow_sources", lambda nodes: False)
     partial = await auth_client.post(f"/api/v1/workflows/{workflow_id}/execute", json={"node_id": "table"})
     assert partial.status_code == 200, partial.text
     assert executed == [("table", {"source", "table"})]

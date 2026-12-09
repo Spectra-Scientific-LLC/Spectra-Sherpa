@@ -38,16 +38,18 @@ export function applicationTrustView(value: unknown): ApplicationTrustView | nul
     ? result.applicability as Record<string, unknown> : {};
   const plsda = result.model_type === "plsda";
   const pls = result.model_type === "pls";
-  const screenedRows = plsda ? array(applicability.rows) : [];
-  const outside = pls ? array(applicability.out_of_domain) : [];
-  const t2Values = pls ? array(applicability.hotelling_t2) : [];
-  const qValues = pls ? array(applicability.q_residuals) : [];
+  const rowScreen = (pls || plsda) && "rows" in applicability;
+  const screenedRows = array(applicability.rows);
+  const alignedRows = rowScreen && screenedRows.length === indices.length &&
+    screenedRows.every((row, position) =>
+      row && typeof row === "object" && (row as Record<string, unknown>).row_index === position,
+    );
+  const outside = pls && !rowScreen ? array(applicability.out_of_domain) : [];
+  const t2Values = pls && !rowScreen ? array(applicability.hotelling_t2) : [];
+  const qValues = pls && !rowScreen ? array(applicability.q_residuals) : [];
   const rows = indices.map((index, position): ApplicationTrustRow => {
-    const diagnostic = screenedRows.length === indices.length && screenedRows[position] &&
-      typeof screenedRows[position] === "object" &&
-      (screenedRows[position] as Record<string, unknown>).row_index === position
-      ? screenedRows[position] as Record<string, unknown> : null;
-    const rawStatus = plsda ? diagnostic?.screening_status
+    const diagnostic = alignedRows ? screenedRows[position] as Record<string, unknown> : null;
+    const rawStatus = rowScreen ? diagnostic?.screening_status
       : outside.length === indices.length ? outside[position] === true ? "outside_global_screen"
         : outside[position] === false ? "within_global_screen" : "unavailable" : "unavailable";
     const fittedScope = applicability.claim_scope === "provisional_calibration_screening" &&
@@ -59,8 +61,8 @@ export function applicationTrustView(value: unknown): ApplicationTrustView | nul
       sampleIndex: index as number,
       prediction: predictions[position],
       status,
-      t2: plsda ? finite(diagnostic?.t2) : finite(t2Values[position]),
-      q: plsda ? finite(diagnostic?.q) : finite(qValues[position]),
+      t2: rowScreen ? finite(diagnostic?.t2) : finite(t2Values[position]),
+      q: rowScreen ? finite(diagnostic?.q) : finite(qValues[position]),
       reason: status === "unavailable" ? String(
         applicability.warning || applicability.unavailable_reason || applicability.t2_unavailable_reason ||
         "No fitted, row-level applicability screen was retained for this model",

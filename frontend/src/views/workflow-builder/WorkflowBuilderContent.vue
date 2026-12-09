@@ -1,96 +1,25 @@
 <template>
   <ProjectUnavailable v-if="projectSelectionUnavailable" retryable @retry="initializeWorkbook(true)" />
   <section v-else class="workflow-builder-content">
-    <WorkspaceHeader title="Workflow" :actions="actionMenuItems">
-      <template #badge>
-        <span v-if="workflowStore.workflowExcludedCount" class="workflow-meta-badge" role="status">
-          {{ workflowStore.workflowExcludedCount }} excluded
-        </span>
-        <span
-          v-if="isManagedCandidateAuthority"
-          class="workflow-meta-badge"
-          title="Persisted candidate workflow from a governed campaign; inspectable but not runnable from the canvas"
-        >
-          <i class="pi pi-shield"></i>
-          Campaign candidate
-        </span>
+    <WorkspacePageHeader
+:title="activeSheetName === 'No sheet open' ? 'Workflow' : activeSheetName"
+      :role="isManagedCandidateAuthority ? 'Campaign candidate' : undefined" :identity="workflowIdentity" :actions="actionMenuItems">
+      <template #primary>
+        <Button
+          label="Run"
+          icon="pi pi-play"
+          data-action="run_workflow"
+          class="p-button-sm"
+          :loading="isExecuting || isBatchExecuting || Boolean(contextualRunning)"
+          :disabled="runDisabled"
+          @click="onRunClick"
+          :title="runButtonTitle"
+        />
       </template>
-        <div class="toolbar-action-group">
-          <Button v-if="workflowStore.workflowExcludedCount" label="Restore all" icon="pi pi-undo"
-            class="p-button-outlined p-button-sm" :disabled="isExecuting"
-            data-action="restore_workflow_observations" @click="workflowStore.restoreWorkflowObservations()" />
-          <Button
-            label="Analysis Starter"
-            data-action="open_analysis_starters"
-            :data-guidance-ready="!templatePickerVisible ? 'open_analysis_starters' : undefined"
-            icon="pi pi-sparkles"
-            class="p-button-outlined p-button-sm"
-            :disabled="isTrialTabActive || (pendingDataSelection && !dataSelectionReceipt)"
-            :title="
-              pendingDataSelection && !dataSelectionReceipt
-                ? 'Return to My Dataset to restore the missing selection receipt'
-                : undefined
-            "
-            :aria-describedby="
-              pendingDataSelection && !dataSelectionReceipt ? 'workflow-selection-unavailable' : undefined
-            "
-            @click="openTemplatePicker"
-          />
-          <Button
-            :label="isWorkflowStale ? 'Run (Mod)' : 'Run'"
-            icon="pi pi-play"
-            data-action="run_workflow"
-            class="p-button-outlined p-button-sm"
-            :loading="isExecuting || isBatchExecuting"
-            :disabled="
-              workflowContextLoading ||
-              isTrialTabActive ||
-              isManagedCandidateAuthority ||
-              pendingDataSelection ||
-              nodes.length === 0 ||
-              workflowParameterErrors.length > 0 ||
-              isExecuting ||
-              isBatchExecuting
-            "
-            @click="onRunClick"
-            :title="runButtonTitle"
-          />
-          <Button
-            label="Save"
-            icon="pi pi-save"
-            class="p-button-outlined p-button-sm"
-            :loading="autosaveStatus === 'saving'"
-            :disabled="isTrialTabActive || isManagedCandidateAuthority || !hasChanges || workflowParameterErrors.length > 0"
-            @click="triggerAutosave()"
-          />
-          <Button label="Compare runs" icon="pi pi-chart-bar" class="p-button-outlined p-button-sm"
-            :disabled="!projectStore.currentProjectId" @click="router.push({ path: '/runs', query: { project: projectStore.currentProjectId, tab: 'run_history' } })"
-            title="Choose saved runs in History; comparison never executes the workflow" />
-          <Button
-            label="Export"
-            icon="pi pi-download"
-            class="p-button-outlined p-button-sm"
-            :disabled="isTrialTabActive"
-            @click="toggleExportMenu"
-            :title="workflowStore.hasFoldValidationPlan ? 'Project packages retain the cross-validation plan and available fitted models. Standalone code export is unavailable for this plan.' : 'Project packages include available fitted models; code exports reproduce the recipe.'"
-          />
-          <Button
-            label="Audit"
-            icon="pi pi-shield"
-            class="p-button-outlined p-button-sm"
-            :disabled="isTrialTabActive || workflowStore.workflowId === null"
-            v-if="!['demo', 'pro'].includes(appConfig?.siteProfile || '') && (appConfig?.audit?.localQuery || appConfig?.audit?.fullPipeline)"
-            @click="openWorkflowAudit"
-            title="Open audit trail for this workflow"
-          />
-        </div>
-        <Menu ref="exportMenuRef" :model="exportMenuItems" :popup="true" />
-
         <template #after>
+          <ContextualActions :context="savedWorkflowActionContext" :show-error="false" />
           <span v-if="pendingRecoveryDraft" role="status">
-            Unsaved browser draft found. The saved workflow is shown.
-            <Button label="Restore draft" class="p-button-text p-button-sm" @click="applyRecoveryDraft" />
-            <Button label="Keep saved workflow" class="p-button-text p-button-sm" @click="discardRecoveryDraft" />
+            Saved workflow shown — browser draft available.
           </span>
           <span v-else-if="hasChanges && autosaveStatus === 'idle'" role="status">Unsaved changes</span>
           <span v-if="autosaveStatus === 'saving'" class="autosave-indicator">
@@ -134,6 +63,7 @@
                 Modeling and selection workflows require an explicit Run.
               </small>
               <label
+                v-if="!workflowRunAction"
                 class="toolbar-state-control"
                 title="Run all scientist-facing analysis sheets in the workbook sequentially"
               >
@@ -141,7 +71,7 @@
                 <span>Run all analysis sheets</span>
               </label>
               <label
-                v-if="runAllSheets"
+                v-if="runAllSheets && !workflowRunAction"
                 class="toolbar-state-control"
                 title="Continue running remaining sheets if one sheet fails"
               >
@@ -155,7 +85,16 @@
             </div>
           </OverlayPanel>
         </template>
-    </WorkspaceHeader>
+    </WorkspacePageHeader>
+    <section v-if="workflowStore.workflowExcludedCount" role="status" class="workflow-meta-badge">
+      {{ workflowStore.workflowExcludedCount }} excluded from the next run
+    </section>
+    <p v-if="savedRunIsStale" role="status" class="workflow-run-notice workflow-run-notice--changed">
+      Inputs or steps changed since the last run. Run again to update results.
+    </p>
+    <p v-else-if="workflowStore.restoredDefinitionUnverified" role="status" class="workflow-run-notice">
+      Saved results could not be matched to this workflow. Open the saved run to review its evidence.
+    </p>
     <PromotionFitContext v-if="route.query.promotion_artifact && workflowStore.workflowId" :artifact-uid="String(route.query.promotion_artifact)" :workflow-id="workflowStore.workflowId" :source-run-id="Number(route.query.promotion_source_run) || null" />
 
     <p v-if="workflowContextLoading" role="status" aria-label="Loading workflow">Loading workflow…</p>
@@ -174,7 +113,7 @@
       <div>
         <strong>The incoming data selection is unavailable</strong>
         <span>
-          Its navigation receipt is missing, expired, or belongs to another browser tab. Return to
+          Its saved location is missing, expired, or belongs to another browser tab. Return to
           My Dataset and choose Next: Workflow again.
         </span>
       </div>
@@ -194,11 +133,12 @@
     >
       <i :class="pendingDataSelection ? 'pi pi-clock' : 'pi pi-check-circle'" aria-hidden="true" />
       <div>
-        <strong
+        <strong v-if="pendingDataSelection">{{ linkedDataLabel }}</strong>
+        <span
           >{{ dataSelectionFileCount }} file{{
             dataSelectionFileCount === 1 ? "" : "s"
           }}
-          selected</strong
+          selected</span
         >
         <span>
           From {{ dataSelectionReceipt.datasets.length }} dataset{{
@@ -233,33 +173,24 @@
       @sheet-opened="onTemplateSheetOpened"
     />
 
-    <details class="workflow-context-details">
-      <summary :title="portfolioSummary">Sheet data · {{ portfolioName }} <span class="workflow-context-summary">— {{ portfolioSummary }}</span></summary>
-    <WorkspaceContext label="Workflow workspace context" layout="workflow">
-      <WorkspaceContextItem label="Active Sheet" :value="activeSheetName" :title="`Created ${sheetCreationTime}`" wrap />
-      <WorkspaceContextItem label="Canvas" :value="canvasSummaryLabel" />
-      <WorkspaceContextItem label="Data Portfolio" :value="portfolioName" wrap>
-        {{ portfolioSummary }}
-      </WorkspaceContextItem>
-    </WorkspaceContext>
-    </details>
+    <Dialog v-model:visible="workflowReviewVisible" header="Review Workflow" modal :style="{ width: 'min(42rem, 92vw)' }">
+      <p><strong>{{ activeSheetName }}</strong></p>
+      <h3>Bound inputs</h3>
+      <p>{{ portfolioName }} — {{ portfolioSummary }}</p>
+      <ul v-if="activeWorkflowDataSourceNames.length">
+        <li v-for="name in activeWorkflowDataSourceNames" :key="name">{{ name }}</li>
+      </ul>
+      <h3>Workflow steps</h3>
+      <ul>
+        <li v-for="node in nodes" :key="node.id">
+          {{ node.label || getNodeLabel(node.type) }}
+        </li>
+      </ul>
+    </Dialog>
 
-    <!-- Execution status banner -->
-    <div v-if="executionCount > 0" class="execution-banner">
-      <i class="pi pi-check-circle"></i>
-      <span>Workflow executed {{ executionCount }} time{{ executionCount !== 1 ? "s" : "" }}</span>
-      <span v-if="lastExecutionTime" class="execution-time">Last run: {{ lastExecutionTime }}</span>
-    </div>
-
-    <div v-if="recentlyDeletedSnapshot" class="node-undo-banner" role="status">
-      <span>{{ recentlyDeletedSnapshot.label }} deleted</span>
-      <Button
-        label="Undo"
-        icon="pi pi-undo"
-        class="p-button-text p-button-sm"
-        @click="restoreDeletedNodes"
-      />
-    </div>
+    <p v-if="recentlyDeletedSnapshot" class="node-undo-banner" role="status">
+      {{ recentlyDeletedSnapshot.label }} deleted
+    </p>
 
     <!-- Three-column layout: Toolbar | Canvas | Inspector Sidebar -->
     <div
@@ -273,7 +204,7 @@
       }"
     >
       <WorkflowToolbar
-        v-show="!isTrialTabActive"
+        v-show="!isTrialTabActive && !retainedReadOnly"
         :class="{ 'trial-hidden': isTrialTabActive }"
         @add-node="onAddNode"
         @toggle-collapsed="onToolbarCollapsedChange"
@@ -316,8 +247,13 @@
             'trial-container': isTrialTabActive,
           }"
         >
+          <section v-if="retainedReadOnly && workflowStore.retainedInspection" class="retained-workspace" aria-label="Read-only retained workflow">
+            <p role="status">Some analysis steps are unavailable. You can still review the saved settings and results.</p>
+            <Button label="Open saved runs" icon="pi pi-history" @click="openRunHistory" />
+            <RetainedGraphView :graph="workflowStore.retainedInspection.graph" />
+          </section>
           <NodeDetailView
-            v-if="workbookStore.activeTrialSheet"
+            v-else-if="workbookStore.activeTrialSheet"
             :key="workbookStore.activeTrialSheet.trialId"
             embedded
             :initial-node-data="workbookStore.activeTrialSheet.trialData"
@@ -352,7 +288,7 @@
            v-show (not v-if) keeps it pre-mounted so there is no mount delay on the first click;
            display:none from v-show removes it from grid flow when hidden, preventing the phantom
            third-row that appeared with the old v-show="!isTrialTabActive" approach. -->
-      <ResizableInspectorPanel v-show="inspectorOpen && !isTrialTabActive" v-model="inspectorScale">
+      <ResizableInspectorPanel v-if="!retainedReadOnly" v-show="inspectorOpen && !isTrialTabActive" v-model="inspectorScale">
       <WorkflowInspector
         ref="inspectorRef"
         v-show="inspectorOpen && !isTrialTabActive"
@@ -386,8 +322,8 @@ import { captureGuiTrace } from "@/lib/guiTrace";
 import { useConfirmAction } from "@/composables/useConfirmAction";
 import { storeToRefs } from "pinia";
 import Button from "primevue/button";
+import Dialog from "primevue/dialog";
 import Checkbox from "primevue/checkbox";
-import Menu from "primevue/menu";
 import OverlayPanel from "primevue/overlaypanel";
 import { useToast } from "primevue/usetoast";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
@@ -397,22 +333,23 @@ import { useExperimentStore } from "@/stores/experiment";
 import { useProjectStore } from "@/stores/project";
 import { useWorkbookStore } from "@/stores/workbook";
 import { useAuthStore } from "@/stores/auth";
+import { useContextualActions } from "@/composables/useContextualActions";
 import { useScopedRequest } from "@/composables/useScopedRequest";
 import { useWorkflowBuilderConfigStore } from "@/stores/workflowBuilderConfig";
 import { useClipboardStore, type ClipboardPayload } from "@/stores/clipboard";
 import WorkbookSheetTabs from "@/components/WorkbookSheetTabs.vue";
 import ProjectUnavailable from "@/views/ProjectUnavailable.vue";
-import WorkspaceHeader from "@/components/workspace/WorkspaceHeader.vue";
+import RetainedGraphView from "@/components/RetainedGraphView.vue";
+import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
 import PromotionFitContext from "@/components/PromotionFitContext.vue";
-import WorkspaceContext from "@/components/workspace/WorkspaceContext.vue";
-import WorkspaceContextItem from "@/components/workspace/WorkspaceContextItem.vue";
 import { portfolioDetail } from "@/utils/dataPortfolio";
-import { formatTimestamp } from "@/utils/format";
 import VersionHistoryDialog from "@/components/VersionHistoryDialog.vue";
 import TemplatePickerDialog from "@/components/TemplatePickerDialog.vue";
 import { useAppConfig } from "@/composables/useAppConfig";
 import { usePrimaryNavigation } from "@/composables/usePrimaryNavigation";
 import WorkflowToolbar from "./WorkflowToolbar.vue";
+import ContextualActions from "@/components/ContextualActions.vue";
+import type { HostActionContext } from "@/extension-contract/v1";
 import WorkflowCanvas from "./WorkflowCanvas.vue";
 import WorkflowInspector from "./WorkflowInspector.vue";
 import ResizableInspectorPanel from "@/components/ResizableInspectorPanel.vue";
@@ -453,6 +390,7 @@ const canOptimize = computed(() =>
 const route = useRoute();
 const router = useRouter();
 const workflowStore = useWorkflowStore();
+const retainedReadOnly = computed(() => workflowStore.retainedInspection?.read_only === true);
 provide(WORKFLOW_POPULATION_ACTIONS, workflowStore.workflowPopulationActions);
 const experimentStore = useExperimentStore();
 const projectStore = useProjectStore();
@@ -464,7 +402,6 @@ const clipboardStore = useClipboardStore();
 const versionHistoryVisible = ref(false);
 const templatePickerVisible = ref(false);
 const canvasRef = ref();
-const exportMenuRef = ref();
 const settingsPanelRef = ref();
 const RETIRED_DATA_SELECTION_STORAGE_KEY = "spectra-my-dataset-workflow-selection-v1";
 const DATA_ENTRY_MODE_KEY = "sherpa:data-entry-mode";
@@ -673,7 +610,7 @@ const edges = computed({
   set: (val) => workflowStore.setEdges(val),
 });
 const hasChanges = computed(() => workflowStore.hasUnsavedChanges);
-const isWorkflowStale = computed(() => workflowStore.isWorkflowStale);
+const savedRunIsStale = computed(() => workflowStore.restoredRunId != null && workflowStore.isWorkflowStale);
 const workflowParameterErrors = computed(() =>
   workflowStore.nodes.flatMap((node) =>
     workflowStore
@@ -1326,6 +1263,19 @@ onMounted(async () => {
   document.addEventListener("visibilitychange", flushWorkflowDraftBeforeUnload);
 });
 
+// Project's New workflow action opens the existing picker after workbook admission.
+watch(
+  () => [workbookContextReady.value, route.query.templates, route.query.project_id, projectStore.currentProjectId] as const,
+  ([ready, templates, linkedProject, project]) => {
+    if (!ready || templates !== "1" || project == null || String(project) !== linkedProject) return;
+    openTemplatePicker();
+    const query = { ...route.query };
+    delete query.templates;
+    void router.replace({ query });
+  },
+  { flush: "post" },
+);
+
 // Clean up BroadcastChannel and autosave timer on unmount
 onUnmounted(() => {
   if (broadcastChannel.value) {
@@ -1362,6 +1312,7 @@ watch(
 
 const scheduleAutosave = () => {
   clearPendingAutosave();
+  if (retainedReadOnly.value) return;
   if (!workflowStore.hasUnsavedChanges || workflowStore.workflowId === null) return;
 
   autosaveStatus.value = "idle";
@@ -1424,6 +1375,24 @@ const selectedNodeOutput = computed(() => {
 });
 
 const isTrialTabActive = computed(() => workbookStore.activeSheet?.kind === "trial");
+const { actions: contextualActions, error: contextualError, running: contextualRunning, execute: executeContextualAction } = useContextualActions();
+const workflowRunAction = computed(() => contextualActions.value.find(action => action.placement === "workflow-run"));
+const workflowReviewVisible = ref(false);
+watch(() => [projectStore.currentProjectId, workflowStore.workflowId], () => { workflowReviewVisible.value = false; });
+watch(contextualError, (detail, _, onCleanup) => {
+  if (!detail) return;
+  const message = { severity: "error" as const, detail };
+  toast.add(message);
+  onCleanup(() => toast.remove(message));
+});
+const savedWorkflowActionContext = computed<HostActionContext | null>(() => {
+  const projectId = projectStore.currentProjectId;
+  const workflowId = workflowStore.workflowId;
+  if (projectId == null || workflowId == null || workbookStore.projectId !== projectId ||
+      workbookStore.activeSheet?.workflowId !== workflowId || workflowContextLoading.value ||
+      retainedReadOnly.value || isTrialTabActive.value) return null;
+  return { surface: "workflow", projectId, workflowId, workflowHash: workflowStore.workflowHash, unsaved: workflowStore.hasUnsavedChanges };
+});
 const isManagedCandidateAuthority = computed(
   () => workbookStore.activeSheet?.purpose === "managed_candidate_authority",
 );
@@ -1531,18 +1500,8 @@ const portfolioSummary = computed(() => {
     "Inspect source nodes for selection details"
   );
 });
-const sheetCreationTime = computed(() => {
-  const created = workbookStore.activeSheet?.createdAt;
-  return created ? formatTimestamp(created) : "Not recorded";
-});
-
-const canvasSummaryLabel = computed(() => {
-  const nodeCount = nodes.value.length;
-  const edgeCount = edges.value.length;
-  return `${nodeCount} node${nodeCount === 1 ? "" : "s"} · ${edgeCount} link${edgeCount === 1 ? "" : "s"}`;
-});
-
 const runButtonTitle = computed(() => {
+  if (retainedReadOnly.value) return "Read-only retained workflow: recorded operations are unavailable";
   if (pendingDataSelection.value) {
     return "Choose an Analysis Starter to bind the incoming My Dataset selection before running";
   }
@@ -1555,7 +1514,7 @@ const runButtonTitle = computed(() => {
   }
   const sheetName = workbookStore.activeSheet?.name;
   const scope = sheetName ? `Run the active sheet "${sheetName}"` : "Run the active sheet";
-  if (isWorkflowStale.value) {
+  if (savedRunIsStale.value) {
     return `${scope} — modified since last execution`;
   }
   return scope;
@@ -1726,6 +1685,7 @@ const triggerAutosave = async (
   expectedSheetIndex?: number,
 ): Promise<boolean> => {
   autosaveTimer.value = null;
+  if (retainedReadOnly.value) return false;
   if (autosaveInFlight) return autosaveInFlight;
   if (
     expectedWorkflowId != null &&
@@ -1861,12 +1821,6 @@ const initializeWorkbook = async (respectDeepLink = true) => {
     resetCanvasUi();
     restoreNodeOutputsForActiveSheet();
 
-    toast.add({
-      severity: "info",
-      summary: "Workbook Loaded",
-      detail: `Loaded "${workbookStore.activeSheet?.name || workflowStore.workflowName}"`,
-      life: 3000,
-    });
   } catch (err: unknown) {
     const message = getErrorMessage(err, "Unable to load workflow sheets");
     workbookLoadError.value = message;
@@ -1927,12 +1881,6 @@ watch(
       projectSelectionUnavailable.value = false;
       restoreWorkflowDraftSnapshot();
       restoreNodeOutputsForActiveSheet();
-      toast.add({
-        severity: "info",
-        summary: "Workbook Loaded",
-        detail: `Loaded "${workbookStore.activeSheet?.name || workflowStore.workflowName}"`,
-        life: 3000,
-      });
     } catch (err: unknown) {
       if (!request.isCurrent()) return;
       const message = getErrorMessage(err, "Unable to load workflow sheets");
@@ -2317,16 +2265,20 @@ const exportMenuItems = computed(() => [
     icon: "pi pi-download",
     command: exportProjectArchive,
   },
-  ...(workflowStore.hasFoldValidationPlan ? [] : [
   { separator: true },
+  ...(workflowStore.hasFoldValidationPlan
+    ? [{ label: "Code export unavailable — fold validation", disabled: true }]
+    : []),
   {
     label: "Workflow Python (.py)",
     icon: "pi pi-file",
+    disabled: workflowStore.hasFoldValidationPlan,
     command: exportToPython,
   },
   {
     label: "Jupyter Notebook (.ipynb)",
     icon: "pi pi-book",
+    disabled: workflowStore.hasFoldValidationPlan,
     command: exportToNotebook,
   },
   {
@@ -2335,14 +2287,45 @@ const exportMenuItems = computed(() => [
   {
     label: "Download Bundle (.zip)",
     icon: "pi pi-box",
+    disabled: workflowStore.hasFoldValidationPlan,
     command: downloadZip,
   },
-  ]),
 ]);
 
+const saveActionDisabled = computed(() =>
+  isTrialTabActive.value || isManagedCandidateAuthority.value || retainedReadOnly.value
+  || !hasChanges.value || workflowParameterErrors.value.length > 0
+);
+
+const openRunHistory = () => {
+  void router.push({ path: "/runs", query: { project: projectStore.currentProjectId, tab: "run_history" } });
+};
+
+const workflowIdentity = computed(() => {
+  if (workflowContextLoading.value) return undefined;
+  const count = nodes.value.length;
+  return [
+    !pendingDataSelection.value ? portfolioName.value : null,
+    `${count} step${count === 1 ? "" : "s"}`,
+    lastExecutionTime.value ? `Last run ${lastExecutionTime.value}` : null,
+  ].filter(Boolean).join(" · ");
+});
+const runDisabled = computed(() => Boolean(
+  workflowRunAction.value?.disabled || workflowContextLoading.value || isTrialTabActive.value
+  || isManagedCandidateAuthority.value || retainedReadOnly.value || pendingDataSelection.value
+  || !nodes.value.length || workflowParameterErrors.value.length || isExecuting.value || isBatchExecuting.value,
+));
+
 const actionMenuItems = computed(() => [
+  ...(pendingRecoveryDraft.value ? [
+    { label: "Restore draft", icon: "pi pi-history", command: applyRecoveryDraft },
+    { label: "Keep saved workflow", icon: "pi pi-check", command: discardRecoveryDraft },
+  ] : []),
+  ...(recentlyDeletedSnapshot.value ? [{ label: "Undo delete", icon: "pi pi-undo", command: restoreDeletedNodes }] : []),
+  { label: "Reload workbook", icon: "pi pi-refresh", disabled: hasChanges.value || isExecuting.value || isBatchExecuting.value, command: () => initializeWorkbook(false) },
+
   ...(workflowStore.workflowExcludedCount ? [{ label: `Restore all (${workflowStore.workflowExcludedCount} excluded)`,
-    icon: "pi pi-undo", disabled: isExecuting.value, command: () => workflowStore.restoreWorkflowObservations() }] : []),
+    icon: "pi pi-undo", disabled: isExecuting.value || retainedReadOnly.value, command: () => workflowStore.restoreWorkflowObservations() }] : []),
   {
     label: "Analysis Starter",
     icon: "pi pi-sparkles",
@@ -2351,17 +2334,17 @@ const actionMenuItems = computed(() => [
     command: openTemplatePicker,
   },
   {
-    label: isWorkflowStale.value ? "Run (Mod)" : "Run",
-    icon: "pi pi-play",
-    disabled:
-      isTrialTabActive.value ||
-      isManagedCandidateAuthority.value ||
-      pendingDataSelection.value ||
-      nodes.value.length === 0 ||
-      workflowParameterErrors.value.length > 0 ||
-      isExecuting.value ||
-      isBatchExecuting.value,
-    command: onRunClick,
+    label: "Save",
+    icon: "pi pi-save",
+    disabled: saveActionDisabled.value,
+    loading: autosaveStatus.value === "saving",
+    command: () => triggerAutosave(),
+  },
+  {
+    label: "Review Workflow",
+    icon: "pi pi-list",
+    disabled: workflowContextLoading.value || !nodes.value.length,
+    command: () => { workflowReviewVisible.value = true; },
   },
   {
     label: "Version history…",
@@ -2377,7 +2360,7 @@ const actionMenuItems = computed(() => [
   {
     label: "Export",
     icon: "pi pi-download",
-    disabled: isTrialTabActive.value,
+    disabled: isTrialTabActive.value || retainedReadOnly.value,
     items: exportMenuItems.value,
   },
   ...(!["demo", "pro"].includes(appConfig.value?.siteProfile || "")
@@ -2401,10 +2384,6 @@ const openWorkflowAudit = () => {
       target_id: String(workflowStore.workflowId),
     },
   });
-};
-
-const toggleExportMenu = (event: Event) => {
-  exportMenuRef.value?.toggle(event);
 };
 
 const copyWorkflowIntegrity = async (hash: string) => {
@@ -2489,12 +2468,18 @@ const onRunClick = async () => {
     return;
   }
   if (focusFirstWorkflowParameterError()) return;
+  if (workflowRunAction.value) {
+    await executeContextualAction(workflowRunAction.value.key);
+    return;
+  }
   if (runAllSheets.value) {
     await executeWorkbook();
   } else {
     await executeWorkflow();
   }
 };
+
+
 
 const executeWorkbook = async () => {
   if (workbookStore.sheets.length === 0) return;
@@ -2778,9 +2763,8 @@ const onDeleteNode = (nodeId: string) => {
 </script>
 
 <style scoped>
-.workflow-context-details { margin-bottom: .5rem; }
-.workflow-context-details > summary { cursor: pointer; font-size: .875rem; overflow-wrap: anywhere; }
-.workflow-context-summary { color: var(--text-color-secondary); }
+.retained-workspace { overflow: auto; padding: 1rem; width: 100%; }
+
 
 /*
   Page-level chrome adopts the canonical Zen vocabulary used on Project /
@@ -2832,8 +2816,15 @@ const onDeleteNode = (nodeId: string) => {
   white-space: nowrap;
 }
 
-.workflow-meta-badge i {
-  font-size: 0.7rem;
+.workflow-run-notice {
+  margin: 0.375rem 0;
+  padding: 0.375rem 0.625rem;
+  border-inline-start: 3px solid var(--surface-border);
+  overflow-wrap: anywhere;
+}
+
+.workflow-run-notice--changed {
+  border-inline-start-color: var(--ss-warning);
 }
 
 .header-actions {
@@ -3202,6 +3193,18 @@ const onDeleteNode = (nodeId: string) => {
 
   .workflow-workspace.catalog-open.inspector-open:not(.toolbar-collapsed) {
     grid-template-columns: minmax(220px, 280px) minmax(120px, 1fr) calc(var(--inspector-min) * var(--inspector-scale, 1));
+  }
+}
+
+@media (max-width: 768px) {
+  .workflow-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .workflow-workspace :deep(.inspector-resize-handle) {
+    display: none;
   }
 }
 

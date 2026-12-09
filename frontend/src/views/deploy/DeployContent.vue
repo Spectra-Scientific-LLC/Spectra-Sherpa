@@ -1,29 +1,23 @@
 <template>
   <section class="page-content deploy-content">
-    <WorkspaceHeader title="Deploy" :actions="headerActionItems">
-      <ContextualActions v-if="!isHostedDeployment && activeTab === 'application'" :context="deployActionContext" />
-      <Button
-        v-if="!isHostedDeployment && activeTab === 'watches'"
-        label="New Watch"
-        icon="pi pi-plus"
-        class="p-button-sm"
-        data-action="create_folder_watch"
-        @click="showCreateDialog = true"
-      />
-    </WorkspaceHeader>
+    <WorkspacePageHeader :title="pageTitle" :identity="sectionSubtitle" :actions="headerActionItems">
+      <template v-if="!isHostedDeployment && activeTab === 'application' && selectedApplication?.campaign_validation_recorded" #badge>
+        <span title="Campaign validation evidence recorded; accuracy on new samples is not certified.">★</span>
+      </template>
+      <template v-if="!isHostedDeployment && activeTab === 'application'" #secondary>
+        <ContextualActions :context="deployActionContext" />
+      </template>
+      <template v-if="!isHostedDeployment && activeTab === 'watches'" #primary>
+        <Button
+          label="New Watch"
+          icon="pi pi-plus"
+          class="p-button-sm"
+          data-action="create_folder_watch"
+          @click="showCreateDialog = true"
+        />
+      </template>
+    </WorkspacePageHeader>
 
-    <WorkspaceContext label="Deployment context">
-      <WorkspaceContextItem
-        :label="sectionTitle"
-        :value="sectionSubtitle"
-      >
-        <span
-          v-if="!isHostedDeployment && activeTab === 'application' && selectedApplication?.campaign_validation_recorded"
-          title="Campaign validation evidence recorded; accuracy on new samples is not certified."
-          >★</span
-        >
-      </WorkspaceContextItem>
-    </WorkspaceContext>
 
     <SavedModelsForDeployment v-if="isHostedDeployment" />
 
@@ -40,7 +34,6 @@
     <template v-else>
       <WorkspaceTabs v-model="activeTab" :tab-ids="tabIds">
         <TabPanel header="Application">
-          <SavedModelsForDeployment />
           <section class="released-applications" aria-labelledby="released-applications-heading">
             <div class="section-heading">
               <div>
@@ -62,7 +55,7 @@
               v-else-if="!applicationList.length"
               kind="empty"
               icon="pi pi-box"
-              message="No fitted applications yet. Save a fitted model or import an application package."
+              message="No fitted applications yet — save a fitted model or import a package."
             />
             <div v-else class="application-list" role="list">
               <button
@@ -117,6 +110,8 @@
             :canonical-artifact-id="selectedApplication.canonical_artifact_id"
             :project-id="projectStore.currentProjectId"
           />
+          <!-- Applications first; the models they come from follow. -->
+          <SavedModelsForDeployment />
         </TabPanel>
         <!-- ======================== FOLDER WATCHES TAB ======================== -->
         <TabPanel header="Folder Watches">
@@ -647,9 +642,7 @@ import WatchDryRun from "./WatchDryRun.vue";
 import QualificationPanel from "./QualificationPanel.vue";
 import SavedValue from "@/views/models/SavedValue.vue";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
-import WorkspaceHeader from "@/components/workspace/WorkspaceHeader.vue";
-import WorkspaceContext from "@/components/workspace/WorkspaceContext.vue";
-import WorkspaceContextItem from "@/components/workspace/WorkspaceContextItem.vue";
+import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
 import WorkspaceTabs from "@/components/workspace/WorkspaceTabs.vue";
 import { focusSection } from "@/lib/sherpaAttention";
 import TabPanel from "primevue/tabpanel";
@@ -696,6 +689,9 @@ const sectionTitle = computed(
       activeTab.value
     ] || "Application",
 );
+// The header names what each tab shows, as the Deploy board titles it.
+const pageTitle = computed(() => isHostedDeployment.value ? "Applications"
+  : ({ application: "Applications", watches: "Folder watches", history: "Prediction history" } as Record<string, string>)[activeTab.value] ?? "Deploy");
 const sectionSubtitle = computed(() => {
   if (isHostedDeployment.value) return "Review saved models for Workbench deployment";
   if (activeTab.value === "watches") return "Process new files with a fitted application";
@@ -836,15 +832,6 @@ function selectApplication(applicationId: string): void {
       application.canonical_artifact_id != null
         ? `canonical:${application.canonical_artifact_id}`
         : application.artifact_uid;
-}
-function openQualifiedRuns() {
-  void router.push({
-    path: "/runs",
-    query: {
-      ...(projectStore.currentProjectId ? { project: projectStore.currentProjectId } : {}),
-      tab: "run_history",
-    },
-  });
 }
 function inspectPrediction(prediction: BatchPredictionResult, projectId: number | null) {
   const nodes = prediction.retained_node_ids || [];
@@ -1452,9 +1439,10 @@ function statusSeverity(status: string): "success" | "danger" | "warning" | "inf
   font-weight: 600;
 }
 
+/* Applications as a full-width list of cards, the page's main content. */
 .application-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
   gap: 0.75rem;
   margin-top: 1rem;
 }

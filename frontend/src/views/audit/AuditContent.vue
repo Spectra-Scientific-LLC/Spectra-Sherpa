@@ -1,8 +1,8 @@
 <template>
   <section class="audit-page">
-    <WorkspaceHeader title="Audit">
+    <WorkspacePageHeader title="Audit">
       <template #badge><AuditCapabilityStrip :caps="auditConfig" :can-query="canQuery" /></template>
-    </WorkspaceHeader>
+    </WorkspacePageHeader>
 
     <section v-if="!hasAnyAuditCapability" class="notice">
       <i class="pi pi-lock" aria-hidden="true"></i>
@@ -62,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import WorkspaceHeader from "@/components/workspace/WorkspaceHeader.vue";
+import WorkspacePageHeader from "@/components/workspace/WorkspacePageHeader.vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute } from "vue-router";
 
@@ -277,7 +277,7 @@ async function generatePack(): Promise<void> {
 }
 
 async function exportAudit(format: ExportFormat): Promise<void> {
-  if (!auditConfig.value?.exportAudited) return;
+  if (!auditConfig.value?.exportAudited || isExporting.value) return;
   isExporting.value = true;
   errorMessage.value = "";
 

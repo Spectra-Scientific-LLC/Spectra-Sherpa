@@ -426,3 +426,36 @@ def test_curated_selection_does_not_reseal_subset_as_original_registered_source(
     # native-selection correction must not bypass the existing source guard.
     with pytest.raises(ValueError, match="exact annotations"):
         _bind_dataset("source", selected, ordinal=0)
+
+
+def test_grouped_native_response_needs_no_duplicate_target_annotation():
+    from spectra_sherpa.app.services.dag.nodes.data.sample_preparation import attach_selected_target_dataset
+
+    source = _source()
+    axis = source.sample_axis
+    axis.sample_table = {k: v for k, v in axis.sample_table.items() if k not in {"Protein", "Oil"}}
+    source.sample_axis = axis
+    authority = issue_target_authority(source, column="Oil", target_type="continuous")
+    result = attach_selected_target_dataset(
+        source,
+        target_type="continuous",
+        target_column="Oil",
+        group_column="batch",
+        node_id="native_grouped",
+        target_authority=authority,
+    )
+    np.testing.assert_array_equal(result.target, [1.0, 2.0, 3.0])
+    rebound = bind_sample_table_supervision(
+        result,
+        target_column="Oil",
+        target_type="continuous",
+        group_column="batch",
+        target_authority=authority,
+    )
+    np.testing.assert_array_equal(rebound.groups, ["A", "A", "B"])
+    assert result.target_context.selected_authority == authority
+    assert "Oil" not in result.sample_axis.sample_table
+    np.testing.assert_array_equal(source.target, [[10, 1], [11, 2], [12, 3]])
+    source.target_context = source.target_context.model_copy(update={"target_names": ["Other", "Unknown"]})
+    with pytest.raises(ValueError):
+        bind_sample_table_supervision(source, target_column="Oil", target_type="continuous", group_column="batch")

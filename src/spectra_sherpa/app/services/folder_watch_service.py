@@ -498,8 +498,17 @@ class FolderWatchService:
                     append_deployment_evidence,
                     begin_deployment_evidence,
                     finalize_deployment_evidence,
+                    retain_file_application_snapshot,
                 )
 
+                await retain_file_application_snapshot(
+                    session,
+                    run,
+                    workflow,
+                    files,
+                    started_via="scheduler",
+                    model_digest=binding.artifact.integrity_hash if binding.artifact is not None else None,
+                )
                 await begin_deployment_evidence(run, workflow, files)
                 await session.commit()
 

@@ -17,6 +17,8 @@ from spectra_sherpa.app.lib.reference_artifacts import (
     ReferenceArtifact,
     ReferenceArtifactRegistry,
     ReferenceProjection,
+    load_reference_artifact_registry,
+    registered_reference_catalog,
 )
 from spectra_sherpa.app.lib.reference_dataset_packages import reference_annotation_table_digest
 from spectra_sherpa.app.lib.reference_datasets import feature_axis_values_digest
@@ -1263,3 +1265,92 @@ def test_persisted_member_is_removed_when_post_copy_verification_fails(
         )
 
     assert not retained.exists()
+
+
+def test_direct_provider_csv_retains_exact_rows_and_annotations(tmp_path: Path) -> None:
+    source = tmp_path / "download.bin"
+    raw = (
+        b"SampleID,Site,LMA_gDW_m2,LMA_QC,Column_Units,Age,350,351,352\n"
+        b"leaf-a,WI,12.5,1,Percent,4,11,12,13\n"
+        b"leaf-b,MI,,2,Percent,,14,15,16\n"
+    )
+    source.write_bytes(raw)
+    digest = hashlib.sha256(raw).hexdigest()
+    registry_path = tmp_path / "registry.json"
+    registry_path.write_text(
+        json.dumps(
+            {
+                "schema_version": "spectra-sherpa-reference-artifact-registry/2",
+                "artifacts": [
+                    {
+                        "artifact_id": "ecosis-fixture",
+                        "title": "Fixture",
+                        "description": "Fixture",
+                        "provider": "EcoSIS",
+                        "provider_page": "https://ecosis.org",
+                        "download_url": "https://www.ecosis.org/fixture.csv",
+                        "expected_size_bytes": len(raw),
+                        "sha256": digest,
+                        "media_type": "text/csv",
+                        "redistribution": "upstream_only_not_redistributed",
+                        "attribution": "Test authors",
+                        "no_endorsement": "Fixture",
+                        "qualification_status": "qualified",
+                        "reviewed_at": "2026-12-04",
+                        "members": [{"path": "fixture.csv", "expected_size_bytes": len(raw), "sha256": digest}],
+                    }
+                ],
+                "projections": [
+                    {
+                        "projection_id": "ecosis-fixture-v1",
+                        "artifact_id": "ecosis-fixture",
+                        "title": "Fixture",
+                        "member_path": "fixture.csv",
+                        "native_reader_contract": "spectrasherpa.ecosis-csv/1",
+                        "object_name": "table",
+                        "target_object_name": None,
+                        "target_index": None,
+                        "target_name": None,
+                        "target_units": None,
+                        "n_samples": 2,
+                        "n_features": 3,
+                        "feature_axis_title": "Wavelength",
+                        "feature_axis_units": "nm",
+                        "feature_axis_sha256": feature_axis_values_digest(np.array([350.0, 351.0, 352.0])),
+                        "scientific_sha256": reference_source_projection_digest([[11, 12, 13], [14, 15, 16]]),
+                        "qualification_status": "qualified",
+                        "analysis": {
+                            "primary_role": "X_spectra",
+                            "modality": "spectra",
+                            "technique": "UV/Vis–NIR",
+                            "target_type": None,
+                            "target_fields": [],
+                            "identity_fields": ["sample_id"],
+                            "group_fields": ["Site"],
+                            "ordered_samples": False,
+                        },
+                    }
+                ],
+            }
+        )
+    )
+    registry = load_reference_artifact_registry(registry_path)
+    card = registered_reference_catalog(registry)[0]
+    assert card["accept"] == ".csv,text/csv"
+    assert card["attribution"] == "Test authors"
+    retained = tmp_path / "retained.csv"
+    result = materialize_reference_projection(source, card["name"], registry=registry, persist_member_to=retained)
+    assert retained.read_bytes() == raw
+    assert result.dataset.sample_axis.labels == ["leaf-a", "leaf-b"]
+    assert result.dataset.sample_axis.sample_table["LMA_gDW_m2"] == [12.5, None]
+    assert result.dataset.meta["properties"]["LMA_gDW_m2"] == [12.5, None]
+    assert result.dataset.meta["properties"]["Age"] == [4.0, None]
+    assert result.dataset.get_feature_axis().units == "nm"
+    assert result.dataset.units == "percent transmittance"
+    reopened = materialize_reference_member(retained, card["name"], registry=registry)
+    assert reopened.portable_reference == result.portable_reference
+    assert reopened.dataset.scientific_digest == result.dataset.scientific_digest
+
+    source.write_bytes(raw.replace(b",11,12,13", b",99,12,13"))
+    with pytest.raises(ReferenceMaterializationError, match="SHA-256"):
+        materialize_reference_projection(source, card["name"], registry=registry)

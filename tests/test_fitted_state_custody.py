@@ -80,6 +80,41 @@ def test_custody_capabilities_bind_the_current_registered_execution_contracts() 
             "spectra.scale-reference-json.v2": "5bcce28bb446d20a2a5f1a44b43d10dc5d98c69e1b981d831151885b069b41e8",
         }
     )
+    # Exact pack-retention consumers; older custody assertions remain below.
+    expected.update(
+        {
+            "spectrasherpa.model-artifact.knn/2": "afa3c39e6b993820de1d95d74275e38cedc5fcec25f3eac319ceb963124443a3",
+            "spectrasherpa.sherpa-plsda-state/5": "8409cc148280932c5dfbde40f68477b834aceb92f268acc682b23162b9d6a9e2",
+            "spectrasherpa.model-artifact.simca/2": "ab489af8b627c076387254ee39e9a6c1d5657522712452b0f60ada486eccf6dd",
+            "spectrasherpa.model.fitted_linear_regression/1": (
+                "a4a5fd5ff397ef611f71068c585590acb82c59d9a2d4a13c68d332d49594f717"
+            ),
+            "spectrasherpa.model.fitted_pcr/1": "512f25478a1fd7e5623b26e9aeba7d248a15d4edbd20d776e8ba7d1de7efe545",
+            "spectrasherpa.model.fitted_svr/1": "6cd8e43f86977cbaa50bb9004ae2cb2ba795e7c95f4159071e263acdcf895c55",
+        }
+    )
+    expected.update(
+        {
+            FITTED_PLS_STATE_SERIALIZER: "c1a690418df4417bbe0d62266d91f61acf12d0cec7ccd8dbff8a4e8c8b771729",
+            "spectrasherpa.model.fitted_linear_regression/1": (
+                "5f9070de8c50b67314a999ef4b6a4957b1b5e5a05a1e16e19fd14ed6f2cea6c1"
+            ),
+            "spectrasherpa.model.fitted_pcr/1": "1c1fd61046e7a42e89afd727dae997f0a317933066d974882c4e4be104ba13a9",
+            "spectrasherpa.model.fitted_svr/1": "0a8b05aa349138a0243f5264860464dc531251439bf0f7b99e7962f4121e722b",
+        }
+    )
+    # v0.7.5 changes source grouping admission and recognizes the lossless
+    # import provenance; fitted arrays and custody classes are unchanged.
+    expected.update(
+        {
+            FITTED_PLS_STATE_SERIALIZER: "379270579f0fb54374bf6029fd672ee1f710dcdca3de32ba2ec80855ff73471e",
+            PLSDA_FITTED_STATE_SERIALIZER: "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",
+            "spectra.scale-reference-json.v2": "98915e1a9f4611f436fdc7102ff77d7d0c50e74ba1913a68c28412780e75d19f",
+        }
+    )
+    expected["spectra.scale-reference-json.v2"] = "e7c92ad00d9092e2ff90155f73f76f3cfc1ed387e387fae9bd827d036456c2cd"
+    # Merging v0.7.1 into main combined the CV-ledger and import PLS implementations.
+    expected[FITTED_PLS_STATE_SERIALIZER] = "ea333ae100f8810d70fda58eb7311d02a9d974c48480519739d7a8b05ffc045b"
     assert observed == expected
     for serializer in expected:
         fitted_state_custody_capability(serializer, expected[serializer])
@@ -183,3 +218,44 @@ def test_one_unsafe_member_refuses_the_complete_inventory() -> None:
                 },
             )
         )
+
+
+def test_native_response_grouping_readers_change_only_the_supervision_component():
+    from spectra_sherpa.core.contract_compatibility import (
+        _source_holdout_inspection_reader,
+        _v076_native_response_bindings,
+    )
+
+    readers = _v076_native_response_bindings()["readers"]
+    assert len(readers) == 21
+    for operation, record in readers.items():
+        live = node_registry.get_metadata(operation).resolved_execution_contract()
+        current = _source_holdout_inspection_reader(live)
+        assert current.digest == record["consumer_digest"]
+        old = record["previous"]["payload"]
+        ignored = {"implementation_components", "implementation_digest"}
+        assert {k: v for k, v in current.as_dict().items() if k not in ignored} == {
+            k: v for k, v in old.items() if k not in ignored
+        }
+        previous_components = {v["component_id"]: v["digest"] for v in old["implementation_components"]}
+        current_components = {v["component_id"]: v["digest"] for v in current.payload["implementation_components"]}
+        assert set(previous_components) == set(current_components)
+        assert {k for k in previous_components if previous_components[k] != current_components[k]} == {
+            "spectra_sherpa.app.services.dag.supervision_binding"
+        }
+
+
+def test_immediately_preceding_stateless_application_plans_remain_admitted():
+    from spectra_sherpa.core.contract_compatibility import _v076_native_response_bindings
+    from spectra_sherpa.core.node_identity import node_contract_digest_is_compatible
+
+    bindings = _v076_native_response_bindings()
+    operations = {entry[0] for entry in bindings["stateless_application"]}
+    assert len(operations) == 13
+    for operation in operations:
+        reader = bindings["readers"][operation]
+        previous = reader["previous"]["digest"]
+        current = reader["consumer_digest"]
+        assert node_contract_digest_is_compatible(operation, previous, current)
+        assert not node_contract_digest_is_compatible(operation, current, previous)
+        assert not node_contract_digest_is_compatible(operation, "f" * 64, current)

@@ -75,6 +75,9 @@ export interface HostPrimaryNavigation {
 
 export type HostActionContext =
   | { surface: "run"; projectId: number; runId: number; nodeId?: string }
+  | { surface: "dataset"; projectId: number; experimentId: number; fileId: number | null; selectionRevision: number }
+  | { surface: "model"; projectId: number; runId: number; artifactUid: string }
+  | { surface: "workflow"; projectId: number; workflowId: number; workflowHash: string | null; unsaved?: boolean }
   | {
       surface: "deploy";
       projectId: number;
@@ -86,6 +89,11 @@ export interface HostContextualAction {
   id: string;
   label: string;
   icon?: string;
+  surfaces?: readonly HostActionContext["surface"][];
+  placement?: "workflow-run";
+  /** Declares an independently authorized role for the retained run. */
+  retainedRunRole?: "held_out_evaluation";
+  disabled?(context: Readonly<HostActionContext>): boolean;
   available(context: Readonly<HostActionContext>): boolean;
   execute(context: Readonly<HostActionContext>, signal: AbortSignal): void | Promise<void>;
 }
@@ -131,6 +139,7 @@ export interface HostExtensions {
   isCurrent(): boolean;
   setProjectCollections?(loader: HostProjectCollectionsLoader): void;
   addActions(actions: HostContextualAction[]): void;
+  getActionContext?(): Readonly<HostActionContext> | null;
   onDispose(cleanup: () => void): void;
 }
 

@@ -16,13 +16,14 @@ import stat
 import tempfile
 import uuid
 import zipfile
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,7 +40,9 @@ from spectra_sherpa.app.api.deps import (
     reserve_demo_upload_quota_or_429,
 )
 from spectra_sherpa.app.api.v1.routes._http_utils import attachment_headers, safe_download_stem
+from spectra_sherpa.app.contracts.pack_access import authorize_project_packs
 from spectra_sherpa.app.contracts.project_access import accessible_project_ids, uses_managed_project_access
+from spectra_sherpa.app.contracts.retained_archive_export import retained_archive_export_admission
 from spectra_sherpa.app.contracts.scientific_access import require_scientific_access
 from spectra_sherpa.app.core.config import app_config, settings
 from spectra_sherpa.app.core.security import check_export_allowed
@@ -131,6 +134,7 @@ from spectra_sherpa.app.services.model_store import (
     ModelManifestJSONError,
     parse_model_manifest_json,
 )
+from spectra_sherpa.app.services.pack_requirements import read_stored_pack_binding, require_stored_pack_binding
 from spectra_sherpa.app.services.prepared_data import (
     PREPARED_DATA_SIDECAR_MAX_BYTES,
     PreparedDataOverrides,
@@ -141,6 +145,21 @@ from spectra_sherpa.app.services.prepared_data import (
 from spectra_sherpa.app.services.project_data_sources import (
     effective_workflow_tab_color,
     ensure_project_advisor_channel,
+)
+from spectra_sherpa.app.services.retained_archive_export import selected_archive_runs
+from spectra_sherpa.app.services.retained_archive_inspection import (
+    ArchiveInspectionBusy,
+    RetainedArchiveWorkflow,
+    archive_inspection_slot,
+    inspect_archive_workflow_owned,
+    run_archive_inspection_owned,
+    run_archive_operation_owned,
+)
+from spectra_sherpa.app.services.retained_archive_results import (
+    ArchivedResults,
+    capture_archived_runs,
+    read_archived_output,
+    read_archived_results,
 )
 from spectra_sherpa.app.services.sherpa_object import (
     PROJECT_PAYLOAD,
@@ -154,6 +173,7 @@ from spectra_sherpa.app.services.sherpa_object import (
     write_archive_to_path,
 )
 from spectra_sherpa.core.node_identity import canonical_node_type
+from spectra_sherpa.core.pack_manifest import PackReference
 from spectra_sherpa.core.target_authority import admit_target_authority
 
 logger = logging.getLogger(__name__)
@@ -162,6 +182,19 @@ router = APIRouter(prefix="/projects")
 
 
 # ── Helpers ──────────────────────────────────────────────────────────
+
+
+def _archive_pack_dependencies(project_json: dict[str, Any]) -> tuple[PackReference, ...]:
+    from spectra_sherpa.app.services.dag.pack_execution_access import combine_pack_requirements
+
+    required: tuple[PackReference, ...] = ()
+    for workflow in project_json.get("workflows") or []:
+        if isinstance(workflow, dict) and (binding := read_stored_pack_binding(workflow.get("pack_binding"))):
+            required = combine_pack_requirements(required, binding.required)
+    for child in project_json.get("children") or []:
+        if isinstance(child, dict):
+            required = combine_pack_requirements(required, _archive_pack_dependencies(child))
+    return required
 
 
 def _admit_project_snapshot_graphs(project_json: dict[str, Any]) -> None:
@@ -177,6 +210,7 @@ def _admit_project_snapshot_graphs(project_json: dict[str, Any]) -> None:
                 status_code=400,
                 detail=f"Archived workflow {workflow_index} purpose is not current: {exc}",
             ) from exc
+        require_stored_pack_binding(workflow.get("nodes") or [], workflow.get("pack_binding"))
         try:
             admission = admit_saved_workflow_graph(
                 workflow.get("nodes") or [],
@@ -2419,6 +2453,7 @@ async def list_projects(
     archived: bool = False,
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
+    include_target_progress: bool = False,
 ) -> list[ProjectSummary]:
     """List active or archived top-level projects, excluding permanent tombstones."""
     query = (
@@ -2435,7 +2470,14 @@ async def list_projects(
     )
     result = await session.execute(query)
     projects = result.scalars().all()
-    return [await _project_to_summary(p, session) for p in projects]
+    summaries = [await _project_to_summary(p, session) for p in projects]
+    if include_target_progress and not archived:
+        from spectra_sherpa.app.services.project_target_progress import recent_target_progress
+
+        progress = await recent_target_progress(session, current_user.id, [item.id for item in summaries])
+        for item in summaries:
+            item.target_progress = progress.get(item.id, [])
+    return summaries
 
 
 @router.get("/{project_id}", response_model=ProjectDetail)
@@ -3564,6 +3606,7 @@ async def _build_snapshot(
                 "description": wf.description,
                 "status": wf.status,
                 "purpose": wf.purpose,
+                **({"pack_binding": wf.pack_binding} if wf.pack_binding is not None else {}),
                 "fold_validation_plan": wf.fold_validation_plan,
                 "integrity_hash": wf.integrity_hash,
                 "technique": wf.technique,
@@ -4087,20 +4130,20 @@ async def _collect_project_archive_members(
     *,
     allowed_experiment_ids: set[int],
 ) -> tuple[list[ArchiveMember], list[ArchiveMember]]:
-    _, data_bytes = await asyncio.to_thread(
+    _, data_bytes = await run_archive_inspection_owned(
         _preflight_project_data_members,
         snapshot,
         allowed_experiment_ids=allowed_experiment_ids,
     )
-    model_bytes = await asyncio.to_thread(_preflight_model_member_bytes, snapshot)
+    model_bytes = await run_archive_inspection_owned(_preflight_model_member_bytes, snapshot)
     if data_bytes + model_bytes > PROJECT_ARCHIVE_RETAINED_BYTES_MAX:
         raise ProjectSnapshotStateError("Project archive exceeds the retained-byte limit")
-    data_members = await asyncio.to_thread(
+    data_members = await run_archive_inspection_owned(
         _collect_project_data_members,
         snapshot,
         allowed_experiment_ids=allowed_experiment_ids,
     )
-    model_members = await asyncio.to_thread(
+    model_members = await run_archive_inspection_owned(
         _model_members_for_snapshot,
         snapshot,
         max_total_bytes=PROJECT_ARCHIVE_RETAINED_BYTES_MAX - data_bytes,
@@ -4235,7 +4278,9 @@ def _public_archive_report(report: dict[str, Any]) -> dict[str, Any]:
 )
 async def export_project_sherpa_object(
     project_id: int,
+    request: Request,
     version_id: int | None = None,
+    retained_run_ids: Annotated[list[int] | None, Query(max_length=256)] = None,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> FileResponse:
@@ -4251,75 +4296,107 @@ async def export_project_sherpa_object(
     else:
         project = await require_project(project_id, current_user.id, session)
 
-    if version_id:
-        query = select(ProjectVersion).where(ProjectVersion.id == version_id, ProjectVersion.project_id == project_id)
-        result = await session.execute(query)
-        version = result.scalar_one_or_none()
-        if version is None:
-            raise HTTPException(status_code=404, detail="Version not found")
-        snapshot = version.snapshot
-    else:
-        try:
-            snapshot = await _build_snapshot(project, session, actor_id=current_user.id)
-        except ProjectSnapshotStateError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-    snapshot = _prepare_project_export_snapshot(snapshot)
-    allowed_ids = await _project_experiment_ids(project.id, current_user.id, session)
+    if retained_run_ids and version_id is not None:
+        raise HTTPException(409, "Select retained runs from the current project export")
+    archive_path = None
     try:
-        await asyncio.to_thread(
-            _preflight_project_data_members,
-            snapshot,
-            allowed_experiment_ids=allowed_ids,
-        )
-        await _verify_saved_scientific_collections(
-            snapshot,
-            allowed_experiment_ids=allowed_ids,
-            user_id=current_user.id,
-            session=session,
-        )
-        data_members, model_members = await _collect_project_archive_members(
-            snapshot,
-            allowed_experiment_ids=allowed_ids,
-        )
-    except ProjectSnapshotStateError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    filename = f"{safe_download_stem(project.name, fallback='project')}.sherpa"
-    archive_path = _temporary_archive_path(".sherpa")
-    try:
-        await asyncio.to_thread(
-            write_archive_to_path,
-            archive_path,
-            project_payload=snapshot,
-            members=[*model_members, *data_members],
-            package_mode="full",
-        )
-    except SherpaObjectError as exc:
-        _cleanup_temporary_archive(archive_path)
-        logger.warning("Could not build .sherpa export for project %s: %s", project.id, exc)
-        raise HTTPException(status_code=500, detail="Project export archive could not be built") from exc
-    if uses_managed_project_access():
-        try:
-            await require_scientific_access(session, current_user.id, project_id, "read")
-            from spectra_sherpa.app.models.data_egress import UserEgressDefaults
+        with archive_inspection_slot() if retained_run_ids else nullcontext():
+            retained_runs = await selected_archive_runs(session, current_user.id, project_id, retained_run_ids)
+            async with retained_archive_export_admission(session, current_user.id, project_id, retained_runs, request):
+                if version_id:
+                    query = select(ProjectVersion).where(
+                        ProjectVersion.id == version_id, ProjectVersion.project_id == project_id
+                    )
+                    result = await session.execute(query)
+                    version = result.scalar_one_or_none()
+                    if version is None:
+                        raise HTTPException(status_code=404, detail="Version not found")
+                    snapshot = version.snapshot
+                else:
+                    try:
+                        snapshot = await run_archive_operation_owned(
+                            _build_snapshot(project, session, actor_id=current_user.id)
+                        )
+                    except ProjectSnapshotStateError as exc:
+                        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-            privacy = await session.scalar(
-                select(UserEgressDefaults)
-                .where(UserEgressDefaults.user_id == current_user.id)
-                .execution_options(populate_existing=True)
-            )
-            if privacy is not None and not privacy.allow_export:
-                raise HTTPException(403, "Export permission was withdrawn")
-        except BaseException:
+                retained_members = []
+                snapshot = _prepare_project_export_snapshot(snapshot)
+                allowed_ids = await _project_experiment_ids(project.id, current_user.id, session)
+                try:
+                    await run_archive_inspection_owned(
+                        _preflight_project_data_members,
+                        snapshot,
+                        allowed_experiment_ids=allowed_ids,
+                    )
+                    await run_archive_operation_owned(
+                        _verify_saved_scientific_collections(
+                            snapshot,
+                            allowed_experiment_ids=allowed_ids,
+                            user_id=current_user.id,
+                            session=session,
+                        )
+                    )
+                    data_members, model_members = await _collect_project_archive_members(
+                        snapshot,
+                        allowed_experiment_ids=allowed_ids,
+                    )
+                except ProjectSnapshotStateError as exc:
+                    raise HTTPException(status_code=409, detail=str(exc)) from exc
+                if retained_runs:
+                    remaining = settings.max_file_size_mb * 1024 * 1024 - sum(
+                        len(member.data) for member in [*data_members, *model_members]
+                    )
+                    try:
+                        _, retained_members = await run_archive_inspection_owned(
+                            capture_archived_runs, retained_runs, max_bytes=remaining
+                        )
+                    except (ValueError, OSError) as exc:
+                        raise HTTPException(
+                            409, "Selected retained evidence cannot be exported within the archive limits"
+                        ) from exc
+                filename = f"{safe_download_stem(project.name, fallback='project')}.sherpa"
+                archive_path = _temporary_archive_path(".sherpa")
+                try:
+                    await run_archive_inspection_owned(
+                        write_archive_to_path,
+                        archive_path,
+                        project_payload=snapshot,
+                        members=[*model_members, *data_members, *retained_members],
+                        package_mode="full",
+                    )
+                except SherpaObjectError as exc:
+                    _cleanup_temporary_archive(archive_path)
+                    logger.warning("Could not build .sherpa export for project %s: %s", project.id, exc)
+                    raise HTTPException(status_code=500, detail="Project export archive could not be built") from exc
+                if uses_managed_project_access():
+                    try:
+                        await require_scientific_access(session, current_user.id, project_id, "read")
+                        from spectra_sherpa.app.models.data_egress import UserEgressDefaults
+
+                        privacy = await session.scalar(
+                            select(UserEgressDefaults)
+                            .where(UserEgressDefaults.user_id == current_user.id)
+                            .execution_options(populate_existing=True)
+                        )
+                        if privacy is not None and not privacy.allow_export:
+                            raise HTTPException(403, "Export permission was withdrawn")
+                    except BaseException:
+                        _cleanup_temporary_archive(archive_path)
+                        raise
+                return FileResponse(
+                    archive_path,
+                    media_type="application/vnd.spectrasherpa.object+zip",
+                    filename=filename,
+                    headers=_project_archive_response_headers(filename, snapshot),
+                    background=BackgroundTask(_cleanup_temporary_archive, archive_path),
+                )
+    except ArchiveInspectionBusy as exc:
+        raise HTTPException(503, "Archive export is busy; retry shortly", headers={"Retry-After": "1"}) from exc
+    except BaseException:
+        if archive_path is not None:
             _cleanup_temporary_archive(archive_path)
-            raise
-    return FileResponse(
-        archive_path,
-        media_type="application/vnd.spectrasherpa.object+zip",
-        filename=filename,
-        headers=_project_archive_response_headers(filename, snapshot),
-        background=BackgroundTask(_cleanup_temporary_archive, archive_path),
-    )
+        raise
 
 
 @router.post("/objects/inspect", dependencies=[Depends(demo_guard("project_import"))])
@@ -4338,6 +4415,78 @@ async def inspect_sherpa_object(
         logger.warning("Unexpected .sherpa archive inspection failure", exc_info=True)
         raise HTTPException(status_code=400, detail="Archive inspection failed") from None
     return _public_archive_report(report)
+
+
+@router.post(
+    "/objects/inspect-workflow",
+    response_model=RetainedArchiveWorkflow,
+    dependencies=[Depends(demo_guard("project_import"))],
+)
+async def inspect_archived_workflow(
+    file: UploadFile = File(...),
+    workflow_index: int = Query(0, ge=0, le=1023),
+    current_user: User = Depends(get_current_user),
+) -> RetainedArchiveWorkflow:
+    """Read unknown-node graph evidence without imports, execution or persistence."""
+    from spectra_sherpa.core.retained_graph import RetainedGraphError
+
+    max_bytes = settings.max_file_size_mb * 1024 * 1024
+    try:
+        with archive_inspection_slot():
+            payload = await _read_upload_with_limit(file, max_bytes=max_bytes)
+            return await inspect_archive_workflow_owned(
+                payload,
+                workflow_index=workflow_index,
+                max_uncompressed_bytes=max_bytes,
+            )
+    except ArchiveInspectionBusy as exc:
+        raise HTTPException(503, "Archive inspection is busy; retry shortly", headers={"Retry-After": "1"}) from exc
+    except RetainedGraphError as exc:
+        raise HTTPException(400, "Archive has no bounded inspectable workflow at this index") from exc
+
+
+async def _inspect_uploaded_results(file: UploadFile, *, selection: dict | None = None):
+    max_bytes = settings.max_file_size_mb * 1024 * 1024
+    try:
+        with archive_inspection_slot():
+            payload = await _read_upload_with_limit(file, max_bytes=max_bytes)
+            parser = read_archived_output if selection is not None else read_archived_results
+            return await run_archive_inspection_owned(
+                parser, payload, max_uncompressed_bytes=max_bytes, **(selection or {})
+            )
+    except ArchiveInspectionBusy as exc:
+        raise HTTPException(503, "Archive inspection is busy; retry shortly", headers={"Retry-After": "1"}) from exc
+    except (ValueError, RecursionError, zipfile.BadZipFile, RuntimeError) as exc:
+        raise HTTPException(400, "Archive has no readable retained evidence for this selection") from exc
+
+
+@router.post(
+    "/objects/inspect-results",
+    response_model=ArchivedResults,
+    dependencies=[Depends(demo_guard("project_import"))],
+)
+async def inspect_archived_results(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+) -> ArchivedResults:
+    """Inspect uploaded run evidence without importing or executing its graph."""
+    return await _inspect_uploaded_results(file)
+
+
+@router.post(
+    "/objects/inspect-output",
+    dependencies=[Depends(demo_guard("project_import"))],
+)
+async def inspect_archived_result_output(
+    file: UploadFile = File(...),
+    run_id: int = Query(..., gt=0),
+    node_id: str = Query(..., min_length=1, max_length=255),
+    port: str = Query(..., min_length=1, max_length=255),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Return the checksum-verified original JSON envelope for one selected port."""
+    encoded = await _inspect_uploaded_results(file, selection={"run_id": run_id, "node_id": node_id, "port": port})
+    return Response(content=encoded, media_type="application/json", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/objects/validate", dependencies=[Depends(demo_guard("project_import"))])
@@ -4725,6 +4874,7 @@ async def _restore_workflows_from_snapshot(
             status=wf_data.get("status") or "draft",
             purpose=require_workflow_purpose(wf_data.get("purpose")),
             fold_validation_plan=fold_plan,
+            pack_binding=copy.deepcopy(wf_data.get("pack_binding")),
             canvas_state=wf_data.get("canvas_state"),
             notes=wf_data.get("notes"),
             integrity_hash=wf_data.get("integrity_hash"),
@@ -5267,7 +5417,9 @@ async def import_project(
                 project_json,
                 is_sherpa_object=is_sherpa_object,
             )
-            _admit_project_snapshot_graphs(project_json)
+            required_packs = _archive_pack_dependencies(project_json)
+            if not required_packs:
+                _admit_project_snapshot_graphs(project_json)
             # Never restore commercial authority from archive metadata. Allocate
             # a new canonical binding in this transaction before any extraction.
             from spectra_sherpa.app.contracts.scientific_access import create_managed_project
@@ -5286,6 +5438,11 @@ async def import_project(
                     **imported_goal_fields(project_json),
                 ),
             )
+            if required_packs:
+                await authorize_project_packs(
+                    session, user_id, project.id if project is not None else None, required_packs, pending_project=True
+                )
+                _admit_project_snapshot_graphs(project_json)
             reference_requirements = _project_external_reference_requirements(project_json)
             reference_artifacts = await _stage_project_reference_artifacts(
                 reference_uploads,

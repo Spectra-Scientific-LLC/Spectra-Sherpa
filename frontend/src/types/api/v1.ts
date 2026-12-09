@@ -557,6 +557,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/config/compute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Compute Status */
+        get: operations["get_compute_status_api_v1_config_compute_get"];
+        /** Update Compute Limit */
+        put: operations["update_compute_limit_api_v1_config_compute_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/config/custom-nodes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Custom Nodes Config
+         * @description Local custom-node switch, My nodes folder and what loaded at startup.
+         */
+        get: operations["get_custom_nodes_config_api_v1_config_custom_nodes_get"];
+        /**
+         * Set Custom Nodes Config
+         * @description Turn custom nodes on or off in .env; the change applies on restart.
+         */
+        put: operations["set_custom_nodes_config_api_v1_config_custom_nodes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/config/llms": {
         parameters: {
             query?: never;
@@ -1840,6 +1882,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspection/{project_id}/{client_id}/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect */
+        post: operations["inspect_api_v1_inspection__project_id___client_id__call_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs": {
         parameters: {
             query?: never;
@@ -2277,6 +2336,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/objects/inspect-output": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect Archived Result Output
+         * @description Return the checksum-verified original JSON envelope for one selected port.
+         */
+        post: operations["inspect_archived_result_output_api_v1_projects_objects_inspect_output_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/objects/inspect-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect Archived Results
+         * @description Inspect uploaded run evidence without importing or executing its graph.
+         */
+        post: operations["inspect_archived_results_api_v1_projects_objects_inspect_results_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/objects/inspect-workflow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect Archived Workflow
+         * @description Read unknown-node graph evidence without imports, execution or persistence.
+         */
+        post: operations["inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/objects/validate": {
         parameters: {
             query?: never;
@@ -2582,6 +2701,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/inspection-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Call History */
+        get: operations["call_history_api_v1_projects__project_id__inspection_calls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/inspection-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Clients */
+        get: operations["list_clients_api_v1_projects__project_id__inspection_clients_get"];
+        put?: never;
+        /** Create Client */
+        post: operations["create_client_api_v1_projects__project_id__inspection_clients_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/inspection-clients/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Client */
+        delete: operations["revoke_client_api_v1_projects__project_id__inspection_clients__client_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/models/{artifact_uid}": {
         parameters: {
             query?: never;
@@ -2617,6 +2788,30 @@ export interface paths {
         get: operations["current_project_provenance_api_v1_projects__project_id__provenance_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/report-exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Report Exports
+         * @description Show the current scientist's most recent prepared reports.
+         */
+        get: operations["list_report_exports_api_v1_projects__project_id__report_exports_get"];
+        put?: never;
+        /**
+         * Record Report Export
+         * @description Retain the source of a prepared file. The browser controls final saving.
+         */
+        post: operations["record_report_export_api_v1_projects__project_id__report_exports_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3762,7 +3957,8 @@ export interface paths {
          *     3. Executes the target node and its dependencies
          *     4. Returns only the target node's result
          *
-         *     This is completely independent of any stored workflow state.
+         *     When the editor has a saved workflow open, apply its host policy to the
+         *     temporary graph before consuming quota or accessing data.
          */
         post: operations["execute_trial_api_v1_workflows_trial_execute_post"];
         delete?: never;
@@ -4615,6 +4811,41 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** ArchivedResults */
+        ArchivedResults: {
+            /**
+             * Inspection Only
+             * @default true
+             * @constant
+             */
+            inspection_only?: true;
+            /**
+             * Prior Unrecorded History
+             * @default unknown
+             * @constant
+             */
+            prior_unrecorded_history?: "unknown";
+            /** Runs */
+            runs: components["schemas"]["ArchivedRun"][];
+            /**
+             * Schema Version
+             * @default spectra-retained-results/1
+             * @constant
+             */
+            schema_version?: "spectra-retained-results/1";
+        };
+        /** ArchivedRun */
+        ArchivedRun: {
+            evidence: components["schemas"]["RunEvidence"];
+            /** Record Json */
+            record_json: string;
+            /** Source Project Id */
+            source_project_id?: number | null;
+            /** Source Run Id */
+            source_run_id: number;
+            /** Source Workflow Id */
+            source_workflow_id?: number | null;
+        };
         /** ArtifactBatchRunItemResult */
         ArtifactBatchRunItemResult: {
             /** Artifact Uid */
@@ -4888,6 +5119,11 @@ export interface components {
             binding: components["schemas"]["DataBindingSpec"];
             /** Held Out Groups */
             held_out_groups?: string[];
+            /**
+             * Pls Components
+             * @description Fixed PLS latent-variable count.
+             */
+            pls_components?: number | null;
             /** Project Id */
             project_id: number;
             /**
@@ -4904,7 +5140,10 @@ export interface components {
         };
         /** Body_attach_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_put */
         Body_attach_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_put: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_import_canonical_project_archive_api_v1_projects_canonical_import_post */
@@ -4913,7 +5152,10 @@ export interface components {
             commercial_subscription_id?: number | null;
             /** Commercial Workspace Id */
             commercial_workspace_id?: number | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Publisher Trust Anchors */
             publisher_trust_anchors?: string | null;
@@ -4929,7 +5171,10 @@ export interface components {
             commercial_subscription_id?: number | null;
             /** Commercial Workspace Id */
             commercial_workspace_id?: number | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Publisher Trust Anchors */
             publisher_trust_anchors?: string | null;
@@ -4950,25 +5195,64 @@ export interface components {
             /** Projection Id */
             projection_id?: string | null;
         };
+        /** Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post */
+        Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post */
+        Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post */
+        Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post */
         Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_preview_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_preview_post */
         Body_preview_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_preview_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post */
         Body_reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post: {
-            /** Fixture */
+            /**
+             * Fixture
+             * Format: binary
+             */
             fixture: string;
-            /** Package */
+            /**
+             * Package
+             * Format: binary
+             */
             package: string;
             /** Projection Id */
             projection_id: string;
-            /** Publisher Keys */
+            /**
+             * Publisher Keys
+             * Format: binary
+             */
             publisher_keys: string;
         };
         /** Body_stage_upload_batch_api_v1_builder_upload_stage_batch_post */
@@ -4980,7 +5264,10 @@ export interface components {
         };
         /** Body_stage_upload_file_api_v1_builder_upload_stage_post */
         Body_stage_upload_file_api_v1_builder_upload_stage_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Project Id */
             project_id?: number | null;
@@ -4989,7 +5276,10 @@ export interface components {
         Body_upload_experiment_file_api_v1_experiments__experiment_id__files_post: {
             /** Data Role */
             data_role?: string | null;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Stage */
             stage: string;
@@ -5000,7 +5290,10 @@ export interface components {
         };
         /** Body_validate_sherpa_object_api_v1_projects_objects_validate_post */
         Body_validate_sherpa_object_api_v1_projects_objects_validate_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** BranchRequest */
@@ -5342,6 +5635,97 @@ export interface components {
                 [key: string]: (string | number | null)[];
             } | null;
         };
+        /** ComputeState */
+        ComputeState: {
+            /** Memory Mib */
+            memory_mib: number | null;
+            /** Parallel Pls Cv */
+            parallel_pls_cv: boolean;
+            /** Workers */
+            workers: number;
+        };
+        /** ComputeStatus */
+        ComputeStatus: {
+            active: components["schemas"]["ComputeState"] | null;
+            /** Busy Workers */
+            busy_workers: number | null;
+            configured: components["schemas"]["ComputeState"];
+            /** Editable */
+            editable: boolean;
+            /** Logical Cpus */
+            logical_cpus: number;
+            /** Max Configurable Workers */
+            max_configurable_workers: number;
+            /** Min Worker Memory Mib */
+            min_worker_memory_mib: number;
+            /** Physical Memory Mib */
+            physical_memory_mib: number | null;
+            /** Queued Jobs */
+            queued_jobs: number | null;
+            /** Restart Required */
+            restart_required: boolean;
+            /** Worker Memory Mib */
+            worker_memory_mib: number | null;
+        };
+        /** ComputeUpdate */
+        ComputeUpdate: {
+            /** Memory Mib */
+            memory_mib?: number | null;
+            /**
+             * Parallel Pls Cv
+             * @default false
+             */
+            parallel_pls_cv?: boolean;
+            /** Workers */
+            workers: number;
+        };
+        /** CreateInspectionClient */
+        CreateInspectionClient: {
+            /** Client Label */
+            client_label: string;
+            /**
+             * Confirm External Provider
+             * @constant
+             */
+            confirm_external_provider: true;
+            /**
+             * Project Summaries
+             * @default false
+             */
+            project_summaries?: boolean;
+            /**
+             * Retained Results
+             * @default false
+             */
+            retained_results?: boolean;
+            /**
+             * Ttl Seconds
+             * @default 86400
+             */
+            ttl_seconds?: number;
+        };
+        /** CreatedInspectionClient */
+        CreatedInspectionClient: {
+            /** Client Id */
+            client_id: string;
+            /** Client Label */
+            client_label: string;
+            /** Credential */
+            credential: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Summaries */
+            project_summaries: boolean;
+            /** Retained Results */
+            retained_results: boolean;
+            /** Revoked At */
+            revoked_at: string | null;
+        };
         /** CurationApply */
         CurationApply: {
             /** Expected Graph Digest */
@@ -5442,6 +5826,11 @@ export interface components {
              */
             stage?: "raw" | "preprocessed" | "synthetic";
             target_authority?: components["schemas"]["TargetAuthority"] | null;
+        };
+        /** CustomNodesConfigRequest */
+        CustomNodesConfigRequest: {
+            /** Enabled */
+            enabled: boolean;
         };
         /**
          * DataBindingSpec
@@ -5610,6 +5999,8 @@ export interface components {
              * @default 0
              */
             row_start?: number;
+            /** Sample Ids */
+            sample_ids?: string[] | null;
             /** Source */
             source?: string | null;
             /** Staging Id */
@@ -5685,6 +6076,19 @@ export interface components {
             dossier_digest: string;
             /** Reason */
             reason: string;
+        };
+        /** DevelopmentLeader */
+        DevelopmentLeader: {
+            /** Compared Runs */
+            compared_runs: number;
+            /** Rmsecv */
+            rmsecv: number;
+            /** Run Id */
+            run_id: number;
+            /** Target */
+            target: string;
+            /** Units */
+            units: string;
         };
         /**
          * EgressSettingsSummary
@@ -6404,6 +6808,53 @@ export interface components {
             /** Workflow Id */
             workflow_id: number;
         };
+        /** InspectionCallInfo */
+        InspectionCallInfo: {
+            /** Client Id */
+            client_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Operation */
+            operation: string;
+            /** Outcome */
+            outcome: string;
+            /** Response Bytes */
+            response_bytes: number;
+        };
+        /** InspectionCallRequest */
+        InspectionCallRequest: {
+            /** Arguments */
+            arguments?: {
+                [key: string]: unknown;
+            };
+            /** Operation */
+            operation: string;
+        };
+        /** InspectionClientInfo */
+        InspectionClientInfo: {
+            /** Client Id */
+            client_id: string;
+            /** Client Label */
+            client_label: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Summaries */
+            project_summaries: boolean;
+            /** Retained Results */
+            retained_results: boolean;
+            /** Revoked At */
+            revoked_at: string | null;
+        };
         /**
          * InstantiateTemplateRequest
          * @description Schema for instantiating a template into a workflow.
@@ -6432,6 +6883,11 @@ export interface components {
              * @enum {string}
              */
             launch_mode?: "example" | "user" | "draft";
+            /**
+             * Pls Components
+             * @description Fixed PLS latent-variable count.
+             */
+            pls_components?: number | null;
             /**
              * Project Id
              * @description Optional project to link the instantiated workflow to
@@ -6486,6 +6942,7 @@ export interface components {
             /** Status */
             status: string;
         };
+        JsonValue: unknown;
         /** LibraryComponentSpec */
         LibraryComponentSpec: {
             /** Component Id */
@@ -7205,6 +7662,40 @@ export interface components {
             /** Storage */
             storage?: "file" | null;
         };
+        /** PackGraphBinding */
+        PackGraphBinding: {
+            /**
+             * Nodes
+             * @default []
+             */
+            nodes?: components["schemas"]["PackNodeBinding"][];
+            /**
+             * Schema Version
+             * @default spectra-pack-graph/1
+             * @constant
+             */
+            schema_version?: "spectra-pack-graph/1";
+        };
+        /** PackNodeBinding */
+        PackNodeBinding: {
+            /** Execution Contract Sha256 */
+            execution_contract_sha256: string;
+            /** Node Id */
+            node_id: string;
+            /** Node Type */
+            node_type: string;
+            /** Required */
+            required: components["schemas"]["PackReference"][];
+        };
+        /** PackReference */
+        PackReference: {
+            /** Build Sha256 */
+            build_sha256: string;
+            /** Pack Id */
+            pack_id: string;
+            /** Version */
+            version: string;
+        };
         /** PairedEvaluationRequest */
         PairedEvaluationRequest: {
             /**
@@ -7492,6 +7983,8 @@ export interface components {
             script_count?: number;
             /** Scripts */
             scripts?: components["schemas"]["ScriptBrief"][];
+            /** Target Progress */
+            target_progress?: components["schemas"]["TargetProgress"][];
             /** Technique */
             technique?: string | null;
             /**
@@ -7648,6 +8141,8 @@ export interface components {
              * @default 0
              */
             script_count?: number;
+            /** Target Progress */
+            target_progress?: components["schemas"]["TargetProgress"][];
             /** Technique */
             technique?: string | null;
             /**
@@ -7899,6 +8394,36 @@ export interface components {
              */
             ordered_ids: number[];
         };
+        /** ReportExportEntry */
+        ReportExportEntry: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "html" | "pdf" | "markdown" | "json" | "python" | "notebook";
+            /** Id */
+            id: number;
+            /** Prepared At */
+            prepared_at: string;
+            /** Run Ids */
+            run_ids?: number[];
+            /** Workflow Id */
+            workflow_id: number | null;
+            /** Workflow Name */
+            workflow_name: string;
+        };
+        /** ReportExportInput */
+        ReportExportInput: {
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "html" | "pdf" | "markdown" | "json" | "python" | "notebook";
+            /** Run Ids */
+            run_ids?: number[];
+            /** Workflow Id */
+            workflow_id: number;
+        };
         /**
          * ResponseIdentity
          * @description Response names and units in prediction-column order.
@@ -7908,6 +8433,89 @@ export interface components {
             names: string[] | null;
             /** Units */
             units: (string | null)[];
+        };
+        /** RetainedArchiveWorkflow */
+        RetainedArchiveWorkflow: {
+            graph: components["schemas"]["RetainedGraph"];
+            /** Project Name */
+            project_name: string;
+            /** Workflow Count */
+            workflow_count: number;
+            /** Workflow Index */
+            workflow_index: number;
+        };
+        /** RetainedEdge */
+        RetainedEdge: {
+            /** From Node Id */
+            from_node_id: string;
+            /**
+             * From Output
+             * @default default
+             */
+            from_output?: string;
+            /**
+             * To Input
+             * @default default
+             */
+            to_input?: string;
+            /** To Node Id */
+            to_node_id: string;
+        };
+        /** RetainedGraph */
+        RetainedGraph: {
+            /** Edges */
+            edges: components["schemas"]["RetainedEdge"][];
+            /**
+             * Inspection Only
+             * @default true
+             * @constant
+             */
+            inspection_only?: true;
+            /**
+             * Name
+             * @default Retained workflow
+             */
+            name?: string;
+            /** Nodes */
+            nodes: components["schemas"]["RetainedNode"][];
+            pack_binding?: components["schemas"]["PackGraphBinding"] | null;
+            /**
+             * Schema Version
+             * @default spectra-retained-graph/1
+             * @constant
+             */
+            schema_version?: "spectra-retained-graph/1";
+        };
+        /** RetainedNode */
+        RetainedNode: {
+            /** Label */
+            label?: string | null;
+            /** Node Id */
+            node_id: string;
+            /** Node Type */
+            node_type: string;
+            /** Parameters */
+            parameters?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Parameters Json
+             * @description Exact integer/text display without browser numeric coercion.
+             */
+            readonly parameters_json: string;
+        };
+        /** RetainedWorkflowInspection */
+        RetainedWorkflowInspection: {
+            /**
+             * Binding Unavailable
+             * @default false
+             */
+            binding_unavailable?: boolean;
+            graph: components["schemas"]["RetainedGraph"];
+            /** Read Only */
+            readonly read_only: boolean;
+            /** Unavailable Node Ids */
+            unavailable_node_ids?: string[];
         };
         /** RunDatasetRef */
         RunDatasetRef: {
@@ -7959,6 +8567,23 @@ export interface components {
              * @constant
              */
             schema_version?: 1;
+        };
+        /**
+         * RunLineage
+         * @description Retained links established by the run and model records.
+         */
+        RunLineage: {
+            /** Application Of Run Id */
+            application_of_run_id?: number | null;
+            /** Development Run Id */
+            development_run_id?: number | null;
+            /** Held Out Run Ids */
+            held_out_run_ids?: number[];
+            /**
+             * Is Held Out Evaluation
+             * @default false
+             */
+            is_held_out_evaluation?: boolean;
         };
         /**
          * RunListItem
@@ -8017,8 +8642,14 @@ export interface components {
         };
         /** RunPage */
         RunPage: {
+            /** Development Leaders */
+            development_leaders?: components["schemas"]["DevelopmentLeader"][];
             /** Limit */
             limit: number;
+            /** Lineage */
+            lineage?: {
+                [key: string]: components["schemas"]["RunLineage"];
+            };
             /** Offset */
             offset: number;
             /** Runs */
@@ -8296,10 +8927,14 @@ export interface components {
         };
         /** StagedUploadCommitItem */
         StagedUploadCommitItem: {
+            /** Asset Id */
+            asset_id?: string | null;
             /** Overrides */
             overrides?: {
                 [key: string]: unknown;
             } | null;
+            /** Sample Ids */
+            sample_ids?: string[] | null;
             /** Staging Id */
             staging_id: string;
         };
@@ -8824,6 +9459,33 @@ export interface components {
             /** Units */
             units?: string | null;
         };
+        /** TargetProgress */
+        TargetProgress: {
+            /**
+             * Applied
+             * @default false
+             */
+            applied?: boolean;
+            /**
+             * Development
+             * @default false
+             */
+            development?: boolean;
+            /**
+             * Held Out
+             * @default false
+             */
+            held_out?: boolean;
+            /**
+             * Reported
+             * @default false
+             */
+            reported?: boolean;
+            /** Target */
+            target: string;
+            /** Units */
+            units?: string | null;
+        };
         /**
          * TrialEdgeDefinition
          * @description Schema for an edge in trial execution.
@@ -8894,6 +9556,11 @@ export interface components {
             trial_params: {
                 [key: string]: unknown;
             };
+            /**
+             * Workflow Id
+             * @description Saved workflow open in the editor, if any
+             */
+            workflow_id?: number | null;
         };
         /**
          * TrialExecuteResponse
@@ -9492,6 +10159,7 @@ export interface components {
              * @description Markdown notes/documentation for workflow
              */
             notes?: string | null;
+            pack_binding?: components["schemas"]["PackGraphBinding"] | null;
             /**
              * Primary Data Source Id
              * @description Primary project data source
@@ -9518,6 +10186,7 @@ export interface components {
              * @enum {string}
              */
             purpose?: "analysis" | "managed_candidate_authority";
+            retained_inspection?: components["schemas"]["RetainedWorkflowInspection"] | null;
             /**
              * Sample Type
              * @description Sample type (e.g. polymer blend, pharmaceutical tablet, wine)
@@ -11305,7 +11974,36 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    max_paragraphs?: number;
+                    max_tokens?: number | null;
+                    message: string;
+                    metadata?: {
+                        [key: string]: unknown;
+                    } | null;
+                    verbose?: boolean;
+                    workbench_view?: {
+                        /** Dataset Id */
+                        dataset_id?: string | null;
+                        /** Project Id */
+                        project_id: number;
+                        /** Run Id */
+                        run_id?: number | null;
+                        /** Run Ids */
+                        run_ids?: number[] | null;
+                        /**
+                         * Screen
+                         * @enum {string}
+                         */
+                        screen: "dataset" | "workflow" | "results" | "compare";
+                        /** Workflow Id */
+                        workflow_id?: number | null;
+                    } | null;
+                };
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -11401,6 +12099,112 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ByoChatConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_compute_status_api_v1_config_compute_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeStatus"];
+                };
+            };
+        };
+    };
+    update_compute_limit_api_v1_config_compute_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComputeUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_custom_nodes_config_api_v1_config_custom_nodes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    set_custom_nodes_config_api_v1_config_custom_nodes_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomNodesConfigRequest"];
             };
         };
         responses: {
@@ -12537,7 +13341,9 @@ export interface operations {
     dry_run_watch_api_v1_deploy_watches__watch_id__dry_run_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Spectra-Run-Channel"?: string | null;
+            };
             path: {
                 watch_id: number;
             };
@@ -14225,6 +15031,44 @@ export interface operations {
             };
         };
     };
+    inspect_api_v1_inspection__project_id___client_id__call_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectionCallRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_jobs_api_v1_jobs_get: {
         parameters: {
             query?: {
@@ -14969,6 +15813,7 @@ export interface operations {
                 archived?: boolean;
                 limit?: number | null;
                 offset?: number;
+                include_target_progress?: boolean;
             };
             header?: never;
             path?: never;
@@ -15119,6 +15964,111 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_archived_result_output_api_v1_projects_objects_inspect_output_post: {
+        parameters: {
+            query: {
+                run_id: number;
+                node_id: string;
+                port: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_archived_results_api_v1_projects_objects_inspect_results_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivedResults"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post: {
+        parameters: {
+            query?: {
+                workflow_index?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetainedArchiveWorkflow"];
                 };
             };
             /** @description Validation Error */
@@ -15769,6 +16719,7 @@ export interface operations {
         parameters: {
             query?: {
                 version_id?: number | null;
+                retained_run_ids?: number[] | null;
             };
             header?: never;
             path: {
@@ -15786,6 +16737,133 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    call_history_api_v1_projects__project_id__inspection_calls_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionCallInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_clients_api_v1_projects__project_id__inspection_clients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionClientInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_client_api_v1_projects__project_id__inspection_clients_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInspectionClient"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedInspectionClient"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_client_api_v1_projects__project_id__inspection_clients__client_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -15884,6 +16962,72 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_report_exports_api_v1_projects__project_id__report_exports_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportExportEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_report_export_api_v1_projects__project_id__report_exports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportExportInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportExportEntry"];
                 };
             };
             /** @description Validation Error */
@@ -16333,14 +17477,15 @@ export interface operations {
             query: {
                 /** @description Project whose runs should be listed */
                 project_id: number;
-                /** @description Optional run_kind filter */
-                kind?: ("training" | "batch_inference" | "data" | "other") | null;
+                /** @description Optional execution kind or scientific run role filter */
+                kind?: ("training" | "batch_inference" | "data" | "other") | ("development" | "held_out_evaluation") | null;
                 /** @description Optional applied artifact filter */
                 artifact_uid?: string | null;
                 sort_by?: "name" | "status" | "run_kind" | "executed_at";
                 sort_order?: "asc" | "desc";
                 limit?: number;
                 offset?: number;
+                include_development_leaders?: boolean;
             };
             header?: never;
             path?: never;
@@ -16371,7 +17516,9 @@ export interface operations {
     batch_run_artifacts_api_v1_runs_batch_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Spectra-Run-Channel"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -16435,7 +17582,9 @@ export interface operations {
     batch_run_folder_api_v1_runs_batch_folder_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Spectra-Run-Channel"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -16539,7 +17688,9 @@ export interface operations {
     start_api_v1_runs_paired_evaluations_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Spectra-Run-Channel"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -16680,7 +17831,9 @@ export interface operations {
     execute_verification_batch_api_v1_runs_verification_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Spectra-Run-Channel"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -16884,6 +18037,7 @@ export interface operations {
         parameters: {
             query: {
                 project_id: number;
+                projection?: "application_identity" | null;
             };
             header?: never;
             path: {
@@ -18511,6 +19665,7 @@ export interface operations {
             query?: never;
             header?: {
                 "Idempotency-Key"?: string | null;
+                "X-Spectra-Run-Channel"?: string | null;
             };
             path: {
                 workflow_id: number;

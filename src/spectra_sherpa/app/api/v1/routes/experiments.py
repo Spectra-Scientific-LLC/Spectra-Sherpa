@@ -915,8 +915,10 @@ async def import_registered_reference_endpoint(
 
     from spectra_sherpa.app.contracts.demo_policy import issue_trial_reference_grant
     from spectra_sherpa.app.lib.reference_artifacts import (
+        DIRECT_REFERENCE_CONTRACTS,
         ReferenceArtifactRegistryError,
         load_reference_artifact_registry,
+        native_provider_files_available,
     )
     from spectra_sherpa.app.lib.reference_dataset_packages import (
         load_reference_dataset_package_registry,
@@ -986,6 +988,18 @@ async def import_registered_reference_endpoint(
                 ),
             },
         ) from exc
+    if not native_provider_files_available(app_config.site_profile) and any(
+        projection.get("native_reader_contract") in DIRECT_REFERENCE_CONTRACTS for projection in projections
+    ):
+        for upload in files:
+            await upload.close()
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "registered_reference_local_only",
+                "message": "Import this provider file in your local Workbench.",
+            },
+        )
     if len(files) != len(artifacts):
         for upload in files:
             await upload.close()
@@ -1214,7 +1228,9 @@ async def import_registered_reference_endpoint(
 
 def _is_demo_server_reference_dataset(source: str | None, name: str | None) -> bool:
     if source == "builtin":
-        return name == _BUILTIN_LAVENDER_NAME
+        from spectra_sherpa.app.lib.local_example_pack import is_prepared_example
+
+        return name == _BUILTIN_LAVENDER_NAME or is_prepared_example(name)
     if source == "synthetic":
         from spectra_sherpa.app.lib.synthetic_references import SYNTHETIC_REFERENCE_CATALOG
 
@@ -1315,6 +1331,11 @@ async def import_reference_datasets_endpoint(
     _enforce_reference_import_batch(payload)
     await _enforce_reference_import_target(session, experiment_id, payload)
     _enforce_reference_import_policy(payload)
+    prepared_reference = len(payload.datasets) == 1 and (
+        payload.datasets[0].source == "builtin" and payload.datasets[0].name.startswith("prepared-")
+    )
+    if prepared_reference and app_config.site_profile == "demo" and payload.datasets[0].overrides:
+        raise HTTPException(400, "Staging reference metadata comes from the approved source.")
 
     all_files: list[ExperimentFile] = []
     exp_dir = experiment_dir(experiment_id)
@@ -1381,21 +1402,33 @@ async def import_reference_datasets_endpoint(
 
                 dataset = payload.datasets[0]
                 is_lavender = dataset.source == "builtin" and dataset.name == _BUILTIN_LAVENDER_NAME
-                grant = await issue_trial_reference_grant(
-                    session=session,
-                    user_id=current_user.id,
-                    project_id=experiment.project_id,
-                    experiment_id=experiment_id,
-                    dataset_key=_BUILTIN_LAVENDER_TRIAL_DATASET_KEY if is_lavender else None,
-                    reference_source=None if is_lavender else dataset.source,
-                    reference_name=None if is_lavender else dataset.name,
-                    stage="raw" if is_lavender else all_files[0].stage,
-                    file_id=None if is_lavender else int(all_files[0].id),
-                    asset_id="spectrum" if is_lavender else None,
-                )
-                authoritative_experiment_id = int(getattr(grant, "experiment_id", experiment_id))
-                grant_file_id = getattr(grant, "file_id", None)
-                authoritative_file_ids = [int(grant_file_id)] if grant_file_id is not None else []
+                grant_files = all_files if prepared_reference else all_files[:1]
+                grants = [
+                    await issue_trial_reference_grant(
+                        session=session,
+                        user_id=current_user.id,
+                        project_id=experiment.project_id,
+                        experiment_id=experiment_id,
+                        dataset_key=_BUILTIN_LAVENDER_TRIAL_DATASET_KEY if is_lavender else None,
+                        reference_source=None if is_lavender else dataset.source,
+                        reference_name=(
+                            f"{dataset.name}.{index}" if prepared_reference else None if is_lavender else dataset.name
+                        ),
+                        stage="raw" if is_lavender else file_record.stage,
+                        file_id=None if is_lavender else int(file_record.id),
+                        asset_id="spectrum" if is_lavender else None,
+                    )
+                    for index, file_record in enumerate(grant_files, start=1)
+                ]
+                experiment_ids = {int(getattr(grant, "experiment_id", experiment_id)) for grant in grants}
+                if len(experiment_ids) != 1:
+                    raise HTTPException(
+                        409, "This reference has files in different datasets. Restore one complete import."
+                    )
+                authoritative_experiment_id = experiment_ids.pop()
+                authoritative_file_ids = [
+                    int(grant.file_id) for grant in grants if getattr(grant, "file_id", None) is not None
+                ]
                 reused_existing = authoritative_experiment_id != experiment_id or bool(
                     authoritative_file_ids
                     and authoritative_file_ids != [int(file_record.id) for file_record in all_files]
@@ -1426,7 +1459,7 @@ async def import_reference_datasets_endpoint(
                 files=[_experiment_file_out(existing) for existing in existing_files],
                 experiment_id=authoritative_experiment_id,
                 reused_existing=True,
-                initial_file_ids=authoritative_file_ids,
+                initial_file_ids=authoritative_file_ids[:1] if prepared_reference else authoritative_file_ids,
             )
         # Commit all DB rows atomically
         await session.commit()
@@ -1466,7 +1499,7 @@ async def import_reference_datasets_endpoint(
         imported=len(all_files),
         files=[_experiment_file_out(f) for f in all_files],
         experiment_id=experiment_id,
-        initial_file_ids=[int(file_record.id) for file_record in all_files] if len(all_files) == 1 else [],
+        initial_file_ids=([int(all_files[0].id)] if all_files and (len(all_files) == 1 or prepared_reference) else []),
     )
 
 

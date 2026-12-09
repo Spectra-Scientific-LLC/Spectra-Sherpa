@@ -18,6 +18,7 @@ from spectra_sherpa.app.lib.dataset_compatibility import (
 )
 from spectra_sherpa.app.lib.reference_artifacts import (
     builtin_dataset_catalog,
+    load_reference_artifact_registry,
     model_neutral_dataset_catalog,
     registered_reference_catalog,
 )
@@ -330,7 +331,7 @@ def test_registered_projection_template_matrix_is_total() -> None:
 
     matrix = build_compatibility_matrix(datasets, templates)
 
-    assert [item["dataset_id"] for item in datasets] == [
+    legacy_dataset_ids = [
         "builtin:lavender-essential-oil-v1",
         "synthetic:Synthetic_atmospheric-6",
         "synthetic:Library_atmospheric-9",
@@ -358,13 +359,20 @@ def test_registered_projection_template_matrix_is_total() -> None:
         "registered:public-nir-shootout-validation1-assay-v1",
         "registered:public-nir-shootout-validation2-assay-v1",
     ]
-    assert len(templates) == 34
-    assert len(matrix) == 884
-    assert len({(item["dataset_id"], item["template_slug"]) for item in matrix}) == 884
-    assert Counter(item["status"] for item in matrix) == {
-        "compatible": 327,
+    assert len(templates) == 35
+    registered_ids = {
+        f"registered:{projection.projection_id}" for projection in load_reference_artifact_registry().projections
+    }
+    dataset_ids = {item["dataset_id"] for item in datasets}
+    assert dataset_ids == set(legacy_dataset_ids) | registered_ids
+    assert len(datasets) == len(dataset_ids)
+    expected_pairs = {(dataset_id, template["slug"]) for dataset_id in dataset_ids for template in templates}
+    assert {(item["dataset_id"], item["template_slug"]) for item in matrix} == expected_pairs
+    assert len(matrix) == len(expected_pairs)
+    assert Counter(item["status"] for item in matrix if item["dataset_id"] in legacy_dataset_ids) == {
+        "compatible": 346,
         "needs_input": 254,
-        "incompatible": 199,
+        "incompatible": 206,
         "pending": 104,
     }
     assert all(item["status"] in {"compatible", "needs_input", "incompatible", "pending"} for item in matrix)

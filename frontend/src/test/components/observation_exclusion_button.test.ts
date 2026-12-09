@@ -14,14 +14,14 @@ describe("compact observation exclusion control", () => {
       global: { provide: { [WORKFLOW_POPULATION_ACTIONS]: {
         resolve: () => ({ excluded: excluded.value, restorable: true }), change,
       } } } });
-    expect(wrapper.get("button").attributes("title")).toBe("Exclude Sample 1.");
+    expect(wrapper.get("button").attributes("title")).toBe("Exclude Sample 1 from the next run.");
     await wrapper.get("button").trigger("click");
     expect(change).toHaveBeenCalledWith(["canonical-one"], true);
     expect(wrapper.get("button").attributes("aria-label")).toContain("Restore Sample 1");
     await wrapper.get("button").trigger("click");
     expect(change).toHaveBeenLastCalledWith(["canonical-one"], false);
     await wrapper.setProps({ usedInResult: false });
-    expect(wrapper.get("button").attributes("title")).toBe("Exclude Sample 1.");
+    expect(wrapper.get("button").attributes("title")).toBe("Exclude Sample 1 from the next run.");
   });
   it("rechecks a stale reference and surfaces canonical refusal without mutation", async () => {
     let valid = true;

@@ -8,9 +8,10 @@ import asyncio
 import hashlib
 import json
 import logging
+from contextlib import AsyncExitStack
 from datetime import datetime
 from time import perf_counter
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import or_, select
@@ -18,7 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from spectra_sherpa.app.api.deps import get_current_user, get_session
+from spectra_sherpa.app.contracts.pack_access import authorize_project_packs
 from spectra_sherpa.app.contracts.project_access import uses_managed_project_access
+from spectra_sherpa.app.contracts.saved_workflow_access import require_saved_workflow_operation
 from spectra_sherpa.app.contracts.scientific_access import ScientificAccessDenied, require_scientific_access
 from spectra_sherpa.app.core.config import settings
 from spectra_sherpa.app.lib.workflow_purpose import MANAGED_CANDIDATE_AUTHORITY
@@ -52,16 +55,36 @@ from spectra_sherpa.app.services.canonical_project_dependencies import canonical
 from spectra_sherpa.app.services.dag import DAGExecutor
 from spectra_sherpa.app.services.dag import WorkflowEdge as DAGEdge
 from spectra_sherpa.app.services.dag import WorkflowNode as DAGNode
+from spectra_sherpa.app.services.dag.pack_execution_access import PackExecutionDenied, require_pack_execution
 from spectra_sherpa.app.services.dag.presentation_contract import describe_executed_presentations
 from spectra_sherpa.app.services.dag.scientific_values import describe_node_outputs
 from spectra_sherpa.app.services.dag.workflow_preflight import WorkflowPreflight, preflight_workflow
+from spectra_sherpa.app.services.dataset_access import DatasetAccessError
+from spectra_sherpa.app.services.execution_snapshot import (
+    RunStartChannel,
+    captured_workflow_receipt,
+    http_run_start_channel,
+    retain_execution_snapshot,
+)
+from spectra_sherpa.app.services.frozen_workflow_sources import (
+    FrozenWorkflowSources,
+    can_freeze_workflow_sources,
+    freeze_workflow_sources,
+)
 from spectra_sherpa.app.services.run_params import (
     build_effective_params_snapshot,
     build_saved_definition_snapshot,
     build_workflow_version_snapshot,
 )
+from spectra_sherpa.app.services.saved_execution_admission import (
+    RetainCompletedRun,
+    SavedExecutionAdmission,
+    SavedExecutionSnapshot,
+    SavedRunOutputScope,
+)
 from spectra_sherpa.app.services.serialization import serialize_result
 from spectra_sherpa.app.services.workflow_access import (
+    MODEL_LOAD_NODE_TYPES,
     admitted_model_artifact_ids,
     validate_canonical_application_graph,
     validate_canonical_artifact_bindings,
@@ -365,19 +388,51 @@ async def execute_trial(
     3. Executes the target node and its dependencies
     4. Returns only the target node's result
 
-    This is completely independent of any stored workflow state.
+    When the editor has a saved workflow open, apply its host policy to the
+    temporary graph before consuming quota or accessing data.
     """
+    if payload.workflow_id is not None:
+        workflow = await session.scalar(
+            select(Workflow).where(
+                Workflow.id == payload.workflow_id,
+                Workflow.project_id == payload.project_id,
+                or_(Workflow.user_id == current_user.id, uses_managed_project_access()),
+            )
+        )
+        if workflow is None:
+            raise HTTPException(404, "Workflow not found")
+        await require_scientific_access(
+            session, current_user.id, workflow.project_id, "execute", resource_owner_id=workflow.user_id
+        )
+        if workflow.purpose == MANAGED_CANDIDATE_AUTHORITY:
+            raise HTTPException(409, "Managed optimization candidates must run through their campaign.")
+        await require_saved_workflow_operation(session, current_user.id, workflow, "run")
     _enforce_demo_trial_execution_policy(payload, current_user.id)
     effective_nodes = _effective_trial_nodes(payload)
+    from spectra_sherpa.app.services.dag.pack_requirements import capture_pack_graph_binding
+
     trial_writer = None
-    preloaded_datasets = await validate_workflow_execution_access(
-        effective_nodes,
-        payload.initial_data,
-        current_user.id,
-        payload.project_id,
-        session,
-    )
     try:
+        pack_binding = capture_pack_graph_binding(
+            [{"node_id": node.node_id, "node_type": node.node_type} for node in effective_nodes]
+        )
+        pack_authorizer = await authorize_project_packs(
+            session, current_user.id, payload.project_id, pack_binding.required
+        )
+        pack_access = (
+            {"qualified_pack_nodes": frozenset(node.node_type for node in pack_binding.nodes)}
+            if pack_binding.nodes
+            else {}
+        )
+        preloaded_datasets = await validate_workflow_execution_access(
+            effective_nodes,
+            payload.initial_data,
+            current_user.id,
+            payload.project_id,
+            session,
+            **pack_access,
+        )
+
         # Build a fresh DAG executor for this trial (no caching)
         from spectra_sherpa.app.services.execution_runtime import build_application_execution_runtime
 
@@ -388,7 +443,7 @@ async def execute_trial(
             model_owner_user_id=current_user.id,
         )
         trial_writer = runtime.model_artifact_writer
-        executor = DAGExecutor(runtime=runtime)
+        executor = DAGExecutor(runtime=runtime, pack_binding=pack_binding, pack_authorizer=pack_authorizer)
 
         logger.debug(
             "[Trial Execution] Target node: %s (type: %s)", payload.target_node_id, type(payload.target_node_id)
@@ -467,6 +522,10 @@ async def execute_trial(
             error=None,
         )
 
+    except HTTPException:
+        raise
+    except PackExecutionDenied as exc:
+        raise ScientificAccessDenied(403, str(exc)) from exc
     except Exception as e:
         return TrialExecuteResponse(
             target_node_id=payload.target_node_id,
@@ -518,13 +577,21 @@ async def validate_workflow_endpoint(
         session, user_id, workflow.project_id, "execute", resource_owner_id=workflow.user_id
     )
 
+    from spectra_sherpa.app.services.pack_requirements import require_stored_pack_binding
+
+    binding = require_stored_pack_binding(
+        [{"node_id": node.node_id, "node_type": node.node_type} for node in workflow.nodes],
+        workflow.pack_binding,
+    )
+    await authorize_project_packs(session, user_id, workflow.project_id, binding.required)
     preflight = _workflow_preflight(workflow)
 
     all_issues = _preflight_issues(preflight)
     if uses_managed_project_access():
         from spectra_sherpa.app.contracts.scientific_access import QUALIFIED_SCIENTIFIC_NODES
 
-        if any(node.node_type not in QUALIFIED_SCIENTIFIC_NODES for node in workflow.nodes):
+        qualified = QUALIFIED_SCIENTIFIC_NODES.union(node.node_type for node in binding.nodes)
+        if any(node.node_type not in qualified for node in workflow.nodes):
             all_issues.append(
                 WorkflowValidationIssue(
                     level="error",
@@ -648,8 +715,35 @@ async def execute_workflow(
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ) -> WorkflowExecuteResponse:
-    return await execute_saved_workflow(workflow_id, payload, session, current_user, idempotency_key)
+    # This caller-reported channel is for provenance only.
+    started_via = http_run_start_channel(run_channel)
+    return await execute_saved_workflow(
+        workflow_id, payload, session, current_user, idempotency_key, started_via=started_via
+    )
+
+
+async def _verify_saved_admission(admission, session):
+    try:
+        await admission.verify_current(session)
+    except ScientificAccessDenied:
+        raise
+    except Exception as exc:
+        raise ScientificAccessDenied(403, "Execution authority is no longer available") from exc
+
+
+def _saved_request_scope(payload: WorkflowExecuteRequest, batch_binding) -> dict[str, Any]:
+    scope: dict[str, Any] = {}
+    if payload.node_id is not None:
+        scope["target_node"] = payload.node_id
+    if payload.initial_data:
+        scope["overrides"] = payload.initial_data
+    if batch_binding is not None:
+        # Grouping and order identify the Batch invocation. Only the stable
+        # verified pair receipt belongs to the scientific identity.
+        scope["batch_verification"] = batch_binding.metadata.get("preflight_receipt")
+    return scope
 
 
 async def execute_saved_workflow(
@@ -660,6 +754,84 @@ async def execute_saved_workflow(
     idempotency_key: str | None = None,
     *,
     batch_binding=None,
+    admission: SavedExecutionAdmission | None = None,
+    retain_completed_run: RetainCompletedRun | None = None,
+    output_scope: SavedRunOutputScope | None = None,
+    started_via: RunStartChannel = "api",
+) -> WorkflowExecuteResponse:
+    """Canonical execution, optionally with one caller-owned admission record."""
+    if admission is None:
+        if retain_completed_run is not None:
+            raise ValueError("Run retention hook requires trusted execution admission")
+        if output_scope is not None:
+            raise ValueError("Run output scope requires trusted execution admission")
+        async with AsyncExitStack() as sources_stack:
+            return await _execute_saved_workflow(
+                workflow_id,
+                payload,
+                session,
+                current_user,
+                idempotency_key,
+                batch_binding=batch_binding,
+                sources_stack=sources_stack,
+                started_via=started_via,
+            )
+    if session.in_transaction():
+        raise ValueError("Execution admission requires a fresh dedicated session")
+    if output_scope is not None:
+        output_scope = SavedRunOutputScope({key: frozenset(ports) for key, ports in output_scope.ports.items()})
+    if batch_binding is not None or payload.initial_data or payload.node_id:
+        raise ValueError("Execution admission requires the complete saved workflow")
+    if validate_idempotency_key(idempotency_key) is None:
+        raise ValueError("Execution admission requires a durable run identity")
+    from spectra_sherpa.app.db.session import begin_serialized_sqlite_write
+    from spectra_sherpa.app.services.dag.executor_pool import IsolatedWorkerPool, get_default_pool
+
+    pool = get_default_pool()
+    if pool is not None and not isinstance(pool, IsolatedWorkerPool):
+        raise ValueError("Execution admission requires an owned cancellable worker")
+
+    async with AsyncExitStack() as sources_stack:
+        try:
+            await begin_serialized_sqlite_write(session)
+            if not session.in_transaction():
+                await session.begin()
+            transaction = session.get_transaction()
+            await admission.lock_authority(session, actor_id=current_user.id, workflow_id=workflow_id)
+            if session.get_transaction() is not transaction:
+                raise ValueError("Admission hooks cannot end their caller transaction")
+            return await _execute_saved_workflow(
+                workflow_id,
+                payload,
+                session,
+                current_user,
+                idempotency_key,
+                admission=admission,
+                retain_completed_run=retain_completed_run,
+                output_scope=output_scope,
+                sources_stack=sources_stack,
+                admission_transaction=transaction,
+                started_via=started_via,
+            )
+        except BaseException:
+            await session.rollback()
+            raise
+
+
+async def _execute_saved_workflow(
+    workflow_id: int,
+    payload: WorkflowExecuteRequest,
+    session: AsyncSession,
+    current_user: User,
+    idempotency_key: str | None = None,
+    *,
+    batch_binding=None,
+    admission: SavedExecutionAdmission | None = None,
+    retain_completed_run: RetainCompletedRun | None = None,
+    output_scope: SavedRunOutputScope | None = None,
+    sources_stack: AsyncExitStack,
+    admission_transaction=None,
+    started_via: RunStartChannel = "api",
 ) -> WorkflowExecuteResponse:
     """Execute a workflow for the authenticated user.
 
@@ -680,7 +852,8 @@ async def execute_saved_workflow(
     # authority so graph and review revision form one admission snapshot.
     from spectra_sherpa.app.db.session import begin_serialized_sqlite_write
 
-    await begin_serialized_sqlite_write(session)
+    if admission is None:
+        await begin_serialized_sqlite_write(session)
     # Load workflow with nodes and edges
     query = (
         select(Workflow)
@@ -715,6 +888,8 @@ async def execute_saved_workflow(
             },
         )
 
+    await require_saved_workflow_operation(session, user_id, workflow, "run", admission)
+
     # Snapshot the workflow's ORM attributes BEFORE any commit / execute
     # may expire them. These were originally snapshotted further down,
     # but the idempotency + reservation path below needs the same values
@@ -729,6 +904,12 @@ async def execute_saved_workflow(
     wf_integrity_hash = workflow.integrity_hash
     wf_project_id = getattr(workflow, "project_id", None)
     wf_name = workflow.name
+    from spectra_sherpa.app.services.pack_requirements import require_stored_pack_binding
+
+    pack_binding = require_stored_pack_binding(
+        [{"node_id": node.node_id, "node_type": node.node_type} for node in workflow.nodes],
+        workflow.pack_binding,
+    )
     wf_params_snapshot = build_effective_params_snapshot(workflow.nodes)
     wf_definition_snapshot = build_saved_definition_snapshot(workflow)
     if batch_binding is not None:
@@ -737,9 +918,17 @@ async def execute_saved_workflow(
         if wf_definition_snapshot != batch_binding.original_definition:
             raise HTTPException(409, "Workflow changed after Batch preflight")
         await batch_binding.verify_current()
+        pack_binding = require_stored_pack_binding(
+            batch_binding.definition["nodes"], batch_binding.definition.get("pack_binding")
+        )
         wf_definition_snapshot = batch_binding.definition
         wf_integrity_hash = wf_definition_snapshot["integrity_hash"]
         wf_params_snapshot = build_effective_params_snapshot(batch_binding.nodes)
+    pack_authorizer = await authorize_project_packs(session, user_id, wf_project_id, pack_binding.required)
+    pack_access = (
+        {"qualified_pack_nodes": frozenset(node.node_type for node in pack_binding.nodes)} if pack_binding.nodes else {}
+    )
+
     from spectra_sherpa.app.services.sample_review_custody import (
         require_review_filters_preserved,
         snapshot_review_provenance,
@@ -798,6 +987,86 @@ async def execute_saved_workflow(
         wf_version_id = None  # The rebound definition is not the saved canvas version.
 
     wf_review_provenance = await snapshot_review_provenance(session, workflow_id)
+    admitted_run_id = None
+    frozen_sources = None
+    captured_models = None
+    execution_snapshot = None
+
+    def captured_execution(sources):
+        return SavedExecutionSnapshot(
+            workflow_id=workflow_id,
+            actor_id=user_id,
+            project_id=wf_project_id,
+            definition=wf_definition_snapshot,
+            params=wf_params_snapshot,
+            selection_revisions=wf_data_selection_revisions,
+            review_provenance=wf_review_provenance,
+            sources=sources,
+        )
+
+    if admission is not None:
+        from copy import deepcopy
+        from dataclasses import replace
+
+        await validate_workflow_execution_access(
+            list(workflow.nodes), None, user_id, wf_project_id, session, **pack_access
+        )
+        if not _workflow_preflight(workflow).is_valid:
+            raise HTTPException(422, "Workflow is not admissible for execution")
+        frozen_sources = await sources_stack.enter_async_context(
+            freeze_workflow_sources(
+                session,
+                nodes=list(workflow.nodes),
+                actor_id=user_id,
+                project_id=wf_project_id,
+            )
+        )
+        canonical = captured_execution(frozen_sources)
+        captured = replace(
+            canonical,
+            definition=deepcopy(canonical.definition),
+            params=deepcopy(canonical.params),
+            selection_revisions=deepcopy(canonical.selection_revisions),
+            review_provenance=deepcopy(canonical.review_provenance),
+        )
+        captured_models = await admission.admit(session, captured)
+        if captured_models is not None:
+            from spectra_sherpa.core.captured_model_artifacts import CapturedModelArtifacts
+
+            if type(captured_models) is not CapturedModelArtifacts:
+                raise ValueError("Admission returned an unsupported captured model inventory")
+            captured_models.require_exact_ids(
+                admitted_model_artifact_ids(list(workflow.nodes), None, force_explicit_scope=True)
+            )
+        reserved = await _reserve_run(
+            session,
+            workflow_id=workflow_id,
+            workflow_name=wf_name,
+            user_id=user_id,
+            project_id=wf_project_id,
+            wf_version_id=wf_version_id,
+            integrity_hash=wf_integrity_hash,
+            idempotency_key=normalized_idempotency_key,
+            params_snapshot=wf_params_snapshot,
+            commit=False,
+        )
+        if reserved is None:
+            raise RuntimeError("Canonical run reservation was not created")
+        has_model_loader = any(node.node_type in MODEL_LOAD_NODE_TYPES for node in workflow.nodes)
+        # Admission hooks receive mutable copies. Only the authorities used
+        # by the executor can furnish the retained scientific identity.
+        receipt = captured_workflow_receipt(
+            canonical,
+            workflow_version_id=wf_version_id,
+            started_via=started_via,
+            models=captured_models,
+            uncaptured_inputs=("model_artifact",) if has_model_loader and captured_models is None else (),
+        )
+        await retain_execution_snapshot(session, reserved, receipt)
+        admitted_run_id = reserved.id
+        await admission.bind_run(session, run_id=admitted_run_id)
+        if session.get_transaction() is not admission_transaction:
+            raise ValueError("Admission hooks cannot end their caller transaction")
     # Release the shared workflow/review admission lock before numerical work.
     # The graph and its decision revision are now an immutable execution receipt.
     await session.commit()
@@ -812,6 +1081,10 @@ async def execute_saved_workflow(
             kwargs["source_metadata"] = {**(kwargs.get("source_metadata") or {}), **batch_binding.metadata}
             kwargs["source_type"] = "batch"
             kwargs["run_kind"] = batch_binding.metadata["run_kind"]
+        if retain_completed_run is not None:
+            kwargs["retain_completed_run"] = retain_completed_run
+        if execution_snapshot is not None:
+            kwargs["execution_snapshot"] = execution_snapshot
         return await _auto_persist_run(*args, **kwargs)
 
     # Idempotency: ownership check has passed (so an unauthenticated /
@@ -827,7 +1100,9 @@ async def execute_saved_workflow(
     #      index means someone else won the race in the meantime, re-fetch
     #      and dispatch by their row's state.
     reservation_id: int | None = batch_binding.reservation_id if batch_binding is not None else None
-    if normalized_idempotency_key is not None:
+    if admitted_run_id is not None:
+        reservation_id = admitted_run_id
+    if normalized_idempotency_key is not None and admission is None:
         from sqlalchemy.exc import IntegrityError
 
         async def _replay_or_conflict(row: ExecutionRun) -> WorkflowExecuteResponse:
@@ -989,6 +1264,7 @@ async def execute_saved_workflow(
             user_id,
             wf_project_id,
             session,
+            **pack_access,
         )
         if batch_binding is not None:
             from types import SimpleNamespace
@@ -1025,7 +1301,9 @@ async def execute_saved_workflow(
         from spectra_sherpa.app.api.deps import enforce_demo_execution_quota
 
         enforce_demo_execution_quota(user_id)
-        allowed_model_artifact_uids = admitted_model_artifact_ids(execution_nodes, payload.initial_data)
+        allowed_model_artifact_uids = admitted_model_artifact_ids(
+            execution_nodes, payload.initial_data, force_explicit_scope=captured_models is not None
+        )
         if batch_binding is not None:
             preloaded_datasets = {batch_binding.source_id: batch_binding.loaded}
         if workflow_requires_canonical_artifact_grant(workflow.nodes):
@@ -1094,6 +1372,48 @@ async def execute_saved_workflow(
                 workflow.edges,
                 canonical_artifact_read_grant.application_integrity_hash,
             )
+        request_scope = _saved_request_scope(payload, batch_binding)
+        if (
+            admission is None
+            and batch_binding is None
+            and not payload.initial_data
+            and not preloaded_datasets
+            and canonical_artifact_read_grant is None
+            and not pack_binding.nodes
+            and can_freeze_workflow_sources(execution_nodes)
+        ):
+            try:
+                frozen_sources = await sources_stack.enter_async_context(
+                    freeze_workflow_sources(
+                        session,
+                        nodes=execution_nodes,
+                        actor_id=user_id,
+                        project_id=wf_project_id,
+                        # Ordinary file loading lets the node select its native
+                        # asset. A registered projection has separate authority.
+                        capture_registered_references=False,
+                    )
+                )
+            except DatasetAccessError as exc:
+                raise HTTPException(404, str(exc)) from exc
+            except (OSError, ValueError):
+                # Legacy desktop workflows can exceed the exact-capture budget
+                # or use live sidecar recovery. Preserve those runs without an
+                # exact receipt until those authorities support capture.
+                logger.debug("Exact execution sources unavailable for workflow %s", workflow_id, exc_info=True)
+        if admission is None:
+            # Keep legacy execution available if an in-process caller supplies
+            # request objects outside the JSON receipt contract.
+            try:
+                execution_snapshot = captured_workflow_receipt(
+                    captured_execution(frozen_sources or FrozenWorkflowSources({}, {}, {})),
+                    workflow_version_id=wf_version_id,
+                    started_via=started_via,
+                    request_scope=request_scope,
+                    uncaptured_inputs=() if frozen_sources is not None else ("live_input",),
+                )
+            except (TypeError, ValueError):
+                logger.debug("Execution receipt unavailable for workflow %s", workflow_id, exc_info=True)
         # ISO 17025 audit (Phase 1d): record workflow.run.started in its own
         # transaction so the started event survives even if the execution
         # session rolls back. No-op when audit_enabled is False. Failure of
@@ -1120,6 +1440,12 @@ async def execute_saved_workflow(
         raise
 
     executor = None
+
+    async def check_pack_publication() -> None:
+        await require_pack_execution(pack_binding.required, pack_authorizer)
+        current = getattr(executor, "require_current_pack_permission", None)
+        if current is not None:
+            await current()
 
     async def discard_withdrawn_output():
         await session.rollback()
@@ -1155,16 +1481,21 @@ async def execute_saved_workflow(
     try:
         # Build DAG executor
         from spectra_sherpa.app.services.execution_runtime import build_application_execution_runtime
+        from spectra_sherpa.app.services.pack_requirements import read_stored_pack_binding
 
         executor = DAGExecutor(
+            pack_binding=read_stored_pack_binding(wf_definition_snapshot.get("pack_binding")),
+            pack_authorizer=pack_authorizer,
             runtime=build_application_execution_runtime(
                 canonical_artifact_read_grant=canonical_artifact_read_grant,
                 preloaded_datasets=preloaded_datasets,
+                dataset_source_resolver=frozen_sources,
+                captured_model_artifacts=captured_models,
                 allowed_model_artifact_uids=allowed_model_artifact_uids,
                 pin_preloaded_members=batch_binding is not None,
                 model_owner_session=session,
                 model_owner_user_id=user_id,
-            )
+            ),
         )
 
         if wf_definition_snapshot.get("fold_validation_plan") is not None:
@@ -1226,7 +1557,7 @@ async def execute_saved_workflow(
                         "type": "node_status",
                         "node_id": node_id,
                         "status": status,
-                        "error": error,
+                        "error": error if output_scope is None else None,
                         "timestamp": _time.time(),
                     },
                 )
@@ -1234,6 +1565,12 @@ async def execute_saved_workflow(
                 pass  # Never let broadcast failure affect execution
 
         await require_scientific_access(session, user_id, wf_project_id, "execute")
+        if execution_snapshot is not None and reservation_id is not None:
+            reserved = await session.get(ExecutionRun, reservation_id)
+            if reserved is None:
+                raise RuntimeError("Canonical run reservation is unavailable")
+            await retain_execution_snapshot(session, reserved, execution_snapshot)
+            await session.commit()
         # Execute
         execution_timeout = max(1, int(settings.max_job_duration_sec))
         timeout_ctx = asyncio.timeout(execution_timeout)
@@ -1260,6 +1597,10 @@ async def execute_saved_workflow(
         await require_scientific_access(session, user_id, wf_project_id, "execute")
         if batch_binding is not None:
             await batch_binding.verify_current()
+        if admission is not None:
+            await _verify_saved_admission(admission, session)
+        if output_scope is not None:
+            results = output_scope.project(results)
         # Serialize results to JSON-safe format (per-node, so one failure doesn't lose all)
         logger.debug("[Serialization] Starting serialization of %s node results...", len(results))
         serialized_results = {}
@@ -1291,11 +1632,14 @@ async def execute_saved_workflow(
                 logger.warning(
                     "  Serialization failed for node %s (%s): %s", node_id, result_type, ser_err, exc_info=True
                 )
-                serialization_errors.append(f"Node {node_id}: {ser_err}")
+                reason = str(ser_err) if output_scope is None else "Output unavailable"
+                serialization_errors.append(f"Node {node_id}: {reason}")
                 serialized_results[node_id] = {
-                    "error": f"Serialization failed: {ser_err}",
+                    "error": f"Serialization failed: {reason}",
                     "type": result_type,
                 }
+
+        await check_pack_publication()
 
         # Persist model artifacts to DB (if any training nodes ran)
         if executor and getattr(executor, "saved_artifacts", None):
@@ -1349,7 +1693,9 @@ async def execute_saved_workflow(
             logger.debug("[Serialization] Errors: %s", error_msg)
 
         diagnostics_serialized = serialize_result(
-            getattr(executor, "diagnostics", {}), owner_user_id=user_id, project_id=wf_project_id
+            getattr(executor, "diagnostics", {}) if output_scope is None else {},
+            owner_user_id=user_id,
+            project_id=wf_project_id,
         )
         # Audit-side run summary so triage can distinguish a serialization
         # failure (results object couldn't be JSON-encoded) from an actual
@@ -1373,7 +1719,9 @@ async def execute_saved_workflow(
         # Phase 1 ships a port-name + data-source-id pair; per-port file
         # hashes / target hashes / fitted-state hashes land in Phase 3
         # alongside the multi-port abstraction.
-        scientific_receipts = _execution_dataset_scientific_receipts(executor.results)
+        scientific_receipts = _execution_dataset_scientific_receipts(
+            executor.results if output_scope is None else results
+        )
         input_ports_record = _collect_input_ports(
             workflow,
             payload.initial_data,
@@ -1395,6 +1743,7 @@ async def execute_saved_workflow(
         # fully completed run when durable evidence is incomplete.
         serialization_finished = perf_counter()
         retention_feedback: dict[str, Any] = {}
+        await check_pack_publication()
         run_id = await persist_execution_run(
             session,
             workflow_id=workflow_id,
@@ -1458,6 +1807,10 @@ async def execute_saved_workflow(
             integrity_hash=wf_integrity_hash,
         )
 
+    except PackExecutionDenied as exc:
+        await discard_withdrawn_output()
+        raise ScientificAccessDenied(403, str(exc)) from exc
+
     except (ScientificAccessDenied, BatchAuthorityChanged):
         await discard_withdrawn_output()
         raise
@@ -1511,10 +1864,21 @@ async def execute_saved_workflow(
 
     except Exception as e:
         # A node failure must not turn revoked output into a partial response.
+        try:
+            await check_pack_publication()
+        except PackExecutionDenied as exc:
+            await discard_withdrawn_output()
+            raise ScientificAccessDenied(403, str(exc)) from exc
         if batch_binding is not None:
             try:
                 await batch_binding.verify_current()
             except BatchAuthorityChanged:
+                await discard_withdrawn_output()
+                raise
+        if admission is not None:
+            try:
+                await _verify_saved_admission(admission, session)
+            except ScientificAccessDenied:
                 await discard_withdrawn_output()
                 raise
         if uses_managed_project_access():
@@ -1585,6 +1949,8 @@ async def execute_saved_workflow(
         partial_result_presentations: dict[str, dict[str, Any]] = {}
         partial_serialization_errors: list[str] = []
         raw_results = executor.results if executor else {}
+        if output_scope is not None:
+            raw_results = output_scope.project(raw_results)
         for node_id, node_result in raw_results.items():
             result_type = type(node_result).__name__
             try:
@@ -1600,20 +1966,21 @@ async def execute_saved_workflow(
                     partial_result_descriptors[node_id],
                 )
             except Exception as ser_err:
-                partial_serialization_errors.append(f"Node {node_id}: {ser_err}")
+                reason = str(ser_err) if output_scope is None else "Output unavailable"
+                partial_serialization_errors.append(f"Node {node_id}: {reason}")
                 partial_results[node_id] = {
-                    "error": f"Serialization failed: {ser_err}",
+                    "error": f"Serialization failed: {reason}",
                     "type": result_type,
                 }
 
-        error_parts = [str(e)]
+        error_parts = [str(e) if output_scope is None else "Workflow execution failed"]
         if partial_serialization_errors:
             error_parts.append("; ".join(partial_serialization_errors))
         error_msg = " | ".join(part for part in error_parts if part)
         response_status = "partial" if partial_results else "error"
 
         partial_diagnostics = serialize_result(
-            getattr(executor, "diagnostics", {}) if executor else {},
+            getattr(executor, "diagnostics", {}) if executor and output_scope is None else {},
             owner_user_id=user_id,
             project_id=wf_project_id,
         )

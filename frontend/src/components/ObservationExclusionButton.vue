@@ -54,7 +54,7 @@ const description = computed(() => {
       ? "Source changed; inspect Load Data."
       : !state.restorable
         ? "Excluded in My Dataset; restore there."
-        : `${state.excluded ? "Restore" : "Exclude"} ${props.label || "observation"}.`;
+        : `${state.excluded ? "Restore" : "Exclude"} ${props.label || "observation"} ${state.excluded ? "for" : "from"} the next run.`;
   return action;
 });
 function toggle() {

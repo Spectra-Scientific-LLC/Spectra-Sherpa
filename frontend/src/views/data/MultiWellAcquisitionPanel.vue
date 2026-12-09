@@ -380,7 +380,7 @@
       </section>
     </div>
     <Button
-      v-if="canAuthor && dirty"
+      v-if="!headerAction && canAuthor && dirty"
       label="Save acquisition plan"
       icon="pi pi-check"
       class="p-button-sm plan-save"
@@ -438,6 +438,7 @@ const props = defineProps<{
   experimentOptions: ExperimentOption[];
   sourceFileId?: number | null;
   syncRefreshRevision?: number;
+  headerAction?: boolean;
 }>();
 const emit = defineEmits<{
   selectExperiment: [experimentId: number];
@@ -588,7 +589,12 @@ const planStatus = computed(() =>
         ? "Plan unavailable"
       : `${draft.value.wells.length} ${draft.value.wells.length === 1 ? "well" : "wells"} configured${dirty.value ? " · Unsaved changes" : ""}`,
 );
-defineExpose({ summary: planStatus });
+const primary = computed(() => canAuthor.value && dirty.value ? {
+  label: "Save acquisition plan",
+  disabled: saving.value || !planLoaded.value || loading.value || Boolean(planFormatError.value),
+  execute: savePlan,
+} : null);
+defineExpose({ summary: planStatus, primary });
 
 function clonePlan(data: AcquisitionPlan) {
   return JSON.parse(
@@ -864,6 +870,13 @@ watch(() => props.syncRefreshRevision, loadMeasuredRows);
   display: grid;
   gap: 1rem;
   min-width: 0;
+}
+/* On wide screens the plate (the plan's result) sits beside the steps that fill it. */
+@media (min-width: 1200px) {
+  .plan-sections { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: auto auto 1fr; grid-auto-rows: auto; align-items: start; }
+  .plan-sections > .plan-section { grid-column: 1; }
+  .plan-sections > .plate-section { grid-column: 2; grid-row: 1 / span 3; }
+  .plan-sections > .plan-section:nth-of-type(n + 5) { grid-column: 1 / -1; }
 }
 .plan-controls,
 .actions,

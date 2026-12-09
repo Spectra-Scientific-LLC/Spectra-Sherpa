@@ -283,6 +283,8 @@ def validate_workflow(
     nodes: list[dict[str, Any]],
     edges: list[dict[str, Any]],
     parent_loader_fingerprints: set[str] | None = None,
+    *,
+    qualified_pack_nodes: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """Run structural validation on a workflow graph.
 
@@ -318,6 +320,23 @@ def validate_workflow(
         }
         for edge in edges
     ]
+
+    # Assistant proposals never place a local user's own custom node.
+    if any(
+        isinstance(node["node_type"], str)
+        and (
+            node["node_type"].startswith("user.")
+            or (node["node_type"].startswith("pro.") and node["node_type"] not in qualified_pack_nodes)
+        )
+        for node in normalized_nodes
+    ):
+        return {
+            "valid": False,
+            "issue_count": 1,
+            "issues": [
+                _issue("error", "An analysis extension is unavailable for this project.", code="extension_unavailable")
+            ],
+        }
 
     preflight = preflight_workflow(
         [
@@ -405,6 +424,37 @@ async def validate_dag_spec_for_parent(
             "issues": [_issue("error", "Parent workflow not found.", code="parent_workflow_missing")],
         }
 
+    from fastapi import HTTPException
+
+    from spectra_sherpa.app.contracts.pack_access import authorize_project_packs
+    from spectra_sherpa.app.services.dag.pack_requirements import capture_pack_graph_binding
+    from spectra_sherpa.app.services.pack_requirements import require_stored_pack_binding
+
+    nodes, _ = _normalize_dag_spec(dag_spec)
+    qualified_pack_nodes: frozenset[str] = frozenset()
+    if getattr(parent, "pack_binding", None) is not None or any(
+        isinstance(node["node_type"], str) and node["node_type"].startswith("pro.") for node in nodes
+    ):
+        try:
+            current = require_stored_pack_binding(
+                [{"node_id": node.node_id, "node_type": node.node_type} for node in parent.nodes],
+                parent.pack_binding,
+            )
+            proposed = capture_pack_graph_binding(nodes)
+            await authorize_project_packs(session, user.id, parent.project_id, current.required)
+            await authorize_project_packs(session, user.id, parent.project_id, proposed.required)
+            qualified_pack_nodes = frozenset(node.node_type for node in proposed.nodes)
+        except (HTTPException, TypeError, ValueError):
+            return {
+                "valid": False,
+                "issue_count": 1,
+                "issues": [
+                    _issue(
+                        "error", "An analysis extension is unavailable for this project.", code="extension_unavailable"
+                    )
+                ],
+            }
+
     try:
         if expected_source_bindings is not None and source_binding_snapshot(parent.nodes) != expected_source_bindings:
             raise ValueError("Parent source bindings changed during generation; request a fresh proposal")
@@ -420,14 +470,57 @@ async def validate_dag_spec_for_parent(
     parent_fingerprints = {
         candidate.fingerprint for node in parent.nodes if (candidate := describe_node_data_source(node)) is not None
     }
-    result = validate_workflow(nodes, edges, parent_fingerprints)
+    result = validate_workflow(nodes, edges, parent_fingerprints, qualified_pack_nodes=qualified_pack_nodes)
     result["source_bindings"] = source_bindings
     return result
 
 
+def _workflow_summary(workflow_id: int, name: str, node_types: list[str], edge_count: int) -> dict[str, Any]:
+    return {
+        "workflow_id": workflow_id,
+        "name": name,
+        "node_count": len(node_types),
+        "edge_count": edge_count,
+        "node_types": sorted(set(node_types)),
+    }
+
+
 @register_tool(
     "inspect_workflow",
-    "Get a summary or full topology of a workflow.",
+    version="1.0",
+    mutation="read",
+    distribution="oss",
+    mcp_name="inspect_workflow",
+    disclosure=["metadata", "values", "identifiers"],
+    output_schema={
+        "type": "object",
+        "description": (
+            "Existing workflow facts at the selected detail level, filtered by context permissions. "
+            "Summary counts are saved nodes/edges, not executed observations or model quality. "
+            "An unavailable workflow returns an error field."
+        ),
+        "properties": {
+            "workflow_id": {"type": "integer"},
+            "name": {"type": "string"},
+            "node_count": {"type": "integer", "minimum": 0},
+            "edge_count": {"type": "integer", "minimum": 0},
+            "node_types": {"type": "array", "items": {"type": "string"}},
+            "nodes": {"type": "array", "items": {"type": "object"}},
+            "edges": {"type": "array", "items": {"type": "object"}},
+            "steps": {
+                "type": "array",
+                "items": {"type": "object"},
+                "description": (
+                    "Every saved step in execution order with its id, node type, label, inputs and all its "
+                    "settings, defaults resolved. File locations are omitted."
+                ),
+            },
+            "limitations": {"type": "array", "items": {"type": "string"}},
+            "error": {"type": "string"},
+        },
+        "additionalProperties": False,
+    },
+    description="Get a summary or full topology of a workflow.",
     category=ToolCategory.workflow,
     parameters={
         "type": "object",
@@ -455,6 +548,10 @@ async def inspect_workflow(
     mode: str | None = None,
     session: Any = None,
     user: Any = None,
+    *,
+    project_id: int | None = None,
+    max_nodes: int | None = None,
+    max_edges: int | None = None,
 ) -> dict[str, Any]:
     from sqlalchemy import select
     from sqlalchemy.orm import selectinload
@@ -463,6 +560,85 @@ async def inspect_workflow(
 
     mode = mode or detail_level
     permissions = await _llm_context_permissions(session, user)
+    if max_nodes is not None or max_edges is not None:
+        if (
+            mode != "summary"
+            or project_id is None
+            or type(max_nodes) is not int
+            or max_nodes < 1
+            or type(max_edges) is not int
+            or max_edges < 1
+        ):
+            raise ValueError("Bounded inspection requires a project and positive summary limits")
+        from spectra_sherpa.app.models.workflow_edge import WorkflowEdge
+        from spectra_sherpa.app.models.workflow_node import WorkflowNode
+
+        row = (
+            await session.execute(
+                select(Workflow.id, Workflow.name).where(
+                    Workflow.id == workflow_id,
+                    Workflow.user_id == user.id,
+                    Workflow.project_id == project_id,
+                )
+            )
+        ).one_or_none()
+        if row is None:
+            return {"error": "Workflow not found"}
+        saved_nodes = list(
+            (
+                await session.execute(
+                    select(
+                        WorkflowNode.node_id,
+                        WorkflowNode.node_type,
+                        WorkflowNode.label,
+                        WorkflowNode.parameters,
+                    )
+                    .where(WorkflowNode.workflow_id == workflow_id)
+                    .order_by(WorkflowNode.id)
+                    .limit(max_nodes + 1)
+                )
+            ).all()
+        )
+        saved_edges = list(
+            (
+                await session.execute(
+                    select(WorkflowEdge.from_node_id, WorkflowEdge.to_node_id)
+                    .where(WorkflowEdge.workflow_id == workflow_id)
+                    .limit(max_edges + 1)
+                )
+            ).all()
+        )
+        if len(saved_nodes) > max_nodes or len(saved_edges) > max_edges:
+            raise ValueError("Workflow exceeds inspection limits")
+        from types import SimpleNamespace
+
+        from spectra_sherpa.app.models.data_egress import DataType
+        from spectra_sherpa.app.services.inspection_settings import project_steps
+        from spectra_sherpa.app.services.run_params import build_effective_params_snapshot
+
+        nodes = [
+            {
+                "node_id": node.node_id,
+                "node_type": node.node_type,
+                "label": node.label,
+                "parameters": node.parameters if isinstance(node.parameters, dict) else {},
+            }
+            for node in saved_nodes
+        ]
+        edges = [{"from_node_id": edge.from_node_id, "to_node_id": edge.to_node_id} for edge in saved_edges]
+        limitations = [
+            "Settings are the workflow's current saved settings with defaults resolved, not those of a past run; "
+            "use get_run_settings for what a run executed.",
+            "File and storage locations are omitted.",
+        ]
+        summary = _workflow_summary(row.id, row.name, [node["node_type"] for node in nodes], len(edges))
+        if permissions.get(DataType.WORKFLOWS, False):
+            effective = build_effective_params_snapshot(
+                SimpleNamespace(**{**node, "parameters": dict(node["parameters"])}) for node in nodes
+            )
+            summary["steps"] = project_steps(nodes, edges, effective, limitations)
+            summary["limitations"] = limitations
+        return _apply_egress_filter(summary, permissions)
     result = await session.execute(
         select(Workflow)
         .options(selectinload(Workflow.nodes), selectinload(Workflow.edges))
@@ -485,13 +661,7 @@ async def inspect_workflow(
 
     if mode == "summary":
         return _apply_egress_filter(
-            {
-                "workflow_id": wf.id,
-                "name": wf.name,
-                "node_count": len(nodes),
-                "edge_count": len(edges),
-                "node_types": sorted({node["type"] for node in nodes}),
-            },
+            _workflow_summary(wf.id, wf.name, [node["type"] for node in nodes], len(edges)),
             permissions,
         )
 

@@ -184,11 +184,14 @@ describe('retained workflow exclusions across run sections', () => {
     await wrapper.get('[aria-label="Download retained row map load"]').trigger('click');
     await flushPromises();
     expect(downloadJson).toHaveBeenCalledWith(expect.objectContaining({ run_id: 42, node_id: 'load', port: 'exclusions', value }), 'run-42-load-exclusions.json');
-    await wrapper.get('[aria-label="Inspect retained source map load"]').trigger('click');
+    await wrapper.get('[aria-label="View excluded observations from load"]').trigger('click');
     await flushPromises();
-    expect(router.currentRoute.value.query).toMatchObject({ view: 'Results', node: 'load', output: 'exclusions' });
+    expect(router.currentRoute.value.query).toMatchObject({ view, node: 'pca' });
     const map = wrapper.get('[aria-label="Retained source exclusion map"]');
     expect(map.text()).toContain('typed-1');
+    expect(map.text()).not.toContain('typed-3');
+    await map.get('input[type=checkbox]').setValue(false);
+    expect(map.text()).toContain('typed-3');
     expect(map.text()).toContain('Result row');
     expect(map.get('.method-context-text').text()).toContain('current workflow edits are not shown');
   });
@@ -373,6 +376,156 @@ describe('Retained run request scope', () => {
 });
 
 describe("Persistent run inspection", () => {
+  it.each([true, false])('renders CV plots only for the fitted component (%s)', async (matches) => {
+    const cvRows = [
+      { sample: 'specimen-1', target: 'Moisture', reference: 2, predicted: 2.1, residual: -0.1, role: 'cross_validation' },
+      { sample: 'specimen-2', target: 'Moisture', reference: 3, predicted: 2.8, residual: 0.2, role: 'cross_validation' },
+    ];
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/evidence')) return { data: { ...structuredClone(fixture),
+        run: { ...fixture.run, id: 42, run_kind: 'training' },
+        evidence: { qualification: 'qualified', outputs: {
+          __workflow__: { definition: { state: 'exact', storage: 'file' } },
+          fit: { component_curve: { state: 'exact', storage: 'file' } },
+        } },
+      } };
+      if (url.endsWith('/__workflow__/definition')) return { data: { value: { schema_version: 1, nodes: [
+        { node_id: 'fit', node_type: 'model.fitted_pls', label: 'Train PLS', parameters: {} },
+      ], edges: [] } } };
+      if (url.endsWith('/fit/component_curve')) return { data: { value: {
+        schema_version: 'spectrasherpa-pls-component-curve/1',
+        selected_components: 1, requested_components: 1, selected_in_curve: true,
+        component_fit_mode: 'one_standard_error', response_names: ['Moisture'], response_units: ['%'],
+        n_calibration: 2, calibration: [{ components: 1, rmsec: [0.01] }],
+        cross_validation: {
+          status: 'available', rows: [{ components: 1, rmsecv: [0.16] }], n_folds: 2,
+          selected_comparison: { components: matches ? 1 : 2, comparison: {
+            schema_version: 'spectrasherpa-regression-comparison/1',
+            data: cvRows, shape: [2, 6], metadata: { role: 'cross_validation' },
+            statistics: { targets: [{ target: 'Moisture', metrics: { n_samples: 2, rmse: 0.16, r2: 0.9 } }] },
+          } },
+        },
+      } } };
+      throw new Error(`Unexpected request ${url}`);
+    });
+    const { wrapper } = await open('?project=1&view=summary');
+    expect(wrapper.find('[aria-label="Predicted versus reference"]').exists()).toBe(matches);
+    expect(wrapper.find('[aria-label="Error versus latent variables"]').exists()).toBe(matches);
+    expect(wrapper.text().includes('Largest CV residuals')).toBe(matches);
+    expect(wrapper.text().includes('Sample-level cross-validation predictions were not retained')).toBe(!matches);
+  });
+
+  it('does not let a model lookup that fails after the user opens another run write into that run', async () => {
+    const lookup = deferred<{ data: unknown }>();
+    get.mockImplementation(async (url: string) => {
+      const run = url.startsWith('/runs/43/') ? 43 : 42;
+      if (url.endsWith('/evidence')) return { data: { ...structuredClone(fixture),
+        run: { ...fixture.run, id: run, name: `Run ${run}`, produced_artifact_uids: run === 42 ? ['pls-auto'] : [] },
+        params_snapshot: { model_1: { component_fit_mode: 'one_standard_error' } },
+        evidence: { qualification: 'qualified', outputs: {
+          __workflow__: { definition: { state: 'exact', storage: 'file' } },
+          ...(run === 42 ? { model_1: { component_curve: { state: 'missing', reason: 'Output exceeded the configured limit.' } } } : {}),
+        } } } };
+      if (url.endsWith('/__workflow__/definition')) return { data: { value: { schema_version: 1, nodes: run === 42 ? [
+        { node_id: 'model_1', node_type: 'model.fitted_pls', label: 'Train PLS', parameters: { component_fit_mode: 'one_standard_error' } },
+      ] : [{ node_id: 'snv_1', node_type: 'preprocess.normalize', label: 'SNV', parameters: {} }], edges: [] } } };
+      if (url === '/models/pls-auto') return lookup.promise;
+      return { data: { value: null } };
+    });
+    const { wrapper, router } = await open('?project=1&view=Summary');
+    await router.push('/runs/43?project=1&view=Summary'); await flushPromises();
+    lookup.reject(new Error('Network down')); await flushPromises();
+    expect(wrapper.text()).toContain('Run 43');
+    expect(wrapper.text()).not.toContain('Train PLS');
+    expect(wrapper.text()).not.toContain('model_1/component_curve');
+    wrapper.unmount();
+  });
+  it.each(['recorded', 'absent', 'other-node'] as const)('reads an automatic fitted LV count only from the model this run node produced (%s)', async (record) => {
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/evidence')) return { data: { ...structuredClone(fixture),
+        run: { ...fixture.run, id: 42, produced_artifact_uids: ['pls-auto'] },
+        params_snapshot: { model_1: { component_fit_mode: 'one_standard_error', n_components: 15 } },
+        evidence: { qualification: 'qualified', outputs: {
+          __workflow__: { definition: { state: 'exact', storage: 'file' } },
+          model_1: { component_curve: { state: 'missing', reason: 'Output exceeded the configured limit.' } },
+        } } } };
+      if (url.endsWith('/__workflow__/definition')) return { data: { value: { schema_version: 1, nodes: [
+        { node_id: 'model_1', node_type: 'model.fitted_pls', label: 'Train PLS', parameters: { component_fit_mode: 'one_standard_error' } },
+      ], edges: [] } } };
+      if (url === '/models/pls-auto') return { data: record === 'absent' ? {} : {
+        n_components: 9, source_run_id: 42, node_id: record === 'other-node' ? 'model_2' : 'model_1' } };
+      return { data: { value: null } };
+    });
+    const { wrapper } = await open('?project=1&view=Summary');
+    const card = wrapper.get('[aria-label="Model summary"]');
+    if (record === 'recorded') {
+      expect(card.text()).toContain('9 latent variables');
+      expect(card.text()).not.toContain('fitted count not saved');
+      // The count is back; the curve's RMSEC/RMSECV, CV design and selection rule are still missing.
+      expect(wrapper.get('.summary-error').text()).toContain(
+        'model_1/component_curve (fitted LV count recovered from the saved model; component-selection and cross-validation curve not saved)');
+    } else {
+      // No count from a record that is absent or belongs to another model node.
+      expect(card.text()).toContain('fitted count not saved');
+      expect(card.text()).not.toContain('9 latent variables');
+      expect(wrapper.get('.summary-error').text()).toContain('model_1/component_curve (not saved in this run)');
+    }
+    wrapper.unmount();
+  });
+
+  it.each(['omitted', 'missing', 'unreadable'] as const)("keeps retained statistics visible when the component curve is %s", async (curve) => {
+    const comparison = (role: string, target: string, metrics: Record<string, number>) => ({
+      schema_version: 'spectrasherpa-regression-comparison/1', data: [], metadata: { role },
+      statistics: { targets: [{ target, metrics }] },
+    });
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/evidence')) return { data: { ...structuredClone(fixture),
+        params_snapshot: { model_1: { n_components: 3, scale: false } },
+        evidence: { qualification: 'qualified', outputs: {
+          __workflow__: { definition: { state: 'exact', storage: 'file' } },
+          __diagnostics__: { _scientific_presentations: { state: 'exact', storage: 'file' } },
+          model_1: {
+            calibration_comparison: { state: 'exact', storage: 'file' },
+            ...(curve === 'missing' && { component_curve: { state: 'missing', reason: 'Output exceeded the configured limit.' } }),
+            ...(curve === 'unreadable' && { component_curve: { state: 'exact', storage: 'file' } }),
+          },
+          eval_1: { comparison: { state: 'exact', storage: 'file' } },
+        } } } };
+      if (url.endsWith('/__workflow__/definition')) return { data: { value: { schema_version: 1, nodes: [
+        { node_id: 'snv_1', node_type: 'preprocess.normalize', label: 'SNV', parameters: {} },
+        { node_id: 'model_1', node_type: 'model.fitted_pls', label: 'Train PLS', parameters: { n_components: 7 } },
+        { node_id: 'eval_1', node_type: 'diagnostics.labeled_regression_evaluator', label: 'Test Evaluation', parameters: {} },
+      ], edges: [{ from_node_id: 'snv_1', from_output: 'default', to_node_id: 'model_1', to_input: 'default' }] } } };
+      if (url.endsWith('/_scientific_presentations')) return { data: { value: {
+        model_1: { contract: { presentations: [{ presentation_id: 'calibration_fit', kind: 'regression_comparison', source_ports: ['calibration_comparison'] }] } },
+        eval_1: { contract: { presentations: [{ presentation_id: 'held_out_comparison', kind: 'regression_comparison', source_ports: ['comparison'] }] } },
+      } } };
+      if (url.endsWith('/model_1/calibration_comparison')) return { data: { value: comparison('calibration', 'Target 1', { n_samples: 30, rmse: 0.2894, r2: 0.9999 }) } };
+      if (url.endsWith('/model_1/component_curve')) throw new Error('Saved output unavailable');
+      if (url.endsWith('/eval_1/comparison')) return { data: { value: comparison('held_out_test', 'Moisture', { n_samples: 10, rmse: 0.3975, r2: 0.9992 }) } };
+      return { data: { value: null } };
+    });
+    const { wrapper } = await open('?project=1&view=Summary');
+    const card = wrapper.get('[aria-label="Model summary"]');
+    expect(card.text()).toContain('PLS regression');
+    // Effective parameters, never the authored value or a current default.
+    expect(card.text()).toContain('3 latent variables');
+    expect(card.text()).not.toContain('7 latent');
+    expect(card.text()).toContain('SNV');
+    const statistics = wrapper.get('.summary [aria-label="Model summary"]');
+    expect(statistics.text()).toContain('RMSEC (units not declared) 0.2894');
+    expect(statistics.text()).toContain('RMSEP (units not declared) 0.3975');
+    expect(statistics.text()).toContain('Calibration fit');
+    expect(statistics.text()).toContain('Held-out test');
+    const curveReads = get.mock.calls.filter(([url]) => url.endsWith('/model_1/component_curve'));
+    expect(curveReads).toHaveLength(curve === 'unreadable' ? 1 : 0);
+    if (curve === 'omitted') {
+      expect(wrapper.find('.summary-error').exists()).toBe(false);
+    } else {
+      expect(wrapper.get('.summary-error').text()).toContain('model_1/component_curve');
+    }
+    wrapper.unmount();
+  });
   it('shows retained paired evaluation after reopening Inspect without requiring a workflow snapshot', async () => {
     get.mockImplementation(async (url: string) => {
       if (url.endsWith('/evidence')) return {data: {run: {...fixture.run, id: 42, project_id: 1, source_type: 'paired_evaluation', run_kind: 'other'}, evidence: {qualification: 'qualified', outputs: {__evaluation__: {record: {state: 'exact', storage: 'file'}}}}, node_statuses: {}}};
@@ -458,6 +611,80 @@ describe("Persistent run inspection", () => {
     expect(unavailable.wrapper.text()).toContain('Applicability unavailable: no matching, exact fitted row-level screen');
     unavailable.wrapper.unmount();
   });
+  it('lists applied predictions by the sample IDs of the input saved with the run, and names trust rows by them too', async () => {
+    const original = get.getMockImplementation()!;
+    let withTrust = false;
+    let withGap = false;
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/evidence')) return { data: { ...structuredClone(fixture), run: { ...fixture.run, run_kind: 'batch_inference' }, evidence: { qualification: 'qualified', outputs: {
+        __workflow__: { definition: { state: 'exact', storage: 'file' } },
+        'file_0::input': { default: { state: 'exact', storage: 'file' } },
+        'file_0::model': {
+          result: { state: 'exact', storage: 'file' },
+          // A regression application also saves the same matrix as its predictions.
+          y_pred: { state: 'exact', storage: 'file' },
+          model_id: { state: 'exact', storage: 'file' },
+          ...(withTrust ? { labels: { state: 'exact', storage: 'file' }, applicability: { state: 'exact', storage: 'file', sha256: 'd'.repeat(64) } } : {}),
+        },
+      } }, node_statuses: { 'file_0::model': 'completed' } } };
+      if (url.endsWith('/__workflow__/definition')) return { data: { value: {
+        schema_version: 1, nodes: [
+          { node_id: 'file_0::input', node_type: 'deploy.input', label: 'Deploy Input', parameters: {} },
+          { node_id: 'file_0::model', node_type: 'model.load_apply', label: 'Saved model', parameters: {} },
+        ], edges: [{ from_node_id: 'file_0::input', from_output: 'default', to_node_id: 'file_0::model', to_input: 'X_new' }],
+      } } };
+      if (url.endsWith('/file_0%3A%3Amodel/result') || url.endsWith('/file_0%3A%3Amodel/y_pred')) {
+        return { data: { value: [[8.61], [withGap ? null : 8.9], [-9.25]] } };
+      }
+      // The input saved with the run declares its rows' sample IDs.
+      if (url.endsWith('/file_0%3A%3Ainput/default')) return { data: { value: {
+        type: 'SherpaDataset', data: [[0.1], [0.2], [0.3]],
+        y_axis: { labels: ['a', 'b', 'c'], sample_table: { sample_id: ['corn-mp5-001', 'corn-mp5-002', '=sample-003'] } },
+      } } };
+      if (url.endsWith('/file_0%3A%3Amodel/model_id')) return { data: { value: 'saved-pls' } };
+      if (url.endsWith('/file_0%3A%3Amodel/labels')) return { data: { value: ['Pass', 'Pass', 'Fail'] } };
+      if (url.endsWith('/file_0%3A%3Amodel/applicability')) return { data: { value: {
+        claim_scope: 'provisional_calibration_screening', method: 'prediction_f_and_residual_spectrum_0.95_strict_greater',
+        reference_samples: 12, t2_limit: 4, q_limit: 1,
+        rows: [0, 1, 2].map(row_index => ({ row_index, screening_status: 'within_global_screen', t2: 1, q: .1 })),
+      } } };
+      return original(url);
+    });
+    const plain = await open('?project=1&view=Results&node=file_0%3A%3Amodel');
+    const table = plain.wrapper.get('[aria-label="Predictions by sample"]');
+    expect(table.findAll('tbody tr').map(row => row.text())).toEqual(['corn-mp5-0018.610', 'corn-mp5-0028.900', '=sample-003-9.250']);
+    await table.get('button').trigger('click');
+    expect(downloadCsv).toHaveBeenCalledWith(
+      [['Sample', 'Predicted'], ['corn-mp5-001', 8.61], ['corn-mp5-002', 8.9], ["'=sample-003", -9.25]], expect.any(String));
+    // The predictions plot still comes first; the table follows it.
+    const plot = plain.wrapper.findComponent({ name: 'QuickPlotModal' });
+    expect(plot.exists()).toBe(true);
+    expect(plot.element.compareDocumentPosition(table.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    plain.wrapper.unmount();
+    // A missing prediction is shown and exported as missing, never as 0.
+    withGap = true;
+    vi.mocked(downloadCsv).mockClear();
+    const gap = await open('?project=1&view=Results&node=file_0%3A%3Amodel');
+    const gapTable = gap.wrapper.get('[aria-label="Predictions by sample"]');
+    expect(gapTable.findAll('tbody tr')[1].text()).toBe('corn-mp5-002—');
+    await gapTable.get('button').trigger('click');
+    expect(downloadCsv).toHaveBeenLastCalledWith(
+      [['Sample', 'Predicted'], ['corn-mp5-001', 8.61], ['corn-mp5-002', ''], ["'=sample-003", -9.25]], expect.any(String));
+    gap.wrapper.unmount();
+    withGap = false;
+    withTrust = true;
+    const trusted = await open('?project=1&view=predictions');
+    const trust = trusted.wrapper.get('[aria-label="Retained prediction trust"]');
+    expect(trust.get('thead').text()).toContain('Sample');
+    expect(trust.text()).toContain('corn-mp5-002');
+    await trust.get('button').trigger('click');
+    const exportedRows = vi.mocked(downloadCsv).mock.calls.at(-1)?.[0];
+    expect(exportedRows?.[0].at(-1)).toBe('sample_id');
+    expect(exportedRows?.[3].at(-1)).toBe("'=sample-003");
+    // The trust table lists the predictions; no second list repeats them.
+    expect(trusted.wrapper.find('[aria-label="Predictions by sample"]').exists()).toBe(false);
+    trusted.wrapper.unmount();
+  });
   it('shows retained PLS-DA trust rows in batch history and exports safe assembled positions', async () => {
     const original = get.getMockImplementation()!;
     let reducedSelection = false;
@@ -481,7 +708,7 @@ describe("Persistent run inspection", () => {
       } } };
       return original(url);
     });
-    const { wrapper } = await open('?project=1&view=Summary');
+    const { wrapper } = await open('?project=1&view=predictions');
     expect(wrapper.get('[aria-label="Prediction trust for model-1"]').text()).toContain('Outside global screen');
     expect(wrapper.get('[aria-label="Prediction trust for model-1"]').text()).toContain('Within global screen; unqualified');
     await wrapper.get('[aria-label="Prediction trust for model-1"] button').trigger('click');
@@ -566,7 +793,7 @@ describe("Persistent run inspection", () => {
     wrapper.unmount();
   });
 
-  it("opens with a model summary built only from retained calibration and test statistics", async () => {
+  it.each(['omitted', 'missing', 'unreadable'] as const)("keeps retained statistics visible when the component curve is %s", async (curve) => {
     const comparison = (role: string, target: string, metrics: Record<string, number>) => ({
       schema_version: 'spectrasherpa-regression-comparison/1', data: [], metadata: { role },
       statistics: { targets: [{ target, metrics }] },
@@ -577,7 +804,11 @@ describe("Persistent run inspection", () => {
         evidence: { qualification: 'qualified', outputs: {
           __workflow__: { definition: { state: 'exact', storage: 'file' } },
           __diagnostics__: { _scientific_presentations: { state: 'exact', storage: 'file' } },
-          model_1: { calibration_comparison: { state: 'exact', storage: 'file' } },
+          model_1: {
+            calibration_comparison: { state: 'exact', storage: 'file' },
+            ...(curve === 'missing' && { component_curve: { state: 'missing', reason: 'Output exceeded the configured limit.' } }),
+            ...(curve === 'unreadable' && { component_curve: { state: 'exact', storage: 'file' } }),
+          },
           eval_1: { comparison: { state: 'exact', storage: 'file' } },
         } } } };
       if (url.endsWith('/__workflow__/definition')) return { data: { value: { schema_version: 1, nodes: [
@@ -590,6 +821,7 @@ describe("Persistent run inspection", () => {
         eval_1: { contract: { presentations: [{ presentation_id: 'held_out_comparison', kind: 'regression_comparison', source_ports: ['comparison'] }] } },
       } } };
       if (url.endsWith('/model_1/calibration_comparison')) return { data: { value: comparison('calibration', 'Target 1', { n_samples: 30, rmse: 0.2894, r2: 0.9999 }) } };
+      if (url.endsWith('/model_1/component_curve')) throw new Error('Saved output unavailable');
       if (url.endsWith('/eval_1/comparison')) return { data: { value: comparison('held_out_test', 'Moisture', { n_samples: 10, rmse: 0.3975, r2: 0.9992 }) } };
       return { data: { value: null } };
     });
@@ -605,6 +837,13 @@ describe("Persistent run inspection", () => {
     expect(statistics.text()).toContain('RMSEP (units not declared) 0.3975');
     expect(statistics.text()).toContain('Protocol: Calibration fit');
     expect(statistics.text()).toContain('Protocol: Held-out test');
+    const curveReads = get.mock.calls.filter(([url]) => url.endsWith('/model_1/component_curve'));
+    expect(curveReads).toHaveLength(curve === 'unreadable' ? 1 : 0);
+    if (curve === 'omitted') {
+      expect(wrapper.find('.summary-error').exists()).toBe(false);
+    } else {
+      expect(wrapper.get('.summary-error').text()).toContain('model_1/component_curve');
+    }
     wrapper.unmount();
   });
   it('uses independent canonical Summary, Results and Validation panels without discarding retained evidence', async () => {
@@ -644,8 +883,8 @@ describe("Persistent run inspection", () => {
     expect(wrapper.text()).not.toContain('Internal execution bookkeeping');
     wrapper.unmount();
   });
-  it.each(['', '&view=Validation', '&node=source&view=Results'])(
-    'opens retained evaluation evidence by default, preserving explicit node links: %s', async (selection) => {
+  it.each(['', '&view=Validation', '&node=source&view=Results', '&node=evaluation&presentation=confusion'])(
+    'opens on Summary, preselecting retained evaluation evidence and preserving explicit node links: %s', async (selection) => {
       get.mockImplementation(async (url: string) => {
         if (url.endsWith('/evidence')) return { data: {
           ...structuredClone(fixture), node_statuses: { source: 'completed', model: 'completed', evaluation: 'completed' },
@@ -667,7 +906,11 @@ describe("Persistent run inspection", () => {
       const { wrapper, router } = await open('?project=1' + selection);
       expect(router.currentRoute.value.query.node).toBe(selection.includes('node=source') ? 'source' : 'evaluation');
       expect(wrapper.find('.inspection').exists()).toBe(true);
-      if (!selection || selection.includes('Validation')) {
+      // With no view named, the run opens on its Summary board; the step is still preselected.
+      if (!selection) expect(wrapper.find('.summary').exists()).toBe(true);
+      // A link naming a saved presentation (a classifier's confusion matrix) opens Results, not Summary.
+      if (selection.includes('presentation=')) expect(wrapper.find('.summary').exists()).toBe(false);
+      if (selection.includes('Validation')) {
         expect(wrapper.text()).toContain('4.5');
         expect(wrapper.text()).not.toContain('No scientific output was retained');
       }
@@ -687,7 +930,10 @@ describe("Persistent run inspection", () => {
     });
     const { wrapper } = await open('?project=1&view=Summary');
     expect((wrapper.get('[aria-label="Run name"]').element as HTMLInputElement).value).toBe('PLS — abc12345');
-    expect(wrapper.get('.run-detail__identity').text()).not.toContain('Run #42');
+    // The header names the fitted model; the run's sheet label stays in its identity line.
+    const header = (wrapper.vm as unknown as { retainedHeader: { title: string; identity: string } }).retainedHeader;
+    expect(header.title).toBe('PCA 2 components');
+    expect(header.identity).toContain('Peak Find + PLS');
     expect(wrapper.get('.summary').text()).toContain('PLS — abc12345');
     expect(wrapper.get('[aria-label="Workflow: Peak Find + PLS"]').text()).toBe('Workflow');
     wrapper.unmount();
@@ -854,6 +1100,38 @@ describe("Persistent run inspection", () => {
     wrapper.unmount();
   });
 
+  it('shows inert records with units and roles when a retained renderer is unavailable', async () => {
+    const fallback = get.getMockImplementation()!;
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/evidence')) {
+        const data = structuredClone(fixture);
+        Object.assign(data.evidence.outputs, { __diagnostics__: { _scientific_presentations: { state: 'exact', storage: 'file' } } });
+        return { data };
+      }
+      if (url.endsWith('/__workflow__/definition')) return { data: { value: {
+        nodes: [{ node_id: 'pca', node_type: 'pro.absent.measure', label: 'Retained measurement', parameters: {} }], edges: [],
+      } } };
+      if (url.endsWith('/pca/scores')) return { data: { value: [
+        { sample_id: 'sample-1', value: 1.23456789, units: 'mg/L', population_role: 'held_out', label: '<img src=x onerror=alert(1)>' },
+      ] } };
+      if (url.endsWith('/_scientific_presentations')) return { data: { value: { pca: {
+        contract_digest: 'a'.repeat(64), contract: {
+          schema_version: 'spectrasherpa-node-presentation/1', default_presentation: 'custom',
+          presentations: [{ presentation_id: 'custom', label: 'Unavailable domain view', kind: 'absent_domain_view', source_ports: ['scores'], modes: ['plot'], renderer: 'alert(1)' }],
+        },
+      } } } };
+      return fallback(url);
+    });
+    const { wrapper } = await open();
+    const retained = wrapper.get('[aria-label="Retained values"]');
+    expect(retained.find('table').exists()).toBe(true);
+    for (const value of ['sample-1', '1.23456789', 'mg/L', 'held_out', '<img src=x onerror=alert(1)>']) {
+      expect(retained.text()).toContain(value);
+    }
+    expect(retained.find('img').exists()).toBe(false);
+    expect(wrapper.findComponent({ name: 'QuickPlotModal' }).exists()).toBe(false);
+  });
+
   it.each([true, false])('honors saved scientific result plot support: %s', async (supportsPlot) => {
     const fallback = get.getMockImplementation()!;
     get.mockImplementation(async (url: string) => {
@@ -960,7 +1238,7 @@ describe("Persistent run inspection", () => {
     expect(router.currentRoute.value.query.offset).toBe('50');
     expect(router.currentRoute.value.query.project).toBe('1');
     expect(router.currentRoute.value.query.node).toBeUndefined();
-    expect(router.currentRoute.value.query.tab).toBe('run_history');
+    expect(router.currentRoute.value.query.section).toBe('run_history');
     wrapper.unmount();
   });
 });
@@ -1008,6 +1286,31 @@ describe('Inspect contributed header actions', () => {
       expect((wrapper.vm as unknown as { headerActions: { label: string }[] }).headerActions.some(item => item.label === 'Optimize')).toBe(false);
     } finally {
       removeContextualActions('inspect-header-test');
+    }
+  });
+
+  it('marks a started menu action as working until it settles', async () => {
+    installIdentifiedRuns();
+    let finish!: () => void;
+    const execute = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    registerContextualActions('inspect-busy-test', [{
+      id: 'freeze', label: 'Freeze and evaluate', icon: 'pi pi-lock',
+      available: context => context.surface === 'run' && context.runId === 42,
+      execute,
+    }], () => true);
+    try {
+      const { wrapper } = await open('?project=1&view=Summary', true);
+      const menu = () => (wrapper.vm as unknown as { headerActions: { label: string; loading?: boolean; command: () => void }[] })
+        .headerActions.find(item => item.label === 'Freeze and evaluate')!;
+      expect(menu().loading).toBe(false);
+      menu().command();
+      await flushPromises();
+      expect(menu().loading).toBe(true);
+      finish();
+      await flushPromises();
+      expect(menu().loading).toBe(false);
+    } finally {
+      removeContextualActions('inspect-busy-test');
     }
   });
 });
@@ -1318,4 +1621,74 @@ it('never scrolls a superseded run when its retained summary arrives late', asyn
     if (descriptor) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', descriptor);
     else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
   }
+});
+
+it('retains the cross-instrument prediction warning after reopening Results', async () => {
+  get.mockImplementation(async (url: string) => {
+    if (url.endsWith('/evidence')) return { data: { ...structuredClone(fixture), batch: null,
+      prediction_context: { role: 'prediction_only', instrument_relation: 'different',
+        calibration_instrument: 'M5', prediction_instrument: 'MP5', transfer_correction: 'none',
+        held_out_accuracy_applies: false },
+    } };
+    if (url.includes('/output-page')) return {data: {rows: [], total_rows: 0, offset: 0, limit: 50}};
+    throw new Error(`Unexpected request ${url}`);
+  });
+  for (let visit = 0; visit < 2; visit++) {
+    const {wrapper} = await open('?project=1');
+    const scope = wrapper.get('[aria-label="Prediction scope"]');
+    expect(scope.text()).toContain('Uncorrected cross-instrument predictions');
+    expect(scope.text()).toContain('M5 → MP5');
+    expect(scope.text()).toContain('Held-out accuracy does not apply');
+  }
+});
+
+it('keeps existing application runs unchanged when no prediction context is retained', async () => {
+  get.mockImplementation(async (url: string) => {
+    if (url.endsWith('/evidence')) return {data: {...structuredClone(fixture), run: {...fixture.run, run_kind: 'batch_inference'}, prediction_context: null}};
+    throw new Error(`Unexpected request ${url}`);
+  });
+  const {wrapper} = await open('?project=1');
+  expect(wrapper.find('[aria-label="Prediction scope"]').exists()).toBe(false);
+});
+
+it.each([null, 'mg/g'])('reopens MP5 predictions with specimen row identity and units %s', async units => {
+  const exact = { state: 'exact', storage: 'file' };
+  const input = { n_samples: 4, specimen_ids: ['specimen-a', 'specimen-b', 'specimen-c', 'specimen-d'] };
+  get.mockImplementation(async (url: string) => {
+    if (url.endsWith('/evidence')) return { data: {
+      ...structuredClone(fixture),
+      run: { ...fixture.run, run_kind: 'batch_inference' },
+      prediction_context: { role: 'prediction_only', instrument_relation: 'different', calibration_instrument: 'M5',
+        prediction_instrument: 'MP5', transfer_correction: 'none', held_out_accuracy_applies: false },
+      evidence: { qualification: 'qualified', outputs: {
+        __workflow__: { definition: exact },
+        __application__: { selection: exact, input: exact },
+        'saved-model': { default: exact },
+        'saved-model::model_apply': { result: exact, model_id: exact },
+      } },
+      node_statuses: { 'saved-model::model_apply': 'completed' },
+    } };
+    if (url.endsWith('/__workflow__/definition')) return { data: { value: {
+      schema_version: 1, nodes: [{ node_id: 'saved-model::model_apply', node_type: 'model.load_apply', label: 'Saved model', parameters: {} }], edges: [],
+    } } };
+    if (url.endsWith('/__application__/selection')) return { data: { value: { successful_artifact_uids: ['saved-model'] } } };
+    if (url.endsWith('/__application__/input')) return { data: { application_identity: input } };
+    if (url.endsWith('/saved-model/default')) return { data: { value: {
+      artifact_uid: 'saved-model', model_type: 'pls', sample_indices: [3, 1], predictions: [[2.5], [1.25]],
+      metadata: { selected_target: 'Moisture', ...(units ? { response_identity: { names: ['Moisture'], units: [units] } } : {}) },
+    } } };
+    if (url.endsWith('/model_id')) return { data: { value: 'saved-model' } };
+    if (url.endsWith('/result')) return { data: { value: [[2.5], [1.25]] } };
+    throw new Error(`Unexpected request ${url}`);
+  });
+  const { wrapper } = await open('?project=1&view=Results&node=saved-model%3A%3Amodel_apply');
+  const table = wrapper.get('[aria-label="Retained predictions"]');
+  expect(table.text()).toContain(`Predicted Moisture (${units ?? 'units not recorded'})`);
+  expect(table.findAll('tbody tr').map(row => row.findAll('td').map(cell => cell.text()))).toEqual([
+    ['4', 'specimen-d', '2.5'], ['2', 'specimen-b', '1.25'],
+  ]);
+  expect(get).toHaveBeenCalledWith(expect.stringContaining('/__application__/input'), expect.objectContaining({
+    params: expect.objectContaining({ projection: 'application_identity' }),
+  }));
+  wrapper.unmount();
 });

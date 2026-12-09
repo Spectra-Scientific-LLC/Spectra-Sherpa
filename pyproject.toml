@@ -1,18 +1,22 @@
 [tool.poetry]
 name = "spectra-sherpa"
-version = "0.6.4"
+version = "0.7.0"
 description = "SpectraSherpa — local-first spectroscopy platform for chemometricians"
 authors = ["Spectra Scientific LLC <info@spectrascientific.ai>"]
 readme = "README.md"
 license = "AGPL-3.0"
 packages = [{include = "spectra_sherpa", from = "src"}]
 include = [
+    { path = "src/spectra_sherpa/core/contract_readers_v076_point_zip.json", format = ["sdist", "wheel"] },
+    { path = "src/spectra_sherpa/core/contract_readers_v075.json", format = ["sdist", "wheel"] },
+    { path = "src/spectra_sherpa/core/contract_readers_v071_merge.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/core/contract_predecessors_baseline_cv.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/core/contract_predecessors_baseline_warning.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/core/contract_predecessors_plsda_identity.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/core/contract_predecessors_preprocessing.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/core/contract_predecessors_staging_20261011.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/core/contract_predecessors_v060.json", format = ["sdist", "wheel"] },
+    { path = "src/spectra_sherpa/core/contract_readers_workbench.json", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/static/**/*", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/data/**/*", format = ["sdist", "wheel"] },
     { path = "src/spectra_sherpa/contracts/**/*", format = "wheel" },
@@ -60,13 +64,14 @@ Changelog = "https://github.com/Spectra-Scientific-LLC/Spectra-Sherpa/blob/main/
 spectra-sherpa = "spectra_sherpa.cli:main"
 
 [tool.poetry.dependencies]
-python = ">=3.11,<3.13"
-fastapi = ">=0.137.0,<0.163.0"
+python = ">=3.11.5,<3.13"
+fastapi = ">=0.137.0,<0.166.0"
 starlette = ">=1.3.1,<1.11.0"
-uvicorn = {version = ">=0.49,<0.55", extras = ["standard"]}
+uvicorn = {version = ">=0.49,<0.56", extras = ["standard"]}
 # 2.1.0 sdist has duplicate normalized extras and fails uv metadata parsing.
 sqlalchemy = ">=2.0.31,<3.0.0,!=2.1.0"
 aiosqlite = ">=0.20,<0.23"
+openpyxl = ">=3.1.5,<4"
 alembic = "^1.13.2"
 # Security floor for Alembic's template dependency (Windows URI traversal).
 mako = ">=1.4.2,<2"
@@ -74,7 +79,7 @@ pydantic = "^2.7.4"
 python-multipart = ">=0.0.32,<0.1"
 python-dotenv = "^1.2.2"
 cryptography = ">=50.0.0,<51.0.0"
-httpx = ">=0.27,<0.29"
+httpx = ">=0.27,<0.30"
 urllib3 = ">=2.7.0,<3"
 idna = ">=3.15,<4"
 # Transitive via starlette and httpx, declared here only to hold a security
@@ -122,7 +127,11 @@ nbconvert = {version = ">=7.17.2,<8", optional = true}
 asyncpg = {version = ">=0.29,<0.33", optional = true}
 gunicorn = {version = "^22.0.0", optional = true}
 
+# Optional local inspection transport; no dependency in the base Workbench.
+mcp = {version = "2.3.0", optional = true}
+
 [tool.poetry.extras]
+mcp = ["mcp"]
 # SpectroChemPy MUST remain an opt-in extra — never move to core dependencies.
 # CeCILL-B is incompatible with AGPL; bundling would create a license conflict.
 scp = ["spectrochempy", "setuptools"]

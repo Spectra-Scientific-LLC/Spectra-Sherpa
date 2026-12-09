@@ -7,6 +7,7 @@ Nodes can be connected to form directed acyclic graphs (DAGs).
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import logging
 import math
@@ -18,6 +19,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Type
 
 from spectra_sherpa.core.execution_runtime import ExecutionRuntime
 from spectra_sherpa.core.node_identity import canonical_node_type
+from spectra_sherpa.core.pack_manifest import PackManifest
 
 from .transport import reject_spectrochempy_transport
 
@@ -234,6 +236,8 @@ class NodeMetadata:
     # hosted campaign can safely admit.  Keeping this callable beside the
     # node prevents the managed executor from growing a second operation map.
     managed_parameter_validator: Optional[Callable[[dict[str, object]], dict[str, object]]] = None
+    # Installed product ownership, independent of current execution entitlement.
+    distribution: str = "oss"
 
     def resolved_execution_contract(self):
         """Return the immutable M4 contract, or ``None`` for an uncontracted node.
@@ -638,23 +642,33 @@ class Node(ABC):
                         f"{self.metadata.label} requires SpectroChemPy. Install with: pip install spectra-sherpa[scp]"
                     )
             self.validate_parameters()
-            if kwargs:
-                # Single "default" port → pass as first positional arg
-                if list(kwargs.keys()) == ["default"]:
-                    raw = await self.execute(kwargs["default"])
-                elif "default" in kwargs and len(kwargs) > 1:
-                    # Multi-port call with a "default" port: the "default" port
-                    # maps to the first positional parameter of execute() (e.g.
-                    # ``input_data``), while the remaining ports match by name.
-                    default_val = kwargs.pop("default")
-                    raw = await self.execute(default_val, **kwargs)
+            from spectra_sherpa.core.pack_execution_context import recording_pack_producer
+
+            binding = None
+            if self.metadata and self.metadata.distribution == "pro":
+                from .pack_requirements import capture_pack_graph_binding
+
+                binding = capture_pack_graph_binding(
+                    [{"node_id": self.node_id, "node_type": self.metadata.node_type}]
+                ).nodes[0]
+            with recording_pack_producer(binding):
+                if kwargs:
+                    # Single "default" port → pass as first positional arg
+                    if list(kwargs.keys()) == ["default"]:
+                        raw = await self.execute(kwargs["default"])
+                    elif "default" in kwargs and len(kwargs) > 1:
+                        # Multi-port call with a "default" port: the "default" port
+                        # maps to the first positional parameter of execute() (e.g.
+                        # ``input_data``), while the remaining ports match by name.
+                        default_val = kwargs.pop("default")
+                        raw = await self.execute(default_val, **kwargs)
+                    else:
+                        raw = await self.execute(**kwargs)
+                elif inputs:
+                    raw = await self.execute(*inputs)
                 else:
-                    raw = await self.execute(**kwargs)
-            elif inputs:
-                raw = await self.execute(*inputs)
-            else:
-                # Source nodes (no inputs)
-                raw = await self.execute()
+                    # Source nodes (no inputs)
+                    raw = await self.execute()
             self.result = NodeResult.wrap(raw)
             reject_spectrochempy_transport(self.result, boundary=f"node {self.node_id!r} output")
             self.status = NodeStatus.COMPLETED
@@ -790,16 +804,117 @@ def resolved_runtime_worker_capabilities(node: Node) -> tuple[str, ...]:
 class NodeRegistry:
     """Registry for available node types.
 
-    Built-in modules populate the registry during deterministic application
-    import. ``freeze_builtins()`` then makes that exact vocabulary immutable
-    for the lifetime of the process.
+    Explicit built-in imports populate the managed registry without sealing it.
+    Trusted bootstrap or the first ordinary read seals one exact composition.
+    Isolated registries remain available for contract construction and tests.
     """
 
-    def __init__(self):
+    def __init__(self, *, managed_startup: bool = False):
+        self._managed_startup = managed_startup
+        self._startup_state = "loading" if managed_startup else "isolated"
+        self._startup_owner = threading.get_ident()
+        self._lean_builtin_imports = False
+        self._builtin_active = 0
+        self._composition: tuple[tuple[Any, ...], ...] = ()
+        self._pack_manifests: tuple[PackManifest, ...] = ()
+        self._pack_tools: tuple[Any, ...] = ()
+        self._custom_sources: tuple[dict[str, Any], ...] = ()
+        self._composition_digest: str | None = None
         self._nodes: Dict[str, Type[Node]] = {}
         self._builtin_types: set[str] = set()
         self._frozen: bool = False
         self._lock = threading.RLock()
+
+    @property
+    def pack_manifests(self) -> tuple[PackManifest, ...]:
+        self._ensure_ready()
+        return self._pack_manifests
+
+    @property
+    def custom_sources(self) -> tuple[dict[str, Any], ...]:
+        """Identity of a local user's custom-node sources composed at startup."""
+        self._ensure_ready()
+        return self._custom_sources
+
+    def compose_local_custom_nodes(self, node_classes: tuple[Type[Node], ...], sources: list[dict[str, Any]]) -> None:
+        """Seal built-ins plus a local user's ``user.`` custom nodes, once, before any read.
+
+        Validation is staged; a refusal leaves the built-in catalog unsealed and
+        usable. Custom nodes can never replace a built-in operation.
+        """
+        import json
+
+        with self._lock:
+            if not self._managed_startup or self._startup_state != "pending" or self._builtin_active:
+                raise ValueError("Custom nodes must be composed at startup, before the catalog is read")
+            self._startup_state = "composing"
+            builtin_nodes = dict(self._nodes)
+        try:
+            staged = NodeRegistry()
+            for node_class in node_classes:
+                metadata = node_class.get_metadata()
+                if metadata.distribution != "user" or not metadata.node_type.startswith("user."):
+                    raise ValueError("Custom nodes must use the user distribution and user. operations")
+                staged.register(node_class)
+            if set(staged._nodes) & set(builtin_nodes):
+                raise ValueError("A custom node collides with an installed built-in")
+            identity = tuple(sources)
+            digest = hashlib.sha256(
+                json.dumps({"custom_nodes": list(identity)}, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            with self._lock:
+                self._nodes = {**builtin_nodes, **staged._nodes}
+                self._builtin_types = set(builtin_nodes)
+                self._custom_sources = identity
+                self._composition_digest = digest
+                self._frozen = True
+                self._startup_state = "frozen"
+        except BaseException:
+            with self._lock:
+                self._nodes = builtin_nodes
+                self._startup_state = "pending"
+            raise
+
+    @property
+    def composition_digest(self) -> str:
+        self._ensure_ready()
+        return self._composition_digest or hashlib.sha256(b"[]").hexdigest()
+
+    def _finish_builtin_imports(self, *, lean: bool = False) -> None:
+        with self._lock:
+            if self._startup_state != "loading":
+                raise ValueError("Built-in startup is not active")
+            self._lean_builtin_imports = lean
+            self._startup_state = "pending"
+
+    def _ensure_ready(self) -> None:
+        if not self._managed_startup:
+            return
+        with self._lock:
+            if self._startup_state == "pending":
+                if self._builtin_active:
+                    raise ValueError("Node catalog is unavailable during built-in registration")
+                self._builtin_types = set(self._nodes)
+                self._frozen = True
+                self._startup_state = "frozen"
+            elif self._startup_state != "frozen":
+                raise ValueError("Node catalog is unavailable during or after failed startup")
+
+    def _register_builtin(self, node_class: Type[Node]) -> None:
+        with self._lock:
+            permitted = self._startup_state == "loading" or (
+                self._startup_state == "pending" and self._lean_builtin_imports
+            )
+            if not permitted or threading.get_ident() != self._startup_owner:
+                raise ValueError("Node registry is frozen; runtime node registration is disabled")
+            if not node_class.__module__.startswith("spectra_sherpa.app.services.dag.nodes."):
+                raise ValueError("Built-in registration requires an explicit installed node module")
+            self._builtin_active += 1
+        try:
+            self._register_validated(node_class)
+        finally:
+            with self._lock:
+                self._builtin_active -= 1
 
     @property
     def is_frozen(self) -> bool:
@@ -813,6 +928,9 @@ class NodeRegistry:
         Call this once after all built-in nodes have been imported.
         After freezing, no code may add, replace, or remove a node type.
         """
+        if self._managed_startup:
+            self._ensure_ready()
+            return
         with self._lock:
             self._builtin_types = set(self._nodes.keys())
             self._frozen = True
@@ -833,30 +951,37 @@ class NodeRegistry:
         Raises:
             ValueError: If the registry is frozen or the node contract is invalid
         """
+        if self._managed_startup:
+            self._ensure_ready()
+            raise ValueError("Node registry is frozen; runtime node registration is disabled")
+        self._register_validated(node_class)
+
+    def _register_validated(self, node_class: Type[Node]) -> None:
         with self._lock:
             if self._frozen:
                 raise ValueError("Node registry is frozen; runtime node registration is disabled")
-            metadata = node_class.get_metadata()
-            node_type = metadata.node_type
-            policy_errors = validate_explicit_node_policy(metadata)
-            if policy_errors:
-                raise ValueError("\n".join(policy_errors))
-            contract_errors = validate_execute_port_contract(node_class)
-            if contract_errors:
-                raise ValueError("\n".join(contract_errors))
-
+        # Class metadata may import modules. Never hold the catalog lock while
+        # calling installed Python: Python import locks have separate ownership.
+        metadata = node_class.get_metadata()
+        node_type = metadata.node_type
+        if self._managed_startup and metadata.distribution != "oss":
+            raise ValueError("Built-in nodes must declare OSS distribution")
+        policy_errors = validate_explicit_node_policy(metadata)
+        if policy_errors:
+            raise ValueError("\n".join(policy_errors))
+        contract_errors = validate_execute_port_contract(node_class)
+        if contract_errors:
+            raise ValueError("\n".join(contract_errors))
+        with self._lock:
+            if self._frozen:
+                raise ValueError("Node registry is frozen; runtime node registration is disabled")
             if node_type in self._nodes:
-                logger.warning(
-                    "Node type %r re-registered (overwriting %s with %s)",
-                    node_type,
-                    self._nodes[node_type].__name__,
-                    node_class.__name__,
-                )
-
+                raise ValueError(f"Duplicate node type: {node_type}")
             self._nodes[node_type] = node_class
 
     def __contains__(self, node_type: str) -> bool:
         """Check if a node type is registered."""
+        self._ensure_ready()
         with self._lock:
             return canonical_node_type(node_type) in self._nodes
 
@@ -869,8 +994,11 @@ class NodeRegistry:
         Raises:
             ValueError: If attempting to unregister a built-in node type.
         """
+        self._ensure_ready()
         with self._lock:
             node_type = canonical_node_type(node_type)
+            if self._frozen and node_type in self._nodes:
+                raise ValueError("Cannot unregister a frozen node type")
             if node_type in self._builtin_types:
                 raise ValueError(f"Cannot unregister built-in node type {node_type!r}")
             return self._nodes.pop(node_type, None) is not None
@@ -890,6 +1018,7 @@ class NodeRegistry:
         Raises:
             KeyError: If node type is not registered
         """
+        self._ensure_ready()
         with self._lock:
             node_type = canonical_node_type(node_type)
             if node_type not in self._nodes:
@@ -901,11 +1030,13 @@ class NodeRegistry:
 
     def get_metadata(self, node_type: str) -> NodeMetadata:
         """Get metadata for a node type."""
+        self._ensure_ready()
         with self._lock:
             node_type = canonical_node_type(node_type)
             if node_type not in self._nodes:
                 raise KeyError(f"Unknown node type: {node_type}")
-            return self._nodes[node_type].get_metadata()
+            implementation = self._nodes[node_type]
+        return implementation.get_metadata()
 
     def get_catalog_metadata(self, node_type: str) -> NodeMetadata:
         """Get scientist-facing catalog metadata without changing execution metadata."""
@@ -915,6 +1046,7 @@ class NodeRegistry:
 
     def get_node_class(self, node_type: str) -> Type[Node]:
         """Get the registered Node class for a node type."""
+        self._ensure_ready()
         with self._lock:
             node_type = canonical_node_type(node_type)
             if node_type not in self._nodes:
@@ -923,15 +1055,10 @@ class NodeRegistry:
 
     def list_nodes(self) -> List[NodeMetadata]:
         """List all registered node types (deduplicated by class identity)."""
+        self._ensure_ready()
         with self._lock:
-            seen: set[int] = set()
-            result: List[NodeMetadata] = []
-            for cls in self._nodes.values():
-                cls_id = id(cls)
-                if cls_id not in seen:
-                    seen.add(cls_id)
-                    result.append(cls.get_metadata())
-            return result
+            implementations = tuple(dict.fromkeys(self._nodes.values()))
+        return [implementation.get_metadata() for implementation in implementations]
 
     def list_catalog_nodes(self) -> List[NodeMetadata]:
         """List the scientist-facing projection of every registered node."""
@@ -941,12 +1068,12 @@ class NodeRegistry:
 
     def list_by_category(self, category: str) -> List[NodeMetadata]:
         """List nodes in a specific category."""
-        with self._lock:
-            return [metadata for metadata in self.list_nodes() if metadata.category == category]
+        self._ensure_ready()
+        return [metadata for metadata in self.list_nodes() if metadata.category == category]
 
 
 # Global registry instance
-node_registry = NodeRegistry()
+node_registry = NodeRegistry(managed_startup=True)
 
 
 def register_node(node_class: Type[Node]) -> Type[Node]:
@@ -958,5 +1085,5 @@ def register_node(node_class: Type[Node]) -> Type[Node]:
         class MyNode(Node):
             ...
     """
-    node_registry.register(node_class)
+    node_registry._register_builtin(node_class)
     return node_class

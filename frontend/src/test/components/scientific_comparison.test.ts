@@ -24,6 +24,19 @@ function evidence(): EvidenceComparison {
 }
 
 describe('Shared scientific comparison', () => {
+  it('shows zero bias, R², and paired residuals at the prescribed precision', () => {
+    const value = evidence();
+    const section = value.pairs[0].sections.find(s => s.role === 'held_out')!;
+    section.metric_values = { bias: { left: 0, right: 0.12 }, r2: { left: 1, right: 0.9 } };
+    const wrapper = mount(ScientificComparison, { props: { evidence: value } });
+    const measures = wrapper.get('[aria-label="Held-out validation measures"]').text();
+    expect(measures).toContain('0.000');
+    expect(measures).toContain('1.0000');
+    expect(measures).toContain('0.9000');
+    const cells = wrapper.findAll('[aria-label="Paired specimen results"] tbody td').map(cell => cell.text());
+    expect(cells).toEqual(['10.00', '9.00', '8.00', '1.000', '2.000']);
+  });
+
   it('links lasso and table selection by exact specimen identity and resets for new evidence', async () => {
     const wrapper = mount(ScientificComparison, {props: {evidence: evidence()}});
     const charts = wrapper.findAllComponents({name: 'PlotlyChart'});
@@ -103,11 +116,11 @@ describe('Shared scientific comparison', () => {
 
 });
 
-it('shows population limitations in the initially expanded Summary', () => {
+it('shows population limitations in the initially expanded Populations panel', () => {
   const value = evidence();
   value.items[0].population.limitations = ['Independent population not verified'];
   const wrapper = mount(ScientificComparison, { props: { evidence: value }, attachTo: document.body });
-  const summary = wrapper.findAllComponents({ name: 'Panel' }).find(panel => panel.props('header') === 'Summary')!;
+  const summary = wrapper.findAllComponents({ name: 'Panel' }).find(panel => panel.props('header') === 'Populations')!;
   expect(summary.props('collapsed')).toBe(false);
   expect(summary.text()).toContain('Independent population not verified');
   expect(summary.get('.p-panel-content').isVisible()).toBe(true);

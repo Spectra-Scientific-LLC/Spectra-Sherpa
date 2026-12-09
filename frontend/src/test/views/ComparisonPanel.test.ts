@@ -31,6 +31,54 @@ describe('Comparison evaluation qualification', () => {
     expect(get).not.toHaveBeenCalled();
     wrapper.unmount();
   });
+  it('links classifier evaluations and withholds unsupported rankings', async () => {
+    const evidence = { outputs: { __workflow__: { definition: { state: 'exact' } }, eval_1: { default: { state: 'exact' } } } };
+    const candidates = [1, 2].map(id => ({
+      ...run(id), project_id: 4, evidence_completeness: evidence,
+    }));
+    get.mockImplementation(async (url: string) => ({ data: { value: url.endsWith('/default')
+      ? { schema_version: 'spectrasherpa.classification-evaluation/1', n_samples: 30, observed_labels: ['red', 'white'] }
+      : { nodes: [{ node_id: 'eval_1', node_type: 'diagnostics.classification_evaluator' }], edges: [] },
+    } }));
+    const wrapper = mount(ComparisonPanel, {
+      props: { runs: candidates, metricKeys: ['accuracy'], diff: { accuracy: { '1': .9, '2': .8 } }, rankableMetrics: [] },
+      global: { plugins: [PrimeVue, testRouter()] },
+    });
+    await flushPromises();
+    const eligibility = wrapper.get('[aria-label="Classifier comparison eligibility"]');
+    expect(eligibility.text()).toContain('same class definitions and evaluation specimens');
+    expect(eligibility.text()).toContain('30 evaluated samples · Observed classes: red, white');
+    expect(eligibility.get('a').attributes('href')).toBe('/runs/1?project=4&tab=inspect&node=eval_1&presentation=confusion');
+    expect(wrapper.find('.evaluation-controls, .metric-best, .delta-positive, .delta-negative').exists()).toBe(false);
+    expect(wrapper.find('table[aria-label="Recorded measures for Run 1 · Run #1"]').text()).toContain('Accuracy');
+    wrapper.unmount();
+  });
+
+  it('preserves qualified regression evidence when a workflow also has a classifier', async () => {
+    const evidence = { outputs: { __workflow__: { definition: { state: 'exact' } } } };
+    const candidates = [1, 2].map(id => ({ ...run(id), project_id: 4, evidence_completeness: evidence }));
+    get.mockResolvedValue({ data: { value: {
+      nodes: [{ node_id: 'eval_1', node_type: 'diagnostics.classification_evaluator' }], edges: [],
+    } } });
+    const population = { verification: 'verified' as const, limitations: [] };
+    const section = { role: 'training_cv' as const, state: 'verified' as const, population, metrics: { rmse: .2 },
+      sample_ids: [], observations: [], predictions: [], reason: '' };
+    const scientificComparison = {
+      schema_version: 'spectrasherpa-scientific-comparison/1' as const,
+      items: candidates.map(candidate => ({
+        reference: { kind: 'run' as const, id: String(candidate.id), provider: 'local', revision: '1' },
+        label: candidate.name, population,
+        sections: { calibration: section, training_cv: section, held_out: section, outlier_challenge: section },
+      })), pairs: [],
+    };
+    const wrapper = mount(ComparisonPanel, { props: { runs: candidates, metricKeys: [], diff: {}, scientificComparison },
+      global: { plugins: [PrimeVue, testRouter()], stubs: { ScientificComparison: { template: '<section aria-label="Qualified evidence" />' } } } });
+    await flushPromises();
+    expect(wrapper.find('[aria-label="Classifier comparison eligibility"]').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="Qualified evidence"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it('shares the available width equally across candidates and wraps long values', () => {
     const runs = [run(1), run(2), run(3)];
     runs[0].name = 'A very long run name that must remain readable at narrow widths';
@@ -41,7 +89,7 @@ describe('Comparison evaluation qualification', () => {
     expect(table.attributes('style')).toContain('min-width: 41rem');
     expect(table.findAll('col.comparison-run-column')).toHaveLength(3);
     expect(table.find('col.comparison-delta-column').exists()).toBe(false);
-    expect(table.findAll('thead th')[1]?.text()).toBe(`1 · ${runs[0].name}`);
+    expect(table.findAll('thead th')[1]?.text()).toBe(`1 · ${runs[0].name} · Run #1`);
     wrapper.unmount();
   });
 
@@ -123,8 +171,8 @@ describe('Comparison evaluation qualification', () => {
       runs: [run(1), run(2)], metricKeys: ['eval_1.r2', 'training_cv.r2'],
       diff: { 'eval_1.r2': { '1': .996, '2': .9976 }, 'training_cv.r2': { '2': .9966 } }, rankableMetrics: [],
     }, global: { plugins: [PrimeVue, testRouter()] } });
-    const first = wrapper.get('table[aria-label="Recorded measures for Run 1"]');
-    const second = wrapper.get('table[aria-label="Recorded measures for Run 2"]');
+    const first = wrapper.get('table[aria-label="Recorded measures for Run 1 · Run #1"]');
+    const second = wrapper.get('table[aria-label="Recorded measures for Run 2 · Run #2"]');
     expect(first.findAll('tbody tr')).toHaveLength(1);
     expect(second.findAll('tbody tr')).toHaveLength(2);
     expect(first.text()).toContain('0.9960');

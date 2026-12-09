@@ -59,7 +59,7 @@ describe("reopened outlier curation", () => {
         const trace = react.mock.calls.at(-1)![1].find((t: { name: string }) => t.name === "Screened outlier");
         expect(trace.meta.workflow_observation_refs).toEqual([refs[1]]);
         on.mock.calls.find(([event]) => event === "plotly_click")![1]({ points: [{ pointIndex: 0, data: trace }] }); await nextTick();
-        await f.wrapper.findAll("button").find(button => button.text() === "Exclude selected")!.trigger("click");
+        await f.wrapper.findAll("button").find(button => button.text() === "Exclude from next run")!.trigger("click");
       } else {
         const buttons = f.wrapper.findAllComponents(ObservationExclusionButton);
         expect(buttons.map(b => b.props("observationRef"))).toEqual(refs);

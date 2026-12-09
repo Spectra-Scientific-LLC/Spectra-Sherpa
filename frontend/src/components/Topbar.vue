@@ -20,11 +20,12 @@
           optionLabel="name"
           optionValue="id"
           placeholder="Select Project"
+          aria-label="Select Project"
           class="project-dropdown"
           @change="onProjectChange"
         >
           <template #value="slotProps">
-            <span v-if="slotProps.value" class="project-value">
+            <span v-if="slotProps.value" class="project-value" :title="getProjectName(slotProps.value)">
               {{ getProjectName(slotProps.value) }}
             </span>
             <span v-else class="project-placeholder">No Project</span>
@@ -39,14 +40,23 @@
       </div>
     </div>
 
-    <div class="topbar-center">
+    <nav v-if="projectStore.currentProjectId != null" class="topbar-center" aria-label="Workflow progress">
+      <RouterLink
+        v-for="stage in workflowStages" :key="stage.kind" :to="stage.to"
+        class="workflow-stage" :title="stage.detail" :aria-label="`${stage.label}: ${stage.detail}`">
+        <span v-if="stage.state" class="status-light" :class="`status-${stage.state}`" aria-hidden="true"></span>
+        <span>{{ stage.label }}</span>
+      </RouterLink>
+    </nav>
+
+    <div class="topbar-right">
       <details class="connection-status">
         <summary>{{ connectionLabel }}</summary>
         <div class="connection-details">
       <!-- Basic availability; detailed provenance is shown separately. -->
       <div class="provenance-indicators" aria-label="Current project availability">
         <button
-          v-for="record in provenanceLights"
+          v-for="record in supplementalLights"
           :key="record.kind"
           type="button"
           class="status-light"
@@ -93,14 +103,13 @@
       </div>
         </div>
       </details>
-    </div>
-
-    <div class="topbar-right">
       <Button
         v-if="showChatToggle !== false"
         icon="pi pi-comments"
         class="p-button-text topbar-bare-icon"
         aria-label="Toggle chat panel"
+        data-chat-toggle
+        :aria-expanded="!chatCollapsed"
         :title="chatToggleTitle"
         @click="emit('toggle-chat')"
       />
@@ -185,7 +194,7 @@ const llmStore = useLlmStore();
 const authStore = useAuthStore();
 const router = useRouter();
 const { backendConnected } = useBackendStatus();
-const { appMode, siteProfile, hasLLMConfigured, reloadConfig } = useAppConfig();
+const { appConfig, appMode, siteProfile, hasLLMConfigured, aiPlacement, reloadConfig } = useAppConfig();
 const notificationDrawerVisible = ref(false);
 const aboutVisible = ref(false);
 
@@ -258,24 +267,57 @@ const provenanceLights = computed<ProjectProvenanceRecord[]>(() => provenanceKin
     destination: "/project/provenance",
   },
 ));
+const workflowStageRoutes = {
+  dataset: { label: "Data", to: "/data?tab=my-dataset" },
+  workflow: { label: "Workflow", to: "/workflow" },
+  run: { label: "Results", to: "/runs?tab=inspect" },
+  model: { label: "Models", to: "/runs?tab=models" },
+} as const;
+const workflowStageKinds = Object.keys(workflowStageRoutes) as Array<keyof typeof workflowStageRoutes>;
+const supplementalLights = computed(() => provenanceLights.value.filter(record => !(record.kind in workflowStageRoutes)));
+const workflowStages = computed(() => {
+  const stages = workflowStageKinds.map<{ kind: string; label: string; to: string; state: string; detail: string }>(kind => {
+    const record = provenanceLights.value.find(entry => entry.kind === kind);
+    const state = record ? availabilityState(record) : "missing";
+    return {
+      kind: String(kind),
+      ...workflowStageRoutes[kind],
+      state: state === "healthy" ? "green" : state === "faulty" ? "red" : "gray",
+      detail: record ? availabilityDetail(record) : "Availability not checked",
+    };
+  });
+  if (appConfig?.value?.features?.guidedProcedures) {
+    stages.push({
+      kind: "evaluation", label: "Evaluate", to: "/runs?tab=models", state: "",
+      detail: "Choose final held-out evaluation from an eligible model.",
+    });
+  }
+  return stages;
+});
 const provenanceTooltip = (record: ProjectProvenanceRecord): string =>
   `${record.label}: ${availabilityDetail(record)}${activeProvenance.value?.verified_at ? ` • checked ${new Date(activeProvenance.value.verified_at).toLocaleTimeString()}` : ""}`;
 
+// One light for the AI: where it runs (Local, Hosted or Off) and its connection state.
+const aiWhere = computed(() =>
+  aiPlacement.value === "local"
+    ? "AI: Local. The AI runs on this computer."
+    : "AI: Hosted. Data you share with the AI is sent to its provider.",
+);
 const llmStatus = computed(() => {
   if (llmStore.connectionStatus === "connected") {
-    return { class: "status-green", tooltip: "LLM: Connected" };
+    return { class: "status-green", tooltip: `${aiWhere.value} Connected.` };
   }
   if (llmStore.connectionStatus === "connecting") {
-    return { class: "status-yellow status-pulse", tooltip: "LLM: Connecting..." };
+    return { class: "status-yellow status-pulse", tooltip: `${aiWhere.value} Connecting...` };
   }
   if (llmStore.configStatus === "configured" || hasLLMConfigured.value) {
-    return { class: "status-blue", tooltip: "LLM: Ready" };
+    return { class: "status-blue", tooltip: `${aiWhere.value} Ready.` };
   }
   if (llmStore.configStatus === "unknown") {
-    return { class: "status-yellow", tooltip: "LLM: Checking..." };
+    return { class: "status-yellow", tooltip: "AI: Checking..." };
   }
-  // A local LLM is optional. Reserve red for failures in required services.
-  return { class: "status-gray", tooltip: "AI provider: Not configured (optional)" };
+  // AI is optional. Reserve red for failures in required services.
+  return { class: "status-gray", tooltip: "AI: Off. No AI provider is configured (optional)." };
 });
 
 // Refresh status immediately when the BYO-chat config is saved, instead of
@@ -382,16 +424,22 @@ const onProjectChange = async () => {
         return;
       }
     }
-    await projectStore.selectProject(selectedProjectId.value);
-    const project = projectStore.currentProject;
-    if (project) {
-      toast.add({
-        severity: "info",
-        summary: "Project Loaded",
-        detail: `Switched to "${project.name}"`,
-        life: 2000,
-      });
-    }
+    const projectId = selectedProjectId.value;
+    const location = router.currentRoute.value;
+    await projectStore.selectProject(projectId);
+    if (router.currentRoute.value.fullPath !== location.fullPath || projectStore.currentProjectId !== projectId) return;
+    // Keep section navigation on the new project. Report and Deploy links can
+    // also name objects from the previous project, which must not survive.
+    const resourcePage = ["/report", "/deploy"].includes(location.path);
+    const projectPage = ["/project", "/project/memory-map", "/project/provenance"].includes(location.path);
+    if (!resourcePage && !projectPage) return;
+    if (projectPage && location.query.project == null && location.query.project_id == null) return;
+    const query = resourcePage
+      ? { section: location.query.section, tab: location.query.tab, project_id: undefined, project: String(projectId) }
+      : { ...location.query };
+    delete query.project_id;
+    query.project = String(projectId);
+    await router.replace({ path: location.path, query, hash: resourcePage ? "" : location.hash });
   }
 };
 </script>
@@ -418,9 +466,11 @@ const onProjectChange = async () => {
   align-items: center;
   gap: 12px;
   flex: 1;
+  min-width: 0;
 }
 
 .nav-collapse-toggle {
+  flex-shrink: 0;
   align-items: center;
   background: transparent;
   border: 1px solid var(--ss-border-strong);
@@ -447,8 +497,27 @@ const onProjectChange = async () => {
 
 .topbar-center {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 16px;
+  min-width: 0;
+  gap: .25rem .75rem;
+}
+
+.workflow-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  min-height: 1.75rem;
+  color: var(--text-color);
+  font-size: .8rem;
+  text-decoration: none;
+}
+
+.workflow-stage .status-light {
+  width: .55rem;
+  height: .55rem;
+  min-width: .55rem;
 }
 
 .provenance-indicators {
@@ -468,6 +537,7 @@ const onProjectChange = async () => {
 }
 
 .topbar-right {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -496,6 +566,8 @@ const onProjectChange = async () => {
   background: var(--ss-surface-subtle);
   border-radius: 8px;
   border: 1px solid var(--ss-border);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .project-icon {
@@ -506,12 +578,16 @@ const onProjectChange = async () => {
 .project-dropdown {
   border: none;
   background: transparent;
-  min-width: 150px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .project-dropdown :deep(.p-dropdown-label) {
   padding: 4px 8px;
   font-weight: 500;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .project-dropdown :deep(.p-dropdown-trigger) {
@@ -654,25 +730,65 @@ const onProjectChange = async () => {
   }
 }
 
-/*
- * At narrow widths the topbar drops the project selector first
- * (hamburger stays in topbar-left to open the nav drawer; status
- * lights and the right-side actions stay). If even that overflows,
- * the status indicators drop next.
- */
+/* Keep project identity and switching available at narrow widths. */
 @media (max-width: 768px) {
   .topbar {
     padding: 8px 12px;
     gap: 8px;
   }
 
+  .topbar-left {
+    gap: 6px;
+  }
+
   .project-selector {
+    padding: 2px;
+  }
+
+  .project-icon {
     display: none;
+  }
+
+  .project-dropdown :deep(.p-dropdown-label) {
+    padding-inline: 4px;
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 540px) {
+  .topbar {
+    display: grid;
+    height: auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 8px;
+  }
+
+  .topbar-left {
+    display: contents;
+  }
+
+  .nav-collapse-toggle {
+    grid-area: 1 / 1;
+  }
+
+  .topbar-right {
+    grid-area: 1 / 2;
+  }
+
+  .project-selector {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .project-dropdown {
+    width: 100%;
+  }
+
   .topbar-center {
+    grid-row: 3;
+    grid-column: 1 / -1;
+  }
+
+  .connection-status {
     display: none;
   }
 }

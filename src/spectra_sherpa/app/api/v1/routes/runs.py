@@ -11,7 +11,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import JSON, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,8 +19,9 @@ from sqlalchemy.orm import load_only
 
 from spectra_sherpa.app.api.deps import demo_guard, enforce_demo_execution_quota, get_current_user, get_session
 from spectra_sherpa.app.contracts.demo_capabilities import MODEL_USE
+from spectra_sherpa.app.contracts.pack_access import authorize_project_packs
 from spectra_sherpa.app.contracts.project_access import uses_managed_project_access
-from spectra_sherpa.app.contracts.scientific_access import require_scientific_access
+from spectra_sherpa.app.contracts.scientific_access import ScientificAccessDenied, require_scientific_access
 from spectra_sherpa.app.models.background_job import BackgroundJob
 from spectra_sherpa.app.models.dataset_view import DatasetView
 from spectra_sherpa.app.models.execution_run import ExecutionRun
@@ -34,17 +35,28 @@ from spectra_sherpa.app.schemas.execution_runs import (
     ComparisonResponse,
     ExecutionRunOut,
     RunKind,
-    RunListItem,
     RunPage,
 )
 from spectra_sherpa.app.schemas.run_evidence import OutputEvidence, RunEvidence
 from spectra_sherpa.app.schemas.scientific_comparison import CompareEvidenceRequest, EvidenceComparisonResponse
+from spectra_sherpa.app.services.dag.pack_execution_access import PackExecutionDenied, combine_pack_requirements
 from spectra_sherpa.app.services.dataset_views import materialize_selection_receipt, receipt_sha256
 from spectra_sherpa.app.services.deployment_binding import resolve_deployment_binding
+from spectra_sherpa.app.services.execution_snapshot import RunStartChannel, http_run_start_channel
 from spectra_sherpa.app.services.job_manager import job_manager
 from spectra_sherpa.app.services.model_application import apply_model_to_dataset, load_project_dataset
 from spectra_sherpa.app.services.run_artifact_roles import attempted_artifact_fields
+from spectra_sherpa.app.services.run_lineage import held_out_evaluation_ids, project_run_lineage
 from spectra_sherpa.app.services.run_metrics import comparison_response
+from spectra_sherpa.app.services.run_navigation import (
+    navigation_columns as _navigation_columns,
+)
+from spectra_sherpa.app.services.run_navigation import (
+    run_navigation as _run_navigation,
+)
+from spectra_sherpa.app.services.run_navigation import (
+    workflow_name_query as _workflow_name_query,
+)
 from spectra_sherpa.app.services.run_params import build_effective_params_snapshot
 
 logger = logging.getLogger(__name__)
@@ -120,6 +132,7 @@ async def _prepare_verification_pair(payload, pair, session, user_id, *, refusal
     from sqlalchemy.orm import selectinload
 
     from spectra_sherpa.app.contracts.demo_policy import require_trial_dataset_access
+    from spectra_sherpa.app.contracts.saved_workflow_access import require_saved_workflow_operation
     from spectra_sherpa.app.lib.workflow_purpose import MANAGED_CANDIDATE_AUTHORITY
     from spectra_sherpa.app.services.batch_verification import (
         bind_workflow_definition,
@@ -146,6 +159,8 @@ async def _prepare_verification_pair(payload, pair, session, user_id, *, refusal
     await require_scientific_access(session, user_id, payload.project_id, "execute", resource_owner_id=workflow.user_id)
     if workflow.purpose == MANAGED_CANDIDATE_AUTHORITY:
         raise ValueError("Managed optimization candidates must run through their campaign.")
+    if payload.mode == "run_workflow":
+        await require_saved_workflow_operation(session, user_id, workflow, "run")
     request = ArtifactBatchRunRequest(
         artifact_uids=[pair.artifact_uid or "unused"],
         dataset=pair.dataset,
@@ -332,6 +347,7 @@ async def execute_verification_batch(
     _dg: None = Depends(demo_guard(MODEL_USE)),
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ):
     """Admit the whole selection first, then persist each pair independently."""
     from uuid import uuid4
@@ -441,6 +457,7 @@ async def execute_verification_batch(
                     verification_metadata=metadata,
                     verification_check=verify_application,
                     reservation_id=reservation_ids[index],
+                    started_via=http_run_start_channel(run_channel),
                 )
                 results.append({"index": index, "run_id": result.run.id, "status": result.status})
             else:
@@ -457,6 +474,7 @@ async def execute_verification_batch(
                         verify_current=verify_current,
                         reservation_id=reservation_ids[index],
                     ),
+                    started_via=http_run_start_channel(run_channel),
                 )
                 results.append({"index": index, "run_id": result.run_id, "status": result.status})
         return {"batch_id": batch_id, "results": results}
@@ -506,8 +524,10 @@ async def _start_file_batch(
     current_user: User,
     *,
     input_metadata: dict[str, Any] | None = None,
+    started_via: RunStartChannel = "api",
 ) -> BatchPredictResponse:
     from spectra_sherpa.app.services.batch_predict import run_batch_prediction
+    from spectra_sherpa.app.services.deployment_evidence import retain_file_application_snapshot
 
     enforce_demo_execution_quota(current_user.id)
     workflow = binding.workflow
@@ -541,7 +561,9 @@ async def _start_file_batch(
         labels=[],
     )
     session.add(run)
-    await session.flush()
+    await retain_file_application_snapshot(
+        session, run, workflow, files, started_via=started_via, model_digest=binding.artifact.integrity_hash
+    )
     job = BackgroundJob(
         user_id=current_user.id,
         job_type="batch_predict",
@@ -585,6 +607,7 @@ async def batch_run_folder(
     payload: BatchPredictRequest,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ) -> BatchPredictResponse:
     """Apply one saved model to files in an authorized server folder."""
     from spectra_sherpa.app.services.batch_predict import discover_files, validate_user_folder_path
@@ -613,7 +636,9 @@ async def batch_run_folder(
             status_code=422,
             detail=f"No files found matching '{payload.file_pattern}' in {payload.folder_path}",
         )
-    return await _start_file_batch(payload, binding, files, session, current_user)
+    return await _start_file_batch(
+        payload, binding, files, session, current_user, started_via=http_run_start_channel(run_channel)
+    )
 
 
 @router.post("/batch/files/{artifact_uid}", response_model=BatchPredictResponse, status_code=201)
@@ -650,6 +675,7 @@ async def batch_run_uploaded_files(
         session,
         current_user,
         input_metadata=receipts,
+        started_via=http_run_start_channel(request.headers.get("X-Spectra-Run-Channel")),
     )
 
 
@@ -660,38 +686,12 @@ def _run_belongs_to_project_clause(user_id: int, project_id: int):
     )
 
 
-def _workflow_name_query():
-    # Never expose a workflow name across ownership or project boundaries.
-    return (
-        select(Workflow.name)
-        .where(
-            Workflow.id == ExecutionRun.workflow_id,
-            Workflow.user_id == ExecutionRun.user_id,
-            Workflow.project_id.is_not_distinct_from(ExecutionRun.project_id),
-        )
-        .scalar_subquery()
-    )
-
-
-def _run_navigation(run: ExecutionRun, workflow_name: str | None) -> RunListItem:
-    item = RunListItem.model_validate(run)
-    item.workflow_name = workflow_name
-    item.display_name = run.name
-    return item
-
-
-def _navigation_columns():
-    return [
-        getattr(ExecutionRun, name)
-        for name in RunListItem.model_fields
-        if name not in {"display_name", "workflow_name"}
-    ] + [ExecutionRun.source_type]
-
-
 @router.get("", response_model=RunPage)
 async def list_project_runs(
     project_id: int = Query(..., description="Project whose runs should be listed"),
-    kind: RunKind | None = Query(None, description="Optional run_kind filter"),
+    kind: RunKind | Literal["development", "held_out_evaluation"] | None = Query(
+        None, description="Optional execution kind or scientific run role filter"
+    ),
     artifact_uid: str | None = Query(None, description="Optional applied artifact filter"),
     sort_by: Annotated[Literal["name", "status", "run_kind", "executed_at"], Query()] = "executed_at",
     sort_order: Annotated[Literal["asc", "desc"], Query()] = "desc",
@@ -699,10 +699,17 @@ async def list_project_runs(
     current_user: User = Depends(get_current_user),
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    include_development_leaders: bool = False,
 ) -> RunPage:
     """Page navigation metadata without loading matrices, graphs or diagnostics."""
     query = select(ExecutionRun).where(*_run_belongs_to_project_clause(current_user.id, project_id))
-    if kind:
+    if kind in ("development", "held_out_evaluation"):
+        held_out = held_out_evaluation_ids(current_user.id, project_id)
+        if kind == "development":
+            query = query.where(ExecutionRun.run_kind == "training", ExecutionRun.id.not_in(held_out))
+        else:
+            query = query.where(ExecutionRun.id.in_(held_out))
+    elif kind:
         query = query.where(ExecutionRun.run_kind == kind)
     if artifact_uid:
         json_items = func.json_each if session.get_bind().dialect.name == "sqlite" else func.json_array_elements_text
@@ -739,8 +746,35 @@ async def list_project_runs(
         .limit(limit)
         .offset(offset)
     )
+    rows = result.all()
+    leaders = []
+    if include_development_leaders and rows and kind in (None, "training", "development"):
+        from spectra_sherpa.app.services.development_leaders import MAX_DEVELOPMENT_RUNS, development_leaders
+
+        candidates = list(
+            (
+                await session.scalars(
+                    select(ExecutionRun)
+                    .where(
+                        *_run_belongs_to_project_clause(current_user.id, project_id),
+                        ExecutionRun.run_kind == "training",
+                        ExecutionRun.status == "completed",
+                    )
+                    .order_by(ExecutionRun.id.desc())
+                    .limit(MAX_DEVELOPMENT_RUNS + 1)
+                )
+            ).all()
+        )
+        if 2 <= len(candidates) <= MAX_DEVELOPMENT_RUNS:
+            phases = await project_run_lineage(session, current_user.id, project_id, candidates)
+            development = [
+                run for run in candidates if not (phases.get(run.id) and phases[run.id].is_held_out_evaluation)
+            ]
+            leaders = await to_thread(development_leaders, development)
     return RunPage(
-        runs=[_run_navigation(run, workflow_name) for run, workflow_name in result.all()],
+        development_leaders=leaders,
+        runs=[_run_navigation(run, workflow_name) for run, workflow_name in rows],
+        lineage=await project_run_lineage(session, current_user.id, project_id, [run for run, _ in rows]),
         total=total or 0,
         limit=limit,
         offset=offset,
@@ -972,7 +1006,14 @@ async def inspect_run_evidence(
     )
     await session.refresh(run, attribute_names=["source_metadata"])
     source = run.source_metadata or {}
+    from spectra_sherpa.app.schemas.prediction_context import retained_prediction_context
+
+    prediction_context = retained_prediction_context(source)
+    lineage = (await project_run_lineage(session, current_user.id, project_id, [run])).get(run.id)
     response = {
+        "lineage": lineage.model_dump(mode="json") if lineage is not None else None,
+        "prediction_context": prediction_context,
+        "held_out_history": source.get("held_out_history"),
         "run": _run_navigation(run, workflow_name).model_dump(mode="json"),
         "evidence": evidence.model_dump(),
         "evidence_gaps": [item.model_dump() for item in evidence.gaps()],
@@ -1019,6 +1060,7 @@ async def get_retained_run_output(
     node_id: str,
     port: str,
     project_id: int = Query(...),
+    projection: Literal["application_identity"] | None = None,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
@@ -1042,6 +1084,19 @@ async def get_retained_run_output(
         ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail="Retained output failed integrity validation.") from exc
+    if projection == "application_identity":
+        if (node_id, port) != ("__application__", "input") or item.state != "exact" or not isinstance(value, dict):
+            raise HTTPException(410, "Exact application input is required for row identities.")
+        axis = value.get("y_axis") or value.get("sample_axis") or {}
+        sample_table = axis.get("sample_table") or {}
+        return {
+            "evidence": item.model_dump(),
+            "application_identity": {
+                "n_samples": value.get("n_samples"),
+                "specimen_ids": sample_table.get("specimen_id"),
+                "sample_ids": sample_table.get("sample_id"),
+            },
+        }
     response = {"evidence": item.model_dump(), "value": value}
     if node_id == "__workflow__" and port == "definition" and isinstance(value, dict):
         from spectra_sherpa.core.node_identity import canonicalize_serialized_workflow
@@ -1196,8 +1251,11 @@ async def batch_run_artifacts(
     _dg: None = Depends(demo_guard(MODEL_USE)),
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ) -> ArtifactBatchRunResponse:
-    return await execute_artifact_batch(payload, response, session, current_user)
+    return await execute_artifact_batch(
+        payload, response, session, current_user, started_via=http_run_start_channel(run_channel)
+    )
 
 
 async def execute_artifact_batch(
@@ -1209,6 +1267,7 @@ async def execute_artifact_batch(
     verification_metadata: dict[str, Any] | None = None,
     verification_check=None,
     reservation_id: int | None = None,
+    started_via: RunStartChannel = "api",
 ) -> ArtifactBatchRunResponse:
     """Apply saved artifacts to a durable My Dataset and persist every attempted batch.
 
@@ -1266,6 +1325,8 @@ async def execute_artifact_batch(
         applied_results: list[dict[str, Any]] = []
         item_results: list[ArtifactBatchRunItemResult] = []
         executions: dict[str, dict[str, Any]] = {}
+        authorizer = await authorize_project_packs(session, current_user.id, loaded.project_id, ())
+        pack_access = {"pack_authorizer": authorizer} if authorizer is not None else {}
         for artifact in artifacts:
             # Authorization failures are request failures, never partial science.
             await require_scientific_access(session, current_user.id, loaded.project_id, "execute")
@@ -1278,6 +1339,7 @@ async def execute_artifact_batch(
                     scope=payload.scope,
                     execution_evidence=capture,
                     acknowledge_legacy_input_uncertainty=payload.acknowledge_legacy_input_uncertainty,
+                    **pack_access,
                 )
                 require_bounded_presentation([*applied_results, applied], surface="Batch application")
                 applied_results.append(applied)
@@ -1289,6 +1351,8 @@ async def execute_artifact_batch(
                         n_samples=applied.get("n_samples"),
                     )
                 )
+            except PackExecutionDenied as exc:
+                raise ScientificAccessDenied(403, str(exc)) from exc
             except HTTPException:
                 raise
             except Exception as exc:
@@ -1349,6 +1413,10 @@ async def execute_artifact_batch(
 
     if verification_check is not None:
         await verification_check(loaded, current_artifacts)
+    required = combine_pack_requirements(
+        *(capture.get("pack_replay_requirements", ()) for capture in executions.values())
+    )
+    await authorize_project_packs(session, current_user.id, loaded.project_id, required)
     successful_uids = [result["artifact_uid"] for result in applied_results]
     failed_items = [item for item in item_results if item.status == "failed"]
     outcome: Literal["failed", "partial", "completed"] = (
@@ -1466,9 +1534,28 @@ async def execute_artifact_batch(
         setattr(run, key, value)
     run.run_kind = "batch_inference"
     session.add(run)
-    await session.flush()
 
     from spectra_sherpa.app.services.audit import audit_emitter
+    from spectra_sherpa.app.services.execution_snapshot import retain_application_snapshot
+
+    await retain_application_snapshot(
+        session,
+        run,
+        operation="project_dataset_application",
+        definition={"scope": payload.scope, "legacy_input_acknowledged": payload.acknowledge_legacy_input_uncertainty},
+        inputs={
+            "models": model_identity,
+            "dataset": {
+                "experiment_id": loaded.experiment_id,
+                "source_manifest": loaded.source_manifest_sha256,
+                "scientific_digest": getattr(loaded.dataset, "scientific_digest", None),
+                "asset": loaded.asset_id,
+                "selection": view.selection_sha256 if view is not None else None,
+            },
+        },
+        started_via=started_via,
+        uncaptured_inputs=("model_artifact",),
+    )
 
     batch_actions = {
         "completed": "workflow.run.batch_completed",

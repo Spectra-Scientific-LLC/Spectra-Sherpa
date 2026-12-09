@@ -6,12 +6,15 @@ Unknown upstream transformations are explicitly not checked, never simulated.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from spectra_sherpa.app.lib.workflow_population import source_population_outputs
 from spectra_sherpa.app.services.dag.io_contracts import resolve_target_names
+from spectra_sherpa.app.services.dag.nodes.data.sample_preparation import filter_samples_dataset
 from spectra_sherpa.app.services.dag.nodes.data.split_planner import (
     bind_split_groups,
     materialize_split_outputs,
@@ -113,19 +116,61 @@ def starter_classification_population_refusal(
     return None
 
 
+async def _plan_starter_split(source: Any, node: dict[str, Any], *, has_pls: bool):
+    """Plan the scored population using the same inclusions and groups as execution."""
+    p = TrainTestSplitNode.metadata.canonicalize_parameters(node.get("parameters", {}))
+    ds, matrix, labels, context, source_indices = prepare_split_source(source, None)
+    prediction_holdout = p["validation_goal"] == "source_assignment" and any(
+        str(group).casefold() == "prediction" for group in p["held_out_groups"]
+    )
+    if prediction_holdout and (labels is None or context is None):
+        raise ValueError("The source prediction partition needs reference values for held-out evaluation")
+    if context is None or context.target_type not in ({"categorical", "continuous"} if has_pls else {"categorical"}):
+        return None
+    groups = bind_split_groups(
+        ds,
+        use_source_assignment=p["split_method"] == "group_holdout",
+        require_source_assignment=p["validation_goal"] == "source_assignment",
+    )
+    require_independent_classification_groups(
+        ds, groups, context, split_method=p["split_method"], validation_goal=p["validation_goal"]
+    )
+    if prediction_holdout and labels is not None:
+        references = labels[np.isin(groups, p["held_out_groups"])]
+        complete = not np.any(pd.isna(references))
+        if context.target_type == "continuous":
+            complete = complete and np.isfinite(np.asarray(references, dtype=float)).all()
+        if not complete:
+            raise ValueError("The source prediction partition needs reference values for every held-out row")
+    plan = await asyncio.to_thread(
+        plan_train_test_split,
+        matrix,
+        labels,
+        method=p["split_method"],
+        test_size=p["test_size"],
+        random_seed=p["random_seed"],
+        distance_metric=p["distance_metric"],
+        n_components=p["n_components"],
+        groups=groups,
+        held_out_groups=p["held_out_groups"],
+    )
+    if p["validation_goal"] == "known_specimen_cross_block":
+        require_known_specimen_cross_block_plan(ds, plan, labels, context)
+    return ds, matrix, labels, context, source_indices, groups, plan
+
+
 async def preview_starter_validation(
-    nodes: list[dict[str, Any]], edges: list[dict[str, Any]], sources: dict[str, Any]
+    nodes: list[dict[str, Any]],
+    edges: list[dict[str, Any]],
+    sources: dict[str, Any],
+    *,
+    bounded_preview: bool = False,
 ) -> dict[str, Any]:
     """Check source-bound supervised populations before starter persistence."""
     by_id = {str(node["node_id"]): node for node in nodes}
     classifiers = [node for node in nodes if str(node["node_type"]).startswith("classification.")]
-    automatic_pls = [
-        node
-        for node in nodes
-        if node["node_type"] == "model.fitted_pls"
-        and node.get("parameters", {}).get("component_fit_mode") == "one_standard_error"
-    ]
-    if not classifiers and not automatic_pls:
+    pls_models = [node for node in nodes if node["node_type"] == "model.fitted_pls"]
+    if not classifiers and not pls_models:
         return {"status": "not_checked", "reason": "No supervised population preflight requested."}
     missing = object()
     resolved: dict[str, Any] = {}
@@ -154,8 +199,13 @@ async def preview_starter_validation(
         source = await source_for(str(edge["from_node_id"]), visiting | {node_id})
         if source is missing:
             return missing
-        filtered = await FilterSamplesNode(node_id, node.get("parameters", {})).execute(X=source)
-        resolved[node_id] = filtered["default"]
+        parameters = node.get("parameters", {})
+        if bounded_preview:
+            params: dict[str, Any] = FilterSamplesNode.metadata.canonicalize_managed_parameters(parameters)
+            resolved[node_id] = filter_samples_dataset(source, node_id=node_id, **params)
+        else:
+            filtered = await FilterSamplesNode(node_id, parameters).execute(X=source)
+            resolved[node_id] = filtered["default"]
         return resolved[node_id]
 
     previews = []
@@ -182,29 +232,10 @@ async def preview_starter_validation(
             source = await source_for(str(predictor["from_node_id"]))
             if source is missing:
                 continue
-            p = TrainTestSplitNode.metadata.canonicalize_parameters(node.get("parameters", {}))
-            ds, matrix, labels, context, source_indices = prepare_split_source(source, None)
-            if context is None or context.target_type not in (
-                {"categorical", "continuous"} if automatic_pls else {"categorical"}
-            ):
+            prepared = await _plan_starter_split(source, node, has_pls=bool(pls_models))
+            if prepared is None:
                 continue
-            groups = bind_split_groups(ds, use_source_assignment=p["split_method"] == "group_holdout")
-            require_independent_classification_groups(
-                ds, groups, context, split_method=p["split_method"], validation_goal=p["validation_goal"]
-            )
-            plan = plan_train_test_split(
-                matrix,
-                labels,
-                method=p["split_method"],
-                test_size=p["test_size"],
-                random_seed=p["random_seed"],
-                distance_metric=p["distance_metric"],
-                n_components=p["n_components"],
-                groups=groups,
-                held_out_groups=p["held_out_groups"],
-            )
-            if p["validation_goal"] == "known_specimen_cross_block":
-                require_known_specimen_cross_block_plan(ds, plan, labels, context)
+            ds, matrix, labels, context, source_indices, groups, plan = prepared
         except ValueError as exc:
             # These are pure scientific planners; no file access or storage errors.
             return {"status": "refused", "reason": f"Cannot form this training/test partition: {exc}"}
@@ -214,17 +245,25 @@ async def preview_starter_validation(
             "training_count": int(plan.train_indices.size),
             "held_out_count": int(plan.test_indices.size),
         }
-        direct_automatic = [
+        direct_pls = [
             by_id[str(edge["to_node_id"])]
             for edge in edges
             if edge["from_node_id"] == node_id
             and edge.get("from_output") == "X_train"
-            and by_id.get(str(edge["to_node_id"])) in automatic_pls
+            and by_id.get(str(edge["to_node_id"])) in pls_models
         ]
-        for model in direct_automatic:
+        for model in direct_pls:
             from spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node import FittedPLSV2Node
 
             parameters = FittedPLSV2Node.metadata.canonicalize_parameters(model.get("parameters", {}))
+            if parameters["component_fit_mode"] == "manual":
+                if parameters["n_components"] > min(plan.train_indices.size - 1, matrix.shape[1]):
+                    return {
+                        "status": "refused",
+                        "reason": "Fixed PLS latent-variable count exceeds the training dimensions.",
+                    }
+                item["component_cv"] = {"status": "not_requested"}
+                continue
             if labels is None or (labels.ndim > 1 and labels.shape[1] != 1):
                 return {"status": "refused", "reason": "Automatic PLS selection requires one continuous response."}
             try:

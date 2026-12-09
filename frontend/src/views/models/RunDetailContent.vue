@@ -1,32 +1,21 @@
 <template>
   <section class="run-detail">
-    <header class="run-detail__heading">
-      <div v-if="detail" class="run-detail__identity">
-        <input
-          v-model="runNameDraft"
-          class="run-detail__name"
-          aria-label="Run name"
-          maxlength="255"
-          :disabled="runNameSaving"
-          @blur="saveRunName"
-          @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-        />
-        <Tag :value="detail.run.status" />
-        <span :title="detail.run.executed_at">{{ detail.run.run_kind }} · {{ formatTimestamp(detail.run.executed_at) }}</span>
+    <Teleport v-if="!actionsInMenu" :to="actionsTarget || 'body'" :disabled="!actionsTarget">
+      <div class="run-detail__actions" role="group" aria-label="Run actions">
+        <template v-for="action in headerActions" :key="action.label">
+          <select v-if="action.items?.length" v-model="producedArtifactUid" class="p-inputtext p-inputtext-sm" aria-label="Fitted model to open">
+            <option value="">Choose a fitted model</option><option v-for="item in action.items" :key="item.label" :value="item.label">{{ item.label }}</option>
+          </select>
+          <Button :label="action.label" :icon="action.icon" :title="action.title" :aria-label="action.ariaLabel || action.label" class="p-button-text p-button-sm" :disabled="action.disabled" @click="action.command?.()" />
+        </template>
+        <Teleport :to="primaryActionsTarget || 'body'" :disabled="!primaryActionsTarget">
+          <ContextualActions :show-error="false" :context="runActionContext" />
+        </Teleport>
       </div>
-      <p v-if="runNameError" role="alert">{{ runNameError }}</p>
-    </header>
-    <Teleport :to="actionsTarget || 'body'" :disabled="!actionsTarget">
-    <div class="run-detail__actions" role="group" aria-label="Run actions">
-      <template v-for="action in headerActions" :key="action.label">
-        <select v-if="action.items?.length" v-model="producedArtifactUid" class="p-inputtext p-inputtext-sm" aria-label="Fitted model to open">
-          <option value="">Choose a fitted model</option><option v-for="item in action.items" :key="item.label" :value="item.label">{{ item.label }}</option>
-        </select>
-        <Button :label="action.label" :icon="action.icon" :title="action.title" :aria-label="action.ariaLabel || action.label" class="p-button-text p-button-sm" :disabled="action.disabled" @click="action.command?.()" />
-      </template>
-      <ContextualActions :show-error="false" :context="!loading && !error && detail && detail.run.project_id === project.currentProjectId && project.currentProjectId != null
-        ? { surface: 'run', projectId: project.currentProjectId, runId: detail.run.id } : null" />
-    </div>
+    </Teleport>
+    <!-- In the Runs page these actions live in its Actions menu; only the contributed primary stays a button. -->
+    <Teleport v-else :to="primaryActionsTarget || 'body'" :disabled="!primaryActionsTarget">
+      <ContextualActions :show-error="false" :context="runActionContext" />
     </Teleport>
     <p v-if="contextualError" role="alert">{{ contextualError }}</p>
     <WorkspaceState v-if="error" kind="error" variant="page" :message="error">
@@ -44,13 +33,30 @@
       <p v-for="warning in baselineWarnings" :key="warning" role="status" class="evidence-gaps">
         <strong>Baseline warning:</strong> {{ warning }}
       </p>
-      <ModelSummaryCard :summary="modelSummary" compact display="context"
+      <p v-if="heldOutReuse" role="status" class="evidence-gaps">
+        <strong>Held-out reuse:</strong> {{ heldOutReuse }}
+      </p>
+      <div v-if="detail.prediction_context" role="note" aria-label="Prediction scope">
+        <p v-for="line in predictionScopeLines(detail.prediction_context)" :key="line">{{ line }}</p>
+      </div>
+      <ModelSummaryCard
+:summary="modelSummary" compact display="context" :titled="!actionsInMenu"
+        :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
+        :development-run="runRole === 'Development'"
         :can-edit-selection="Boolean(detail.run.workflow_id && detail.run.project_id)" @edit-selection="openWorkflow" />
-      <RetainedPopulationSummary ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.run.id"
+      <RetainedPopulationSummary
+ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.run.id"
         :labels="nodeLabels" @inspect="inspectPopulationSource" @download="downloadPopulationMap" />
+      <section v-if="populationInspection" class="population-inspection" aria-label="Excluded observations">
+        <button type="button" @click="populationRequests.invalidate()">Close exclusions</button>
+        <p v-if="populationInspection.loading" role="status">Loading saved exclusions…</p>
+        <p v-else-if="populationInspection.error" role="alert">{{ populationInspection.error }}</p>
+        <RetainedPopulationMap v-else :key="populationInspection.nodeId" :value="populationInspection.value"
+          :node-id="populationInspection.nodeId" :node-label="nodeLabels[populationInspection.nodeId]" />
+      </section>
       <p v-if="populationDownloadError" role="status">{{ populationDownloadError }}</p>
-      <section class="inspection">
-        <aside aria-label="Saved run nodes">
+      <section class="inspection" :class="{ 'inspection--summary': !inspectingNode }">
+        <aside v-if="inspectingNode" aria-label="Saved run nodes">
           <button v-for="node in nodes" :key="node.id" :aria-current="selectedNode === node.id ? 'true' : undefined" @click="selectNode(node.id)">
             <span>{{ node.label }}</span><small>{{ detail.node_statuses[node.id] || 'Not recorded' }}</small>
           </button>
@@ -58,7 +64,80 @@
         <div class="result">
       <Panel header="Summary" toggleable :collapsed="!expandedSections.includes('Summary')" @update:collapsed="setSectionCollapsed('Summary', $event)">
       <section v-if="expandedSections.includes('Summary')" class="summary">
+        <RetainedRegressionFigures
+          v-if="summaryRegression && route.query.view !== 'provenance'"
+          :value="summaryRegression.value" :role="summaryRegression.role" :statistics="modelSummary?.regression ?? []"
+          :component-curve="summaryCvBaseline"
+          :curve-plots="summaryRegression.role === 'cross_validation' ? summaryCurvePlots : undefined"
+          :calibration-cv="summaryRegression.role === 'held_out_test' && summaryCvBaseline ? retainedPlsCv : undefined">
+          <template #method>
+            <section
+              v-if="summaryMethod.length && modelSummary?.regression.filter(item => item.role === summaryRegression?.role).length === 1"
+              class="method-chain"
+              aria-label="Method chain"
+            >
+              <h3>{{ runRole === 'Held-out evaluation' ? 'What was frozen' : 'Method' }}</h3>
+              <ol><li v-for="(step, index) in summaryMethod" :key="index">{{ step }}</li></ol>
+            </section>
+          </template>
+        </RetainedRegressionFigures>
+        <p v-if="runRole === 'Development' && modelSummary?.componentSelection?.cvStatus === 'available'
+          && !retainedPlsCv && summaryRegression?.role !== 'cross_validation'" role="note">
+          Sample-level cross-validation predictions were not retained for this run.
+        </p>
         <ModelSummaryCard :summary="modelSummary" display="details" :can-edit-selection="Boolean(detail.run.workflow_id && detail.run.project_id)" @edit-selection="openWorkflow" />
+        <template v-if="application">
+          <h2>Application</h2>
+          <dl>
+            <dt>Dataset</dt><dd>{{ application.dataset?.name || 'Not recorded' }}</dd>
+            <dt>Scope</dt><dd>{{ application.scope }}</dd>
+          </dl>
+          <ul>
+            <li v-for="item in application.results || []" :key="item.artifact_uid">
+              {{ item.artifact_uid }}: {{ item.status }}<span v-if="item.error">. {{ item.error }}</span>
+              <span v-if="item.status === 'completed' && !applicationTrust.some(view => view.artifactUid === item.artifact_uid)">. Applicability unavailable: no matching row-level fitted screen was retained.</span>
+            </li>
+          </ul>
+          <section v-for="view in applicationTrust" :key="view.artifactUid" class="application-trust" :aria-label="`Prediction trust for ${view.artifactUid}`">
+            <h3>{{ view.modelType.toUpperCase() }} prediction trust · {{ view.artifactUid }}</h3>
+            <ReferenceQualityCard
+              title="Training reference-value quality"
+              :evidence="applicationReference(view.artifactUid, 'training')"
+              :calibration-rows="applicationReferenceFitRows(view.artifactUid)"
+            />
+            <ReferenceQualityCard
+              title="Applied cohort reference-value quality"
+              :evidence="applicationReference(view.artifactUid, 'evaluation')"
+              :unavailable-reason="applicationReference(view.artifactUid, 'evaluation') ? null : 'No measured response declaration is bound to this applied cohort; prediction error cannot be evaluated from this run.'"
+            />
+            <p>Saved workflow version: {{ applicationVersion(view.artifactUid) ?? 'Unavailable' }}</p>
+            <p>{{ view.claimScope }}</p>
+            <RetainedApplicationFigures
+              v-if="detail.prediction_context?.role === 'prediction_only'"
+              :view="view" :heading="predictionTableFor(view.artifactUid)?.heading ?? 'Prediction'"
+              :sample-ids="applicationPlotIds" />
+            <ApplicabilityPlot v-else :view="view" />
+            <p>Method: {{ view.method || 'Unavailable' }} · Fitted reference: {{ view.referenceCount ?? 'Unavailable' }} samples · T² limit: {{ view.t2Limit ?? 'Unavailable' }} · Q limit: {{ view.qLimit ?? 'Unavailable' }}</p>
+            <p v-if="view.rows.length > 200">Showing the first 200 of {{ view.rows.length }} rows. Download the complete table.</p>
+            <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(view)" />
+            <div class="application-trust__scroll">
+              <table>
+                <thead><tr><th>Applied dataset position</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th>Evidence note</th><th>Advisor</th></tr></thead>
+                <tbody>
+                  <tr v-for="row in view.rows.slice(0, 200)" :key="row.sampleIndex">
+                    <td>{{ row.sampleIndex + 1 }}</td><td>{{ formatPrediction(row.prediction) }}</td>
+                    <td>{{ trustLabel(row.status) }}</td><td>{{ row.t2 ?? '—' }}</td><td>{{ row.q ?? '—' }}</td>
+                    <td>{{ row.reason || 'Global screening is not proof of prediction correctness.' }}</td>
+                    <td><Button label="Ask Sherpa" class="p-button-text p-button-sm" :disabled="!applicationAdvisorAvailable" @click="askApplicationAdvisor(view, row.sampleIndex)" /></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </template>
+        <details class="run-provenance" :open="route.query.view === 'provenance' || undefined">
+        <summary>Provenance</summary>
+        <slot name="provenance" />
         <dl>
           <dt>Executed</dt><dd :title="detail.run.executed_at">{{ formatTimestamp(detail.run.executed_at) }}</dd>
           <dt>Recorded run name</dt><dd>{{ detail.run.name }}</dd>
@@ -66,8 +145,8 @@
           <dt v-if="detail.evidence.reason">Evidence note</dt><dd v-if="detail.evidence.reason">{{ detail.evidence.reason }}</dd>
           <dt>Notes</dt><dd>{{ detail.notes || 'None' }}</dd>
         </dl>
-        <details class="audit-details">
-          <summary>Audit details</summary>
+        <details class="audit-details" :open="route.query.view === 'provenance'">
+          <summary>Recorded evidence</summary>
           <dl>
             <dt>Saved workflow revision</dt><dd>{{ detail.integrity_hash || 'Not recorded' }}</dd>
             <dt>Retention</dt><dd>{{ detail.evidence.qualification }}</dd>
@@ -97,50 +176,7 @@
           </template>
           <p v-else>Not recorded for this run. The current server environment is not substituted.</p>
         </section>
-        <template v-if="application">
-          <h2>Application</h2>
-          <dl>
-            <dt>Dataset</dt><dd>{{ application.dataset?.name || 'Not recorded' }}</dd>
-            <dt>Scope</dt><dd>{{ application.scope }}</dd>
-          </dl>
-          <ul>
-            <li v-for="item in application.results || []" :key="item.artifact_uid">
-              {{ item.artifact_uid }}: {{ item.status }}<span v-if="item.error">. {{ item.error }}</span>
-              <span v-if="item.status === 'completed' && !applicationTrust.some(view => view.artifactUid === item.artifact_uid)">. Applicability unavailable: no matching row-level fitted screen was retained.</span>
-            </li>
-          </ul>
-          <section v-for="view in applicationTrust" :key="view.artifactUid" class="application-trust" :aria-label="`Prediction trust for ${view.artifactUid}`">
-            <h3>{{ view.modelType.toUpperCase() }} prediction trust · {{ view.artifactUid }}</h3>
-            <ReferenceQualityCard
-              title="Training reference-value quality"
-              :evidence="applicationReference(view.artifactUid, 'training')"
-              :calibration-rows="applicationReferenceFitRows(view.artifactUid)"
-            />
-            <ReferenceQualityCard
-              title="Applied cohort reference-value quality"
-              :evidence="applicationReference(view.artifactUid, 'evaluation')"
-              :unavailable-reason="applicationReference(view.artifactUid, 'evaluation') ? null : 'No measured response declaration is bound to this applied cohort; prediction error cannot be evaluated from this run.'"
-            />
-            <p>Saved workflow version: {{ applicationVersion(view.artifactUid) ?? 'Unavailable' }}</p>
-            <p>{{ view.claimScope }}</p>
-            <p>Method: {{ view.method || 'Unavailable' }} · Fitted reference: {{ view.referenceCount ?? 'Unavailable' }} samples · T² limit: {{ view.t2Limit ?? 'Unavailable' }} · Q limit: {{ view.qLimit ?? 'Unavailable' }}</p>
-            <p v-if="view.rows.length > 200">Showing the first 200 of {{ view.rows.length }} rows. Download the complete table.</p>
-            <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(view)" />
-            <div class="application-trust__scroll">
-              <table>
-                <thead><tr><th>Applied dataset position</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th>Evidence note</th><th>Advisor</th></tr></thead>
-                <tbody>
-                  <tr v-for="row in view.rows.slice(0, 200)" :key="row.sampleIndex">
-                    <td>{{ row.sampleIndex + 1 }}</td><td>{{ formatPrediction(row.prediction) }}</td>
-                    <td>{{ trustLabel(row.status) }}</td><td>{{ row.t2 ?? '—' }}</td><td>{{ row.q ?? '—' }}</td>
-                    <td>{{ row.reason || 'Global screening is not proof of prediction correctness.' }}</td>
-                    <td><Button label="Ask Sherpa" class="p-button-text p-button-sm" :disabled="!applicationAdvisorAvailable" @click="askApplicationAdvisor(view, row.sampleIndex)" /></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </template>
+        </details>
         <p v-if="definitionError" role="status">{{ definitionError }}</p>
         <p v-if="applicationError" role="status">{{ applicationError }}</p>
         <section v-if="evidenceGaps.length" class="evidence-gaps" aria-label="Incomplete durable evidence">
@@ -172,20 +208,22 @@
             <h2>{{ selectedDefinition?.label || selectedNode }}</h2>
             <p v-if="nodeFailure" role="alert">{{ nodeFailure }}</p>
             <p v-for="message in outputMessages" :key="message" role="status">{{ message }}</p>
-              <RetainedPopulationMap v-if="route.query.output === 'exclusions'"
+              <RetainedPopulationMap
+v-if="route.query.output === 'exclusions'"
                 :key="`${detail.run.id}:${selectedNode}`" :value="values.exclusions" :node-id="selectedNode"
                 :node-label="selectedDefinition?.label || selectedNode" />
               <section v-if="nodeTrust" class="application-trust" aria-label="Retained prediction trust">
                 <h3>Per-file prediction trust</h3>
                 <p>Fitted model: {{ values.model_id }}</p>
                 <p>Applied workflow version: {{ detail.run.workflow_version_id ?? 'Unavailable' }}</p>
+                <ApplicabilityPlot :view="nodeTrust" :sample-ids="trustSampleIds" />
                 <p>{{ nodeTrust.claimScope }} Method: {{ nodeTrust.method || 'Unavailable' }} · Fitted reference: {{ nodeTrust.referenceCount ?? 'Unavailable' }} samples · T² limit: {{ nodeTrust.t2Limit ?? 'Unavailable' }} · Q limit: {{ nodeTrust.qLimit ?? 'Unavailable' }}</p>
                 <p v-if="nodeTrust.rows.length > 200">Showing the first 200 of {{ nodeTrust.rows.length }} rows. Download the complete table.</p>
-                <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(nodeTrust)" />
+                <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(nodeTrust, trustSampleIds)" />
                 <div class="application-trust__scroll"><table>
-                  <thead><tr><th>File dataset position</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th>Advisor</th></tr></thead>
+                  <thead><tr><th>{{ trustSampleIds ? 'Sample ID' : 'File dataset position' }}</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th>Advisor</th></tr></thead>
                   <tbody><tr v-for="row in nodeTrust.rows.slice(0, 200)" :key="row.sampleIndex">
-                    <td>{{ row.sampleIndex + 1 }}</td><td>{{ formatPrediction(row.prediction) }}</td>
+                    <td>{{ trustSampleIds?.[row.sampleIndex] ?? row.sampleIndex + 1 }}</td><td>{{ formatPrediction(row.prediction) }}</td>
                     <td>{{ trustLabel(row.status) }}</td><td>{{ row.t2 ?? '—' }}</td><td>{{ row.q ?? '—' }}</td>
                     <td><Button label="Ask Sherpa" class="p-button-text p-button-sm" :disabled="!applicationAdvisorAvailable" @click="askRunApplicationAdvisor(row.sampleIndex)" /></td>
                   </tr></tbody>
@@ -194,7 +232,8 @@
               <p v-else-if="detail.run.run_kind === 'batch_inference' && selectedDefinition?.node_type === 'model.load_apply'" role="status">
                 Applicability unavailable: no matching, exact fitted row-level screen was retained for this applied model.
               </p>
-              <Dropdown v-if="presentationOptions.length" :model-value="selectedPresentation?.presentation.presentation_id" :options="presentationOptions"
+              <Dropdown
+v-if="presentationOptions.length" :model-value="selectedPresentation?.presentation.presentation_id" :options="presentationOptions"
                 option-label="label" option-value="value" aria-label="Scientific result" @update:model-value="selectPresentation" />
               <p v-if="presentationError" role="status">{{ presentationError }}</p>
               <p v-if="presentationAvailabilityNotice" role="status">{{ presentationAvailabilityNotice }}</p>
@@ -204,13 +243,50 @@
                 :title="`${detail?.run.name || 'run'}-${selectedNode || 'validation'}`"
               />
               <p v-if="ledgerUnavailableReason" role="status">{{ ledgerUnavailableReason }}</p>
-              <SavedValue v-if="!validationRows.length && nodeOutput && selectedPresentation && !selectedPresentation.presentation.modes.includes('plot') && selectedPresentation.presentation.kind !== 'numeric_matrix'" :value="nodeOutput.presentation_value" scientific />
-              <QuickPlotModal v-else-if="nodeOutput && selectedDefinition && (!validationRows.length || selectedPresentation?.presentation.modes.includes('plot'))" :key="selectedNode" embedded :model-value="true"
+              <section v-if="predictionTable" aria-label="Retained predictions">
+                <p v-if="!predictionTable.identityLabel">Specimen IDs were unavailable. Row numbers refer to the saved input.</p>
+                <div class="prediction-table-scroll">
+                  <table class="prediction-table">
+                    <thead><tr>
+                      <th scope="col">Source row</th>
+                      <th v-if="predictionTable.identityLabel" scope="col">{{ predictionTable.identityLabel }}</th>
+                      <th scope="col">{{ predictionTable.heading }}</th>
+                    </tr></thead>
+                    <tbody><tr v-for="row in predictionTable.rows" :key="row.index">
+                      <td>{{ row.index + 1 }}</td>
+                      <td v-if="predictionTable.identityLabel">{{ row.identity }}</td>
+                      <td>{{ typeof row.value === 'number' ? Number(row.value.toPrecision(8)) : 'Unavailable' }}</td>
+                    </tr></tbody>
+                  </table>
+                </div>
+              </section>
+              <section v-else-if="showRetainedValueFallback" aria-label="Retained values">
+                <p>The saved view is unavailable. These values are shown as recorded.</p>
+                <section v-for="(value, port) in values" :key="port">
+                  <h3>{{ port }}</h3>
+                  <SavedValue :value="value" />
+                </section>
+              </section>
+              <SavedValue v-else-if="!validationRows.length && nodeOutput && selectedPresentation && !selectedPresentation.presentation.modes.includes('plot') && selectedPresentation.presentation.kind !== 'numeric_matrix'" :value="nodeOutput.presentation_value" scientific />
+              <QuickPlotModal
+v-else-if="nodeOutput && selectedDefinition && (!validationRows.length || selectedPresentation?.presentation.modes.includes('plot'))" :key="selectedNode" embedded :model-value="true"
                 :table-only="!!selectedPresentation && !selectedPresentation.presentation.modes.includes('plot')"
                 :node-output="nodeOutput" :node-type="selectedDefinition.node_type" :node-label="selectedDefinition.label || selectedNode"
                 :node-input="nodeInput" :node-inputs="nodeInputs" />
               <p v-else-if="!selectedDefinition">No saved node definition is available for scientific plotting. Retained values are shown below.</p>
               <p v-else-if="!rawNodeOutput">No scientific output was retained for this node.</p>
+              <section v-if="samplePredictions" :aria-label="`${samplePredictions.title} by sample`">
+                <h3>{{ samplePredictions.title }}</h3>
+                <Button label="Download CSV" class="p-button-text p-button-sm" @click="downloadSamplePredictions" />
+                <div class="prediction-table-scroll">
+                  <table class="prediction-table">
+                    <thead><tr><th scope="col">Sample</th><th v-for="(column, i) in samplePredictions.columns" :key="i" scope="col">{{ column }}</th></tr></thead>
+                    <tbody><tr v-for="(row, i) in samplePredictions.rows" :key="i">
+                      <th scope="row">{{ row.sample }}</th><td v-for="(cell, j) in row.cells" :key="j">{{ formatAppliedCell(cell, samplePredictions.decimals[j]) }}</td>
+                    </tr></tbody>
+                  </table>
+                </div>
+              </section>
               <details v-if="Object.keys(values).length" class="audit-details">
                 <summary>Raw saved outputs (for audit)</summary>
                 <details v-for="(value, port) in values" :key="port" @toggle="rawOpen[port] = ($event.target as HTMLDetailsElement).open"><summary>{{ port }}</summary><pre v-if="rawOpen[port]">{{ JSON.stringify(value, null, 2) }}</pre></details>
@@ -239,6 +315,21 @@
         </div>
       </section>
       </template>
+      <details class="run-name-editor">
+        <summary>Rename run</summary>
+        <label class="sr-only" for="retained-run-name">Run name</label>
+        <input
+          id="retained-run-name"
+          v-model="runNameDraft"
+          class="run-detail__name"
+          aria-label="Run name"
+          maxlength="255"
+          :disabled="runNameSaving"
+          @blur="saveRunName"
+          @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+        />
+        <p v-if="runNameError" role="alert">{{ runNameError }}</p>
+      </details>
     </template>
   </section>
 </template>
@@ -267,21 +358,29 @@ import { useAdvisorStore } from '@/stores/advisor';
 import { useAppConfig } from '@/composables/useAppConfig';
 import { requestAdvisorPrompt } from '@/lib/advisorPromptActions';
 import { buildNodeOutput } from '@/utils/nodeOutput';
-import { availableScientificPresentations, resolveScientificPresentation, projectScientificPresentation, presentationResolutionError } from '@/utils/scientificPresentation';
+import { availableScientificPresentations, resolveScientificPresentation, projectScientificPresentation, presentationResolutionError, scientificPlotOptions } from '@/utils/scientificPresentation';
 import QuickPlotModal from '@/views/workflow-builder/modals/QuickPlotModal.vue';
 import SavedValue from './SavedValue.vue';
+import { appliedResultTable, type AppliedCell, type AppliedResultTable } from '@/utils/appliedResultTable';
+import { columnDecimals, formatMeasurement } from '@/utils/scientificDisplay';
 import { downloadCsv, downloadJson } from '@/utils/download';
 import { applicationTrustView, retainedNodeTrustView, type ApplicationTrustView } from '@/utils/applicationTrust';
 import ContextualActions from '@/components/ContextualActions.vue';
 import { useContextualActions } from '@/composables/useContextualActions';
 import ValidationLedger from '@/components/ValidationLedger.vue';
+import ApplicabilityPlot from '@/components/ApplicabilityPlot.vue';
+import RetainedApplicationFigures from '@/components/RetainedApplicationFigures.vue';
+import RetainedRegressionFigures from '@/components/RetainedRegressionFigures.vue';
+import { buildPlsComponentCurvePlot } from '@/utils/scientificPlots';
 import ModelSummaryCard from '@/components/ModelSummaryCard.vue';
-import { buildModelSummary, primaryModelNode, summarySources, type ModelSummary, type PresentationContracts } from '@/utils/modelSummary';
+import { buildModelSummary, primaryModelNode, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
 import { extractValidationLedgerRows, validationLedgerUnavailableReason, type ValidationLedgerRow } from '@/utils/validationLedger';
 import { evidenceScopeLabel, visibleEvidenceGapLabel, type EvidenceGap } from '@/utils/runEvidence';
 import { formatTimestamp } from '@/utils/format';
 import { useScopedRequest, type ScopedRequestTicket } from '@/composables/useScopedRequest';
 import { registerProjectScopeReset } from '@/stores/projectScopeRegistry';
+import { predictionScopeLines, type PredictionContext } from '@/utils/predictionScope';
+import { heldOutHistoryWarning } from '@/utils/heldOutHistory';
 
 interface Evidence {
   state: string;
@@ -300,6 +399,8 @@ interface Definition {
 }
 interface Detail {
   population_summary?: unknown;
+  prediction_context?: PredictionContext | null;
+  held_out_history?: Record<string, unknown> | null;
   batch?: { batch_id: string; batch_index: number; batch_size: number; execution_mode: string;
     scope_label: string; dataset?: { name: string }; dataset_view?: { name: string }; n_included_samples: number } | null;
   environment_snapshot?: Record<string, unknown> | null;
@@ -339,7 +440,12 @@ const applicationAdvisorAvailable = computed(() => appMode.value !== 'local' &&
   appConfig.value?.advisorContextPolicy !== 'receipt' &&
   (isFeatureEnabled('sherpaAdvisor') || appConfig.value?.siteProfile === 'pro'));
 const emit = defineEmits<{ (event: 'renamed'): void }>();
-defineProps<{ actionsTarget?: HTMLElement | null }>();
+const props = defineProps<{ actionsTarget?: HTMLElement | null; primaryActionsTarget?: HTMLElement | null;
+  /** The host lists this run's actions in its own Actions menu. */
+  actionsInMenu?: boolean }>();
+const runActionContext = computed(() => !loading.value && !error.value && detail.value
+  && detail.value.run.project_id === project.currentProjectId && project.currentProjectId != null
+  ? { surface: 'run' as const, projectId: project.currentProjectId, runId: detail.value.run.id } : null);
 const detail = ref<Detail | null>(null);
 const retainedSummaryAnchor = ref<InstanceType<typeof RetainedPopulationSummary> | null>(null);
 const producedArtifactUid = ref('');
@@ -371,8 +477,9 @@ const headerMenuActions = computed(() => [...headerActions.value.map(action => {
   // Opening a submenu is navigation between choices, not an artifact choice.
   const { command: _command, ...submenu } = action;
   return { ...submenu, disabled: !detail.value?.run.project_id };
-}), ...contextualActions.value.map(action => ({
+}), ...(props.primaryActionsTarget ? [] : contextualActions.value).map(action => ({
   label: action.label, icon: action.icon, disabled: contextualRunning.value !== null,
+  loading: contextualRunning.value === action.key,
   command: () => { void executeContextualAction(action.key); },
 }))]);
 const runNameDraft = ref('');
@@ -387,11 +494,94 @@ const values = shallowRef<Record<string, any>>({});
 const diagnostics = shallowRef<any>(null);
 const nodeFailure = computed(() => typeof diagnostics.value?.error === 'string' ? diagnostics.value.error : null);
 const baselineWarnings = ref<string[]>([]);
+const heldOutReuse = computed(() => heldOutHistoryWarning(detail.value?.held_out_history));
 const descriptors = shallowRef<any>(null);
 const presentations = shallowRef<any>(null);
 const nodeInputs = shallowRef<Record<string, any>>({});
 const application = shallowRef<any>(null);
 const applicationOutputs = shallowRef<unknown[]>([]);
+const applicationIdentity = shallowRef<{
+  n_samples?: number; specimen_ids?: unknown[]; sample_ids?: unknown[];
+} | null>(null);
+const predictionTable = computed(() => {
+  if (detail.value?.prediction_context?.role !== 'prediction_only' ||
+      selectedDefinition.value?.node_type !== 'model.load_apply' ||
+      (selectedPresentation.value && selectedPresentation.value.sourcePort !== 'result')) return null;
+  return predictionTableFor(values.value.model_id);
+});
+function predictionTableFor(uid: string) {
+  const output = applicationOutputs.value.find(item =>
+    item && typeof item === 'object' && (item as Record<string, unknown>).artifact_uid === uid,
+  ) as {
+    predictions?: unknown[]; sample_indices?: number[];
+    metadata?: { selected_target?: string; target_names?: string[]; response_identity?: { names?: string[]; units?: Array<string | null> } };
+  } | undefined;
+  if (!Array.isArray(output?.predictions) || !Array.isArray(output.sample_indices) ||
+      output.predictions.length !== output.sample_indices.length || !output.predictions.length) return null;
+  const predictions = output.predictions.map(row => Array.isArray(row) && row.length === 1 ? row[0] : row);
+  if (predictions.some(value => value !== null && (typeof value !== 'number' || !Number.isFinite(value)))) return null;
+  const identity = applicationIdentity.value;
+  const indices = output.sample_indices;
+  if (indices.some(index => !Number.isSafeInteger(index) || index < 0 ||
+      (identity?.n_samples != null && index >= identity.n_samples)) || new Set(indices).size !== indices.length) return null;
+  const aligned = (column: unknown[] | undefined) => Array.isArray(column) &&
+    column.length === identity?.n_samples && indices.every(index => typeof column[index] === 'string' && column[index].trim());
+  const hasSpecimens = aligned(identity?.specimen_ids);
+  const hasSamples = aligned(identity?.sample_ids);
+  const column = hasSpecimens ? identity?.specimen_ids : hasSamples ? identity?.sample_ids : undefined;
+  const metadata = output.metadata;
+  const recorded = metadata?.response_identity;
+  const target = metadata?.selected_target || (metadata?.target_names?.length === 1 ? metadata.target_names[0] : undefined)
+    || (recorded?.names?.length === 1 ? recorded.names[0] : undefined);
+  const responseIndex = target ? recorded?.names?.indexOf(target) ?? -1 : -1;
+  // A destination's reference units alone do not establish the model output's units.
+  const units = responseIndex >= 0 ? recorded?.units?.[responseIndex] : undefined;
+  return {
+    identityLabel: hasSpecimens ? 'Specimen ID' : hasSamples ? 'Sample ID (specimen ID unavailable)' : null,
+    heading: `${target ? `Predicted ${target}` : 'Prediction (response name unavailable)'} (${units?.trim() || 'units not recorded'})`,
+    rows: indices.map((index, i) => ({ index, identity: column?.[index], value: predictions[i] })),
+  };
+}
+const applicationPlotIds = computed(() => {
+  const identity = applicationIdentity.value;
+  if (!identity) return undefined;
+  return [identity.specimen_ids, identity.sample_ids].find(
+    (candidate): candidate is string[] => Array.isArray(candidate) && candidate.length === identity.n_samples
+      && candidate.every(id => typeof id === 'string' && id.trim().length > 0),
+  );
+});
+const appliedSampleIds = computed<string[] | null>(() => {
+  if (selectedDefinition.value?.node_type !== 'model.load_apply') return null;
+  const input = nodeInputs.value?.X_new as { y_axis?: { sample_table?: { sample_id?: unknown } } } | undefined;
+  const ids = input?.y_axis?.sample_table?.sample_id;
+  if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string' && id.length > 0)) return null;
+  return new Set(ids).size === ids.length ? (ids as string[]) : null;
+});
+// The per-file trust table already lists every prediction; it then names rows by sample ID instead.
+const trustSampleIds = computed(() => {
+  const ids = appliedSampleIds.value;
+  return nodeTrust.value && ids && ids.length === nodeTrust.value.rows.length ? ids : null;
+});
+// The applied model's saved output by sample, named from what the run saved with it and
+// following the output chosen above. Hidden when the trust table or the validation ledger
+// already lists these values per sample.
+const samplePredictions = computed<AppliedResultTable | null>(() => {
+  if (predictionTable.value || selectedDefinition.value?.node_type !== 'model.load_apply' || nodeTrust.value || validationRows.value.length) return null;
+  const presentation = selectedPresentation.value?.presentation;
+  const port = selectedPresentation.value?.sourcePort ?? 'result';
+  return appliedResultTable(values.value, port, appliedSampleIds.value, presentation?.label ?? null, columnDecimals);
+});
+function formatAppliedCell(cell: AppliedCell, decimals: number | null): string {
+  if (cell == null) return '—';
+  return typeof cell === 'number' && decimals != null ? formatMeasurement(cell, decimals) : String(cell);
+}
+function downloadSamplePredictions() {
+  const table = samplePredictions.value;
+  if (!table) return;
+  const rows = [['Sample', ...table.columns], ...table.rows.map((row) => [row.sample, ...row.cells])];
+  downloadCsv(rows.map(row => row.map(cell => safeCsvCell(cell ?? ''))),
+    `${detail.value?.run.name || 'run'}-${table.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`);
+}
 const applicationTrust = computed(() => applicationOutputs.value.map(applicationTrustView).filter((value): value is ApplicationTrustView => value !== null));
 function applicationMetadata(artifactUid: string): Record<string, unknown> | null {
   const output = applicationOutputs.value.find(item =>
@@ -431,10 +621,20 @@ const applicationError = ref('');
 const rawOpen = ref<Record<string, boolean>>({});
 const outputMessages = ref<string[]>([]);
 const modelSummary = shallowRef<ModelSummary | null>(null);
+const retainedSummaryRecords = shallowRef<Array<{ source: SummarySource; value: unknown }>>([]);
 const summaryError = ref('');
 const populationDownloadError = ref('');
-function inspectPopulationSource(nodeId: string) {
-  void router.replace({ query: { ...route.query, view: 'Results', node: nodeId, output: 'exclusions', presentation: undefined } });
+const populationInspection = ref<{ nodeId: string; loading: boolean; value?: unknown; error?: string } | null>(null);
+async function inspectPopulationSource(nodeId: string) {
+  if (detail.value?.evidence.outputs[nodeId]?.exclusions?.state !== 'exact') return;
+  const request = populationRequests.begin();
+  populationInspection.value = { nodeId, loading: true };
+  try {
+    const value = await read(nodeId, 'exclusions');
+    if (request.isCurrent()) populationInspection.value = { nodeId, loading: false, value };
+  } catch (error) {
+    if (request.isCurrent()) populationInspection.value = { nodeId, loading: false, error: `Saved exclusions unavailable: ${failure(error)}` };
+  }
 }
 async function downloadPopulationMap(nodeId: string) {
   const owner = activeRunTicket;
@@ -451,20 +651,95 @@ async function downloadPopulationMap(nodeId: string) {
   }
 }
 const tabs = ["Summary", "Results", "Validation"];
+const routedRunViews = {
+  summary: "Summary",
+  results: "Results",
+  steps: "Results",
+  outputs: "Results",
+  provenance: "Summary",
+  samples: "Results",
+  predictions: "Results",
+} as const;
+const heldOutEvidence = computed(() =>
+  [...(modelSummary.value?.regression ?? []), ...(modelSummary.value?.classification ?? [])]
+    .filter(row => row.role === "held_out_test"),
+);
+const hasHeldOutEvidence = computed(() => heldOutEvidence.value.length > 0);
+const evaluationNodeType = /^diagnostics\.(labeled_)?(regression|classification)_evaluator(?:_v2)?$/;
+const heldOutSampleNode = computed(() => {
+  const sources = new Set(heldOutEvidence.value.map(row => row.source.split("/", 1)[0]));
+  return definition.value?.nodes.find(node => sources.has(node.node_id) && evaluationNodeType.test(node.node_type))?.node_id;
+});
+const runRole = computed(() => {
+  const saved = detail.value;
+  if (!saved) return undefined;
+  if (saved.prediction_context?.role === "prediction_only" || saved.run.run_kind === "batch_inference") return "Application";
+  if (saved.run.source_type === "paired_evaluation") return "Paired evaluation";
+  // A development split uses the same metric role as a frozen evaluation,
+  // so only a contributed role marks a frozen evaluation saved as training.
+  if (contextualActions.value.some(action => action.retainedRunRole === "held_out_evaluation")) return "Held-out evaluation";
+  if (saved.run.run_kind === "training") return "Development";
+  if (hasHeldOutEvidence.value) return "Held-out evaluation";
+  return undefined;
+});
+const summaryRegression = computed(() => {
+  const roles: SummaryRole[] = runRole.value === "Held-out evaluation"
+    ? ["held_out_test"] : runRole.value === "Development" ? ["held_out_test", "cross_validation"] : [];
+  for (const role of roles) {
+    const statistics = modelSummary.value?.regression.filter(item => item.role === role);
+    const record = retainedSummaryRecords.value.find(({ source, value }) =>
+      statistics?.some(item => item.source === `${source.nodeId}/${source.port}`)
+      && extractValidationLedgerRows(value).some(row => row.role === role),
+    );
+    if (record) return { value: record.value, role, nodeId: record.source.nodeId };
+  }
+  return null;
+});
+const retainedPlsCurve = computed(() => retainedSummaryRecords.value.find(record => record.source.port === "component_curve" && record.source.kind === "component_selection")?.value);
+const retainedPlsCv = computed(() => selectedPlsCvComparison(retainedPlsCurve.value));
+const summaryCurvePlots = computed(() => (modelSummary.value?.componentSelection?.responses ?? [])
+  .map((response, index) => ({ target: response.name, plot: buildPlsComponentCurvePlot(retainedPlsCurve.value, index) })));
+const summaryMethod = computed(() => {
+  const summary = modelSummary.value;
+  if (!summary?.model) return [];
+  return [...summary.preprocessing, [summary.model.method, ...summary.model.settings.map(([, value]) => value)].join(" · ")];
+});
+const summaryCvBaseline = computed(() => {
+  const record = summaryRegression.value;
+  const modelNode = modelSummary.value?.model?.nodeId;
+  const curve = modelSummary.value?.componentSelection;
+  if (!modelNode || curve?.cvStatus !== "available") return null;
+  if (record?.role === "cross_validation" && record.nodeId === modelNode) return curve;
+  if (record?.role !== "held_out_test") return null;
+  const edges = definition.value?.edges ?? [];
+  const predictorIds = edges.filter(edge => edge.from_node_id === modelNode
+    && edge.from_output === "fitted_state" && edge.to_input === "fitted_state").map(edge => edge.to_node_id);
+  return edges.some(edge => (edge.from_node_id === modelNode || predictorIds.includes(edge.from_node_id))
+    && edge.to_node_id === record.nodeId && ["default", "y_pred"].includes(edge.to_input)) ? curve : null;
+});
 const expandedSections = ref<string[]>([]);
 const inspectingNode = computed(() => expandedSections.value.includes('Results') || expandedSections.value.includes('Validation'));
 function setSectionCollapsed(section: string, collapsed: boolean) {
   expandedSections.value = collapsed ? expandedSections.value.filter(name => name !== section) : [...new Set([...expandedSections.value, section])];
-  if (!collapsed) setTab(section);
+  if (!collapsed && !routedView.value) setTab(section);
 }
+const routedView = computed(() => {
+  const view = route.query.view;
+  if (view === "predictions" && !preferredApplicationNode.value &&
+      detail.value?.evidence.outputs.__application__?.selection?.state === "exact") return "Summary";
+  if (typeof view === "string" && Object.prototype.hasOwnProperty.call(routedRunViews, view)) {
+    return routedRunViews[view as keyof typeof routedRunViews];
+  }
+  return undefined;
+});
 const tab = computed(() => {
+  if (routedView.value) return routedView.value;
   if (tabs.includes(String(route.query.view))) return String(route.query.view);
-  const nodeId = selectedNode.value || preferredNode.value || "";
-  const hasOutput = Object.values(detail.value?.evidence.outputs[nodeId] ?? {}).some(
-    evidence => evidence.state === "exact",
-  );
-  return !hasOutput && detail.value?.evidence.outputs.__diagnostics__?.[nodeId]?.state === "exact"
-    ? "Validation" : "Results";
+  // A link that names a saved presentation (such as a classifier's confusion matrix) asks for that result.
+  if (typeof route.query.presentation === "string" && route.query.presentation) return "Results";
+  // Otherwise results first: a run opens on its Summary board unless the link names a view.
+  // (The page records its own automatic step choice in the address, so a step alone does not count.)
+  return "Summary";
 });
 const selectedNode = computed(() => (typeof route.query.node === "string" ? route.query.node : ""));
 function exportEnvironment() {
@@ -488,10 +763,14 @@ const preferredNode = computed(() => {
   const retained = (id: string) => Object.values(detail.value?.evidence.outputs[id] ?? {}).some(
     evidence => evidence.state === 'exact',
   ) || detail.value?.evidence.outputs.__diagnostics__?.[id]?.state === 'exact';
-  const evaluation = saved.find(node => /^diagnostics\.(labeled_)?(regression|classification)_evaluator(?:_v2)?$/.test(node.node_type) && retained(node.node_id));
+  const evaluation = saved.find(node => evaluationNodeType.test(node.node_type) && retained(node.node_id));
   const model = saved.find(node => /^(model|classification)\./.test(node.node_type) && retained(node.node_id));
   return evaluation?.node_id ?? model?.node_id ?? nodes.value[0]?.id;
 });
+const preferredApplicationNode = computed(() => definition.value?.nodes.find(node =>
+  node.node_type === "model.load_apply" && detail.value?.evidence.outputs[node.node_id]?.result?.state === "exact",
+)?.node_id);
+
 const evidenceGaps = computed(() => detail.value?.evidence_gaps ?? []);
 const evidenceGapLabel = (gap: EvidenceGap): string =>
   visibleEvidenceGapLabel(
@@ -526,6 +805,15 @@ const presentationAvailabilityNotice = computed(() => {
 const selectedPresentation = computed(() => resolveScientificPresentation(undefined, rawNodeOutput.value, selectedPresentationId.value));
 const presentationError = computed(() => rawNodeOutput.value?.presentation_contract ? presentationResolutionError(undefined, rawNodeOutput.value, selectedPresentationId.value) : null);
 const nodeOutput = computed(() => rawNodeOutput.value?.presentation_contract ? projectScientificPresentation(rawNodeOutput.value, selectedPresentation.value) : rawNodeOutput.value);
+const showRetainedValueFallback = computed(() => {
+  if (!rawNodeOutput.value?.presentation_contract) return false;
+  // Missing selected evidence keeps its existing explicit refusal. A generic
+  // view substitutes only for a renderer, never for a missing scientific port.
+  if (!selectedPresentation.value) return false;
+  if (!selectedPresentation.value.presentation.modes.includes('plot')) return false;
+  try { scientificPlotOptions(nodeOutput.value); return false; }
+  catch { return true; }
+});
 const validationRows = computed<ValidationLedgerRow[]>(() =>
   extractValidationLedgerRows(nodeOutput.value?.presentation_value),
 );
@@ -559,15 +847,17 @@ const nameRequests = useScopedRequest(runIdentity, () => {
 function clearRunEvidence() {
   activeRunTicket = null;
   nodeRequests.invalidate();
+  populationRequests.invalidate();
   nameRequests.invalidate();
   releaseSavedRun();
   cache = new Map();
   detail.value = null; definition.value = null; error.value = ''; definitionError.value = '';
-  application.value = null; applicationOutputs.value = []; applicationError.value = '';
-  modelSummary.value = null; summaryError.value = ''; loading.value = false;
+  application.value = null; applicationOutputs.value = []; applicationIdentity.value = null; applicationError.value = '';
+  modelSummary.value = null; retainedSummaryRecords.value = []; summaryError.value = ''; loading.value = false;
   baselineWarnings.value = [];
   runNameDraft.value = '';
 }
+const populationRequests = useScopedRequest(() => runIdentity(), () => { populationInspection.value = null; });
 const runRequests = useScopedRequest(runIdentity, clearRunEvidence);
 registerProjectScopeReset(runRequests.invalidate);
 const retainedIdentity = computed(() => {
@@ -585,7 +875,29 @@ const retainedIdentity = computed(() => {
     buildSha: typeof buildSha === 'string' && /^[a-f\d]{40}$/i.test(buildSha) ? buildSha : null,
   };
 });
-defineExpose({ headerActions: headerMenuActions, retainedIdentity });
+// Names the fitted model the way the design titles a run: targets, method and its size.
+const modelTitle = computed(() => {
+  const summary = modelSummary.value;
+  if (!summary?.model) return null;
+  const targets = [...new Set(summary.regression.map(item => item.target).filter(Boolean))];
+  const size = summary.model.settings.map(([, value]) => value).find(value => /latent variables?$|components?$/.test(value))
+    ?.replace(/ latent variables?$/, " LV");
+  const method = summary.model.method.replace(/ regression$/, "");
+  const target = targets.length > 2 ? `${targets.slice(0, 2).join(", ")} +${targets.length - 2}` : targets.join(", ");
+  return [target, [method, size].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+});
+const retainedHeader = computed(() => {
+  const run = detail.value?.run;
+  if (!run || !retainedIdentity.value) return undefined;
+  const workflow = run.workflow_name && run.workflow_name !== (run.display_name || run.name) ? run.workflow_name : null;
+  return {
+    title: modelTitle.value || run.display_name || run.name,
+    role: runRole.value,
+    identity: [`Run #${run.id}`, modelTitle.value ? run.display_name || run.name : null, workflow,
+      run.status === "completed" ? "Completed" : run.status, formatTimestamp(run.executed_at)].filter(Boolean).join(" · "),
+  };
+});
+defineExpose({ headerActions: headerMenuActions, retainedIdentity, retainedHeader });
 const failure = (err: any) => String(err?.response?.data?.detail || err?.message || 'Saved evidence could not be loaded.');
 function setTab(value: string) { if (value) void router.replace({ query: { ...route.query, view: value } }); }
 function selectNode(id: string) { void router.replace({ query: { ...route.query, node: id, presentation: undefined, output: undefined } }); }
@@ -595,7 +907,8 @@ function selectPresentation(id: string) { void router.replace({ query: { ...rout
 function backToRuns() {
   const query = { ...route.query };
   delete query.node; delete query.view; delete query.presentation;
-  query.tab = 'run_history';
+  delete query.tab;
+  query.section = 'run_history';
   void router.push({ path: '/runs', query });
 }
 function openWorkflow() {
@@ -605,20 +918,20 @@ function openWorkflow() {
     workflow_id: detail.value.run.workflow_id,
   } });
 }
-function read(node: string, port: string): Promise<any> {
+function read(node: string, port: string, projection?: "application_identity"): Promise<any> {
   const owner = activeRunTicket;
   if (!owner?.isCurrent()) return Promise.reject(new DOMException('Run scope changed.', 'AbortError'));
   const runId = String(route.params.runId);
   const projectId = project.currentProjectId;
-  const key = `${projectId}/${runId}/${node}/${port}`;
+  const key = `${projectId}/${runId}/${node}/${port}/${projection ?? ""}`;
   const evidence = detail.value?.evidence.outputs[node]?.[port];
   if (!evidence?.storage) return Promise.reject(new Error(evidence?.reason || `No retained output: ${node}/${port}`));
   if (!cache.has(key)) {
     // The cache belongs to the run, not an individual node/view. Node changes
     // reject stale presentation effects without aborting another same-run reader.
     cache.set(key, api.get(`/runs/${runId}/outputs/${encodeURIComponent(node)}/${encodeURIComponent(port)}`, {
-      params: { project_id: projectId }, signal: owner.signal,
-    }).then(response => response.data.value));
+      params: { project_id: projectId, projection }, signal: owner.signal,
+    }).then(response => projection ? response.data[projection] : response.data.value));
   }
   return cache.get(key)!;
 }
@@ -731,6 +1044,12 @@ async function loadRun(allowProjectSelection = true) {
           if (!request.isCurrent()) return;
         }
         applicationOutputs.value = outputs;
+        if (response.data.prediction_context?.role === 'prediction_only' &&
+            response.data.evidence.outputs.__application__?.input?.state === 'exact') {
+          const identity = await read('__application__', 'input', 'application_identity').catch(() => null);
+          if (!request.isCurrent()) return;
+          applicationIdentity.value = identity;
+        }
       } catch (err) { if (request.isCurrent()) applicationError.value = failure(err); }
     } else if (detail.value.evidence.outputs.__application__?.selection) {
       applicationError.value = 'Application context unavailable: exact selection evidence was not retained.';
@@ -747,7 +1066,8 @@ async function loadRun(allowProjectSelection = true) {
     }
     void loadBaselineWarnings(request);
     void loadModelSummary(request);
-    if (!selectedNode.value && preferredNode.value) selectDefaultNode(preferredNode.value);
+    const defaultNode = route.query.view === 'predictions' ? preferredApplicationNode.value : preferredNode.value;
+    if (!selectedNode.value && defaultNode) selectDefaultNode(defaultNode);
     else await loadNode();
   } catch (err) { if (request.isCurrent()) error.value = failure(err); }
   finally { if (request.isCurrent()) loading.value = false; }
@@ -805,10 +1125,14 @@ function safeCsvCell(value: string | number | null): string | number | null {
   }
   return '=+-@'.includes(value[index] ?? '') && index < value.length ? `'${value}` : value;
 }
-function exportApplicationTrust(view: ApplicationTrustView): void {
+function exportApplicationTrust(view: ApplicationTrustView, sampleIds: string[] | null = null): void {
   downloadCsv([
-    ['artifact_uid', 'workflow_version_id', 'model_type', 'dataset_position', 'prediction', 'global_screen', 't2', 'q', 't2_limit', 'q_limit', 'reference_count', 'method', 'reason'],
-    ...view.rows.map(row => [view.artifactUid, applicationVersion(view.artifactUid), view.modelType, row.sampleIndex + 1, formatPrediction(row.prediction), trustLabel(row.status), row.t2, row.q, view.t2Limit, view.qLimit, view.referenceCount, view.method, row.reason].map(value => safeCsvCell(value))),
+    ['artifact_uid', 'workflow_version_id', 'model_type', 'dataset_position', 'prediction', 'global_screen', 't2', 'q', 't2_limit', 'q_limit', 'reference_count', 'method', 'reason', ...(sampleIds ? ['sample_id'] : [])],
+    ...view.rows.map(row => [
+      view.artifactUid, applicationVersion(view.artifactUid), view.modelType, row.sampleIndex + 1,
+      formatPrediction(row.prediction), trustLabel(row.status), row.t2, row.q, view.t2Limit, view.qLimit,
+      view.referenceCount, view.method, row.reason, ...(sampleIds ? [sampleIds[row.sampleIndex] ?? null] : []),
+    ].map(value => safeCsvCell(value))),
   ], `prediction-trust-${view.artifactUid.replace(/[^A-Za-z0-9._-]/g, '_')}.csv`);
 }
 // Separate from the model card so a failed presentation read cannot hide a warning.
@@ -827,6 +1151,7 @@ async function loadBaselineWarnings(request: ScopedRequestTicket) {
 }
 // The model card reads only retained, backend-computed statistics; a record
 // that cannot be read is named rather than replaced with a recomputation.
+type ProducedModelRecord = { n_components?: unknown; source_run_id?: unknown; node_id?: unknown };
 async function loadModelSummary(request: ScopedRequestTicket) {
   if (!detail.value || !definition.value) return;
   try {
@@ -835,18 +1160,59 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       ? await read('__diagnostics__', '_scientific_presentations') : null;
     if (!request.isCurrent()) return;
     const model = primaryModelNode(definition.value);
-    const records: Array<{ source: any; value: unknown }> = [];
+    const records: Array<{ source: SummarySource; value: unknown }> = [];
     const missing: string[] = [];
+    let curveMissing: string | null = null;
     for (const source of summarySources(definition.value, contracts, model?.node_id ?? null)) {
-      if (!detail.value?.evidence.outputs[source.nodeId]?.[source.port]?.storage) {
-        if (source.port === 'component_curve') missing.push(`${source.nodeId}/component_curve (not retained in this run)`);
+      const evidence = detail.value?.evidence.outputs[source.nodeId]?.[source.port];
+      // A possible output is not a retention gap unless the run recorded it.
+      if (!evidence) continue;
+      if (!evidence.storage) {
+        if (source.port === 'component_curve') curveMissing = `${source.nodeId}/component_curve (not saved in this run)`;
         continue;
       }
-      try { records.push({ source, value: await read(source.nodeId, source.port) }); }
+      try {
+        const value = await read(source.nodeId, source.port);
+        records.push({ source, value });
+        // Component tuning remains development evidence even when a frozen fit
+        // computes the same curve. Don't add it to the held-out headline.
+        if (source.port === "component_curve" && source.nodeId === model?.node_id
+          && runRole.value === "Development" && evidence.state === "exact") {
+          const comparison = selectedPlsCvComparison(value);
+          if (comparison) records.push({ source: { ...source, kind: "regression_comparison" }, value: comparison });
+        }
+      }
       catch { missing.push(`${source.nodeId}/${source.port}`); }
       if (!request.isCurrent()) return;
     }
-    modelSummary.value = buildModelSummary(definition.value, detail.value?.params_snapshot ?? null, records);
+    let summary = buildModelSummary(definition.value, detail.value?.params_snapshot ?? null, records);
+    // Automatic component choice without a saved curve: the fitted model this run's model
+    // node produced still records how many components it kept. Only that model counts.
+    const produced = detail.value?.run.produced_artifact_uids ?? [];
+    const runId = detail.value?.run.id;
+    const modelNodeId = summary.model?.nodeId;
+    let countRecovered = false;
+    if (produced.length === 1 && summary.model?.componentCountMissing) {
+      try {
+        const { data } = await api.get<ProducedModelRecord>(`/models/${encodeURIComponent(produced[0])}`, { signal: request.signal });
+        if (!request.isCurrent()) return;
+        if (typeof data?.n_components === 'number' && data.source_run_id === runId && data.node_id === modelNodeId) {
+          summary = buildModelSummary(definition.value, detail.value?.params_snapshot ?? null, records, data.n_components);
+          countRecovered = summary.model?.componentCountMissing === false;
+        }
+      } catch { /* The summary keeps saying the count was not recorded. */ }
+      // A lookup that ends after the user moved on must not write into the new view.
+      if (!request.isCurrent()) return;
+    }
+    modelSummary.value = summary;
+    retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection"].includes(record.source.kind));
+    // The model record restores only the count; the curve's RMSEC/RMSECV, Q², CV design and
+    // selection rule are still missing, so the limitation stays, stated precisely.
+    if (curveMissing) {
+      missing.unshift(countRecovered
+        ? `${modelNodeId}/component_curve (fitted LV count recovered from the saved model; component-selection and cross-validation curve not saved)`
+        : curveMissing);
+    }
     if (missing.length) summaryError.value = `Some summary statistics could not be loaded: ${missing.join(', ')}.`;
   } catch (err) {
     if (request.isCurrent()) summaryError.value = `Model summary unavailable: ${failure(err)}`;
@@ -902,7 +1268,7 @@ watch([() => auth.user?.id, () => auth.sessionRevision], () => {
   if (auth.user && project.currentProjectId != null) void loadRun(false);
 });
 watch([() => route.params.runId, () => route.query.project], () => void loadRun(), { immediate: true });
-watch([() => detail.value?.run.id, tab], ([id, view], [previousId]) => {
+watch([() => detail.value?.run.id, tab, () => route.query.view], ([id, view], [previousId]) => {
   if (id !== previousId || !tabs.includes(String(route.query.view))) expandedSections.value = [view];
   else if (!expandedSections.value.includes(view)) expandedSections.value.push(view);
 }, { immediate: true });
@@ -915,14 +1281,19 @@ watch([() => route.hash, retainedSummaryAnchor, () => detail.value?.run.id, load
   const target = retainedSummaryAnchor.value?.$el;
   if (target instanceof HTMLElement) target.scrollIntoView({ block: 'start' });
 }, { flush: 'post' });
-onBeforeUnmount(() => { runRequests.dispose(); nodeRequests.dispose(); nameRequests.dispose(); cache.clear(); });
+onBeforeUnmount(() => { runRequests.dispose(); nodeRequests.dispose(); populationRequests.dispose(); nameRequests.dispose(); cache.clear(); });
 </script>
 
 <style scoped>
-.run-detail { min-width: 0; }
-.run-detail__heading { margin-bottom: 1rem; }
-.run-detail__heading h2 { margin: 0 0 .75rem; font-size: 1.25rem; }
-.run-detail__heading p { color: var(--text-color-secondary); margin: .5rem 0 0; }
+.population-inspection { padding: .75rem; border: 1px solid var(--surface-border); border-radius: .5rem; }
+.run-detail { min-width: 0; container-type: inline-size; overflow-wrap: anywhere; }
+/* Record-keeping sits below the results, collapsed, as the run boards place it. */
+.run-provenance { margin-top: 1rem; padding: .75rem 1rem; border: 1px solid var(--surface-border); border-radius: 12px; background: var(--surface-card); }
+.run-provenance > summary { cursor: pointer; font-weight: 600; }
+.run-provenance[open] > summary { margin-bottom: .75rem; }
+.run-detail > .run-name-editor { margin-top: 1rem; }
+.run-name-editor { margin-block: .5rem; }
+.run-name-editor summary { cursor: pointer; color: var(--text-color-secondary); }
 .run-detail__identity { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; overflow-wrap: anywhere; }
 .run-detail__name { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 4px; color: var(--text-color); font: inherit; font-size: 1.125rem; font-weight: 600; max-width: min(100%, 30rem); padding: .3rem .45rem; }
 .run-detail__name:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
@@ -936,6 +1307,7 @@ h2 { font-size: 1.15rem; }
 dl { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: .75rem; }
 dd { margin: 0; overflow-wrap: anywhere; }
 .inspection { display: grid; grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+.inspection.inspection--summary { grid-template-columns: minmax(0, 1fr); }
 aside { border-right: 1px solid var(--surface-border); }
 aside button { display: flex; flex-direction: column; width: 100%; text-align: left; border: 0; background: transparent; padding: .65rem; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
 aside button[aria-current] { background: var(--highlight-bg); color: var(--highlight-text-color); }
@@ -943,17 +1315,23 @@ small { opacity: .7; }
 .result { min-width: 0; display: flex; flex-direction: column; gap: 1rem; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32rem; overflow: auto; font-size: .8rem; }
 details { border-top: 1px solid var(--surface-border); padding: .75rem 0; }
+.prediction-table-scroll { overflow-x: auto; }
+.prediction-table { border-collapse: collapse; text-align: left; }
+.prediction-table th, .prediction-table td { padding: .375rem .75rem; border-bottom: 1px solid var(--surface-border); }
 .audit-details > summary { cursor: pointer; color: var(--text-color-secondary); font-size: .875rem; }
 .audit-details dl, .audit-details > details { margin-top: .75rem; font-size: .875rem; }
 .evidence-gaps { margin-top: 1.25rem; padding: 1rem; border: 1px solid var(--ss-warning); border-radius: .5rem; }
 .evidence-gaps ul { display: grid; gap: .75rem; padding-left: 1.25rem; }
 .evidence-gaps li { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); align-items: baseline; gap: .35rem .75rem; }
 .evidence-gaps li small { grid-column: 1 / -1; }
+.method-chain { margin-block: 1rem; padding: .75rem 1rem; border: 1px solid var(--surface-border); border-radius: .5rem; }
+.method-chain h3 { margin: 0 0 .5rem; }
+.method-chain ol { margin: 0; padding-inline-start: 1.25rem; }
 .application-trust { margin-top: 1rem; padding: 1rem; border: 1px solid var(--surface-border); border-radius: .5rem; }
 .application-trust__scroll { max-height: 28rem; overflow: auto; margin-top: .75rem; }
 .application-trust table { border-collapse: collapse; min-width: 100%; text-align: left; }
 .application-trust th, .application-trust td { padding: .45rem .6rem; border-bottom: 1px solid var(--surface-border); vertical-align: top; }
-@media (max-width: 640px) {
+@container (max-width: 40rem) {
   .inspection { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .evidence-gaps li { grid-template-columns: minmax(0, 1fr); }
   dl { grid-template-columns: minmax(0, 1fr); gap: .4rem; }

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from typing import Any, Callable, Iterator, Optional
+from typing import Any, Callable, Iterator, Literal, Optional
 
 from spectra_sherpa.app.services.tools.schemas import (
     ToolCategory,
@@ -59,7 +59,7 @@ class ToolRegistry:
         definition: ToolDefinition,
         handler: ToolHandler,
     ) -> None:
-        """Register a tool (idempotent — last writer wins with a warning).
+        """Register a tool, rejecting duplicate names without replacing handlers.
 
         Plugin-origin tools are automatically constrained:
         - ``scope`` cannot be ``internal`` (forced to ``public``)
@@ -69,10 +69,7 @@ class ToolRegistry:
         ``origin=plugin`` regardless of what the caller declares.
         """
         if definition.name in self._tools:
-            logger.warning(
-                "Tool %r re-registered (overwriting previous handler)",
-                definition.name,
-            )
+            raise ValueError(f"Tool {definition.name!r} is already registered")
 
         # Force plugin origin when inside plugin_context()
         if self._plugin_mode and definition.origin != ToolOrigin.plugin:
@@ -167,6 +164,12 @@ def register_tool(
     requires_egress: bool = False,
     egress_permission: str | None = None,
     scope: ToolScope = ToolScope.public,
+    version: str | None = None,
+    output_schema: dict[str, Any] | None = None,
+    mutation: Literal["read", "write", "compute"] | None = None,
+    disclosure: list[Literal["metadata", "statistics", "metrics", "values", "identifiers"]] | None = None,
+    distribution: Literal["oss", "pro"] | None = None,
+    mcp_name: str | None = None,
 ) -> Callable[[ToolHandler], ToolHandler]:
     """
     Decorator that registers a function as an MCP tool.
@@ -204,6 +207,12 @@ def register_tool(
             egress_permission=egress_permission,
             scope=scope,
             origin=ToolOrigin.builtin,  # decorator is trusted code
+            version=version,
+            output_schema=output_schema,
+            mutation=mutation,
+            disclosure=disclosure,
+            distribution=distribution,
+            mcp_name=mcp_name,
         )
         tool_registry.register(defn, fn)
         return fn

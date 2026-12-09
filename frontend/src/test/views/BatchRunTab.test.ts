@@ -149,6 +149,44 @@ describe('Batch workflow verification', () => {
     expect(mocks.post.mock.calls.find(([url]) => url === '/runs/verification')![1].mode).toBe('run_workflow');
     wrapper.unmount();
   });
+  it.each([true, false])('requires qualified CV for a batch ranking (comparable %s)', async comparable => {
+    const ids = [51, 52, 53, 54];
+    const errors = [0.2, 0.18, 0.27, 0.23];
+    const original = mocks.post.getMockImplementation()!;
+    mocks.post.mockImplementation(async (path: string, payload: unknown) => {
+      if (path === '/runs/verification') return { data: { batch_id: 'new', results: ids.map(run_id => ({ run_id, status: 'completed' })) } };
+      if (path !== '/runs/compare') return original(path, payload);
+      return { data: { scientific_comparison: {
+        items: ids.map((id, index) => ({
+          reference: { kind: 'run', id: String(id) },
+          sections: { training_cv: { population: { units: '%' }, metrics: { rmse: errors[index] } } },
+        })),
+        pairs: ids.flatMap((_, left_index) => ids.slice(left_index + 1).map((__, offset) => {
+          const right_index = left_index + offset + 1;
+          return { left_index, right_index, sections: [{
+            role: 'training_cv', state: comparable ? 'comparable' : 'descriptive_only',
+            metric_values: { rmse: { left: errors[left_index], right: errors[right_index] } },
+          }] };
+        })),
+      } } };
+    });
+    const wrapper = open();
+    const view = await choose(wrapper);
+    view.mode = 'run_workflow';
+    await view.checkCompatibility();
+    await view.handleSubmit();
+    const review = wrapper.get('[aria-label="Saved batch results"]');
+    expect(review.findAll('meter')).toHaveLength(comparable ? 4 : 0);
+    const compare = review.findAll('button').find(button => button.text() === "Compare top 3");
+    if (comparable) {
+      await compare?.trigger("click");
+      expect(wrapper.emitted('compare')).toEqual([[[52, 51, 54]]]);
+    } else {
+      expect(compare).toBeUndefined();
+      expect(review.text()).toContain("Ranking requires matching cross-validation evidence.");
+    }
+    wrapper.unmount();
+  });
   it('discards a late compatibility response after the selection changes', async () => {
     let finish!: (value: any) => void;
     mocks.post.mockReturnValue(new Promise(resolve => { finish = resolve; }));

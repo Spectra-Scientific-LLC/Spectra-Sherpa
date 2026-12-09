@@ -206,10 +206,13 @@ def _outlier_dispatch(pca_result: Any, *, confidence_level: Any = 0.95) -> tuple
     These calibration diagnostics are not independent validation.
     """
 
-    presentation_limits.require_bounded_presentation(pca_result, surface="PCA outlier diagnostics", max_values=500_000)
     confidence = _canonical_outlier_parameters({"confidence_level": confidence_level})["confidence_level"]
     if not isinstance(pca_result, Mapping):
         raise ValueError("input must be a fitted PCA decomposition result")
+    # Guard the display scores before materializing any numeric input.
+    presentation_limits.require_bounded_presentation(
+        pca_result.get("scores"), surface="PCA outlier diagnostics", max_values=500_000
+    )
     required = {"model", "scores", "n_components", "n_observations", "eigenvalues", "_internal"}
     missing = sorted(required - set(pca_result))
     if missing:

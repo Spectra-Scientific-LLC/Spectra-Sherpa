@@ -23,6 +23,8 @@ from spectra_sherpa.app.models.experiment import Experiment
 from spectra_sherpa.app.models.experiment_file import ExperimentFile
 from spectra_sherpa.app.models.experiment_specimen import ExperimentSpecimen
 from spectra_sherpa.app.models.folder_watch import FolderWatch
+from spectra_sherpa.app.models.heldout_member_use import HeldoutMemberUse
+from spectra_sherpa.app.models.inspection_grant import InspectionCall, InspectionGrant
 from spectra_sherpa.app.models.instrument_qc import InstrumentQCRecord
 from spectra_sherpa.app.models.model_artifact import ModelArtifact
 from spectra_sherpa.app.models.model_publication import ModelPublication
@@ -31,6 +33,7 @@ from spectra_sherpa.app.models.project import Project, ProjectVersion
 from spectra_sherpa.app.models.project_choice_event import ProjectChoiceEvent
 from spectra_sherpa.app.models.project_data_source import ProjectDataSource, WorkflowDataSource
 from spectra_sherpa.app.models.project_script import ProjectScript
+from spectra_sherpa.app.models.report_export import ReportExport
 from spectra_sherpa.app.models.sample_review_revision import SampleReviewRevision
 from spectra_sherpa.app.models.saved_model_qualification import SavedModelQualificationRecord
 from spectra_sherpa.app.models.user import User
@@ -44,6 +47,8 @@ from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
 from spectra_sherpa.app.models.workflow_version import WorkflowVersion
 
 __all__ = [
+    "InspectionGrant",
+    "InspectionCall",
     "ModelPublication",
     "APIKey",
     "AnalyticalQualificationRecord",
@@ -65,11 +70,13 @@ __all__ = [
     "DatasetAnalysisBinding",
     "DatasetView",
     "ExecutionRun",
+    "HeldoutMemberUse",
     "ExpVersion",
     "Experiment",
     "ExperimentFile",
     "ExperimentSpecimen",
     "FolderWatch",
+    "ReportExport",
     "ModelArtifact",
     "NistLibrary",
     "Project",

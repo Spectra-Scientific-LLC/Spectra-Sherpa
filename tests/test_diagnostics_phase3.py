@@ -77,6 +77,15 @@ def test_outlier_statistics_use_true_eigenvalues_and_declared_limits(pca_state):
 
 
 @pytest.mark.asyncio
+async def test_outlier_diagnostics_allow_a_wide_fitted_space_with_small_sample_results():
+    matrix = np.random.default_rng(17).normal(size=(40, 13_000))
+    result = await PCANode("pca", {"n_components": "3"}).execute(input_data=matrix)
+    outputs, _ = _outlier_dispatch(result.outputs["diagnostic_state"])
+    assert len(outputs["Q"]) == len(outputs["T2"]) == matrix.shape[0]
+    assert np.isfinite(outputs["Q"]).all()
+
+
+@pytest.mark.asyncio
 async def test_autoscaled_pca_q_residuals_use_preprocessed_model_space():
     rng = np.random.default_rng(20260909)
     matrix = rng.normal(size=(48, 6)) * np.asarray([1.0, 3.0, 25.0, 200.0, 1500.0, 9000.0])

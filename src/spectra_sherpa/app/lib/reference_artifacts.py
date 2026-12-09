@@ -19,6 +19,16 @@ from typing import Any
 from urllib.parse import urlparse
 
 from spectra_sherpa.app.lib.dataset_compatibility import normalize_analysis_profile
+from spectra_sherpa.io.reference_pilots import (
+    CONGO_RED_CONTRACT,
+    DRYAD_CONTRACT,
+    HOWE_CSV_CONTRACT,
+    JPL_CONTRACT,
+    OPUS_CONTRACT,
+    ROD_CONTRACT,
+    TS_CLASSIFICATION_CONTRACT,
+    TS_CONTRACT,
+)
 
 REFERENCE_ARTIFACT_REGISTRY_SCHEMA = "spectra-sherpa-reference-artifact-registry/2"
 REFERENCE_ARTIFACT_REGISTRY_PATH = Path(__file__).resolve().parents[2] / "data" / "reference_artifacts_v2.json"
@@ -27,7 +37,35 @@ BUILTIN_DATASET_PROFILES_SCHEMA = "spectra-sherpa-builtin-dataset-profiles/1"
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_PROVIDER_HOSTS = frozenset({"eigenvector.com", "www.eigenvector.com"})
+ECOSIS_CSV_CONTRACT = "spectrasherpa.ecosis-csv/1"
+_DIRECT_MEDIA = {
+    "text/csv": (".csv", (ECOSIS_CSV_CONTRACT, HOWE_CSV_CONTRACT)),
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": (
+        ".xlsx",
+        (DRYAD_CONTRACT, CONGO_RED_CONTRACT),
+    ),
+    "text/plain": (".txt", (JPL_CONTRACT,)),
+    "application/x-bruker-opus": (".0", (OPUS_CONTRACT,)),
+    "application/x-raman-open-database": (".rod", (ROD_CONTRACT,)),
+    "application/x-uea-ts": (".ts", (TS_CONTRACT, TS_CLASSIFICATION_CONTRACT)),
+}
+NATIVE_CATEGORICAL_CONTRACTS = frozenset({DRYAD_CONTRACT, TS_CONTRACT, TS_CLASSIFICATION_CONTRACT})
+DIRECT_REFERENCE_CONTRACTS = frozenset(contract for _, contracts in _DIRECT_MEDIA.values() for contract in contracts)
+_PROVIDER_ARTIFACTS = {
+    "Eigenvector Research": (("application/zip",), frozenset({"eigenvector.com", "www.eigenvector.com"})),
+    "EcoSIS": (("text/csv",), frozenset({"ecosis.org", "www.ecosis.org"})),
+    "Dryad": (("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",), frozenset({"datadryad.org"})),
+    "NASA JPL ECOSTRESS": (("text/plain",), frozenset({"speclib.jpl.nasa.gov"})),
+    "Mendeley Data": (
+        ("application/x-bruker-opus", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        frozenset({"data.mendeley.com"}),
+    ),
+    "Raman Open Database": (
+        ("application/x-raman-open-database",),
+        frozenset({"solsa.crystallography.net", "raw.githubusercontent.com"}),
+    ),
+    "Zenodo": (("application/x-uea-ts", "text/csv"), frozenset({"zenodo.org"})),
+}
 _TOP_FIELDS = frozenset({"schema_version", "artifacts", "projections"})
 _ARTIFACT_FIELDS = frozenset(
     {
@@ -78,6 +116,7 @@ _NATIVE_READER_CONTRACTS = frozenset(
         "spectrasherpa.matlab-source/1",
         "spectrasherpa.matlab-array-pair/1",
         "spectrasherpa.matlab-process-log/1",
+        *DIRECT_REFERENCE_CONTRACTS,
     }
 )
 
@@ -178,14 +217,20 @@ def load_reference_artifact_registry(
     projections = tuple(ReferenceProjection(_validate_projection(value)) for value in raw_projections)
     _require_sorted_unique([value.artifact_id for value in artifacts], "artifact")
     _require_sorted_unique([value.projection_id for value in projections], "projection")
-    artifact_members = {
-        artifact.artifact_id: {member["path"] for member in artifact.as_dict()["members"]} for artifact in artifacts
-    }
+    artifacts_by_id = {artifact.artifact_id: artifact.as_dict() for artifact in artifacts}
     for projection in projections:
-        if projection.artifact_id not in artifact_members:
+        if projection.artifact_id not in artifacts_by_id:
             raise ReferenceArtifactRegistryError("reference projection names an unknown artifact")
-        if projection.as_dict()["member_path"] not in artifact_members[projection.artifact_id]:
+        artifact = artifacts_by_id[projection.artifact_id]
+        projection_data = projection.as_dict()
+        if projection_data["member_path"] not in {member["path"] for member in artifact["members"]}:
             raise ReferenceArtifactRegistryError("reference projection names an unregistered artifact member")
+        contract = projection_data["native_reader_contract"]
+        direct = _DIRECT_MEDIA.get(artifact["media_type"])
+        if (direct is None and contract in DIRECT_REFERENCE_CONTRACTS) or (
+            direct is not None and contract not in direct[1]
+        ):
+            raise ReferenceArtifactRegistryError("registered reader contract disagrees with the provider file type")
     return ReferenceArtifactRegistry(artifacts=artifacts, projections=projections)
 
 
@@ -267,8 +312,22 @@ def _registered_reference_technical_summary(projection: dict[str, Any]) -> str:
     )
 
 
+def _reference_file_accept(media_type: str) -> str:
+    if media_type == "application/zip":
+        return ".zip,application/zip"
+    suffix, _ = _DIRECT_MEDIA[media_type]
+    return f"{suffix},{media_type}" if media_type == "text/csv" else suffix
+
+
+def native_provider_files_available(site_profile: str | None) -> bool:
+    """Direct provider imports are qualified for local Workbench."""
+    return site_profile not in {"demo", "pro"}
+
+
 def registered_reference_catalog(
     registry: ReferenceArtifactRegistry | None = None,
+    *,
+    site_profile: str | None = None,
 ) -> list[dict[str, Any]]:
     """Project registered authorities into path-free, model-neutral cards."""
 
@@ -290,6 +349,11 @@ def registered_reference_catalog(
     options: list[dict[str, Any]] = []
     for registered_projection in active.projections:
         projection = registered_projection.as_dict()
+        if (
+            not native_provider_files_available(site_profile)
+            and projection["native_reader_contract"] in DIRECT_REFERENCE_CONTRACTS
+        ):
+            continue
         artifact = artifacts[registered_projection.artifact_id]
         analysis = projection["analysis"]
         technical_summary = _registered_reference_technical_summary(projection)
@@ -309,9 +373,10 @@ def registered_reference_catalog(
             "attribution": artifact["attribution"],
             "no_endorsement": artifact["no_endorsement"],
             "admission": "exact_user_acquired_file",
+            "accept": _reference_file_accept(artifact["media_type"]),
             # Catalog presence describes a governed source identity, not bytes
             # mounted in this deployment.  The user must still supply the exact
-            # registered archive before any workflow can bind this source.
+            # registered file before any workflow can bind this source.
             "availability": "exact_user_acquisition_required",
             "mounted": False,
             "expected_size_bytes": artifact["expected_size_bytes"],
@@ -320,17 +385,20 @@ def registered_reference_catalog(
             "target_fields": analysis["target_fields"],
             "analysis_profile": analysis,
         }
+        if projection["native_reader_contract"] in DIRECT_REFERENCE_CONTRACTS:
+            option["provider_filename"] = projection["member_path"]
         if package_view is not None:
             view_projection = package_view(projection["projection_id"], registry=package_registry)
             if view_projection is not None:
                 option["dataset_package"] = view_projection
                 annotation_table = view_projection["annotation_table"]
                 if annotation_table is None:
-                    option["analysis_profile"] = {
-                        **analysis,
-                        "identity_fields": ["sample_id", "instrument"],
-                        "group_fields": [],
-                    }
+                    if projection["native_reader_contract"] not in DIRECT_REFERENCE_CONTRACTS:
+                        option["analysis_profile"] = {
+                            **analysis,
+                            "identity_fields": ["sample_id", "instrument"],
+                            "group_fields": [],
+                        }
                     options.append(option)
                     continue
                 fields = annotation_table["fields"]
@@ -414,14 +482,14 @@ def builtin_dataset_catalog(path: Path = BUILTIN_DATASET_PROFILES_PATH) -> list[
     return result
 
 
-def model_neutral_dataset_catalog() -> list[dict[str, Any]]:
+def model_neutral_dataset_catalog(*, site_profile: str | None = None) -> list[dict[str, Any]]:
     """Return all governed dataset profiles without coupling any one to a model."""
 
     return [
         *builtin_dataset_catalog(),
         *_distributed_synthetic_dataset_catalog(),
         *_distributed_sklearn_dataset_catalog(),
-        *registered_reference_catalog(),
+        *registered_reference_catalog(site_profile=site_profile),
     ]
 
 
@@ -521,16 +589,19 @@ def _validate_artifact(value: Any) -> dict[str, Any]:
         "no_endorsement",
     ):
         _require_text(result[field], f"artifact.{field}")
-    if result["provider"] != "Eigenvector Research":
+    supported = _PROVIDER_ARTIFACTS.get(result["provider"])
+    if supported is None:
         raise ReferenceArtifactRegistryError("reference artifact provider is unsupported")
+    allowed_media, allowed_hosts = supported
+    media_type = result["media_type"]
     for field in ("provider_page", "download_url"):
         parsed = urlparse(result[field])
-        if parsed.scheme != "https" or parsed.hostname not in _PROVIDER_HOSTS or parsed.username or parsed.password:
+        if parsed.scheme != "https" or parsed.hostname not in allowed_hosts or parsed.username or parsed.password:
             raise ReferenceArtifactRegistryError(f"artifact.{field} must be provider-controlled HTTPS")
     _require_positive_int(result["expected_size_bytes"], "artifact.expected_size_bytes")
     _require_digest(result["sha256"], "artifact.sha256")
-    if result["media_type"] != "application/zip":
-        raise ReferenceArtifactRegistryError("reference artifacts must use the qualified ZIP media type")
+    if media_type not in allowed_media:
+        raise ReferenceArtifactRegistryError("reference artifact must use the provider's qualified media type")
     if result["redistribution"] != "upstream_only_not_redistributed":
         raise ReferenceArtifactRegistryError("reference artifact redistribution boundary changed")
     if result["qualification_status"] != "qualified":
@@ -543,6 +614,17 @@ def _validate_artifact(value: Any) -> dict[str, Any]:
     result["members"] = [_validate_member(member) for member in members]
     member_paths = [member["path"] for member in result["members"]]
     _require_sorted_unique(member_paths, "artifact member")
+    if media_type in _DIRECT_MEDIA:
+        suffix, _ = _DIRECT_MEDIA[media_type]
+        member = result["members"][0]
+        if (
+            len(member_paths) != 1
+            or PurePosixPath(member["path"]).name != member["path"]
+            or not member["path"].endswith(suffix)
+            or member["expected_size_bytes"] != result["expected_size_bytes"]
+            or member["sha256"] != result["sha256"]
+        ):
+            raise ReferenceArtifactRegistryError("direct reference member must identify the exact provider file")
     return result
 
 
@@ -578,6 +660,16 @@ def _validate_projection(value: Any) -> dict[str, Any]:
     for field in ("n_samples", "n_features"):
         _require_positive_int(result[field], f"projection.{field}")
     has_target = result["target_object_name"] is not None
+    if result["native_reader_contract"] == ECOSIS_CSV_CONTRACT and (
+        has_target or result["object_name"] != "table" or result["feature_axis_units"] != "nm"
+    ):
+        raise ReferenceArtifactRegistryError("EcoSIS CSV must select the native wavelength table for exploration")
+    if result["native_reader_contract"] in NATIVE_CATEGORICAL_CONTRACTS and (
+        result["target_object_name"] != result["object_name"]
+        or result["target_index"] != 0
+        or result["target_units"] is not None
+    ):
+        raise ReferenceArtifactRegistryError("native categorical targets must select the source object's label column")
     for field in ("target_object_name", "target_name"):
         if has_target:
             _require_text(result[field], f"projection.{field}")

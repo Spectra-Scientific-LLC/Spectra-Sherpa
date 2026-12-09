@@ -43,7 +43,15 @@ def _serialize_dataset(
         owner_user_id=owner_user_id,
         dataset_register=lambda value, owner: _register_application_dataset(value, owner, project_id=project_id),
         retain_full=retain_full,
+        retained_limits=_retained_limits() if retain_full else None,
     )
+
+
+def _retained_limits() -> tuple[int, int]:
+    """The configured run-retention limits, read when each value is retained."""
+    from spectra_sherpa.app.core import config
+
+    return config.settings.run_output_max_values, config.settings.run_output_max_bytes
 
 
 def _is_model_object(obj: Any) -> bool:

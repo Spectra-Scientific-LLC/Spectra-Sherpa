@@ -18,6 +18,7 @@ import {
 import { useWorkbookStore } from "@/stores/workbook";
 import { registerProjectScopeReset } from "@/stores/projectScopeRegistry";
 import { useScopedRequest } from "@/composables/useScopedRequest";
+import { useNotifier } from "@/composables/useNotifier";
 import { newIdempotencyKey, requestScopedSingleFlightKey, singleFlight } from "@/utils/idempotency";
 import {
   blobFromResponseData,
@@ -80,9 +81,6 @@ import type {
 
 import type { NodeExecutionState } from "@/types";
 
-const RETAINED_RUN_STALE_WARNING =
-  "Current graph and retained run identity are different or unverified — results may be stale.";
-
 export const useWorkflowStore = defineStore("workflow", () => {
   // State
   const nodes = ref<WorkflowNode[]>([]);
@@ -93,9 +91,11 @@ export const useWorkflowStore = defineStore("workflow", () => {
   const workflowId = ref<number | null>(null);
   const workflowDescription = ref("");
   const workflowHash = ref<string | null>(null);
+  const retainedInspection = ref<components["schemas"]["RetainedWorkflowInspection"] | null>(null);
   const isLoading = ref(false);
   const lastExecutionResults = ref<UnknownRecord | null>(null);
   const restoredRunId = ref<number | null>(null);
+  const restoredDefinitionUnverified = ref(false);
   const lastExecutionParams = ref<Record<string, ParamsMap>>({});
   const restoredEvidenceNotice = ref<string | null>(null);
   const restoredEvidenceGaps = ref<EvidenceGap[]>([]);
@@ -499,6 +499,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
 
   // Actions
   function loadTemplate(templateId: number) {
+    requireEditableWorkflow();
     const template = templates.value.find((item) => item.id === templateId);
     if (!template) {
       console.warn(`Template not found: ${templateId}`);
@@ -535,9 +536,11 @@ export const useWorkflowStore = defineStore("workflow", () => {
     workflowId.value = null;
     workflowDescription.value = "";
     workflowHash.value = null;
+    retainedInspection.value = null;
     hasUnsavedChanges.value = false;
     lastExecutionResults.value = null;
     restoredRunId.value = null;
+    restoredDefinitionUnverified.value = false;
     lastExecutionParams.value = {};
     executionEvidenceScope.value = "unavailable";
     restoredEvidenceNotice.value = null;
@@ -588,6 +591,10 @@ export const useWorkflowStore = defineStore("workflow", () => {
   }
 
   async function refreshPersistedPreflight(): Promise<WorkflowPreflightResponse | null> {
+    if (retainedInspection.value?.read_only) {
+      workflowPreflight.value = null;
+      return null;
+    }
     const id = workflowId.value;
     if (id === null) return null;
     const request = preflightScope.begin();
@@ -624,6 +631,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
   async function performSaveWorkflow(
     options: { createVersion?: boolean; projectId?: number | null } = {},
   ): Promise<number> {
+    requireEditableWorkflow();
     let request = saveScope.begin();
     isLoading.value = true;
     try {
@@ -745,6 +753,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
       workflowName.value = data.name;
       workflowDescription.value = data.description || "";
       workflowHash.value = data.integrity_hash || null;
+      retainedInspection.value = data.retained_inspection ?? null;
       workflowWarnings.value = Array.isArray(data.warnings)
         ? data.warnings.filter((w: unknown): w is string => typeof w === "string")
         : [];
@@ -760,6 +769,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
       hasUnsavedChanges.value = false;
       lastExecutionResults.value = null;
       restoredRunId.value = null;
+      restoredDefinitionUnverified.value = false;
       lastExecutionParams.value = {};
       executionEvidenceScope.value = "unavailable";
       restoredEvidenceNotice.value = null;
@@ -828,21 +838,11 @@ export const useWorkflowStore = defineStore("workflow", () => {
             }
           }
 
-          const staleSinceLastExecution = Boolean(
-            runResp.data.matches_current_definition === false ||
-            (runResp.data.matches_current_definition !== true && (!data.integrity_hash ||
-            !runResp.data.integrity_hash ||
-            data.integrity_hash !== runResp.data.integrity_hash)),
-          );
-          isWorkflowStale.value = staleSinceLastExecution;
-
-          // Warn if workflow changed since last execution.
-          if (staleSinceLastExecution) {
-            workflowWarnings.value = [
-              ...workflowWarnings.value,
-              RETAINED_RUN_STALE_WARNING,
-            ];
-          }
+          // A legacy hash mismatch can reflect serialization alone. Only the
+          // saved-definition verdict establishes a changed workflow.
+          isWorkflowStale.value = runResp.data.matches_current_definition === false;
+          restoredDefinitionUnverified.value = runResp.data.matches_current_definition == null &&
+            (!data.integrity_hash || data.integrity_hash !== runResp.data.integrity_hash);
         }
       } catch {
         if (!canApply()) return;
@@ -1060,10 +1060,16 @@ export const useWorkflowStore = defineStore("workflow", () => {
   }
 
   const preparingExecution = ref(false);
+  function requireEditableWorkflow(): void {
+    if (retainedInspection.value?.read_only) {
+      throw new Error("This retained workflow is read-only because its recorded operations are unavailable. Saved results remain readable in Runs.");
+    }
+  }
   const pendingExecutions = ref(new Map<string, symbol>());
   const executionKey = () => JSON.stringify([...workspaceIdentity(), workflowId.value]);
   const isExecuting = computed(() => preparingExecution.value || pendingExecutions.value.has(executionKey()));
   async function withExecutionOwnership(action: (begin: () => void, signal: AbortSignal) => Promise<WorkflowExecuteResponse>) {
+    requireEditableWorkflow();
     if (isExecuting.value) throw new Error("An execution is already in progress. Wait for it to finish.");
     const request = executionScope.begin();
     preparingExecution.value = true;
@@ -1085,6 +1091,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
       lastExecutionParams.value = {};
       executionEvidenceScope.value = "unavailable";
       restoredRunId.value = null;
+      restoredDefinitionUnverified.value = false;
       restoredEvidenceNotice.value = "Execution pending. Prior run evidence is available in History.";
       restoredEvidenceGaps.value = [];
       markWorkflowStale();
@@ -1100,9 +1107,11 @@ export const useWorkflowStore = defineStore("workflow", () => {
     }
   }
   async function executeWorkflow(initialData?: ParamsMap): Promise<WorkflowExecuteResponse> {
+    requireEditableWorkflow();
     return withExecutionOwnership((begin, signal) => executeWorkflowSnapshot(initialData, begin, signal));
   }
   async function executeNode(nodeId: string, initialData?: ParamsMap): Promise<WorkflowExecuteResponse> {
+    requireEditableWorkflow();
     return withExecutionOwnership((begin, signal) => executeNodeSnapshot(nodeId, initialData, begin, signal));
   }
 
@@ -1196,7 +1205,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
         () =>
           api.post(`/workflows/${executingWorkflowId}/execute`, requestPayload, {
             signal,
-            headers: { "Idempotency-Key": newIdempotencyKey() },
+            headers: { "Idempotency-Key": newIdempotencyKey(), "X-Spectra-Run-Channel": "ui" },
           }),
       );
 
@@ -1323,12 +1332,19 @@ export const useWorkflowStore = defineStore("workflow", () => {
     targetWorkflowId: number,
     initialData?: ParamsMap,
   ): Promise<WorkflowExecuteResponse> {
+    if (targetWorkflowId === workflowId.value) requireEditableWorkflow();
     const workbookStore = useWorkbookStore();
     const sheet = workbookStore.sheets.find((s) => s.workflowId === targetWorkflowId);
     if (sheet?.purpose === "managed_candidate_authority") {
       throw new Error(
         "Campaign candidate workflows can only be run by their Optimize campaign",
       );
+    }
+    const ownership = workflowOwnership.capture();
+    const retained = await api.get<components["schemas"]["WorkflowDetail"]>(`/workflows/${targetWorkflowId}`);
+    if (!ownership.isCurrent()) throw new Error("Active workspace changed before running the saved workflow.");
+    if (retained.data.retained_inspection?.read_only) {
+      throw new Error("This retained workflow is read-only because its recorded operations are unavailable.");
     }
     // Trial tabs mirror the source workflow's run state — see executeWorkflow.
     const trialMirrors = workbookStore.sheets.filter(
@@ -1356,7 +1372,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
           api.post<WorkflowExecuteResponse>(
             `/workflows/${targetWorkflowId}/execute`,
             requestPayload,
-            { headers: { "Idempotency-Key": newIdempotencyKey() } },
+            { headers: { "Idempotency-Key": newIdempotencyKey(), "X-Spectra-Run-Channel": "ui" } },
           ),
       );
       setMirroredStatus("success");
@@ -1413,7 +1429,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
         () =>
           api.post(`/workflows/${executingWorkflowId}/execute`, requestPayload, {
             signal,
-            headers: { "Idempotency-Key": newIdempotencyKey() },
+            headers: { "Idempotency-Key": newIdempotencyKey(), "X-Spectra-Run-Channel": "ui" },
           }),
       );
 
@@ -1558,6 +1574,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
   }
 
   async function prepareExport(): Promise<number> {
+    requireEditableWorkflow();
     const ownership = workflowOwnership.capture();
     while (pendingSave) await pendingSave;
     if (!ownership.isCurrent()) {
@@ -1946,12 +1963,11 @@ export const useWorkflowStore = defineStore("workflow", () => {
    */
   function clearWorkflowStale() {
     isWorkflowStale.value = false;
-    workflowWarnings.value = workflowWarnings.value.filter(
-      (message) => message !== RETAINED_RUN_STALE_WARNING,
-    );
+    restoredDefinitionUnverified.value = false;
   }
 
   function addNode(node: WorkflowNode) {
+    requireEditableWorkflow();
     if (!node.label || node.label === node.type) node.label = getNodeMetadata(node.type)?.label;
     // Initialize execution state
     node.executionState = { status: "pending" };
@@ -1961,6 +1977,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
   }
 
   function removeNode(nodeId: string) {
+    requireEditableWorkflow();
     nodes.value = nodes.value.filter((n) => n.id !== nodeId);
     edges.value = edges.value.filter((e) => e.from !== nodeId && e.to !== nodeId);
     hasUnsavedChanges.value = true;
@@ -2019,6 +2036,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
     });
 
   function updateNode(nodeId: string, updates: Partial<WorkflowNode>) {
+    requireEditableWorkflow();
     const node = nodes.value.find((n) => n.id === nodeId);
     if (node) {
       if (updates.type !== undefined && updates.type !== node.type) {
@@ -2114,8 +2132,10 @@ export const useWorkflowStore = defineStore("workflow", () => {
     populations: () => workflowPopulations.value.map(({ state }) => state),
     resolve: ref => workflowObservationLookup.value.get(ref) ?? null,
     change(refs, exclude) {
+      requireEditableWorkflow();
       if (isExecuting.value) throw new Error("Wait for this run to finish before changing workflow exclusions.");
       const requested = new Set(refs);
+      let changedCount = 0;
       const updates: Array<{ node: WorkflowNode; decision: { source_digest: string; excluded_refs: string[] } }> = [];
       for (const { node, state } of workflowPopulations.value) {
         const selected = state.rows.filter(row => requested.has(row.observation_ref));
@@ -2125,13 +2145,16 @@ export const useWorkflowStore = defineStore("workflow", () => {
         const current = node.params.workflow_exclusions as { source_digest: string; excluded_refs: string[] } | null;
         if (current && current.source_digest !== state.source_digest) throw new Error("Source changed; inspect Load Data before changing exclusions.");
         const excluded = new Set(current?.excluded_refs ?? []);
+        const previousCount = changedCount;
         for (const row of selected) {
           if (!row.source_included) throw new Error("Restore source exclusions in My Dataset.");
+          if (excluded.has(row.observation_ref) !== exclude) changedCount++;
           if (exclude) excluded.add(row.observation_ref); else excluded.delete(row.observation_ref);
           requested.delete(row.observation_ref);
         }
         if (state.rows.every(row => !row.source_included || excluded.has(row.observation_ref)))
           throw new Error("Keep at least one active workflow observation.");
+        if (changedCount === previousCount) continue;
         updates.push({ node, decision: { source_digest: state.source_digest, excluded_refs: [...excluded].sort() } });
       }
       if (requested.size) throw new Error("Selection does not belong to the current workflow source.");
@@ -2141,9 +2164,14 @@ export const useWorkflowStore = defineStore("workflow", () => {
         if (decision.excluded_refs.length) params.workflow_exclusions = decision;
         updateNode(node.id, { params });
       }
+      if (changedCount) useNotifier().notifySystemEvent({
+        title: exclude ? "Workflow observations excluded" : "Workflow observations restored",
+        message: `${changedCount} observation${changedCount === 1 ? "" : "s"} changed for the next run. Saved runs keep their original samples.`,
+      });
     },
   };
   function restoreWorkflowObservations() {
+    requireEditableWorkflow();
     if (isExecuting.value) return;
     for (const node of nodes.value) if ("workflow_exclusions" in node.params) {
       const params = { ...node.params };
@@ -2337,6 +2365,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
   }
 
   function addEdge(edge: WorkflowEdge) {
+    requireEditableWorkflow();
     // Prevent duplicates - same from/to/fromPort/toPort
     const exists = edges.value.some(
       (e) =>
@@ -2378,6 +2407,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
   }
 
   function removeEdge(from: string, to: string) {
+    requireEditableWorkflow();
     edges.value = edges.value.filter((e) => !(e.from === from && e.to === to));
     hasUnsavedChanges.value = true;
     markWorkflowStale();
@@ -2431,11 +2461,13 @@ export const useWorkflowStore = defineStore("workflow", () => {
     workflowId,
     workflowDescription,
     workflowHash,
+    retainedInspection,
     isLoading,
     lastExecutionResults,
     restoredRunId,
     lastExecutionParams,
     restoredEvidenceNotice,
+    restoredDefinitionUnverified,
     restoredEvidenceGaps,
     executionEvidenceScope,
     isExecuting,

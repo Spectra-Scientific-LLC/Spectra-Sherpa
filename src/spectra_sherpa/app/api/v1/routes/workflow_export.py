@@ -6,29 +6,125 @@ from __future__ import annotations
 
 from asyncio import to_thread
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from spectra_sherpa.app.api.deps import get_current_user, get_session
+from spectra_sherpa.app.contracts.scientific_access import require_scientific_access
 from spectra_sherpa.app.core.security import check_export_allowed
 from spectra_sherpa.app.models.execution_run import ExecutionRun
+from spectra_sherpa.app.models.report_export import ReportExport
 from spectra_sherpa.app.models.user import User
 from spectra_sherpa.app.models.workflow import Workflow
 from spectra_sherpa.app.schemas.run_evidence import EvidenceGap, RunEvidence
+from spectra_sherpa.app.schemas.timestamps import UtcTimestamp
 from spectra_sherpa.core.node_identity import canonicalize_serialized_workflow
 
 if TYPE_CHECKING:
     from spectra_sherpa.app.services.run_population_summary import RetainedDefinitionRead
 
-router = APIRouter(prefix="/workflows")
+router = APIRouter()
 
 
-@router.get("/{workflow_id}/export/markdown", response_class=PlainTextResponse)
+ReportRunId = Annotated[int, Field(gt=0, strict=True)]
+
+
+class ReportExportInput(BaseModel):
+    workflow_id: int = Field(gt=0, strict=True)
+    run_ids: list[ReportRunId] = Field(default_factory=list, max_length=10)
+    format: Literal["html", "pdf", "markdown", "json", "python", "notebook"]
+
+
+class ReportExportEntry(ReportExportInput):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    workflow_id: int | None
+    workflow_name: str
+    prepared_at: UtcTimestamp
+
+
+async def _check_export_history_access(session: AsyncSession, actor: User, project_id: int) -> None:
+    await require_scientific_access(session, actor.id, project_id, "read")
+    if not await check_export_allowed(actor):
+        raise HTTPException(403, "Export not permitted for this user")
+
+
+@router.get("/projects/{project_id}/report-exports", response_model=list[ReportExportEntry])
+async def list_report_exports(
+    project_id: int,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> list[ReportExport]:
+    """Show the current scientist's most recent prepared reports."""
+    await _check_export_history_access(session, current_user, project_id)
+    return list(
+        (
+            await session.scalars(
+                select(ReportExport)
+                .where(ReportExport.project_id == project_id, ReportExport.user_id == current_user.id)
+                .order_by(ReportExport.id.desc())
+                .limit(25)
+            )
+        ).all()
+    )
+
+
+@router.post("/projects/{project_id}/report-exports", response_model=ReportExportEntry, status_code=201)
+async def record_report_export(
+    project_id: int,
+    payload: ReportExportInput,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> ReportExport:
+    """Retain the source of a prepared file. The browser controls final saving."""
+    await _check_export_history_access(session, current_user, project_id)
+    workflow = await session.scalar(
+        select(Workflow).where(
+            Workflow.id == payload.workflow_id,
+            Workflow.user_id == current_user.id,
+            Workflow.project_id == project_id,
+        )
+    )
+    if workflow is None:
+        raise HTTPException(404, "Report workflow not found in this project.")
+    run_ids = sorted(set(payload.run_ids))
+    if run_ids:
+        record_ids = set(
+            (
+                await session.scalars(
+                    select(ExecutionRun.id).where(
+                        ExecutionRun.id.in_(run_ids),
+                        ExecutionRun.user_id == current_user.id,
+                        ExecutionRun.project_id == project_id,
+                        ExecutionRun.workflow_id == workflow.id,
+                    )
+                )
+            ).all()
+        )
+        if set(run_ids) != record_ids:
+            raise HTTPException(404, "Report runs not found in this workflow.")
+    row = ReportExport(
+        project_id=project_id,
+        user_id=current_user.id,
+        workflow_id=workflow.id,
+        workflow_name=workflow.name,
+        run_ids=run_ids,
+        format=payload.format,
+    )
+    session.add(row)
+    await session.commit()
+    await session.refresh(row)
+    return row
+
+
+@router.get("/workflows/{workflow_id}/export/markdown", response_class=PlainTextResponse)
 async def export_workflow_to_markdown(
     workflow_id: int,
     session: AsyncSession = Depends(get_session),
@@ -167,7 +263,7 @@ async def export_workflow_to_markdown(
     return "\n".join(md_lines)
 
 
-@router.get("/{workflow_id}/export/report-data")
+@router.get("/workflows/{workflow_id}/export/report-data")
 async def get_report_data(
     workflow_id: int,
     run_ids: str | None = Query(None, description="Comma-separated run IDs"),
@@ -291,6 +387,7 @@ async def get_report_data(
         if len(runs) != len(set(parsed_run_ids)):
             raise HTTPException(status_code=404, detail="One or more selected runs are unavailable in this workflow")
 
+        from spectra_sherpa.app.schemas.prediction_context import retained_prediction_context
         from spectra_sherpa.app.services.run_population_summary import RetainedDefinitionRead
         from spectra_sherpa.app.services.run_validation_summary import validation_summary
 
@@ -359,6 +456,7 @@ async def get_report_data(
                 "saved_definition": definition,
                 "validation_summary": summary,
                 "workflow_identity": _workflow_identity(workflow, definition=definition),
+                "prediction_context": retained_prediction_context(r.source_metadata),
                 "evidence_gaps": [item.model_dump() for item in _run_evidence_gaps(r)],
                 "evidence_notice": (
                     (

@@ -1,6 +1,6 @@
 <template>
   <div class="comparison-panel">
-    <div class="comparison-header">
+    <div v-if="showToolbar" class="comparison-header">
       <span class="comparison-title">
         <i class="pi pi-chart-bar"></i>
         Comparing {{ runs.length }} checked runs
@@ -19,16 +19,36 @@
     </div>
 
     <template v-else>
+      <section v-if="runs.length === 2" class="comparison-candidates" aria-label="Compared runs">
+        <article v-for="(run, index) in runs" :key="run.id">
+          <span class="candidate-letter">{{ index + 1 }}</span>
+          <RouterLink :to="{ path: `/runs/${run.id}`, query: { project: run.project_id, tab: 'inspect' } }">
+            {{ runIdentityLabel(run) }}
+          </RouterLink>
+          <span v-if="run.executed_at">{{ formatTimestamp(run.executed_at) }}</span>
+        </article>
+      </section>
       <nav aria-label="Compared runs' retained exclusion maps">
         <div v-for="run in runs" :key="run.id">
           <RetainedRunMapLink :run-id="run.id" :project-id="run.project_id" />
         </div>
       </nav>
-      <component :is="scientificComparison ? ScientificComparison : 'div'" :evidence="scientificComparison">
+      <section v-if="classifierRuns.length" aria-label="Classifier comparison eligibility">
+        <p role="status">Classifier ranking is unavailable here. A like-for-like comparison requires the same class definitions and evaluation specimens.</p>
+        <ul>
+          <li v-for="{ run, evaluator, evaluation } in classifierRuns" :key="run.id">
+            <RouterLink :to="{ path: `/runs/${run.id}`, query: { project: run.project_id, tab: 'inspect', node: evaluator?.node_id, presentation: evaluator ? 'confusion' : undefined } }">
+              {{ runIdentityLabel(run) }} — {{ evaluator ? 'inspect saved classifier evaluation' : 'inspect saved run' }}
+            </RouterLink>
+            <span v-if="evaluation"> · {{ evaluation.n_samples }} evaluated samples · Observed classes: {{ evaluation.observed_labels.join(', ') }}</span>
+          </li>
+        </ul>
+      </section>
+      <component v-if="showScientificComparison" :is="scientificComparison ? ScientificComparison : 'div'" :evidence="scientificComparison">
         <template #[evaluationSlot]>
           <ScientificBasisHelp v-if="!scientificComparison" />
-          <ComparisonEvaluationControls :runs="runs">
-            <label v-for="run in runs" :key="run.id">{{ run.name }}
+          <ComparisonEvaluationControls v-if="showPairedEvaluation" :runs="runs">
+            <label v-for="run in runs" :key="run.id">{{ runIdentityLabel(run) }}
               <select v-model="selectedModels[run.id]">
                 <option value="">Choose a PLS output</option>
                 <option v-for="node in modelNodes(run.id)" :key="node.node_id" :value="node.node_id">{{ scientificNodeLabel(node) }}</option>
@@ -38,7 +58,11 @@
           </ComparisonEvaluationControls>
         </template>
       </component>
-      <p v-if="scientificComparison" class="qualification-note" role="status">Additional recorded details below; qualified comparisons are shown by evaluation role above.</p>
+      <figure v-if="curveOverlay" class="component-overlay" aria-label="Cross-validation curves">
+        <figcaption>RMSECV vs latent variables · {{ curveOverlay.target }}</figcaption>
+        <PlotlyChart :data="curveOverlay.traces" :layout="curveOverlay.layout" />
+      </figure>
+      <p v-if="scientificComparison && showScientificComparison" class="qualification-note" role="status">Additional recorded details below; qualified comparisons are shown by evaluation role above.</p>
       <p v-else-if="!rankableMetrics?.length" class="qualification-note" role="status">
         Differences are arithmetic only; ranking requires matching evaluation evidence.
       </p>
@@ -54,7 +78,7 @@
           <thead>
             <tr>
               <th scope="col">Measure</th>
-              <th v-for="(run, index) in runs" :key="run.id" scope="col">{{ comparisonLabel(run.name, index) }}</th>
+              <th v-for="(run, index) in runs" :key="run.id" scope="col">{{ comparisonLabel(runIdentityLabel(run), index) }}</th>
               <th v-if="runs.length === 2" scope="col" title="Second run minus first run">{{ comparisonDeltaLabel() }}</th>
             </tr>
           </thead>
@@ -88,9 +112,9 @@
       </div>
       </Panel>
       <Panel header="Recorded node measures" toggleable :collapsed="true">
-        <p class="qualification-note">Producer records; compare qualified evaluation roles above.</p>
-        <Panel v-for="(run, index) in runs" :key="run.id" :header="comparisonLabel(run.name, index)" toggleable>
-          <table class="comparison-matrix" :aria-label="`Recorded measures for ${run.name}`">
+        <p class="qualification-note">Recorded measures for each run.</p>
+        <Panel v-for="(run, index) in runs" :key="run.id" :header="comparisonLabel(runIdentityLabel(run), index)" toggleable>
+          <table class="comparison-matrix" :aria-label="`Recorded measures for ${runIdentityLabel(run)}`">
             <thead><tr><th scope="col">Measure</th><th scope="col">Value</th></tr></thead>
             <tbody><tr v-for="row in recordedMeasures(run.id)" :key="row.key">
               <th scope="row">{{ formatMetricName(row.key) }}</th><td>{{ formatValue(row.value) }}</td>
@@ -105,6 +129,7 @@
 <script setup lang="ts">
 import RetainedRunMapLink from "@/components/results/RetainedRunMapLink.vue";
 import { comparisonLabel, comparisonDeltaLabel } from "@/utils/comparisonLabel";
+import { runIdentityLabel } from "@/utils/runIdentityLabel";
 import { formatTimestamp } from "@/utils/format";
 import { scientificNumber } from "@/utils/scientificEncoding";
 import { computed, ref, watch } from "vue";
@@ -115,16 +140,19 @@ import ComparisonEvaluationControls from "@/components/ComparisonEvaluationContr
 import PairedEvaluationPanel from "@/components/PairedEvaluationPanel.vue";
 import ScientificComparison from "@/components/ScientificComparison.vue";
 import ScientificBasisHelp from "@/components/ScientificBasisHelp.vue";
+import PlotlyChart from "@/components/PlotlyChart.vue";
+import { componentSelectionFromRecord, type ComponentSelectionSummary } from "@/utils/modelSummary";
 import type { EvidenceComparison } from "@/types/scientificComparison";
 import type { ExecutionRunDetail } from "@/types";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
+  showToolbar?: boolean;
   runs: ExecutionRunDetail[];
   metricKeys: string[];
   diff: Record<string, Record<string, unknown>>;
   rankableMetrics?: string[];
   scientificComparison?: EvidenceComparison | null;
-}>();
+}>(), { showToolbar: true });
 
 defineEmits<{ back: [] }>();
 
@@ -389,18 +417,60 @@ interface SavedGraph {
 }
 
 const savedGraphs = ref<Record<string, SavedGraph | null>>({});
+const retainedCurves = ref<Record<number, ComponentSelectionSummary>>({});
+const cvPair = computed(() => props.runs.length === 2
+  ? props.scientificComparison?.pairs.find(pair => pair.left_index === 0 && pair.right_index === 1)
+    ?.sections.find(section => section.role === "training_cv" && section.state === "comparable")
+  : undefined);
+const curveOverlay = computed(() => {
+  if (!cvPair.value) return null;
+  const comparison = props.scientificComparison;
+  const response = comparison?.items[0]?.sections.training_cv.population;
+  if (!response?.response || !response.units) return null;
+  const [left, right] = props.runs.map(run => retainedCurves.value[run.id]);
+  if (!left?.splitDigest || left.splitDigest !== right?.splitDigest) return null;
+  const responses = [left, right].map(curve => curve.responses.find(item =>
+    item.name === response.response && item.unit === response.units));
+  if (!responses.every(item => item?.rows.some(row => row.rmsecv != null))) return null;
+  const traces = responses.map((item, index) => ({
+    type: "scatter", mode: "lines+markers", name: index === 0 ? "A" : "B",
+    x: item!.rows.map(row => row.components), y: item!.rows.map(row => row.rmsecv),
+  }));
+  const log = traces.every(trace => trace.y.every(value => value == null || value > 0));
+  return {
+    target: response.response, traces,
+    layout: { height: 310, showlegend: true, xaxis: { title: "Latent variables", dtick: 1 },
+      yaxis: { title: `RMSECV (${response.units})`, type: log ? "log" : "linear" },
+      margin: { l: 75, r: 24, t: 20, b: 62 } },
+  };
+});
 const selectedModels = ref<Record<number, string>>({});
+const savedClassifierEvaluations = ref<Record<number, { n_samples: number; observed_labels: Array<string | number | boolean> }>>({});
+const classifierRuns = computed(() => props.runs.flatMap(run => {
+  const nodes = savedGraphs.value[String(run.id)]?.nodes ?? [];
+  const evaluator = nodes.find(node => node.node_type === "diagnostics.classification_evaluator");
+  return evaluator || nodes.some(node => node.node_type.startsWith("classification."))
+    ? [{ run, evaluator, evaluation: savedClassifierEvaluations.value[run.id] }]
+    : [];
+}));
 // Serialized compatibility is resolved by the backend's derived projection.
 const modelNodes = (id: number) => (savedGraphs.value[String(id)]?.nodes || []).filter(node =>
   node.node_type === 'model.fitted_pls');
+const showPairedEvaluation = computed(() => !classifierRuns.value.length ||
+  props.runs.every(run => modelNodes(run.id).length > 0));
+const showScientificComparison = computed(() => showPairedEvaluation.value ||
+  props.scientificComparison?.items.some(item =>
+    Object.values(item.sections).some(section => section.state !== "unavailable")));
 const pairedRecipes = computed(() => props.runs.flatMap(run => selectedModels.value[run.id]
   ? [{ run_id: run.id, model_node_id: selectedModels.value[run.id], label: run.name }] : []));
 let graphRequest = 0;
 watch(
-  () => props.runs.map((run) => `${run.id}:${run.project_id}`).join(","),
+  () => [props.runs.map((run) => `${run.id}:${run.project_id}`).join(","), cvPair.value] as const,
   async () => {
     const request = ++graphRequest;
     savedGraphs.value = {};
+    retainedCurves.value = {};
+    savedClassifierEvaluations.value = {};
     selectedModels.value = {};
     await Promise.all(props.runs.map(async (run) => {
       const evidence = (run as ExecutionRunDetail & { evidence_completeness?: { outputs?: Record<string, Record<string, { state?: string }>> } }).evidence_completeness;
@@ -416,6 +486,27 @@ watch(
           savedGraphs.value = { ...savedGraphs.value, [String(run.id)]: graph as SavedGraph };
           const models = modelNodes(run.id);
           if (models.length === 1) selectedModels.value[run.id] = models[0].node_id;
+          const node = models.length === 1 ? models[0] : undefined;
+          if (cvPair.value && node && evidence.outputs?.[node.node_id]?.component_curve?.state === "exact") {
+            const { data } = await api.get(`/runs/${run.id}/outputs/${encodeURIComponent(node.node_id)}/component_curve`, {
+              params: { project_id: run.project_id },
+            }).catch(() => ({ data: null }));
+            if (request !== graphRequest) return;
+            const curve = componentSelectionFromRecord(data?.value, `${node.node_id}/component_curve`);
+            if (curve?.cvStatus === "available") retainedCurves.value[run.id] = curve;
+          }
+          const evaluator = classifierRuns.value.find(item => item.run.id === run.id)?.evaluator;
+          if (evaluator && evidence.outputs?.[evaluator.node_id]?.default?.state === 'exact') {
+            const { data } = await api.get(`/runs/${run.id}/outputs/${encodeURIComponent(evaluator.node_id)}/default`, {
+              params: { project_id: run.project_id },
+            }).catch(() => ({ data: null }));
+            const saved = data?.value;
+            if (request === graphRequest && saved?.schema_version === 'spectrasherpa.classification-evaluation/1' &&
+                Number.isSafeInteger(saved.n_samples) && saved.n_samples > 0 &&
+                Array.isArray(saved.observed_labels) && saved.observed_labels.every((label: unknown) => typeof label === 'string' || typeof label === 'boolean' || (typeof label === 'number' && Number.isFinite(label)))) {
+              savedClassifierEvaluations.value[run.id] = { n_samples: saved.n_samples, observed_labels: saved.observed_labels };
+            }
+          }
         }
       } catch {
         if (request === graphRequest)
@@ -919,6 +1010,13 @@ function shapeFromValue(value: unknown): DataShape {
 </script>
 
 <style scoped>
+.comparison-candidates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; margin: .75rem 0; }
+.comparison-candidates article { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: .35rem .65rem; min-width: 0; padding: .8rem; border: 1px solid var(--surface-border); border-radius: .6rem; background: var(--surface-card); }
+.comparison-candidates article > :last-child:not(a) { grid-column: 2; color: var(--text-color-secondary); font-size: .85rem; }
+.comparison-candidates a { overflow-wrap: anywhere; }
+.candidate-letter { font-weight: 700; }
+.component-overlay { margin: 1rem 0; min-width: 0; }
+.component-overlay figcaption { font-weight: 600; }
 .comparison-panel {
   display: flex;
   flex-direction: column;

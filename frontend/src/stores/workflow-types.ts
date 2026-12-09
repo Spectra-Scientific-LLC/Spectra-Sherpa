@@ -146,6 +146,8 @@ export interface WorkflowTemplate {
     data_modalities?: DataModality[];
     status: TemplateStatus;
     status_detail?: string;
+    /** Present when the template is also a canonical procedure for governed use. */
+    governed_procedure?: { source_node: string; tunable?: Record<string, string[]> };
   };
   is_active: boolean;
   created_at: string;
@@ -180,11 +182,13 @@ export interface ReferenceDatasetOption {
   provider?: string | null;
   provider_page?: string | null;
   download_url?: string | null;
+  provider_filename?: string | null;
   download_page?: string | null;
   requires_runtime_download?: boolean;
   attribution?: string | null;
   no_endorsement?: string | null;
   admission?: "exact_user_acquired_file" | null;
+  accept?: string | null;
   expected_size_bytes?: number | null;
   availability?: string | null;
   analysis_profile?: DatasetAnalysisProfile | null;

@@ -202,3 +202,19 @@ def test_recorded_choice_basis_is_checked_against_single_response_curve() -> Non
         fit_model=fit_simpls,
     )
     assert different["selection_rule_status"] == "differs_from_curve"
+
+
+def test_parallel_component_fitting_preserves_fold_order_and_metrics(monkeypatch):
+    from spectra_sherpa.app.services.dag.nodes.modeling import pls_component_curve
+
+    rng = np.random.default_rng(621)
+    X = rng.normal(size=(30, 5))
+    y = X @ np.array([2.0, -1.0, 0.5, 0.0, 0.0]) + rng.normal(scale=0.2, size=30)
+    sequential = _curve(X, y)["cross_validation"]
+    monkeypatch.setattr(pls_component_curve, "_parallel_component_cv", True)
+    parallel = _curve(X, y)["cross_validation"]
+    assert sequential["folds"] == parallel["folds"]
+    assert sequential["split_digest"] == parallel["split_digest"]
+    for first, second in zip(sequential["rows"], parallel["rows"], strict=True):
+        assert first["components"] == second["components"]
+        assert first["rmsecv"] == pytest.approx(second["rmsecv"])

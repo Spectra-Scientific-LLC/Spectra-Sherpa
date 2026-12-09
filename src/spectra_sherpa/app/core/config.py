@@ -21,6 +21,14 @@ from spectra_sherpa.app.contracts.capabilities import (
 )
 from spectra_sherpa.app.contracts.llm_catalog import provider_core_config_dicts
 from spectra_sherpa.app.core.app_paths import AppDataPaths, get_app_data_paths
+from spectra_sherpa.core.scientific_output_limits import (
+    DEFAULT_RETAINED_OUTPUT_BYTES,
+    DEFAULT_RETAINED_OUTPUT_VALUES,
+    DEFAULT_RETAINED_RUN_BYTES,
+    RETAINED_OUTPUT_MAX_BYTES,
+    RETAINED_OUTPUT_MAX_VALUES,
+    RETAINED_RUN_MAX_BYTES,
+)
 
 
 def _get_int(name: str, default: int) -> int:
@@ -94,8 +102,15 @@ class Settings:
     parallel_threshold: int = _get_int("PARALLEL_THRESHOLD", 100)  # min spectra to enable multi-core preprocessing
     max_export_size_mb: int = _get_int("MAX_EXPORT_SIZE_MB", 1024)
     run_output_retention_enabled: bool = _get_bool("RUN_OUTPUT_RETENTION_ENABLED", True)
-    run_output_max_bytes: int = _get_retention_limit("RUN_OUTPUT_MAX_BYTES", 16 * 1024 * 1024)
-    run_output_run_max_bytes: int = _get_retention_limit("RUN_OUTPUT_RUN_MAX_BYTES", 64 * 1024 * 1024)
+    run_output_max_values: int = _get_retention_limit(
+        "RUN_OUTPUT_MAX_VALUES", RETAINED_OUTPUT_MAX_VALUES, default=DEFAULT_RETAINED_OUTPUT_VALUES
+    )
+    run_output_max_bytes: int = _get_retention_limit(
+        "RUN_OUTPUT_MAX_BYTES", RETAINED_OUTPUT_MAX_BYTES, default=DEFAULT_RETAINED_OUTPUT_BYTES
+    )
+    run_output_run_max_bytes: int = _get_retention_limit(
+        "RUN_OUTPUT_RUN_MAX_BYTES", RETAINED_RUN_MAX_BYTES, default=DEFAULT_RETAINED_RUN_BYTES
+    )
     run_output_user_max_bytes: int = _get_retention_limit(
         "RUN_OUTPUT_USER_MAX_BYTES", 1024 * 1024 * 1024, default=512 * 1024 * 1024
     )
@@ -144,6 +159,16 @@ class LLMConfig(BaseModel):
     def is_configured(self) -> bool:
         """Check if this LLM has an API key configured"""
         return self.api_key is not None and len(self.api_key) > 0
+
+
+def _runs_on_this_machine(llm: "LLMConfig") -> bool:
+    """True when the configured AI endpoint is on this computer (Ollama or a loopback URL)."""
+    from urllib.parse import urlsplit
+
+    if llm.provider == "ollama" and not llm.base_url:
+        return True
+    host = urlsplit(llm.base_url or "").hostname or ""
+    return host in {"localhost", "127.0.0.1", "::1"} or host.endswith(".localhost")
 
 
 class AppMode(str, Enum):
@@ -407,7 +432,13 @@ class AppConfig(BaseModel):
                 **{cap: False for cap in ALL_SHERPA_CAPABILITIES},
             },
             "llms": {
-                name: {"provider": llm.provider, "model": llm.model, "enabled": llm.is_configured}
+                name: {
+                    "provider": llm.provider,
+                    "model": llm.model,
+                    "enabled": llm.is_configured,
+                    # Whether the AI runs on this machine (shown as Local, not Hosted).
+                    "local": _runs_on_this_machine(llm),
+                }
                 for name, llm in live_llms.items()
             },
             "limits": limits,

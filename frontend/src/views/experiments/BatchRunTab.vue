@@ -63,9 +63,25 @@
       </ul>
       <div class="batch-actions">
         <Button label="Check compatibility" class="p-button-text p-button-sm" :loading="checking" :disabled="!canCheck" @click="checkCompatibility" />
-        <Button label="Run selected combinations" class="p-button-sm" icon="pi pi-play" :loading="submitting" :disabled="!canSubmit" @click="handleSubmit" />
       </div>
       <p v-if="progress" role="status">{{ progress }}</p>
+    </section>
+    <section v-if="batchReview" class="batch-combinations" aria-label="Saved batch results">
+      <h3>Saved batch results</h3>
+      <p v-if="!batchReview.scores.length" role="status">{{ batchReview.note }}</p>
+      <ul>
+        <li v-for="(run, rank) in batchRunsWithScores" :key="run.run_id" :class="{ 'batch-best': rank === 0 && run.rmse != null }">
+          <RouterLink :to="{ path: `/runs/${run.run_id}`, query: { project: batchReview.projectId, tab: 'inspect' } }">
+            {{ run.label }} · Run #{{ run.run_id }}
+          </RouterLink>
+          <span>{{ run.status }}</span>
+          <template v-if="run.rmse != null">
+            <meter :aria-label="`RMSECV for Run #${run.run_id}`" :max="scoreScale" :value="run.rmse" />
+            <span>{{ scientificScalar(run.rmse) }} {{ batchReview.unit }}</span>
+          </template>
+        </li>
+      </ul>
+      <Button v-if="topThree.length === 3" label="Compare top 3" class="p-button-sm p-button-outlined" @click="emit('compare', topThree)" />
     </section>
     <PrivateBatchUpload v-if="mode === 'apply_model' && activeArtifactUids.length === 1"
       :artifact-uid="activeArtifactUids[0]!" @completed="emit('completed', $event)" />
@@ -82,7 +98,9 @@ import { useToast } from "primevue/usetoast";
 import api from "@/api/client";
 import PrivateBatchUpload from "./PrivateBatchUpload.vue";
 import { useProjectStore } from "@/stores/project";
-import type { ExecutionRunSummary } from "@/types";
+import type { ComparisonResult, ExecutionRunSummary } from "@/types";
+import { scientificScalar } from "@/utils/scientificDisplay";
+import { metricPreference } from "@/utils/comparisonPresentation";
 import { getErrorMessage } from "@/utils/errors";
 
 interface Artifact { artifact_uid: string; name: string; display_name?: string | null; workflow_id?: number | null;
@@ -94,7 +112,7 @@ interface Definition { key: string; label: string; experimentId: number; viewId:
 interface Check { compatible: boolean; receipt?: string; reason?: string; code?: string;
   metadata?: { accuracy_available?: boolean; n_included_samples: number } }
 const props = withDefaults(defineProps<{ artifacts?: Artifact[] }>(), { artifacts: () => [] });
-const emit = defineEmits<{ completed: [run: ExecutionRunSummary] }>();
+const emit = defineEmits<{ completed: [run: ExecutionRunSummary]; compare: [runIds: number[]] }>();
 const projectStore = useProjectStore();
 const toast = useToast();
 const mode = ref<"apply_model" | "run_workflow">("apply_model");
@@ -111,6 +129,25 @@ const checking = ref(false);
 const submitting = ref(false);
 const error = ref("");
 const progress = ref("");
+const batchReview = ref<{
+  projectId: number;
+  runs: Array<VerificationResponse["results"][number] & { label: string }>;
+  scores: Array<{ id: number; rmse: number }>;
+  unit?: string;
+  note?: string;
+} | null>(null);
+const batchRunsWithScores = computed(() => {
+  const scores = new Map(batchReview.value?.scores.map(row => [row.id, row.rmse]));
+  // Best first, as the batch board ranks variants; runs without a score follow.
+  return (batchReview.value?.runs.map(run => ({ ...run, rmse: scores.get(run.run_id) })) ?? [])
+    .sort((left, right) => (left.rmse ?? Number.POSITIVE_INFINITY) - (right.rmse ?? Number.POSITIVE_INFINITY));
+});
+const scoreScale = computed(() => Math.max(...(batchReview.value?.scores.map(row => row.rmse) ?? []), Number.EPSILON));
+const topThree = computed(() => {
+  const scores = [...(batchReview.value?.scores ?? [])].sort((a, b) => a.rmse - b.rmse);
+  if (scores.length > 3 && metricPreference("rmse", scores[2].rmse, scores[3].rmse) === "equal") return [];
+  return scores.slice(0, 3).map(row => row.id);
+});
 let generation = 0;
 let inventoryGeneration = 0;
 onBeforeUnmount(() => { ++generation; ++inventoryGeneration; });
@@ -151,7 +188,7 @@ const selectedPairs = computed(() => combinations.value.flatMap((pair, index) =>
 const canSubmit = computed(() => canCheck.value && selectedPairs.value.length > 0);
 watch([mode, combinations], () => {
   ++generation; checks.value = []; excluded.value = []; acknowledgedLegacyKeys.value = [];
-  checking.value = false; progress.value = "";
+  checking.value = false; progress.value = ""; batchReview.value = null;
 }, { flush: "sync" });
 
 watch(() => projectStore.currentProjectId, async projectId => {
@@ -213,20 +250,30 @@ async function checkCompatibility() {
 }
 async function handleSubmit() {
   if (!canSubmit.value) return;
-  submitting.value = true; error.value = "";
-  progress.value = "Running " + selectedPairs.value.length + " combinations. Each result will appear in Run History.";
   const projectId = projectStore.currentProjectId;
+  if (projectId == null) return;
+  submitting.value = true; error.value = "";
+  batchReview.value = null;
+  progress.value = "Running " + selectedPairs.value.length + " combinations. Each result will appear in Run History.";
   const request = generation;
+  const labels = combinations.value.flatMap((pair, index) =>
+    checks.value[index]?.compatible && !excluded.value.includes(pair.key) ? [pair.label] : []);
   try {
     const { data } = await api.post<VerificationResponse>("/runs/verification", {
       project_id: projectId, mode: mode.value, pairs: selectedPairs.value,
-    }, { timeout: 0 });
+    }, { timeout: 0, headers: { "X-Spectra-Run-Channel": "ui" } });
     if (request !== generation || projectId !== projectStore.currentProjectId) return;
     progress.value = "Batch " + data.batch_id + ": " + data.results.length + " results saved in Run History.";
     const incomplete = data.results.filter(result => result.status !== "completed").length;
     toast.add({ severity: incomplete ? "warn" : "success", summary: incomplete ? "Batch needs review" : "Batch saved",
       detail: progress.value + (incomplete ? " " + incomplete + " combinations need review." : ""), life: 8000 });
     checks.value = [];
+    if (mode.value === "run_workflow" && data.results.length > 1) {
+      const runs = data.results.map((result, index) => ({ ...result, label: labels[index] ?? "Saved run" }));
+      batchReview.value = { projectId, runs, scores: [], note: "Checking recorded cross-validation evidence…" };
+      await reviewBatch(projectId, runs, request);
+      return;
+    }
     const last = data.results[data.results.length - 1];
     if (last) {
       const result = await api.get<ExecutionRunSummary>(`/runs/${last.run_id}`, { params: { project_id: projectId } });
@@ -240,6 +287,49 @@ async function handleSubmit() {
     }
   } finally { submitting.value = false; }
 }
+
+async function reviewBatch(projectId: number, runs: VerificationResponse["results"], request: number): Promise<void> {
+  const review = batchReview.value;
+  if (!review) return;
+  if (runs.some(run => run.status !== "completed") || runs.length > 10) {
+    review.note = "Choose up to 10 completed runs in History to check comparability.";
+    return;
+  }
+  const { data } = await api.post<ComparisonResult>("/runs/compare", { run_ids: runs.map(run => run.run_id) }, {
+    params: { project_id: projectId },
+  }).catch(() => ({ data: null }));
+  if (request !== generation || review !== batchReview.value) return;
+  const evidence = data?.scientific_comparison;
+  const items = evidence?.items ?? [];
+  const requiredPairs = runs.length * (runs.length - 1) / 2;
+  const comparable = evidence?.pairs.length === requiredPairs && evidence.pairs.every(pair =>
+    pair.sections.some(section => section.role === "training_cv" && section.state === "comparable"
+      && (section.metric_values.rmse || section.metric_values.rmsecv)));
+  const unit = items[0]?.sections.training_cv.population.units;
+  const scores = items.flatMap(item => {
+    const id = Number(item.reference.id);
+    const cv = item.sections.training_cv;
+    const rmse = cv.metrics.rmsecv ?? cv.metrics.rmse;
+    return item.reference.kind === "run" && runs.some(run => run.run_id === id)
+      && cv.population.units === unit && Number.isFinite(rmse) && rmse >= 0 ? [{ id, rmse }] : [];
+  });
+  if (comparable && unit && scores.length === runs.length && new Set(scores.map(row => row.id)).size === runs.length) {
+    review.scores = scores;
+    review.unit = unit;
+  } else {
+    review.note = "Ranking requires matching cross-validation evidence.";
+  }
+}
+// The page header runs the chosen combinations, as Batch's one filled action.
+const primary = computed(() => ({
+  label: selectedPairs.value.length > 1 ? `Run ${selectedPairs.value.length} combinations` : "Run selected combinations",
+  icon: "pi pi-play", disabled: !canSubmit.value, loading: submitting.value, run: handleSubmit,
+}));
+const summary = computed(() => [
+  mode.value === "apply_model" ? "Apply trained model — no refit" : "Run workflow — train/evaluate",
+  `${selectedPairs.value.length} combination${selectedPairs.value.length === 1 ? "" : "s"} selected`,
+].join(" · "));
+defineExpose({ primary, summary });
 </script>
 
 <style scoped>
@@ -253,6 +343,10 @@ input { accent-color: var(--primary-color); }
 small { display: block; color: var(--text-color-secondary); }
 .batch-combinations ul { list-style: none; padding: 0; }
 .batch-combinations li { padding: .6rem 0; border-bottom: 1px solid var(--surface-border); }
+/* Ranked like the batch board: a bar per variant, the best one emphasised. */
+.batch-combinations li { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; }
+.batch-combinations li meter { flex: 1 1 12rem; height: .9rem; }
+.batch-combinations li.batch-best a { font-weight: 600; }
 .batch-error { color: var(--red-600, var(--ss-danger)); }
 .batch-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: .5rem 0; }
 .batch-hint { color: var(--text-color-secondary); }

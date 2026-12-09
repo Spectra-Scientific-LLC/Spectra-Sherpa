@@ -37,6 +37,165 @@ class FittedStateCustodyCapability:
 
 _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingProxyType(
     {
+        # Merging v0.7.1 into main combined two implementation-only PLS changes.
+        (
+            "spectra.sherpa-simpls-regression-json/9",
+            "ea333ae100f8810d70fda58eb7311d02a9d974c48480519739d7a8b05ffc045b",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.sherpa-simpls-regression-json/9",
+            contract_digest="ea333ae100f8810d70fda58eb7311d02a9d974c48480519739d7a8b05ffc045b",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="Merged CV-ledger and measurement-import implementations preserve fitted arrays and row custody.",
+        ),
+        # The CV ledger is a run output, outside each closed fitted-state serializer.
+        (
+            "spectrasherpa.model.fitted_linear_regression/1",
+            "5f9070de8c50b67314a999ef4b6a4957b1b5e5a05a1e16e19fd14ed6f2cea6c1",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_linear_regression/1",
+            contract_digest="5f9070de8c50b67314a999ef4b6a4957b1b5e5a05a1e16e19fd14ed6f2cea6c1",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="Retaining CV rows in run output does not change what the fitted state contains.",
+        ),
+        (
+            "spectrasherpa.model.fitted_pcr/1",
+            "1c1fd61046e7a42e89afd727dae997f0a317933066d974882c4e4be104ba13a9",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_pcr/1",
+            contract_digest="1c1fd61046e7a42e89afd727dae997f0a317933066d974882c4e4be104ba13a9",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="Retaining CV rows in run output does not change what the fitted state contains.",
+        ),
+        (
+            "spectra.sherpa-simpls-regression-json/9",
+            "c1a690418df4417bbe0d62266d91f61acf12d0cec7ccd8dbff8a4e8c8b771729",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.sherpa-simpls-regression-json/9",
+            contract_digest="c1a690418df4417bbe0d62266d91f61acf12d0cec7ccd8dbff8a4e8c8b771729",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="Retaining CV rows in run output does not change what the fitted state contains.",
+        ),
+        (
+            "spectrasherpa.model.fitted_svr/1",
+            "0a8b05aa349138a0243f5264860464dc531251439bf0f7b99e7962f4121e722b",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_svr/1",
+            contract_digest="0a8b05aa349138a0243f5264860464dc531251439bf0f7b99e7962f4121e722b",
+            custody_class=RETAINS_TRAINING_ROWS,
+            rationale="Retaining CV rows in run output does not change what the fitted state contains.",
+        ),
+        # Grouped native responses only extend supervision admission. Scale's
+        # fitted arrays and calibration-row custody remain unchanged.
+        (
+            "spectra.scale-reference-json.v2",
+            "e7c92ad00d9092e2ff90155f73f76f3cfc1ed387e387fae9bd827d036456c2cd",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.scale-reference-json.v2",
+            contract_digest="e7c92ad00d9092e2ff90155f73f76f3cfc1ed387e387fae9bd827d036456c2cd",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="Named native-response grouping preserves the closed scale state and row custody.",
+        ),
+        # Named response units do not change the closed fitted-state arrays.
+        (
+            "spectrasherpa.model.fitted_pcr/1",
+            "726c718b118f5593093bb9e19da6ab887084804b5ee573e5172f5901772d812e",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_pcr/1",
+            contract_digest="726c718b118f5593093bb9e19da6ab887084804b5ee573e5172f5901772d812e",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="The closed fitted-state format retains its preceding calibration-row custody.",
+        ),
+        (
+            "spectrasherpa.model.fitted_svr/1",
+            "74bfaec11cadf191036d6287160d3e261141f579073effeac5444e922629e463",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_svr/1",
+            contract_digest="74bfaec11cadf191036d6287160d3e261141f579073effeac5444e922629e463",
+            custody_class=RETAINS_TRAINING_ROWS,
+            rationale="The closed fitted-state format retains its preceding calibration-row custody.",
+        ),
+        (
+            "spectrasherpa.model.fitted_linear_regression/1",
+            "669035bcdbf69953698afc3839f0448a817e983a79b1810346d12d9b8bf394e9",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_linear_regression/1",
+            contract_digest="669035bcdbf69953698afc3839f0448a817e983a79b1810346d12d9b8bf394e9",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="The closed fitted-state format retains its preceding calibration-row custody.",
+        ),
+        (
+            "spectra.sherpa-simpls-regression-json/9",
+            "a29433b819b4ea3255b0ee735eeecc5e1be430b729132a0f31be9ec1a9aa45e2",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.sherpa-simpls-regression-json/9",
+            contract_digest="a29433b819b4ea3255b0ee735eeecc5e1be430b729132a0f31be9ec1a9aa45e2",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="The closed fitted-state format retains its preceding calibration-row custody.",
+        ),
+        # Pack-retention producers; all previous classifications remain intact.
+        (
+            "spectrasherpa.model.fitted_pcr/1",
+            "512f25478a1fd7e5623b26e9aeba7d248a15d4edbd20d776e8ba7d1de7efe545",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_pcr/1",
+            contract_digest="512f25478a1fd7e5623b26e9aeba7d248a15d4edbd20d776e8ba7d1de7efe545",
+            custody_class="data_free_application_state",
+            rationale="Retained pack provenance preserves the closed fitted-state arrays and row custody.",
+        ),
+        (
+            "spectrasherpa.model.fitted_svr/1",
+            "6cd8e43f86977cbaa50bb9004ae2cb2ba795e7c95f4159071e263acdcf895c55",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_svr/1",
+            contract_digest="6cd8e43f86977cbaa50bb9004ae2cb2ba795e7c95f4159071e263acdcf895c55",
+            custody_class="retains_training_rows",
+            rationale="Retained pack provenance preserves the closed fitted-state arrays and row custody.",
+        ),
+        (
+            "spectrasherpa.model.fitted_linear_regression/1",
+            "a4a5fd5ff397ef611f71068c585590acb82c59d9a2d4a13c68d332d49594f717",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model.fitted_linear_regression/1",
+            contract_digest="a4a5fd5ff397ef611f71068c585590acb82c59d9a2d4a13c68d332d49594f717",
+            custody_class="data_free_application_state",
+            rationale="Retained pack provenance preserves the closed fitted-state arrays and row custody.",
+        ),
+        (
+            "spectrasherpa.model-artifact.knn/2",
+            "afa3c39e6b993820de1d95d74275e38cedc5fcec25f3eac319ceb963124443a3",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model-artifact.knn/2",
+            contract_digest="afa3c39e6b993820de1d95d74275e38cedc5fcec25f3eac319ceb963124443a3",
+            custody_class="retains_training_rows",
+            rationale="Retained pack provenance preserves the closed fitted-state arrays and row custody.",
+        ),
+        (
+            "spectrasherpa.model-artifact.simca/2",
+            "ab489af8b627c076387254ee39e9a6c1d5657522712452b0f60ada486eccf6dd",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model-artifact.simca/2",
+            contract_digest="ab489af8b627c076387254ee39e9a6c1d5657522712452b0f60ada486eccf6dd",
+            custody_class="data_free_application_state",
+            rationale="Retained pack provenance preserves the closed fitted-state arrays and row custody.",
+        ),
+        (
+            "spectrasherpa.model-artifact.pca/3",
+            "ff32cbbbd0802510c30246d8c8561bb6e83e23143a9dd7d6311061ea3a8ce786",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model-artifact.pca/3",
+            contract_digest="ff32cbbbd0802510c30246d8c8561bb6e83e23143a9dd7d6311061ea3a8ce786",
+            custody_class="data_free_application_state",
+            rationale="Retained pack provenance preserves the closed fitted-state arrays and row custody.",
+        ),
+        (
+            "spectrasherpa.sherpa-plsda-state/5",
+            "8409cc148280932c5dfbde40f68477b834aceb92f268acc682b23162b9d6a9e2",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.sherpa-plsda-state/5",
+            contract_digest="8409cc148280932c5dfbde40f68477b834aceb92f268acc682b23162b9d6a9e2",
+            custody_class="data_free_application_state",
+            rationale="Retained pack provenance preserves the closed fitted-state arrays and row custody.",
+        ),
         # Typed diagnostic IDs affect retained review output only, not fitted state.
         (
             "spectrasherpa.sherpa-plsda-state/5",
@@ -1468,6 +1627,43 @@ _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingP
                 "automatic component CV admits qualified per-spectrum baseline provenance; "
                 "the unchanged fitted state contains no calibration rows"
             ),
+        ),
+        # v0.7.5 exact producers; every historical classification remains intact.
+        (
+            "spectrasherpa.sherpa-plsda-state/5",
+            "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.sherpa-plsda-state/5",
+            contract_digest="cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",
+            custody_class="data_free_application_state",
+            rationale="Exact measurement-import and grouping admission preserves fitted arrays and row custody.",
+        ),
+        (
+            "spectra.sherpa-simpls-regression-json/9",
+            "379270579f0fb54374bf6029fd672ee1f710dcdca3de32ba2ec80855ff73471e",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.sherpa-simpls-regression-json/9",
+            contract_digest="379270579f0fb54374bf6029fd672ee1f710dcdca3de32ba2ec80855ff73471e",
+            custody_class="data_free_application_state",
+            rationale="Exact measurement-import and grouping admission preserves fitted arrays and row custody.",
+        ),
+        (
+            "spectrasherpa.model-artifact.pca/3",
+            "9ac5149d88be2fc19b2ec55af63c27f78ad6bf21f597d38217b224d48997f15d",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model-artifact.pca/3",
+            contract_digest="9ac5149d88be2fc19b2ec55af63c27f78ad6bf21f597d38217b224d48997f15d",
+            custody_class="data_free_application_state",
+            rationale="Exact measurement-import and grouping admission preserves fitted arrays and row custody.",
+        ),
+        (
+            "spectra.scale-reference-json.v2",
+            "98915e1a9f4611f436fdc7102ff77d7d0c50e74ba1913a68c28412780e75d19f",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.scale-reference-json.v2",
+            contract_digest="98915e1a9f4611f436fdc7102ff77d7d0c50e74ba1913a68c28412780e75d19f",
+            custody_class="data_free_application_state",
+            rationale="Exact measurement-import and grouping admission preserves fitted arrays and row custody.",
         ),
     }
 )

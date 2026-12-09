@@ -13,6 +13,7 @@ from spectra_sherpa.app.services.dag.nodes.classification.plsda_state import (
 from spectra_sherpa.app.services.dataset_source_resolver import ApplicationDatasetSourceResolver
 from spectra_sherpa.app.services.model_store import get_model_store
 from spectra_sherpa.core.canonical_artifact import ReadOnlyCanonicalArtifactReader
+from spectra_sherpa.core.captured_model_artifacts import CapturedModelArtifacts
 from spectra_sherpa.core.execution_runtime import ExecutionRuntime
 from spectra_sherpa.core.model_artifact import ReadOnlyModelArtifactReader
 
@@ -87,6 +88,9 @@ class ApplicationModelArtifactSemanticValidator:
     """Delegate canonical lineage admission without coupling the DAG to storage."""
 
     def validate(self, manifest: dict[str, Any], arrays: dict[str, Any]) -> None:
+        from spectra_sherpa.core.pack_model_integrity import require_pack_model_integrity
+
+        require_pack_model_integrity(manifest, arrays)
         if not canonical_model_validation_required(manifest):
             return
         from spectra_sherpa.app.services.canonical_model_bridge import (
@@ -100,9 +104,11 @@ def build_application_execution_runtime(
     *,
     canonical_artifact_read_grant: Any = None,
     model_artifact_reader: Any = None,
+    captured_model_artifacts: CapturedModelArtifacts | None = None,
     preloaded_datasets: dict[str, Any] | None = None,
     allowed_model_artifact_uids: tuple[str, ...] | None = None,
     pin_preloaded_members: bool = False,
+    dataset_source_resolver: Any = None,
     model_owner_session: Any = None,
     model_owner_user_id: int | None = None,
 ) -> ExecutionRuntime:
@@ -126,6 +132,11 @@ def build_application_execution_runtime(
         if model_artifact_reader is not None:
             raise ValueError("A scoped execution cannot override its admitted model reader")
         reader = worker_reader
+    if captured_model_artifacts is not None:
+        if type(captured_model_artifacts) is not CapturedModelArtifacts or model_artifact_reader is not None:
+            raise ValueError("Captured execution requires the concrete immutable model reader")
+        captured_model_artifacts.require_exact_ids(allowed_model_artifact_uids)
+        reader = worker_reader = captured_model_artifacts
     canonical_reader = None
     if canonical_artifact_read_grant is not None:
         canonical_reader = ReadOnlyCanonicalArtifactReader(
@@ -141,7 +152,8 @@ def build_application_execution_runtime(
         model_artifact_replay=ApplicationModelArtifactReplay(),
         model_artifact_semantic_validator=ApplicationModelArtifactSemanticValidator(),
         canonical_artifact_reader=canonical_reader,
-        dataset_source_resolver=ApplicationDatasetSourceResolver(
+        dataset_source_resolver=dataset_source_resolver
+        or ApplicationDatasetSourceResolver(
             preloaded_datasets=preloaded_datasets,
             pin_preloaded_members=pin_preloaded_members,
         ),

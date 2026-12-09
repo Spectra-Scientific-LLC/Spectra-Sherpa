@@ -796,6 +796,91 @@
         "title": "AdvisorChannelUpdate",
         "type": "object"
       },
+      "ArchivedResults": {
+        "additionalProperties": false,
+        "properties": {
+          "inspection_only": {
+            "const": true,
+            "default": true,
+            "title": "Inspection Only",
+            "type": "boolean"
+          },
+          "prior_unrecorded_history": {
+            "const": "unknown",
+            "default": "unknown",
+            "title": "Prior Unrecorded History",
+            "type": "string"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/ArchivedRun"
+            },
+            "maxItems": 256,
+            "title": "Runs",
+            "type": "array"
+          },
+          "schema_version": {
+            "const": "spectra-retained-results/1",
+            "default": "spectra-retained-results/1",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "runs"
+        ],
+        "title": "ArchivedResults",
+        "type": "object"
+      },
+      "ArchivedRun": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/RunEvidence"
+          },
+          "record_json": {
+            "maxLength": 4194304,
+            "title": "Record Json",
+            "type": "string"
+          },
+          "source_project_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Project Id"
+          },
+          "source_run_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Source Run Id",
+            "type": "integer"
+          },
+          "source_workflow_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Workflow Id"
+          }
+        },
+        "required": [
+          "source_run_id",
+          "record_json",
+          "evidence"
+        ],
+        "title": "ArchivedRun",
+        "type": "object"
+      },
       "ArtifactBatchRunItemResult": {
         "properties": {
           "artifact_uid": {
@@ -1424,6 +1509,19 @@
             "title": "Held Out Groups",
             "type": "array"
           },
+          "pls_components": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fixed PLS latent-variable count.",
+            "title": "Pls Components"
+          },
           "project_id": {
             "minimum": 1.0,
             "title": "Project Id",
@@ -1455,6 +1553,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1491,6 +1590,7 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1498,6 +1598,7 @@
             "anyOf": [
               {
                 "contentMediaType": "application/octet-stream",
+                "format": "binary",
                 "type": "string"
               },
               {
@@ -1544,6 +1645,7 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1551,6 +1653,7 @@
             "anyOf": [
               {
                 "contentMediaType": "application/octet-stream",
+                "format": "binary",
                 "type": "string"
               },
               {
@@ -1569,6 +1672,7 @@
               {
                 "items": {
                   "contentMediaType": "application/octet-stream",
+                  "format": "binary",
                   "type": "string"
                 },
                 "type": "array"
@@ -1591,6 +1695,7 @@
           "file": {
             "items": {
               "contentMediaType": "application/octet-stream",
+              "format": "binary",
               "type": "string"
             },
             "title": "File",
@@ -1625,10 +1730,56 @@
         "title": "Body_import_registered_reference_endpoint_api_v1_experiments__experiment_id__import_registered_reference_post",
         "type": "object"
       },
+      "Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post",
+        "type": "object"
+      },
+      "Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post",
+        "type": "object"
+      },
+      "Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post",
+        "type": "object"
+      },
       "Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post": {
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1643,6 +1794,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1657,11 +1809,13 @@
         "properties": {
           "fixture": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "Fixture",
             "type": "string"
           },
           "package": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "Package",
             "type": "string"
           },
@@ -1671,6 +1825,7 @@
           },
           "publisher_keys": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "Publisher Keys",
             "type": "string"
           }
@@ -1689,6 +1844,7 @@
           "files": {
             "items": {
               "contentMediaType": "application/octet-stream",
+              "format": "binary",
               "type": "string"
             },
             "title": "Files",
@@ -1716,6 +1872,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1752,6 +1909,7 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1793,6 +1951,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -2609,6 +2768,259 @@
         "title": "CompatibilityPreviewRequest",
         "type": "object"
       },
+      "ComputeState": {
+        "properties": {
+          "memory_mib": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Mib"
+          },
+          "parallel_pls_cv": {
+            "title": "Parallel Pls Cv",
+            "type": "boolean"
+          },
+          "workers": {
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workers",
+          "memory_mib",
+          "parallel_pls_cv"
+        ],
+        "title": "ComputeState",
+        "type": "object"
+      },
+      "ComputeStatus": {
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ComputeState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "busy_workers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Busy Workers"
+          },
+          "configured": {
+            "$ref": "#/components/schemas/ComputeState"
+          },
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
+          "logical_cpus": {
+            "title": "Logical Cpus",
+            "type": "integer"
+          },
+          "max_configurable_workers": {
+            "title": "Max Configurable Workers",
+            "type": "integer"
+          },
+          "min_worker_memory_mib": {
+            "title": "Min Worker Memory Mib",
+            "type": "integer"
+          },
+          "physical_memory_mib": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Physical Memory Mib"
+          },
+          "queued_jobs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queued Jobs"
+          },
+          "restart_required": {
+            "title": "Restart Required",
+            "type": "boolean"
+          },
+          "worker_memory_mib": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker Memory Mib"
+          }
+        },
+        "required": [
+          "logical_cpus",
+          "physical_memory_mib",
+          "min_worker_memory_mib",
+          "worker_memory_mib",
+          "max_configurable_workers",
+          "configured",
+          "active",
+          "busy_workers",
+          "queued_jobs",
+          "editable",
+          "restart_required"
+        ],
+        "title": "ComputeStatus",
+        "type": "object"
+      },
+      "ComputeUpdate": {
+        "properties": {
+          "memory_mib": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Mib"
+          },
+          "parallel_pls_cv": {
+            "default": false,
+            "title": "Parallel Pls Cv",
+            "type": "boolean"
+          },
+          "workers": {
+            "minimum": 1.0,
+            "title": "Workers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workers"
+        ],
+        "title": "ComputeUpdate",
+        "type": "object"
+      },
+      "CreateInspectionClient": {
+        "additionalProperties": false,
+        "properties": {
+          "client_label": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Client Label",
+            "type": "string"
+          },
+          "confirm_external_provider": {
+            "const": true,
+            "title": "Confirm External Provider",
+            "type": "boolean"
+          },
+          "project_summaries": {
+            "default": false,
+            "title": "Project Summaries",
+            "type": "boolean"
+          },
+          "retained_results": {
+            "default": false,
+            "title": "Retained Results",
+            "type": "boolean"
+          },
+          "ttl_seconds": {
+            "default": 86400,
+            "maximum": 2592000.0,
+            "minimum": 1.0,
+            "title": "Ttl Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "client_label",
+          "confirm_external_provider"
+        ],
+        "title": "CreateInspectionClient",
+        "type": "object"
+      },
+      "CreatedInspectionClient": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_label": {
+            "title": "Client Label",
+            "type": "string"
+          },
+          "credential": {
+            "title": "Credential",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_summaries": {
+            "title": "Project Summaries",
+            "type": "boolean"
+          },
+          "retained_results": {
+            "title": "Retained Results",
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "required": [
+          "project_summaries",
+          "retained_results",
+          "client_id",
+          "project_id",
+          "client_label",
+          "expires_at",
+          "revoked_at",
+          "credential"
+        ],
+        "title": "CreatedInspectionClient",
+        "type": "object"
+      },
       "CurationApply": {
         "additionalProperties": false,
         "properties": {
@@ -3023,6 +3435,19 @@
         "title": "CurationSource",
         "type": "object"
       },
+      "CustomNodesConfigRequest": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "CustomNodesConfigRequest",
+        "type": "object"
+      },
       "DataBindingSpec": {
         "additionalProperties": false,
         "description": "Template data binding supplied at instantiation time.",
@@ -3412,6 +3837,22 @@
             "title": "Row Start",
             "type": "integer"
           },
+          "sample_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Ids"
+          },
           "source": {
             "anyOf": [
               {
@@ -3686,6 +4127,39 @@
           "reason"
         ],
         "title": "DecideQualificationRequest",
+        "type": "object"
+      },
+      "DevelopmentLeader": {
+        "properties": {
+          "compared_runs": {
+            "title": "Compared Runs",
+            "type": "integer"
+          },
+          "rmsecv": {
+            "title": "Rmsecv",
+            "type": "number"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "units": {
+            "title": "Units",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "target",
+          "units",
+          "rmsecv",
+          "compared_runs"
+        ],
+        "title": "DevelopmentLeader",
         "type": "object"
       },
       "EgressSettingsSummary": {
@@ -5951,6 +6425,118 @@
         "title": "ImportedApplicationIdentity",
         "type": "object"
       },
+      "InspectionCallInfo": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "response_bytes": {
+            "title": "Response Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "client_id",
+          "operation",
+          "outcome",
+          "response_bytes",
+          "created_at"
+        ],
+        "title": "InspectionCallInfo",
+        "type": "object"
+      },
+      "InspectionCallRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
+          },
+          "operation": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Operation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "title": "InspectionCallRequest",
+        "type": "object"
+      },
+      "InspectionClientInfo": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_label": {
+            "title": "Client Label",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_summaries": {
+            "title": "Project Summaries",
+            "type": "boolean"
+          },
+          "retained_results": {
+            "title": "Retained Results",
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "required": [
+          "project_summaries",
+          "retained_results",
+          "client_id",
+          "project_id",
+          "client_label",
+          "expires_at",
+          "revoked_at"
+        ],
+        "title": "InspectionClientInfo",
+        "type": "object"
+      },
       "InstantiateTemplateRequest": {
         "description": "Schema for instantiating a template into a workflow.",
         "properties": {
@@ -5988,6 +6574,19 @@
             ],
             "title": "Launch Mode",
             "type": "string"
+          },
+          "pls_components": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fixed PLS latent-variable count.",
+            "title": "Pls Components"
           },
           "project_id": {
             "anyOf": [
@@ -6153,6 +6752,7 @@
         "title": "JobInfo",
         "type": "object"
       },
+      "JsonValue": {},
       "LibraryComponentSpec": {
         "properties": {
           "component_id": {
@@ -8223,6 +8823,94 @@
         "title": "OutputEvidence",
         "type": "object"
       },
+      "PackGraphBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "nodes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PackNodeBinding"
+            },
+            "maxItems": 1024,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "schema_version": {
+            "const": "spectra-pack-graph/1",
+            "default": "spectra-pack-graph/1",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "title": "PackGraphBinding",
+        "type": "object"
+      },
+      "PackNodeBinding": {
+        "additionalProperties": false,
+        "properties": {
+          "execution_contract_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Execution Contract Sha256",
+            "type": "string"
+          },
+          "node_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Node Id",
+            "type": "string"
+          },
+          "node_type": {
+            "pattern": "^pro\\.[a-z][a-z0-9-]{0,47}\\.[a-z][a-z0-9_.-]{0,79}$",
+            "title": "Node Type",
+            "type": "string"
+          },
+          "required": {
+            "items": {
+              "$ref": "#/components/schemas/PackReference"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Required",
+            "type": "array"
+          }
+        },
+        "required": [
+          "node_id",
+          "node_type",
+          "execution_contract_sha256",
+          "required"
+        ],
+        "title": "PackNodeBinding",
+        "type": "object"
+      },
+      "PackReference": {
+        "additionalProperties": false,
+        "properties": {
+          "build_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Build Sha256",
+            "type": "string"
+          },
+          "pack_id": {
+            "pattern": "^[a-z][a-z0-9-]{0,47}$",
+            "title": "Pack Id",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 32,
+            "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pack_id",
+          "version",
+          "build_sha256"
+        ],
+        "title": "PackReference",
+        "type": "object"
+      },
       "PairedEvaluationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -9160,6 +9848,13 @@
             "title": "Scripts",
             "type": "array"
           },
+          "target_progress": {
+            "items": {
+              "$ref": "#/components/schemas/TargetProgress"
+            },
+            "title": "Target Progress",
+            "type": "array"
+          },
           "technique": {
             "anyOf": [
               {
@@ -9568,6 +10263,13 @@
             "default": 0,
             "title": "Script Count",
             "type": "integer"
+          },
+          "target_progress": {
+            "items": {
+              "$ref": "#/components/schemas/TargetProgress"
+            },
+            "title": "Target Progress",
+            "type": "array"
           },
           "technique": {
             "anyOf": [
@@ -10240,6 +10942,99 @@
         "title": "ReorderSheetsRequest",
         "type": "object"
       },
+      "ReportExportEntry": {
+        "properties": {
+          "format": {
+            "enum": [
+              "html",
+              "pdf",
+              "markdown",
+              "json",
+              "python",
+              "notebook"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "prepared_at": {
+            "title": "Prepared At",
+            "type": "string"
+          },
+          "run_ids": {
+            "items": {
+              "exclusiveMinimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "title": "Run Ids",
+            "type": "array"
+          },
+          "workflow_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
+          },
+          "workflow_name": {
+            "title": "Workflow Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow_id",
+          "format",
+          "id",
+          "workflow_name",
+          "prepared_at"
+        ],
+        "title": "ReportExportEntry",
+        "type": "object"
+      },
+      "ReportExportInput": {
+        "properties": {
+          "format": {
+            "enum": [
+              "html",
+              "pdf",
+              "markdown",
+              "json",
+              "python",
+              "notebook"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "run_ids": {
+            "items": {
+              "exclusiveMinimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 10,
+            "title": "Run Ids",
+            "type": "array"
+          },
+          "workflow_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Workflow Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workflow_id",
+          "format"
+        ],
+        "title": "ReportExportInput",
+        "type": "object"
+      },
       "ResponseIdentity": {
         "additionalProperties": false,
         "description": "Response names and units in prediction-column order.",
@@ -10278,6 +11073,210 @@
           "units"
         ],
         "title": "ResponseIdentity",
+        "type": "object"
+      },
+      "RetainedArchiveWorkflow": {
+        "additionalProperties": false,
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/RetainedGraph"
+          },
+          "project_name": {
+            "maxLength": 1024,
+            "title": "Project Name",
+            "type": "string"
+          },
+          "workflow_count": {
+            "maximum": 1024.0,
+            "minimum": 1.0,
+            "title": "Workflow Count",
+            "type": "integer"
+          },
+          "workflow_index": {
+            "minimum": 0.0,
+            "title": "Workflow Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_name",
+          "workflow_index",
+          "workflow_count",
+          "graph"
+        ],
+        "title": "RetainedArchiveWorkflow",
+        "type": "object"
+      },
+      "RetainedEdge": {
+        "additionalProperties": false,
+        "properties": {
+          "from_node_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "From Node Id",
+            "type": "string"
+          },
+          "from_output": {
+            "default": "default",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "From Output",
+            "type": "string"
+          },
+          "to_input": {
+            "default": "default",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "To Input",
+            "type": "string"
+          },
+          "to_node_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "To Node Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_node_id",
+          "to_node_id"
+        ],
+        "title": "RetainedEdge",
+        "type": "object"
+      },
+      "RetainedGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/RetainedEdge"
+            },
+            "maxItems": 16384,
+            "title": "Edges",
+            "type": "array"
+          },
+          "inspection_only": {
+            "const": true,
+            "default": true,
+            "title": "Inspection Only",
+            "type": "boolean"
+          },
+          "name": {
+            "default": "Retained workflow",
+            "maxLength": 1024,
+            "title": "Name",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/RetainedNode"
+            },
+            "maxItems": 1024,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "pack_binding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackGraphBinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schema_version": {
+            "const": "spectra-retained-graph/1",
+            "default": "spectra-retained-graph/1",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "title": "RetainedGraph",
+        "type": "object"
+      },
+      "RetainedNode": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "node_id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Node Id",
+            "type": "string"
+          },
+          "node_type": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Node Type",
+            "type": "string"
+          },
+          "parameters": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Parameters",
+            "type": "object"
+          },
+          "parameters_json": {
+            "description": "Exact integer/text display without browser numeric coercion.",
+            "readOnly": true,
+            "title": "Parameters Json",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node_id",
+          "node_type",
+          "parameters_json"
+        ],
+        "title": "RetainedNode",
+        "type": "object"
+      },
+      "RetainedWorkflowInspection": {
+        "additionalProperties": false,
+        "properties": {
+          "binding_unavailable": {
+            "default": false,
+            "title": "Binding Unavailable",
+            "type": "boolean"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/RetainedGraph"
+          },
+          "read_only": {
+            "readOnly": true,
+            "title": "Read Only",
+            "type": "boolean"
+          },
+          "unavailable_node_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unavailable Node Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "graph",
+          "read_only"
+        ],
+        "title": "RetainedWorkflowInspection",
         "type": "object"
       },
       "RunDatasetRef": {
@@ -10373,6 +11372,47 @@
           }
         },
         "title": "RunEvidence",
+        "type": "object"
+      },
+      "RunLineage": {
+        "description": "Retained links established by the run and model records.",
+        "properties": {
+          "application_of_run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Of Run Id"
+          },
+          "development_run_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Development Run Id"
+          },
+          "held_out_run_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Held Out Run Ids",
+            "type": "array"
+          },
+          "is_held_out_evaluation": {
+            "default": false,
+            "title": "Is Held Out Evaluation",
+            "type": "boolean"
+          }
+        },
+        "title": "RunLineage",
         "type": "object"
       },
       "RunListItem": {
@@ -10569,9 +11609,23 @@
       },
       "RunPage": {
         "properties": {
+          "development_leaders": {
+            "items": {
+              "$ref": "#/components/schemas/DevelopmentLeader"
+            },
+            "title": "Development Leaders",
+            "type": "array"
+          },
           "limit": {
             "title": "Limit",
             "type": "integer"
+          },
+          "lineage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RunLineage"
+            },
+            "title": "Lineage",
+            "type": "object"
           },
           "offset": {
             "title": "Offset",
@@ -11256,6 +12310,19 @@
       },
       "StagedUploadCommitItem": {
         "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
           "overrides": {
             "anyOf": [
               {
@@ -11267,6 +12334,22 @@
               }
             ],
             "title": "Overrides"
+          },
+          "sample_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample Ids"
           },
           "staging_id": {
             "title": "Staging Id",
@@ -12735,6 +13818,50 @@
         "title": "TargetAuthority",
         "type": "object"
       },
+      "TargetProgress": {
+        "properties": {
+          "applied": {
+            "default": false,
+            "title": "Applied",
+            "type": "boolean"
+          },
+          "development": {
+            "default": false,
+            "title": "Development",
+            "type": "boolean"
+          },
+          "held_out": {
+            "default": false,
+            "title": "Held Out",
+            "type": "boolean"
+          },
+          "reported": {
+            "default": false,
+            "title": "Reported",
+            "type": "boolean"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "title": "TargetProgress",
+        "type": "object"
+      },
       "TrialEdgeDefinition": {
         "description": "Schema for an edge in trial execution.",
         "properties": {
@@ -12822,6 +13949,19 @@
             "description": "Trial parameters for target node",
             "title": "Trial Params",
             "type": "object"
+          },
+          "workflow_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Saved workflow open in the editor, if any",
+            "title": "Workflow Id"
           }
         },
         "required": [
@@ -14320,6 +15460,16 @@
             "description": "Markdown notes/documentation for workflow",
             "title": "Notes"
           },
+          "pack_binding": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackGraphBinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "primary_data_source_id": {
             "anyOf": [
               {
@@ -14377,6 +15527,16 @@
             ],
             "title": "Purpose",
             "type": "string"
+          },
+          "retained_inspection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetainedWorkflowInspection"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sample_type": {
             "anyOf": [
@@ -17793,6 +18953,135 @@
       "post": {
         "description": "Stream a single-turn chat completion via the BYO endpoint.\n\nReturns 503 when the BYO chat endpoint is not configured — which is\nexactly when the ``chatAssistant`` capability is disabled in ``/config``.\nThe frontend checks the capability flag before showing the chat UI, so\nin practice this only fires on direct API calls when the endpoint is missing.",
         "operationId": "chat_stream_api_v1_chat_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "max_paragraphs": {
+                    "maximum": 6.0,
+                    "minimum": 1.0,
+                    "type": "integer"
+                  },
+                  "max_tokens": {
+                    "maximum": 4096.0,
+                    "minimum": 1.0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "maxLength": 16000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "metadata": {
+                    "additionalProperties": true,
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "verbose": {
+                    "type": "boolean"
+                  },
+                  "workbench_view": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "dataset_id": {
+                            "anyOf": [
+                              {
+                                "maxLength": 128,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "title": "Dataset Id"
+                          },
+                          "project_id": {
+                            "exclusiveMinimum": 0.0,
+                            "title": "Project Id",
+                            "type": "integer"
+                          },
+                          "run_id": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0.0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "title": "Run Id"
+                          },
+                          "run_ids": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "exclusiveMinimum": 0.0,
+                                  "type": "integer"
+                                },
+                                "maxItems": 2,
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "title": "Run Ids"
+                          },
+                          "screen": {
+                            "enum": [
+                              "dataset",
+                              "workflow",
+                              "results",
+                              "compare"
+                            ],
+                            "title": "Screen",
+                            "type": "string"
+                          },
+                          "workflow_id": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0.0,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "title": "Workflow Id"
+                          }
+                        },
+                        "required": [
+                          "screen",
+                          "project_id"
+                        ],
+                        "title": "WorkbenchView",
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "message"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -17957,6 +19246,160 @@
           }
         ],
         "summary": "Test Byo Chat Config",
+        "tags": [
+          "config",
+          "config"
+        ]
+      }
+    },
+    "/api/v1/config/compute": {
+      "get": {
+        "operationId": "get_compute_status_api_v1_config_compute_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputeStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Get Compute Status",
+        "tags": [
+          "config",
+          "config"
+        ]
+      },
+      "put": {
+        "operationId": "update_compute_limit_api_v1_config_compute_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComputeStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Update Compute Limit",
+        "tags": [
+          "config",
+          "config"
+        ]
+      }
+    },
+    "/api/v1/config/custom-nodes": {
+      "get": {
+        "description": "Local custom-node switch, My nodes folder and what loaded at startup.",
+        "operationId": "get_custom_nodes_config_api_v1_config_custom_nodes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Get Custom Nodes Config",
+        "tags": [
+          "config",
+          "config"
+        ]
+      },
+      "put": {
+        "description": "Turn custom nodes on or off in .env; the change applies on restart.",
+        "operationId": "set_custom_nodes_config_api_v1_config_custom_nodes_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomNodesConfigRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Set Custom Nodes Config",
         "tags": [
           "config",
           "config"
@@ -19785,6 +21228,22 @@
             "schema": {
               "title": "Watch Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
             }
           }
         ],
@@ -22684,6 +24143,74 @@
         ]
       }
     },
+    "/api/v1/inspection/{project_id}/{client_id}/call": {
+      "post": {
+        "operationId": "inspect_api_v1_inspection__project_id___client_id__call_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectionCallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Inspect Api V1 Inspection  Project Id   Client Id  Call Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Inspect",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
     "/api/v1/jobs": {
       "get": {
         "description": "List jobs for the authenticated user.",
@@ -24112,6 +25639,16 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_target_progress",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Target Progress",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -24351,6 +25888,202 @@
           }
         ],
         "summary": "Inspect Sherpa Object",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/objects/inspect-output": {
+      "post": {
+        "description": "Return the checksum-verified original JSON envelope for one selected port.",
+        "operationId": "inspect_archived_result_output_api_v1_projects_objects_inspect_output_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "Run Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "node_id",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Node Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "port",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Port",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Inspect Archived Result Output",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/objects/inspect-results": {
+      "post": {
+        "description": "Inspect uploaded run evidence without importing or executing its graph.",
+        "operationId": "inspect_archived_results_api_v1_projects_objects_inspect_results_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchivedResults"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Inspect Archived Results",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/objects/inspect-workflow": {
+      "post": {
+        "description": "Read unknown-node graph evidence without imports, execution or persistence.",
+        "operationId": "inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workflow_index",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1023,
+              "minimum": 0,
+              "title": "Workflow Index",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetainedArchiveWorkflow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Inspect Archived Workflow",
         "tags": [
           "projects"
         ]
@@ -25501,6 +27234,26 @@
               ],
               "title": "Version Id"
             }
+          },
+          {
+            "in": "query",
+            "name": "retained_run_ids",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "maxItems": 256,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Retained Run Ids"
+            }
           }
         ],
         "responses": {
@@ -25534,6 +27287,224 @@
         "summary": "Export Project Sherpa Object",
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/inspection-calls": {
+      "get": {
+        "operationId": "call_history_api_v1_projects__project_id__inspection_calls_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InspectionCallInfo"
+                  },
+                  "title": "Response Call History Api V1 Projects  Project Id  Inspection Calls Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Call History",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/inspection-clients": {
+      "get": {
+        "operationId": "list_clients_api_v1_projects__project_id__inspection_clients_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InspectionClientInfo"
+                  },
+                  "title": "Response List Clients Api V1 Projects  Project Id  Inspection Clients Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "List Clients",
+        "tags": [
+          "inspection"
+        ]
+      },
+      "post": {
+        "operationId": "create_client_api_v1_projects__project_id__inspection_clients_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInspectionClient"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedInspectionClient"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Create Client",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/inspection-clients/{client_id}": {
+      "delete": {
+        "operationId": "revoke_client_api_v1_projects__project_id__inspection_clients__client_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Revoke Client",
+        "tags": [
+          "inspection"
         ]
       }
     },
@@ -25714,6 +27685,120 @@
         "summary": "Current Project Provenance",
         "tags": [
           "project-provenance"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/report-exports": {
+      "get": {
+        "description": "Show the current scientist's most recent prepared reports.",
+        "operationId": "list_report_exports_api_v1_projects__project_id__report_exports_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportExportEntry"
+                  },
+                  "title": "Response List Report Exports Api V1 Projects  Project Id  Report Exports Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "List Report Exports",
+        "tags": [
+          "workflow-export"
+        ]
+      },
+      "post": {
+        "description": "Retain the source of a prepared file. The browser controls final saving.",
+        "operationId": "record_report_export_api_v1_projects__project_id__report_exports_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportExportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportExportEntry"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Record Report Export",
+        "tags": [
+          "workflow-export"
         ]
       }
     },
@@ -26509,7 +28594,7 @@
             }
           },
           {
-            "description": "Optional run_kind filter",
+            "description": "Optional execution kind or scientific run role filter",
             "in": "query",
             "name": "kind",
             "required": false,
@@ -26525,10 +28610,17 @@
                   "type": "string"
                 },
                 {
+                  "enum": [
+                    "development",
+                    "held_out_evaluation"
+                  ],
+                  "type": "string"
+                },
+                {
                   "type": "null"
                 }
               ],
-              "description": "Optional run_kind filter",
+              "description": "Optional execution kind or scientific run role filter",
               "title": "Kind"
             }
           },
@@ -26602,6 +28694,16 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_development_leaders",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Development Leaders",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -26643,6 +28745,24 @@
     "/api/v1/runs/batch": {
       "post": {
         "operationId": "batch_run_artifacts_api_v1_runs_batch_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -26744,6 +28864,24 @@
       "post": {
         "description": "Apply one saved model to files in an authorized server folder.",
         "operationId": "batch_run_folder_api_v1_runs_batch_folder_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -26919,6 +29057,24 @@
     "/api/v1/runs/paired-evaluations": {
       "post": {
         "operationId": "start_api_v1_runs_paired_evaluations_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -27136,6 +29292,24 @@
       "post": {
         "description": "Admit the whole selection first, then persist each pair independently.",
         "operationId": "execute_verification_batch_api_v1_runs_verification_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -27509,6 +29683,23 @@
             "schema": {
               "title": "Project Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "projection",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "application_identity",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Projection"
             }
           }
         ],
@@ -29660,7 +31851,7 @@
     },
     "/api/v1/workflows/trial/execute": {
       "post": {
-        "description": "Execute a trial run of a node with trial parameters.\n\nThis endpoint is used by the DetailView to run a node with temporary\nparameters without persisting anything to the database. It creates\na fresh DAG executor for each trial run (no caching).\n\nThe trial execution:\n1. Builds a temporary DAG from the provided nodes/edges\n2. Overrides the target node's parameters with trial_params\n3. Executes the target node and its dependencies\n4. Returns only the target node's result\n\nThis is completely independent of any stored workflow state.",
+        "description": "Execute a trial run of a node with trial parameters.\n\nThis endpoint is used by the DetailView to run a node with temporary\nparameters without persisting anything to the database. It creates\na fresh DAG executor for each trial run (no caching).\n\nThe trial execution:\n1. Builds a temporary DAG from the provided nodes/edges\n2. Overrides the target node's parameters with trial_params\n3. Executes the target node and its dependencies\n4. Returns only the target node's result\n\nWhen the editor has a saved workflow open, apply its host policy to the\ntemporary graph before consuming quota or accessing data.",
         "operationId": "execute_trial_api_v1_workflows_trial_execute_post",
         "requestBody": {
           "content": {
@@ -30447,6 +32638,22 @@
                 }
               ],
               "title": "Idempotency-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Spectra-Run-Channel",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Spectra-Run-Channel"
             }
           }
         ],

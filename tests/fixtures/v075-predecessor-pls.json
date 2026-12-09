@@ -1,0 +1,223 @@
+{
+  "application_input": {
+    "backend": "numpy",
+    "data": [
+      [
+        7.0,
+        5.0,
+        4.0
+      ],
+      [
+        8.0,
+        7.0,
+        6.0
+      ]
+    ],
+    "data_modality": "spectra",
+    "data_role": "X_spectra",
+    "dataset_id": "783541cd-0448-4407-95f4-a546e595f9d7",
+    "descriptive": {
+      "authors": [],
+      "raw_date_fields": {}
+    },
+    "domain": {},
+    "extra": {
+      "sherpa.data_modality": "spectra",
+      "sherpa.data_role": "X_spectra"
+    },
+    "is_time_series": false,
+    "layout": {
+      "kind": "generic",
+      "mode_roles": []
+    },
+    "metadata": {
+      "data_modality": "spectra",
+      "data_role": "X_spectra",
+      "data_type": "generic",
+      "is_spectra": false,
+      "is_time_series": false,
+      "processing_history": []
+    },
+    "n_features": 3,
+    "n_samples": 2,
+    "ndim": 2,
+    "provenance": [],
+    "quality": {
+      "evaluations": []
+    },
+    "shape": [
+      2,
+      3
+    ],
+    "source_history": {
+      "entries": [],
+      "storage_order": "column-major"
+    },
+    "source_identity": {},
+    "state": {
+      "effects": [],
+      "n_steps": 0,
+      "processing_stage": "raw"
+    },
+    "target_context": {},
+    "title": null,
+    "type": "SherpaDataset",
+    "units": null,
+    "version": "3.0"
+  },
+  "baseline_public_revision": "90ee59001adcc1d08242371f950a7df59f779db8",
+  "expected_predictions": [
+    [
+      4.630168452206243
+    ],
+    [
+      5.982675973999228
+    ]
+  ],
+  "fitted_state": {
+    "schema_version": "spectrasherpa.fitted-pls-state/9",
+    "serializer": "spectra.sherpa-simpls-regression-json/9",
+    "source_contract_digest": "a29433b819b4ea3255b0ee735eeecc5e1be430b729132a0f31be9ec1a9aa45e2",
+    "state": {
+      "algorithm_id": "sherpa.simpls.de_jong_1993",
+      "algorithm_version": "1",
+      "coefficients": [
+        [
+          0.333348506358721
+        ],
+        [
+          0.23286899354936846
+        ],
+        [
+          0.2767105141677633
+        ]
+      ],
+      "diagnostic_state": {
+        "components": 2,
+        "features": 3,
+        "method": "prediction_f_and_residual_spectrum_0.95_strict_greater",
+        "neighborhood_support": "unavailable_aggregate_state",
+        "projection": [
+          [
+            0.10122885613891343,
+            -0.0899183007541258
+          ],
+          [
+            0.08603164872874577,
+            0.20864474454748927
+          ],
+          [
+            0.08113763278309856,
+            -0.12589584836874906
+          ]
+        ],
+        "q_calibration_quantile": 0.05753734142122915,
+        "q_limit": 0.11237655882254623,
+        "q_limit_method": "jackson_mudholkar",
+        "q_numerical_tolerance": 1.744960322348878e-27,
+        "q_residual_eigenvalues": [
+          0.02999296553984222,
+          1.7172877480358207e-27,
+          6.333526128039025e-28
+        ],
+        "q_unavailable_reason": null,
+        "rank_tolerance": 8.881784197001381e-17,
+        "reconstruction": [
+          [
+            4.106980907651159,
+            -0.7496263096110767
+          ],
+          [
+            3.7290684307254347,
+            3.069960221127369
+          ],
+          [
+            3.246793210257007,
+            -2.319884362474425
+          ]
+        ],
+        "reference_samples": 6,
+        "schema_version": "spectrasherpa.pls-global-screening/2",
+        "score_center": [
+          -1.850371707708594e-17,
+          3.700743415417188e-17
+        ],
+        "score_covariance_inverse": [
+          [
+            5.0,
+            7.182663905281828e-14
+          ],
+          [
+            7.182663905281828e-14,
+            5.0
+          ]
+        ],
+        "score_covariance_rank": 2,
+        "t2_limit": 20.254126404164204,
+        "t2_unavailable_reason": null,
+        "x_scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "effective_n_components": 2,
+      "feature_axis_labels_sha256": null,
+      "feature_axis_quantity": null,
+      "feature_axis_units": null,
+      "feature_axis_values_sha256": null,
+      "feature_offset": [
+        [
+          3.5,
+          2.6666666666666665,
+          2.0
+        ]
+      ],
+      "features": 3,
+      "input_identity": {
+        "axis": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "features": 3,
+        "measurement_mode": null,
+        "schema_version": "spectrasherpa.fitted-input-identity/1",
+        "signal_quantity": null,
+        "signal_units": null
+      },
+      "n_components": 2,
+      "prediction_offset": [
+        [
+          2.3666666666666667
+        ]
+      ],
+      "reference_samples": 6,
+      "response_identity": {
+        "names": null,
+        "units": [
+          null
+        ]
+      },
+      "scale": false,
+      "serializer": "spectra.sherpa-simpls-regression-json/9",
+      "targets": 1,
+      "vip_scores": [
+        1.1250598549781494,
+        0.9589347400148606,
+        0.9025987409193398
+      ],
+      "x_explained_variance": [
+        0.7269485575427893,
+        0.27041276513698936
+      ],
+      "y_explained_variance": [
+        0.9840191753309662,
+        0.0031323216914216244
+      ]
+    },
+    "state_content_digest": "ab9a6e0cecd33599894ccd4dc61ccd6684ddaf8c8bf9a84398c2c2a706fe5976"
+  },
+  "purpose": "Artificial numerical predecessor replay fixture generated by the unmodified baseline implementation"
+}

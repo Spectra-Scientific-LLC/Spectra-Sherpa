@@ -98,13 +98,13 @@ describe("Quick Plot visualization observation identity", () => {
       const handler = (name: string) => plotly.on.mock.calls.find(([event]) => event === name)![1];
       handler("plotly_click")({ points: [{ pointIndex: 1, data: plotted[0] }] });
       await nextTick();
-      await wrapper.findAll("button").find(button => button.text() === "Exclude selected")!.trigger("click");
+      await wrapper.findAll("button").find(button => button.text() === "Exclude from next run")!.trigger("click");
       expect(change).toHaveBeenLastCalledWith([refs[0]], true);
       handler("plotly_selected")({ points: [
         { pointIndex: 0, data: plotted[0] }, { pointIndex: 0, data: plotted[1] },
       ] });
       await nextTick();
-      await wrapper.findAll("button").find(button => button.text() === "Exclude selected")!.trigger("click");
+      await wrapper.findAll("button").find(button => button.text() === "Exclude from next run")!.trigger("click");
       expect(change).toHaveBeenLastCalledWith([refs[2], refs[1]], true);
       expect(output).toEqual(original);
     } finally { wrapper.unmount(); }
@@ -122,7 +122,7 @@ describe("Quick Plot visualization observation identity", () => {
       expect(controls.map(control => control.props("observationRef"))).toEqual([refs[2], refs[0], refs[1]]);
       expect(controls.map(control => control.props("usedInResult"))).toEqual([true, true, true]);
       expect(wrapper.findAll("tbody tr")[1].find('[role="img"]').attributes("title")).toBe("Used in this result");
-      expect(controls[1].find("button").attributes("title")).toBe("Restore Repeated.");
+      expect(controls[1].find("button").attributes("title")).toBe("Restore Repeated for the next run.");
       await controls[1].find("button").trigger("click");
       expect(change).toHaveBeenLastCalledWith([refs[0]], false);
       const rows = wrapper.vm as unknown as { dataPreview: Array<{ x: number; y: number }> };
@@ -184,7 +184,7 @@ describe("Quick Plot visualization observation identity", () => {
         const click = plotly.on.mock.calls.find(([event]) => event === "plotly_click")![1];
         click({ points: [{ pointIndex: 1, data: plotted[1] }] });
         await nextTick();
-        await wrapper.findAll("button").find(button => button.text() === "Restore selected")!.trigger("click");
+        await wrapper.findAll("button").find(button => button.text() === "Restore for next run")!.trigger("click");
         expect(change).toHaveBeenLastCalledWith([refs[1]], false);
       }
       await wrapper.findAll("button").find(button => button.text() === "View Data")!.trigger("click");

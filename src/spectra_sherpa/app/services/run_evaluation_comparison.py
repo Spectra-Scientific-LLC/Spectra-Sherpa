@@ -29,6 +29,8 @@ class Evaluation:
     source_port: str
     split_plan: dict[str, Any]
     predictions: tuple[float, ...]
+    response: str | None = None
+    units: str | None = None
 
 
 def _evaluation(run: Any, selection: EvaluationSelection | None = None) -> Evaluation:
@@ -103,6 +105,7 @@ def _evaluation(run: Any, selection: EvaluationSelection | None = None) -> Evalu
     if len(nodes) != 1 or nodes[0].get("node_type") != normalized["producer"]["operation_id"]:
         raise ValueError("Saved workflow does not identify the bound evaluation producer.")
     inputs = {}
+    response = units = None
     for edge in definition.get("edges", []):
         if edge.get("to_node_id") != node:
             continue
@@ -129,6 +132,19 @@ def _evaluation(run: Any, selection: EvaluationSelection | None = None) -> Evalu
             ):
                 raise ValueError("Evaluation population lacks a complete retained scientific/source receipt.")
             digest = f"{source_digest}:{scientific}"
+        elif isinstance(payload, Mapping) and payload.get("type") == "SherpaDataset" and payload.get("target") is None:
+            axis, context = payload.get("x_axis") or {}, payload.get("target_context") or {}
+            labels, declared = axis.get("labels"), context.get("target_names")
+            if isinstance(labels, list) and len(labels) == 1 and (declared is None or declared == labels):
+                label, data_units, context_units = labels[0], payload.get("units"), context.get("target_units")
+                if (
+                    isinstance(label, str)
+                    and label.strip()
+                    and not (data_units and context_units and data_units != context_units)
+                ):
+                    unit = data_units or context_units
+                    response = label
+                    units = unit if isinstance(unit, str) and unit.strip() else None
         inputs[name] = digest
     if set(inputs) != {"X", "y"}:
         raise ValueError("Exact separately bound feature and target inputs are required for automatic ranking.")
@@ -141,6 +157,8 @@ def _evaluation(run: Any, selection: EvaluationSelection | None = None) -> Evalu
         split=normalized["split_plan_digest"],
         split_plan=normalized["split_plan"],
         predictions=tuple(float(value) for value in predicted),
+        response=response,
+        units=units,
         observations=tuple(normalized["observations"]),
         metrics={
             f"qualified_cv.{key}": float(metrics[key])

@@ -127,6 +127,32 @@ def test_malformed_state_refuses():
         validate_screening(state, features=6, components=2, samples=40)
 
 
+@pytest.mark.parametrize("field", ["t2_limit", "q_limit"])
+def test_serialized_limit_roundoff_is_portable_and_retains_the_fitted_value(field):
+    _, _, _, state = fit()
+    for _ in range(4):
+        state[field] = float(np.nextafter(state[field], np.inf))
+    restored = validate_screening(state, features=6, components=2, samples=40)
+    assert restored[field] == state[field]
+
+
+@pytest.mark.parametrize("field", ["t2_limit", "q_limit"])
+def test_materially_changed_serialized_limit_still_refuses(field):
+    _, _, _, state = fit()
+    state[field] *= 1 + 1e-10
+    with pytest.raises(ValueError, match="authority|availability|limit"):
+        validate_screening(state, features=6, components=2, samples=40)
+
+
+def test_unavailable_limit_cannot_be_replaced_with_zero():
+    X = np.array([[1.0, 2.0, 3.0], [2.0, 4.0, 5.0]])
+    model = fit_simpls(X, np.array([[1.0], [2.0]]), n_components=1, scale=False)
+    state = fit_screening(X, model)
+    state["q_limit"] = 0.0
+    with pytest.raises(ValueError, match="Q authority"):
+        validate_screening(state, features=3, components=1, samples=2)
+
+
 def test_singular_score_covariance_is_explicitly_unavailable():
     from dataclasses import replace
 

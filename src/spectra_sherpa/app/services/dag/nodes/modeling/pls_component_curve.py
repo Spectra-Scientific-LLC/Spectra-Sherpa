@@ -10,16 +10,36 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import numpy as np
 
+from spectra_sherpa.app.services.dag.regression_comparison import build_regression_comparison
 from spectra_sherpa.sdk.validate import make_split_plan
 
 from .component_validation import automatic_curve_workload_reason
 from .pls_core import PLSFit
 
 SCHEMA_VERSION = "spectrasherpa-pls-component-curve/1"
+_parallel_component_cv = False
+
+
+def enable_parallel_component_cv() -> None:
+    """Enable bounded fold fits in this isolated local scientific worker."""
+    global _parallel_component_cv
+    _parallel_component_cv = True
+
+
+def _fit_training_folds(fit_fold, folds) -> list[PLSFit]:
+    if not _parallel_component_cv:
+        return [fit_fold(fold) for fold in folds]
+    # The worker handles one node at a time, so BLAS limits affect only
+    # its fits. Predictions and fold reductions still execute in plan order.
+    from threadpoolctl import threadpool_limits
+
+    with threadpool_limits(limits=1), ThreadPoolExecutor(max_workers=2) as workers:
+        return list(workers.map(fit_fold, folds))
 
 
 def _digest(value: object) -> str:
@@ -62,6 +82,8 @@ def build_pls_component_curve(  # noqa: C901 - bounds, rank and fold-local refus
     cv_folds: int = 5,
     cv_unavailable_reason: str | None = None,
     selection_rule: str = "manual_parameter",
+    sample_dataset: object | None = None,
+    automatic_selection: bool = False,
 ) -> dict[str, object]:
     """Fit one calibration path and one common out-of-fold path per CV fold.
 
@@ -236,19 +258,15 @@ def build_pls_component_curve(  # noqa: C901 - bounds, rank and fold-local refus
             assignments = np.full(matrix.shape[0], -1, dtype=np.int64)
             fold_error = np.empty((fold_limit, cv_folds, target.shape[1]), dtype=np.float64)
             folds: list[dict[str, object]] = []
-            fits: list[PLSFit] = []
-            failure_reason: str | None = None
-            for fold in plan.folds:
-                try:
-                    fit = fit_model(matrix[fold.train], target[fold.train], n_components=fold_limit, scale=scale)
-                except ValueError as exc:
-                    failure_reason = f"A CV training fold cannot be fitted: {exc}"
-                    break
-                fits.append(fit)
-            if failure_reason is None:
-                fold_limit = min(fit.n_components for fit in fits)
-            if failure_reason is not None:
-                return result({"status": "unavailable", "reason": failure_reason})
+
+            def fit_fold(fold):
+                return fit_model(matrix[fold.train], target[fold.train], n_components=fold_limit, scale=scale)
+
+            try:
+                fits = _fit_training_folds(fit_fold, plan.folds)
+            except ValueError as exc:
+                return result({"status": "unavailable", "reason": f"A CV training fold cannot be fitted: {exc}"})
+            fold_limit = min(fit.n_components for fit in fits)
             for fold_index, (fold, fit) in enumerate(zip(plan.folds, fits, strict=True)):
                 assignments[fold.test] = fold_index
                 for components in range(1, fold_limit + 1):
@@ -316,4 +334,20 @@ def build_pls_component_curve(  # noqa: C901 - bounds, rank and fold-local refus
                 ),
                 "caution": "This CV curve is component-tuning evidence, not unbiased external evaluation.",
             }
+            # Retain just the selected LV's out-of-fold observations. The curve
+            # already computed them, so inspection requires no additional fitting.
+            comparison_components = (
+                suggestions[0]["one_standard_error"]
+                if automatic_selection and target.shape[1] == 1
+                else selected_components
+            )
+            if sample_dataset is not None and comparison_components <= fold_limit and target.size <= 10_000:
+                comparison = build_regression_comparison(
+                    target,
+                    predictions[comparison_components - 1],
+                    role="cross_validation",
+                    target_names=response_names,
+                    sample_dataset=sample_dataset,
+                )
+                cv["selected_comparison"] = {"components": comparison_components, "comparison": comparison}
     return result(cv)

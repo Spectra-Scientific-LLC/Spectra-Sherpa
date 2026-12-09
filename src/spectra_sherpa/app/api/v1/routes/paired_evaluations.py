@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +18,7 @@ from spectra_sherpa.app.models.background_job import BackgroundJob
 from spectra_sherpa.app.models.execution_run import ExecutionRun
 from spectra_sherpa.app.models.user import User
 from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+from spectra_sherpa.app.services.execution_snapshot import http_run_start_channel, retain_application_snapshot
 from spectra_sherpa.app.services.job_manager import job_manager
 from spectra_sherpa.app.services.paired_evaluation import (
     PairedEvaluationRequest,
@@ -78,8 +80,9 @@ async def start(
     payload: PairedEvaluationRequest,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
+    run_channel: Annotated[str | None, Header(alias="X-Spectra-Run-Channel")] = None,
 ):
-    runs, recipes, population, _ = await _prepare(session, current_user.id, payload)
+    runs, recipes, population, splits = await _prepare(session, current_user.id, payload)
     enforce_demo_execution_quota(current_user.id)
     source = next(r for r in runs if r.id == payload.population_run_id)
     run = ExecutionRun(
@@ -99,7 +102,25 @@ async def start(
         succeeded_artifact_uids=[],
     )
     session.add(run)
-    await session.flush()
+    await retain_application_snapshot(
+        session,
+        run,
+        operation="paired_evaluation",
+        definition={"protocol": payload.model_dump(mode="json")},
+        inputs={
+            "recipes": [
+                {
+                    "definition": recipe.definition_digest,
+                    "source": recipe.source_digest,
+                    "supervision": recipe.supervision_digest,
+                }
+                for recipe in recipes
+            ],
+            "partitions": [split.digest for split in splits],
+        },
+        started_via=http_run_start_channel(run_channel),
+        uncaptured_inputs=(),
+    )
     job = BackgroundJob(
         user_id=current_user.id, job_type="paired_evaluation", execution_run_id=run.id, status="pending"
     )

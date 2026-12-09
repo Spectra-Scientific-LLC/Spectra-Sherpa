@@ -143,11 +143,16 @@ def evaluate_labeled_regression(
         # one, target_units is the context's common multi-response declaration.
         declarations = (
             [context.target_units]
-            if authority is None or (authority.column == name and context.target_units is not None)
+            if (authority is None and context.selected_target in (None, name))
+            or (authority is not None and authority.column == name and context.target_units is not None)
             else []
         )
         if authority is not None and authority.column == name:
             declarations.append(authority.units)
+        named_unit = (getattr(context, "target_units_by_name", None) or {}).get(name)
+        if named_unit is not None:
+            declarations = [value for value in declarations if value is not None]
+            declarations.append(named_unit)
         per_response.append(resolve_target_units(declarations))
     response_identity = {"names": names, "units": [unit.value for unit in per_response]}
     unit_context = {name: unit.as_dict() for name, unit in zip(names, per_response)}
