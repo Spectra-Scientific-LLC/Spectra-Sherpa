@@ -102,21 +102,22 @@ def test_missing_definition_still_reports_recorded_settings(monkeypatch):
 
 def test_a_setting_another_setting_turned_off_is_reported_as_unused():
     limitations = []
-    automatic = {"component_fit_mode": "one_standard_error", "n_components": 3, "scale": False}
-    [step] = settings.project_steps(
-        [{"node_id": "model", "node_type": "model.fitted_pls"}], [], {"model": automatic}, limitations
-    )
-    assert "n_components" not in step["settings"]
-    assert step["settings"]["component_fit_mode"] == "one_standard_error"
-    assert step["inactive_settings"]["n_components"]["value"] == 3
-    assert "component_fit_mode is manual" in step["inactive_settings"]["n_components"]["unused_because"]
+    manual_settings = {"n_components": 3, "component_selection_rule": "minimum_mean_fold_rmse"}
+    automatic = {**manual_settings, "component_fit_mode": "one_standard_error", "scale": False}
+    model = [{"node_id": "model", "node_type": "model.fitted_pls"}]
+    [step] = settings.project_steps(model, [], {"model": automatic}, limitations)
+
+    assert step["settings"] == {"component_fit_mode": "one_standard_error", "scale": False}
+    for name, value in manual_settings.items():
+        assert step["inactive_settings"][name]["value"] == value
+        assert "component_fit_mode is manual" in step["inactive_settings"][name]["unused_because"]
     assert any("get_diagnostics" in note for note in limitations)
-    # Manual selection, whether recorded or left at its default, uses the count.
-    for values in ({"component_fit_mode": "manual", "n_components": 3}, {"n_components": 3}):
-        [step] = settings.project_steps(
-            [{"node_id": "model", "node_type": "model.fitted_pls"}], [], {"model": values}, []
-        )
-        assert step["settings"]["n_components"] == 3 and step["inactive_settings"] == {}
+
+    # Manual selection is active both when explicit and in older records without the mode.
+    for values in ({**manual_settings, "component_fit_mode": "manual"}, manual_settings):
+        [step] = settings.project_steps(model, [], {"model": values}, [])
+        assert step["settings"] == values
+        assert step["inactive_settings"] == {}
 
 
 def test_setting_differences_match_steps_and_include_unused_values():
