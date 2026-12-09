@@ -66,6 +66,9 @@ CHANGED = {
     "model.pca": "ff32cbbbd0802510c30246d8c8561bb6e83e23143a9dd7d6311061ea3a8ce786",
     "model.pcr": "e976b5bfbcc478a019a8954c536a45c000546d4fd7e3bdec72a3c77435b7f574",
     "model.svr": "342c43cb286578882662e66c84d105cd95e90ba2f7fa051e08c93ea0be4e74fb",
+    # Retained Training-set CV tables and plots change output presentation only.
+    "output.data_table": "44353fadf9a41eb8dbc37da56e606812f3eb15ffe2accffa845cd41e3cdfae6e",
+    "output.plot": "361b5d166c2c54212d2388520167451f7a42114cd56d439370b0bfd37c5971f0",
     "preprocess.clip_floor": "0923a1774db6f5854c54841742684f3f69cb346c6ca30f8eebbdfc143453417d",
     "preprocess.clip_range": "07f9b5b8ee9a0b3992138e6dc86986cfbb7a6b91ed0f8653b5f174f563e8bd38",
     "preprocess.cosmic_ray": "0d06637cca6092a38af01ae56247cd210312d5419aecf18856a24082cd6010a9",
