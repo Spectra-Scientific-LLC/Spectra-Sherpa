@@ -154,7 +154,7 @@ def _canonical_split_parameters(values: dict[str, object]) -> dict[str, object]:
     values.setdefault("held_out_groups", [])
     values.setdefault("validation_goal", "unseen_specimens")
     method = values["split_method"]
-    if values["validation_goal"] not in {"unseen_specimens", "known_specimen_cross_block"}:
+    if values["validation_goal"] not in {"unseen_specimens", "known_specimen_cross_block", "source_assignment"}:
         raise ValueError("Unknown supervised validation goal")
     for name, applicable_methods, declared_default in _SPLIT_METHOD_SCOPED_PARAMETERS:
         if method not in applicable_methods:
@@ -495,10 +495,11 @@ class TrainTestSplitNode(Node):
                 param_type="select",
                 options=[
                     {"label": "Unseen specimens", "value": "unseen_specimens"},
+                    {"label": "Original source holdout", "value": "source_assignment"},
                     {"label": "Known specimens across blocks", "value": "known_specimen_cross_block"},
                 ],
                 default="unseen_specimens",
-                description="Name whether the holdout tests new specimens or repeat measurements of known specimens.",
+                description="Record the holdout scope, including assignments provided with the source data.",
                 required=True,
                 visible_when={"split_method": ["group_holdout"]},
             ),
@@ -642,7 +643,8 @@ class TrainTestSplitNode(Node):
         )
         lines.append(
             f"{indent}_split_groups = bind_split_groups("
-            f"_X_input, use_source_assignment={split_method == 'group_holdout'!r})"
+            f"_X_input, use_source_assignment={split_method == 'group_holdout'!r}, "
+            f"require_source_assignment={validation_goal == 'source_assignment'!r})"
         )
         lines.append(
             f"{indent}require_independent_classification_groups(_X_input, _split_groups, _target_context, "
@@ -663,7 +665,7 @@ class TrainTestSplitNode(Node):
         lines.append(
             f"{indent}    _X_input, _X_data, _y_data, _split_plan, "
             f"node_id={self.node_id!r}, target_context=_target_context, groups=_split_groups, "
-            f"source_indices=_source_indices,"
+            f"source_indices=_source_indices, validation_goal={validation_goal!r},"
         )
         lines.append(f"{indent})")
         lines.append(
@@ -694,7 +696,11 @@ class TrainTestSplitNode(Node):
         validation_goal = self.parameters.get("validation_goal", "unseen_specimens")
 
         X_ds, X_array, y_array, target_context, source_indices = prepare_split_source(X, y)
-        groups = bind_split_groups(X_ds, use_source_assignment=str(split_method) == "group_holdout")
+        groups = bind_split_groups(
+            X_ds,
+            use_source_assignment=str(split_method) == "group_holdout",
+            require_source_assignment=validation_goal == "source_assignment",
+        )
         require_independent_classification_groups(
             X_ds, groups, target_context, split_method=str(split_method), validation_goal=str(validation_goal)
         )
@@ -721,6 +727,7 @@ class TrainTestSplitNode(Node):
             target_context=target_context,
             groups=groups,
             source_indices=source_indices,
+            validation_goal=validation_goal,
         )
         logger.debug(
             "Train/Test Split: %s train, %s test samples (%.0f%% test)",

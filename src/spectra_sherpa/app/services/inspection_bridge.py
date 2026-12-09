@@ -35,6 +35,11 @@ from spectra_sherpa.app.services.inspection_science import (
     authorize_scientific_reader,
     read_scientific_facts,
 )
+from spectra_sherpa.app.services.inspection_settings import (
+    RunSettingsArguments,
+    authorize_run_settings,
+    read_run_settings,
+)
 from spectra_sherpa.app.services.inspection_template_validation import (
     ValidateTemplateArguments,
     authorize_template_validation,
@@ -70,6 +75,7 @@ ARGUMENT_MODELS = {
     "inspect_workflow": WorkflowArguments,
     "list_runs": RunListArguments,
     "get_run": RunArguments,
+    "get_run_settings": RunSettingsArguments,
     "get_results": ScientificArguments,
     "get_diagnostics": DiagnosticArguments,
     "compare_runs": ComparisonArguments,
@@ -111,6 +117,8 @@ async def read_inspection(sessions, identity, operation, parsed):
         return await read_comparison(sessions, identity, parsed)
     if isinstance(parsed, ScientificArguments):
         return await read_scientific_facts(sessions, identity, parsed)
+    if isinstance(parsed, RunSettingsArguments):
+        return await read_run_settings(sessions, identity, parsed)
     if isinstance(parsed, (RunArguments, RunListArguments)):
         return await read_run_facts(sessions, identity, parsed)
     return await read_project_facts(sessions, identity, operation, parsed)
@@ -122,6 +130,8 @@ async def authorize_inspection_result(session, identity, operation, parsed, resu
         await authorize_comparison(session, identity, parsed, result)
     elif isinstance(parsed, ScientificArguments):
         await authorize_scientific_reader(session, identity, parsed, result)
+    elif isinstance(parsed, RunSettingsArguments):
+        await authorize_run_settings(session, identity, parsed)
     elif isinstance(parsed, (RunArguments, RunListArguments)):
         await authorize_run_reader(session, identity, parsed, result)
     elif isinstance(parsed, ValidateTemplateArguments):

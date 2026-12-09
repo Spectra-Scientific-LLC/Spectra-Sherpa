@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import zipfile
@@ -585,6 +586,30 @@ async def import_reference_dataset(
                     written_files,
                 )
             )
+
+        elif source == "builtin" and name.startswith("prepared-"):
+            from spectra_sherpa.app.lib.local_example_pack import example_files, verified_example_bytes
+
+            files = example_files(name)
+            example_dir = raw_dir / "local-example"
+            example_dir.mkdir(exist_ok=True)
+            for filename, source_path, digest in files:
+                destination = example_dir / filename
+                data = await asyncio.to_thread(verified_example_bytes, source_path, digest)
+                with destination.open("xb") as stream:
+                    written_files.append(destination)
+                    stream.write(data)
+                created.append(
+                    await add_experiment_file(
+                        session,
+                        experiment_id,
+                        "raw",
+                        destination.relative_to(exp_dir).as_posix(),
+                        len(data),
+                        "csv",
+                        flush_only=True,
+                    )
+                )
 
         elif source == "eigenvector":
             from spectra_sherpa.app.lib.eigenvector import DATASET_CATALOG
