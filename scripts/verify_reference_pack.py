@@ -20,18 +20,21 @@ LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
 def verify(pack: Path) -> int:
     manifest = json.loads((pack / "examples.json").read_text(encoding="utf-8"))
     failures = []
-    count = 0
-    for example in manifest["examples"]:
-        for member in example["files"]:
-            count += 1
-            path = pack / member["name"]
-            data = path.read_bytes() if path.is_file() else None
-            if data is None:
-                failures.append(f"{member['name']}: missing")
-            elif data.startswith(LFS_POINTER):
-                failures.append(f"{member['name']}: Git LFS pointer, not data (fetch LFS before building)")
-            elif hashlib.sha256(data).hexdigest() != member["sha256"]:
-                failures.append(f"{member['name']}: SHA-256 differs from examples.json")
+    members = [member for example in manifest["examples"] for member in example["files"]]
+    if "expected_results_sha256" in manifest or (pack / "expected-results.json").exists():
+        members.append({"name": "expected-results.json", "sha256": manifest.get("expected_results_sha256")})
+
+    count = len(members)
+    for member in members:
+        name = member["name"]
+        path = pack / name
+        data = path.read_bytes() if path.is_file() else None
+        if data is None:
+            failures.append(f"{name}: missing")
+        elif data.startswith(LFS_POINTER):
+            failures.append(f"{name}: Git LFS pointer, not data (fetch LFS before building)")
+        elif hashlib.sha256(data).hexdigest() != member["sha256"]:
+            failures.append(f"{name}: SHA-256 differs from examples.json")
     for failure in failures:
         print(failure, file=sys.stderr)
     if failures:
