@@ -502,7 +502,6 @@ type DataContentVm = {
   selectedRefDatasets: Set<string>;
   previewRefKey: string | null;
   registeredCollapsed: boolean;
-  legacyCollapsed: boolean;
   refOverrides: Record<string, Record<string, unknown>>;
   importDatasetName: string;
   selectedLibraryKeys: Set<string>;
@@ -3520,15 +3519,6 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
           provider_page: "https://eigenvector.com/resources/data-sets/",
         },
       ];
-      mocks.dataStore.referenceCatalog.eigenvector = [
-        {
-          source: "eigenvector",
-          name: "diesel",
-          label: "Diesel NIR",
-          requires_runtime_download: true,
-          download_page: "https://eigenvector.com/resources/data-sets/",
-        },
-      ];
       const wrapper = mountDataContent();
       await flushPromises();
       expect(wrapper.get(".reference-acquisition-help").text()).toContain(
@@ -3536,7 +3526,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       );
       expect(wrapper.get(".reference-acquisition-help").text()).toContain("Import downloaded file");
       const providerLinks = wrapper.findAll('a[aria-label$="provider page (opens in a new tab)"]');
-      expect(providerLinks).toHaveLength(2);
+      expect(providerLinks).toHaveLength(1);
       for (const link of providerLinks) {
         expect(link.attributes("href")).toBe("https://eigenvector.com/resources/data-sets/");
         expect(link.attributes("rel")).toBe("noopener noreferrer");
@@ -3787,19 +3777,12 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(text).not.toContain("scikit-learn datasets");
   });
 
-  it("surfaces legacy catalog entries with honest local-file and bundled admission paths", async () => {
+  it("does not list retired legacy catalog entries", async () => {
     mocks.dataStore.referenceCatalog = {
       builtin: [{ source: "builtin", name: "lavender", label: "Lavender" }],
       registered: [{ source: "registered", name: "corn", label: "Eigenvector Corn" }],
       synthetic: [{ source: "synthetic", name: "blend", label: "Synthetic Blend" }],
-      eigenvector: [
-        {
-          source: "eigenvector",
-          name: "legacy",
-          label: "Legacy Eigenvector",
-          requires_runtime_download: true,
-        },
-      ],
+      eigenvector: [{ source: "eigenvector", name: "legacy", label: "Legacy Eigenvector" }],
       oes: [{ source: "oes", name: "legacy-oes", label: "Legacy OES" }],
       sklearn: [{ source: "sklearn", name: "iris", label: "Iris" }],
     };
@@ -3811,20 +3794,13 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     const syntheticIndex = text.indexOf("Spectra Scientific synthetic benchmarks");
     const sklearnIndex = text.indexOf("scikit-learn datasets");
     const acquiredIndex = text.indexOf("Download from external provider");
-    const additionalIndex = text.indexOf("Additional scientific source catalog");
     expect(builtInIndex).toBeGreaterThanOrEqual(0);
     expect(syntheticIndex).toBeGreaterThan(builtInIndex);
     expect(sklearnIndex).toBeGreaterThan(syntheticIndex);
     expect(acquiredIndex).toBeGreaterThan(sklearnIndex);
-    expect(additionalIndex).toBeGreaterThan(acquiredIndex);
-
-    const vm = wrapper.vm as unknown as DataContentVm;
-    vm.legacyCollapsed = false;
-    await wrapper.vm.$nextTick();
-    expect(wrapper.text()).toContain("Legacy Eigenvector");
-    expect(wrapper.text()).toContain("Provider file required");
-    expect(wrapper.text()).toContain("Legacy OES");
-    expect(wrapper.text()).toContain("available without network egress");
+    expect(text).not.toContain("Additional scientific source catalog");
+    expect(text).not.toContain("Legacy Eigenvector");
+    expect(text).not.toContain("Legacy OES");
   });
 
   it("uses blue info count tags across reference catalog sections", async () => {

@@ -392,57 +392,6 @@
                 />
               </Panel>
 
-              <Panel
-                v-if="filteredLegacyReferences.length"
-                :toggleable="!referenceFiltering"
-                :collapsed="!referenceFiltering && legacyCollapsed"
-                @update:collapsed="legacyCollapsed = $event"
-                class="ref-group-panel"
-              >
-                <template #header>
-                  <span class="ref-panel-header">
-                    <i class="pi pi-folder-open"></i>
-                    Additional scientific source catalog
-                    <Tag :value="String(filteredLegacyReferences.length)" severity="info" rounded />
-                  </span>
-                </template>
-                <article
-                  v-for="ds in filteredLegacyReferences"
-                  :key="dsKey(ds)"
-                  class="registered-reference-card"
-                >
-                  <div class="registered-reference-card__heading">
-                    <div>
-                      <strong>{{ ds.label }}</strong>
-                      <small>{{ legacySourceRequirement(ds) }}</small>
-                    </div>
-                  </div>
-                  <div class="registered-reference-card__actions">
-                    <a
-                      v-if="ds.requires_runtime_download && ds.download_page"
-                      :href="ds.download_page"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      :aria-label="`${ds.label}: provider page (opens in a new tab)`"
-                      >Provider page</a
-                    >
-                    <Button
-                      v-if="ds.requires_runtime_download"
-                      label="Open file upload"
-                      icon="pi pi-file-import"
-                      class="p-button-sm p-button-outlined"
-                      @click="openLegacyReferenceUpload(ds)"
-                    />
-                    <Button
-                      v-else
-                      label="Select bundled source"
-                      icon="pi pi-check"
-                      class="p-button-sm p-button-outlined"
-                      @click="toggleRefDataset(ds)"
-                    />
-                  </div>
-                </article>
-              </Panel>
             </div>
 
             <!-- Action bar -->
@@ -2812,7 +2761,6 @@ function referenceDatasetSummary(ds: { technique?: string | null; is_spectra?: b
 }
 const syntheticCollapsed = ref(false);
 const sklearnCollapsed = ref(true);
-const legacyCollapsed = ref(true);
 const importing = ref(false);
 const pendingRegisteredReference = ref<ReferenceDatasetOption | null>(null);
 const registeredImportState = reactive<
@@ -4483,20 +4431,9 @@ const userAcquiredReferenceDatasets = computed<ReferenceDatasetOption[]>(() => {
 });
 
 const hiddenSyntheticReferenceNames = new Set(["msc_reference_spectra", "msc_application_spectra"]);
-const legacyCornNames = new Set(["corn_m5", "corn_mp5", "corn_mp6"]);
 const syntheticReferenceDatasets = computed(() =>
   (dataStore.referenceCatalog?.synthetic ?? []).filter((dataset) => !hiddenSyntheticReferenceNames.has(dataset.name)),
 );
-
-const legacyReferenceDatasets = computed<ReferenceDatasetOption[]>(() => {
-  const catalog = dataStore.referenceCatalog;
-  if (!catalog) return [];
-  const hasRegisteredCorn = visibleRegisteredReferences.value.some(
-    (dataset) => dataset.dataset_package?.package_id === "eigenvector-corn-v1",
-  );
-  const eigenvector = catalog.eigenvector.filter((dataset) => !hasRegisteredCorn || !legacyCornNames.has(dataset.name));
-  return [...eigenvector, ...catalog.oes];
-});
 
 const allReferenceDatasets = computed<ReferenceDatasetOption[]>(() => {
   const catalog = dataStore.referenceCatalog;
@@ -4506,7 +4443,6 @@ const allReferenceDatasets = computed<ReferenceDatasetOption[]>(() => {
     ...syntheticReferenceDatasets.value,
     ...catalog.sklearn,
     ...userAcquiredReferenceDatasets.value,
-    ...legacyReferenceDatasets.value,
   ];
 });
 
@@ -4566,20 +4502,6 @@ const filteredBuiltinReferences = computed(() => (dataStore.referenceCatalog?.bu
 const filteredSyntheticReferences = computed(() => syntheticReferenceDatasets.value.filter(matchesReferenceFilters));
 const filteredSklearnReferences = computed(() => (dataStore.referenceCatalog?.sklearn ?? []).filter(matchesReferenceFilters));
 const filteredRegisteredReferences = computed(() => userAcquiredReferenceDatasets.value.filter(matchesReferenceFilters));
-const filteredLegacyReferences = computed(() => legacyReferenceDatasets.value.filter(matchesReferenceFilters));
-
-function legacySourceRequirement(dataset: ReferenceDatasetOption): string {
-  if (dataset.requires_runtime_download) {
-    return "Provider file required. Download it outside Sherpa, upload the exact local file, then choose its dataset view. This catalog card does not select a view for you.";
-  }
-  return "Bundled with this deployment and available without network egress.";
-}
-
-function openLegacyReferenceUpload(dataset: ReferenceDatasetOption) {
-  previewRefKey.value = dsKey(dataset);
-  activeTab.value = TAB_UPLOAD;
-  persistActiveDataTab();
-}
 
 function conciseTechnicalSummary(dataset: ReferenceDatasetOption): string {
   if (dataset.source === "builtin" && dataset.name === "lavender-essential-oil-v1") {

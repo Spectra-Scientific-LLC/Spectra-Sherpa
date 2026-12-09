@@ -2343,53 +2343,6 @@ def _synthetic_dataset_options() -> list[dict[str, Any]]:
     ]
 
 
-def _eigenvector_dataset_options() -> list[dict[str, Any]]:
-    from spectra_sherpa.app.lib.eigenvector import DATASET_CATALOG
-
-    return [
-        {
-            "name": k,
-            "source": "eigenvector",
-            "label": v["label"],
-            "technique": v["technique"],
-            "is_spectra": infer_is_spectra(technique=v.get("technique"), x_units=v.get("x_units")),
-            "data_role": "X_spectra",
-            "description": v["description"],
-            "featured": v.get("featured", False),
-            "file_path": (_files[0] if (_files := _catalog_source_files(v)) else None),
-            "files": _files,
-            "requires_runtime_download": True,
-            "download_page": "https://eigenvector.com/resources/data-sets/",
-            "has_embedded_target": bool(v.get("prop_names")),
-            "target_type": "continuous" if v.get("prop_names") else None,
-            "target_fields": list(v.get("prop_names") or []),
-        }
-        for k, v in DATASET_CATALOG.items()
-    ]
-
-
-def _oes_dataset_options() -> list[dict[str, Any]]:
-    from spectra_sherpa.app.lib.oes_datasets import OES_CATALOG
-
-    return [
-        {
-            "name": k,
-            "source": "oes",
-            "label": v["label"],
-            "technique": v["technique"],
-            "is_spectra": infer_is_spectra(technique=v.get("technique"), x_units=v.get("x_units")),
-            "data_role": "X_spectra",
-            "description": v["description"],
-            "featured": v.get("featured", False),
-            "file_path": (_files[0] if (_files := _catalog_source_files(v)) else None),
-            "files": _files,
-            "has_embedded_target": False,
-            "target_type": None,
-        }
-        for k, v in OES_CATALOG.items()
-    ]
-
-
 def _sklearn_dataset_options() -> list[dict[str, Any]]:
     from spectra_sherpa.app.lib.sklearn_info import SKLEARN_CATALOG
 
@@ -2422,33 +2375,17 @@ def _enforce_reference_dataset_info_policy(_source: str) -> None:
 @router.get("/reference-datasets")
 async def list_reference_datasets() -> dict[str, list[dict[str, Any]]]:
     """List all available reference datasets across all sources."""
-    registered = _registered_reference_dataset_options()
-    builtin = _builtin_dataset_options()
-    if app_config.site_profile in {"demo", "pro"}:
-        # Hosted catalogs expose local references and exact user-acquired packages;
-        # but server-issued references remain legitimate import choices.
-        return {
-            "builtin": builtin,
-            "registered": registered,
-            "synthetic": _synthetic_dataset_options(),
-            "eigenvector": [],
-            "oes": [],
-            "sklearn": _sklearn_dataset_options(),
-        }
-
-    # Note: `data_role` must be set on every entry — the frontend's
-    # example-dataset filter uses it to pass feature-tables through on
-    # dual-mode templates (PCA, PLS-DA,
-    # KNN, SIMCA, HCA, Spectral Decomposition) that declare
-    # `accepted_data_roles: [X_spectra, X_features]`. Without the field the
-    # role-match short-circuits to false and sklearn:wine/iris stay
-    # hidden even though the backend matching-datasets endpoint returns them.
+    # Every entry sets `data_role`: the frontend's example-dataset filter uses it
+    # to pass feature tables through on dual-mode templates (PCA, PLS-DA, KNN,
+    # SIMCA, HCA, Spectral Decomposition). The former runtime-download Eigenvector
+    # and OES listings are retired: the registered provider packages supersede
+    # them. Their keys stay empty for response compatibility.
     return {
-        "builtin": builtin,
-        "registered": registered,
+        "builtin": _builtin_dataset_options(),
+        "registered": _registered_reference_dataset_options(),
         "synthetic": _synthetic_dataset_options(),
-        "eigenvector": _eigenvector_dataset_options(),
-        "oes": _oes_dataset_options(),
+        "eigenvector": [],
+        "oes": [],
         "sklearn": _sklearn_dataset_options(),
     }
 
