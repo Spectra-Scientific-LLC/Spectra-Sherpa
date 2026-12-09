@@ -328,22 +328,31 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
     import spectra_sherpa.app.services.dag.nodes  # noqa: F401
     from spectra_sherpa.app.services.dag.node_base import node_registry
     from spectra_sherpa.core.contract_compatibility import (
-        _v076_point_zip_bindings,
+        _multipart_source_inspection_reader,
         _v076_reflectance_bindings,
+        _v077_typed_sample_id_bindings,
         previous_board_inspection_reader,
         saved_state_predecessor_is_compatible,
+        stateless_application_predecessor_is_compatible,
     )
     from spectra_sherpa.execution_contract_vocabulary import NodeExecutionContract
 
-    bindings = _v076_reflectance_bindings()
-    assert set(bindings) == {"data.file_load", "data.collection_load", "data.load_group", "data.nist_library"}
+    bindings = _v077_typed_sample_id_bindings()
+    assert set(bindings) == {"data.file_load", "data.collection_load", "data.load_group"}
     for operation, record in bindings.items():
         current = node_registry.get_metadata(operation).resolved_execution_contract()
-        assert current.digest == record["consumer_digest"]
+        pre_multipart = _multipart_source_inspection_reader(current)
+        assert pre_multipart.digest == record["consumer_digest"]
+        assert _multipart_source_inspection_reader(pre_multipart) is pre_multipart
+        assert not stateless_application_predecessor_is_compatible(operation, pre_multipart.digest, current.digest)
+        assert not stateless_application_predecessor_is_compatible(operation, current.digest, pre_multipart.digest)
         previous = NodeExecutionContract.from_dict(record["previous"]["payload"])
         assert previous.digest == record["previous"]["digest"]
-        assert previous.digest == _v076_point_zip_bindings()[operation]["consumer_digest"]
+        assert previous.digest == _v076_reflectance_bindings()[operation]["consumer_digest"]
         ignored = {"implementation_components", "implementation_digest"}
+        assert {k: v for k, v in current.as_dict().items() if k not in ignored} == {
+            k: v for k, v in pre_multipart.as_dict().items() if k not in ignored
+        }
         assert {k: v for k, v in current.as_dict().items() if k not in ignored} == {
             k: v for k, v in previous.as_dict().items() if k not in ignored
         }

@@ -721,6 +721,13 @@ def _nd_dataset_response(dataset: SherpaDataset, values: np.ndarray) -> dict[str
 
 def _reference_dataset_as_sherpa(source: str, name: str) -> SherpaDataset:
     if source == "builtin":
+        if name.startswith("prepared-"):
+            from spectra_sherpa.app.lib.local_example_pack import prepared_example_view
+
+            try:
+                return prepared_example_view(name)
+            except (OSError, ValueError) as exc:
+                raise HTTPException(status_code=404, detail="Prepared example is unavailable") from exc
         return _builtin_reference_dataset_as_sherpa(name)
     if source == "synthetic":
         from spectra_sherpa.app.lib.synthetic_references import load_synthetic_reference_as_sherpa
@@ -1534,7 +1541,7 @@ async def commit_staged_uploads(
             if subset_artifact is None:
                 shutil.move(str(source_path), str(destination))
             else:
-                destination.write_text(str(subset_artifact["content"]), encoding="utf-8")
+                destination.write_bytes(str(subset_artifact["content"]).encode("utf-8"))
             moved.append(destination)
 
             # Selected snapshots already contain the applied metadata and target;
@@ -2308,7 +2315,9 @@ def _builtin_dataset_options() -> list[dict[str, Any]]:
             option["files"] = files
             option["file_count"] = len(files)
         available.append(option)
-    return available
+    from spectra_sherpa.app.lib.local_example_pack import prepared_examples
+
+    return [*available, *(row.catalog_card() for row in prepared_examples())]
 
 
 def _synthetic_dataset_options() -> list[dict[str, Any]]:

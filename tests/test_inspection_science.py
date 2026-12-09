@@ -314,3 +314,57 @@ async def test_diagnostic_graph_custody_mismatch_is_not_available(scientific_run
         await session.commit()
     result = await call(facts, "get_diagnostics", {"run_id": runs[0].id, "node_id": "model"})
     assert result["availability"] == "unavailable" and result["facts"] == {}
+
+
+def test_component_selection_reports_the_chosen_count_and_its_curve(monkeypatch):
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+    from spectra_sherpa.app.services import inspection_science, run_output_retention
+
+    curve = {
+        "schema_version": "spectrasherpa-pls-component-curve/1",
+        "component_fit_mode": "one_standard_error",
+        "selected_components": 2,
+        "maximum_components": 3,
+        "calibration": [{"components": k, "status": "available", "rmsec": [10.0 / k]} for k in (1, 2, 3)],
+        "cross_validation": {
+            "method": "kfold",
+            "n_folds": 5,
+            "rows": [
+                {"components": k, "status": "available", "rmsecv": [12.0 / k], "q2": [0.5 + k / 10]} for k in (1, 2, 3)
+            ],
+            "fold_assignments": [0, 1, 2],
+        },
+    }
+    monkeypatch.setattr(run_output_retention, "read_output", lambda _user, _item: curve)
+    digest = "a" * 64
+    evidence = RunEvidence.model_validate(
+        {
+            "outputs": {
+                "model_1": {
+                    "component_curve": {
+                        "state": "exact",
+                        "storage": "file",
+                        "sha256": digest,
+                        "byte_count": 100,
+                        "format_version": 1,
+                    }
+                }
+            }
+        }
+    )
+    facts = inspection_science._component_selection_facts(SimpleNamespace(user_id=1), evidence, "model_1", 0, "ppm")
+    chosen = facts["calibration.selection.components"]
+    assert chosen.value == 2 and chosen.population == "calibration"
+    assert "one-standard-error" in chosen.meaning and "5-fold" in chosen.meaning
+    assert facts["calibration.curve.lv_2.rmsecv"].value == 6.0
+    assert facts["calibration.curve.lv_3.rmsec"].units == "ppm"
+    assert facts["calibration.curve.lv_1.q2"].units is None
+    # Fold membership is sample-level and is never projected.
+    assert not any("fold" in key and "folds" not in key for key in facts)
+    curve["component_fit_mode"] = "manual"
+    manual = inspection_science._component_selection_facts(SimpleNamespace(user_id=1), evidence, "model_1", 0, "ppm")
+    assert "set manually" in manual["calibration.selection.components"].meaning
+    assert "calibration.selection.cv_folds" not in manual
+    assert inspection_science._component_selection_facts(SimpleNamespace(user_id=1), evidence, "other", 0, None) == {}

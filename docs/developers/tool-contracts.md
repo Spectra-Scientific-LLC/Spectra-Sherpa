@@ -129,7 +129,9 @@ project also deletes its connection and call history.
 
 `describe_dataset` accepts only an existing `dataset_id` registered in this
 Workbench process for the credential's owner and project. It calls the existing
-canonical tier-0 descriptor: shape, axis/context metadata and descriptive text.
+canonical tier-1 descriptor: shape, domain, spectral axis type, range and units,
+signal units, processing state, recorded acquisition fields, the response (name,
+type and units) and descriptive text.
 It does not return raw values or sample labels, compute statistics, or interpret
 scientific suitability. Unbound and other-project handles are refused. Registry
 owner/project checks and the 16 MiB retained-object ceiling run before snapshot
@@ -137,12 +139,16 @@ copying. Process-local handles do not survive a Workbench restart; the ordinary
 Workbench must register the dataset again.
 
 `inspect_workflow` accepts only a `workflow_id` belonging to the same owner and
-project. It returns the canonical saved-workflow summary: ID/name, node and edge
-counts, and distinct node types. The summary is a live read, not an immutable revision snapshot.
-Counts describe the saved graph, not an executed
-population or model quality. Reads select only summary columns, with ceilings of
-500 nodes and 1,000 edges. Parameters, full topology, results, exports and
-execution are outside this operation.
+project. It returns the canonical saved-workflow summary (ID/name, node and edge
+counts, distinct node types) and `steps`: every saved step in execution order
+with its `node_id`, node type, label, input step ids and all of its settings,
+with defaults resolved. File and storage locations are omitted. If one response
+would exceed the size cap, its largest values report only their length, and
+`limitations` names each one. The summary is a live read, not an immutable revision
+snapshot, and steps are the current saved settings, not those of a past run.
+Counts describe the saved graph, not an executed population or model quality.
+Ceilings are 500 nodes and 1,000 edges. Results, exports and execution are
+outside this operation.
 
 Both readers require explicit project-summary consent when creating a new
 connection. The checkbox is off by default. Existing credentials remain
@@ -176,6 +182,17 @@ only operations in the tested closed catalog are callable. Navigation reads are:
   (default 10), and `offset` 0–4,096. The response has `runs` and `next_offset`.
 - `get_run`: one `run_id` returns the same canonical navigation object as the
   Workbench Runs list. It does not return result values or diagnostics.
+- `get_run_settings`: one `run_id` returns every step the run executed, in
+  execution order, with its `node_id`, node type, label, input step ids and all
+  the settings it ran with (defaults resolved), taken from the run's retained
+  record rather than the current workflow. Node ids match those in
+  `get_results` and `get_diagnostics`. File locations are omitted, and a response
+  over the size cap trims only its largest values and names them in
+  `limitations`. Use `describe_node_type` for what each setting means.
+  A setting whose declared use condition (`visible_when`) is not met by the
+  step's other settings is moved to `inactive_settings` with the reason, for
+  example a manual latent-variable count under automatic selection. Values
+  chosen while the run executed are not settings; `get_diagnostics` reports them.
 
 Run IDs, artifact lifecycle UIDs, saved names, status, kind, timestamps and labels
 retain their existing Workbench meaning. A completed status is not scientific
@@ -210,6 +227,11 @@ are withheld. This is not every result family or validation claim.
 `get_diagnostics(run_id, node_id, response_index=0)` projects whole-population
 saved PCA/PLS/PLS-DA diagnostic facts through the existing public diagnostic authority.
 Quartiles use linear interpolation within each finite execution population.
+For a PLS step with a retained component curve, `calibration.selection.*` facts
+report the latent variables the model used and how they were chosen (manual or
+the automatic rule with its fold count), and `calibration.curve.lv_<k>.*` facts
+give RMSEC, RMSECV and Q² per latent-variable count for the requested response.
+The curve is development tuning on calibration samples; fold membership is not sent.
 PCA screening and PLS residuals retain their different meanings; screening does
 not identify a cause. Missing/unverified or unsupported receipts are explicitly
 unavailable. No observation IDs, sample aliases, per-observation values,
@@ -262,7 +284,8 @@ HTTP loopback IP (`127.0.0.1` or `::1`), with the actual Workbench port. Proxies
 redirects, remote hosts, URL credentials and arbitrary API paths are refused.
 
 The adapter advertises `list_node_types`, `describe_dataset` and
-`inspect_workflow`, `list_runs`, `get_run`, `get_results` and `get_diagnostics`.
+`inspect_workflow`, `list_runs`, `get_run`, `get_run_settings`, `get_results` and
+`get_diagnostics`.
 Input and output meanings come from reviewed tool contracts
 and bounded bridge argument models. The node catalog response wraps the
 existing array as `items` plus `next_offset`; project readers return their
@@ -296,6 +319,11 @@ It uses the existing OSS scientific-comparison authority for each calibration,
 training-CV, held-out and outlier-challenge role. The response preserves
 comparability states, supported scalar metrics and nullable population counts.
 Different populations or folds cannot become comparable because their scores match.
+`setting_differences` lists every executed setting that differs between the two
+runs, matched by step id (`left` is the first run; a step in only one run has a
+null `setting`), including inactive settings. It is null when either run's
+settings cannot be read. Saved output digests also cover per-run identifiers and
+timestamps, so equal data can have different digests.
 
 Both runs are authorized and their bounded evidence snapshots are checked before
 and after reading. A combined64MiB retained-file budget and the bridge's response,
