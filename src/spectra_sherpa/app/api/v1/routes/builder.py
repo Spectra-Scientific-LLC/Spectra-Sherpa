@@ -2375,6 +2375,8 @@ def _enforce_reference_dataset_info_policy(_source: str) -> None:
 @router.get("/reference-datasets")
 async def list_reference_datasets() -> dict[str, list[dict[str, Any]]]:
     """List all available reference datasets across all sources."""
+    from spectra_sherpa.app.lib.local_example_pack import local_external_reference_catalog
+
     # Every entry sets `data_role`: the frontend's example-dataset filter uses it
     # to pass feature tables through on dual-mode templates (PCA, PLS-DA, KNN,
     # SIMCA, HCA, Spectral Decomposition). The former runtime-download Eigenvector
@@ -2384,6 +2386,7 @@ async def list_reference_datasets() -> dict[str, list[dict[str, Any]]]:
         "builtin": _builtin_dataset_options(),
         "registered": _registered_reference_dataset_options(),
         "synthetic": _synthetic_dataset_options(),
+        "external": local_external_reference_catalog(),
         "eigenvector": [],
         "oes": [],
         "sklearn": _sklearn_dataset_options(),

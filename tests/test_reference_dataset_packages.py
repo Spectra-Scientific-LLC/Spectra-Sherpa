@@ -242,7 +242,7 @@ def test_package_registry_digest_is_canonical() -> None:
             "annotation target disagrees",
         ),
         (
-            lambda p: _package(p, "ecosis-nasa-fft-transmittance-v1").update(provider="Eigenvector Research"),
+            lambda p: _package(p, "eigenvector-cgl-nir-v1").update(provider="Different provider"),
             "provider disagrees",
         ),
         (lambda p: p["packages"].pop(), "do not account for projection"),

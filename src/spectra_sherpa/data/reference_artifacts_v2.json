@@ -3,29 +3,6 @@
   "artifacts": [
     {"artifact_id": "dryad-avocado-benchtop-v4", "title": "Dryad avocado bench-top workbook", "description": "Dryad avocado bench-top workbook", "provider": "Dryad", "provider_page": "https://datadryad.org/dataset/doi:10.5061/dryad.98sf7m0rj", "download_url": "https://datadryad.org/api/v2/files/3158032/download", "expected_size_bytes": 1257370, "sha256": "0e07d5c1517a6eb685db0899c6b58c192e4431e48f97e0a1b92df21edb65f70a", "media_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "redistribution": "upstream_only_not_redistributed", "attribution": "Liang, P. (2024). NIR spectra of Hawaii avocados. Dryad. 10.5061/dryad.98sf7m0rj", "no_endorsement": "Source attribution carries no endorsement of SpectraSherpa by the contributors.", "qualification_status": "qualified", "reviewed_at": "2026-12-04", "members": [{"path": "OO_All199_ave_SNV.xlsx", "expected_size_bytes": 1257370, "sha256": "0e07d5c1517a6eb685db0899c6b58c192e4431e48f97e0a1b92df21edb65f70a"}]},
     {
-      "artifact_id": "ecosis-nasa-fft-transmittance-export-v1",
-      "title": "NASA FFT leaf transmittance export",
-      "description": "Leaf transmittance for northern temperate forests, with source site and leaf mass annotations.",
-      "provider": "EcoSIS",
-      "provider_page": "https://ecosis.org/#result/3ac9c116-7507-4916-aa10-b49d0c21c5eb",
-      "download_url": "https://www.ecosis.org/api/package/nasa-fft-project-leaf-transmittance-morphology-and-biochemistry-for-northern-temperate-forests/export?metadata=true",
-      "expected_size_bytes": 13525115,
-      "sha256": "fc2868bf128e86693892ffd05a27d0a2901cee3239d9f1fa3549db40295a0887",
-      "media_type": "text/csv",
-      "redistribution": "upstream_only_not_redistributed",
-      "attribution": "Shawn P. Serbin and Philip A. Townsend (2014), NASA FFT Project Leaf Transmittance Morphology and Biochemistry for Northern Temperate Forests, EcoSIS.",
-      "no_endorsement": "Source attribution carries no endorsement of SpectraSherpa by the contributors.",
-      "qualification_status": "qualified",
-      "reviewed_at": "2026-12-04",
-      "members": [
-        {
-          "path": "nasa-fft-leaf-transmittance.csv",
-          "expected_size_bytes": 13525115,
-          "sha256": "fc2868bf128e86693892ffd05a27d0a2901cee3239d9f1fa3549db40295a0887"
-        }
-      ]
-    },
-    {
       "artifact_id": "eigenvector-art-image-demo-archive-v1",
       "title": "Eigenvector Art Image Data A archive",
       "description": "Hyperspectral paint-image data for image chemometrics and multivariate exploration.",
@@ -262,39 +239,6 @@
       "projection_id": "public-diesel-low-level-b-d4052-v1", "artifact_id": "eigenvector-diesel-d4052-archive-v1", "title": "Diesel NIR — Low-level set B", "member_path": "D4052GATEST.mat", "native_reader_contract": "spectrasherpa.matlab-array-pair/1", "object_name": "d_sd_ll_b", "target_object_name": "d_y_ll_b", "target_index": 0, "target_name": "D4052 density", "target_units": null, "n_samples": 121, "n_features": 401, "feature_axis_title": "Channel", "feature_axis_units": null, "feature_axis_sha256": "358350098173667478f9c5664d6568c0051b2e2c5bda905004e40c3519dc5ca5", "scientific_sha256": "053653d969ada148cb2eba436d38ce9b77534e36704b6bd463fa0f9c0f4ac4ac", "qualification_status": "qualified", "analysis": {"primary_role": "X_spectra", "modality": "spectra", "technique": "NIR", "target_type": "continuous", "target_fields": ["D4052 density"], "identity_fields": [], "group_fields": [], "ordered_samples": false}
     },
     {"projection_id": "public-dryad-avocado-benchtop-v4", "artifact_id": "dryad-avocado-benchtop-v4", "title": "Hawaii avocado cultivars", "member_path": "OO_All199_ave_SNV.xlsx", "native_reader_contract": "spectrasherpa.dryad-avocado-xlsx/1", "object_name": "OO_All199_ave_SNV", "target_object_name": "OO_All199_ave_SNV", "target_index": 0, "target_name": "Variety", "target_units": null, "n_samples": 199, "n_features": 445, "feature_axis_title": "Wavelength", "feature_axis_units": "nm", "feature_axis_sha256": "8e8be95e458976bbba0be0a65032f4e7cdf33c5ecfd173fa5d5f6e8cd5b5cb43", "scientific_sha256": "55fd9558d1cb9415bbeeaaf53fd6756a386dc35efbb0eced68af34ac36c53ce5", "qualification_status": "qualified", "analysis": {"primary_role": "X_spectra", "modality": "spectra", "technique": "NIR", "target_type": "categorical", "target_fields": ["Variety"], "identity_fields": ["sample_id", "specimen_id"], "group_fields": [], "ordered_samples": false}},
-    {
-      "projection_id": "public-ecosis-nasa-fft-transmittance-v1",
-      "artifact_id": "ecosis-nasa-fft-transmittance-export-v1",
-      "title": "NASA FFT leaf transmittance",
-      "member_path": "nasa-fft-leaf-transmittance.csv",
-      "native_reader_contract": "spectrasherpa.ecosis-csv/1",
-      "object_name": "table",
-      "target_object_name": null,
-      "target_index": null,
-      "target_name": null,
-      "target_units": null,
-      "n_samples": 765,
-      "n_features": 2151,
-      "feature_axis_title": "Wavelength",
-      "feature_axis_units": "nm",
-      "feature_axis_sha256": "8c994b8f18b1007c6affbd7919b5e1d00c6798482b9122e0b117e01c862e7d8a",
-      "scientific_sha256": "7c9d5d14331050361f56e883c59cf562b0b95a955338d77cc740f2190b8e0f2d",
-      "qualification_status": "qualified",
-      "analysis": {
-        "primary_role": "X_spectra",
-        "modality": "spectra",
-        "technique": "UV/Vis–NIR",
-        "target_type": null,
-        "target_fields": [],
-        "identity_fields": [
-          "sample_id"
-        ],
-        "group_fields": [
-          "Site"
-        ],
-        "ordered_samples": false
-      }
-    },
     {
       "projection_id": "public-iasim16-test1-v1", "artifact_id": "eigenvector-iasim16-test1-archive-v1", "title": "IASIM16 Challenge — Test 1", "member_path": "Test_1.mat", "native_reader_contract": "spectrasherpa.matlab-source/1", "object_name": "z", "target_object_name": null, "target_index": null, "target_name": null, "target_units": null, "n_samples": 59292, "n_features": 229, "feature_axis_title": "Spectral coordinate", "feature_axis_units": null, "feature_axis_sha256": "9a1c92321471447889b22933e0aaffc1fd2c92d7299937bbc8eccacc44d67352", "scientific_sha256": "b4541b10b22ec26583b037f1cdd73b56ffb9ad04425bedde45584e89021ab43f", "qualification_status": "qualified", "analysis": {"primary_role": "X_hsi", "modality": "hsi", "technique": "Hyperspectral image", "target_type": null, "target_fields": [], "identity_fields": [], "group_fields": [], "ordered_samples": false}
     },

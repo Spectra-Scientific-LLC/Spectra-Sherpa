@@ -3,31 +3,6 @@
   "packages": [
     {"package_id": "dryad-avocado-benchtop-v4", "title": "Hawaii avocado cultivars", "description": "199 fruit-averaged NIR spectra with original fruit IDs and cultivar labels. The publisher applied SNV.", "provider": "Dryad", "assembly_mode": "single_view", "artifact_ids": ["dryad-avocado-benchtop-v4"], "initial_view_ids": ["bench-top"], "annotation_tables": [], "views": [{"view_id": "bench-top", "projection_id": "public-dryad-avocado-benchtop-v4", "label": "Bench-top SNV", "instrument": "Ocean Optics bench-top", "cohort": "199 fruit", "annotation_table_id": null}], "relations": []},
     {
-      "package_id": "ecosis-nasa-fft-transmittance-v1",
-      "title": "NASA FFT leaf transmittance",
-      "description": "One leaf transmittance view with source site and leaf mass annotations.",
-      "provider": "EcoSIS",
-      "assembly_mode": "single_view",
-      "artifact_ids": [
-        "ecosis-nasa-fft-transmittance-export-v1"
-      ],
-      "initial_view_ids": [
-        "leaf-transmittance"
-      ],
-      "annotation_tables": [],
-      "views": [
-        {
-          "view_id": "leaf-transmittance",
-          "projection_id": "public-ecosis-nasa-fft-transmittance-v1",
-          "label": "Leaf transmittance",
-          "instrument": "ASD FieldSpec3",
-          "cohort": "NASA FFT",
-          "annotation_table_id": null
-        }
-      ],
-      "relations": []
-    },
-    {
       "package_id": "eigenvector-art-image-demo-v1",
       "title": "Eigenvector Art Image Data A",
       "description": "A hyperspectral paint image for image chemometrics and multivariate exploration.",

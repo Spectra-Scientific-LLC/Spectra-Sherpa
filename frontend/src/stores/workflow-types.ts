@@ -160,8 +160,13 @@ export interface WorkflowTemplateCatalog {
 }
 
 export interface ReferenceDatasetOption {
+  license_id?: string | null;
+  license_url?: string | null;
+  paper_status?: string | null;
+  paper_url?: string | null;
+  companion_paper_url?: string | null;
   name: string;
-  source: "builtin" | "registered" | "synthetic" | "eigenvector" | "sklearn" | "oes";
+  source: "builtin" | "registered" | "synthetic" | "eigenvector" | "sklearn" | "oes" | "external";
   dataset_id?: string | null;
   label: string;
   technique?: string | null;
