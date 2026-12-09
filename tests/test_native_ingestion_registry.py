@@ -1374,3 +1374,39 @@ def test_synthetic_labels_outside_the_sample_id_contract_stay_display_labels(tmp
         assert axis.sample_table == {"sample_id": labels}
     else:
         assert axis.sample_table is None
+
+
+def test_streaming_csv_projection_admits_measured_wide_tables_within_default_budget() -> None:
+    source_bytes = 59_858_937
+    cell_count = 2_416 * 2_233
+    limits = ParserLimits()
+    projected = require_csv_working_set(
+        source_bytes=source_bytes,
+        cell_count=cell_count,
+        limits=limits,
+        format_id="csv",
+        streaming_snapshot=True,
+    )
+    assert projected < limits.max_decoded_bytes
+    with pytest.raises(ParserLimitError, match="working set"):
+        require_csv_working_set(
+            source_bytes=source_bytes,
+            cell_count=cell_count,
+            limits=ParserLimits(max_decoded_bytes=384 * 1024 * 1024),
+            format_id="csv",
+            streaming_snapshot=True,
+        )
+
+
+def test_csv_preflight_does_not_read_a_full_source_copy(monkeypatch, tmp_path: Path) -> None:
+    from spectra_sherpa.io.base import BoundedSource
+
+    def reject_full_read(*_args, **_kwargs):
+        raise AssertionError("CSV preflight must stream the retained source snapshot")
+
+    monkeypatch.setattr(BoundedSource, "read_all", reject_full_read)
+    path = tmp_path / "observations.csv"
+    path.write_text('SampleID,Description,350,351\n1,"a quoted,\nmultiline field",1,2\n', encoding="utf-8")
+    dataset = ingest(path).assets[0].dataset
+    np.testing.assert_array_equal(dataset.X, [[1, 2]])
+    assert dataset.get_extra("properties") == {"Description": ["a quoted,\nmultiline field"]}

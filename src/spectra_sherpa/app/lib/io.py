@@ -1321,11 +1321,27 @@ def parse_csv_snapshot_as_sherpa(
     )
 
 
+def _csv_metadata_values(column: pd.Series) -> list[Any]:
+    # Object dtype is necessary for an inferred numeric column to retain null
+    # rather than coercing it back to NaN. Keep all nonmissing values and their types.
+    return column.astype(object).where(pd.notna(column), None).tolist()
+
+
+def _csv_sample_labels(column: pd.Series, *, spectral: bool) -> list[str] | None:
+    if not spectral:
+        return column.astype(str).tolist()
+    labels = [str(value) if value is not None else "" for value in _csv_metadata_values(column)]
+    normalized = {label.strip() for label in labels}
+    if "" in normalized or len(normalized) != len(labels):
+        return None
+    return labels
+
+
 def _append_nonnumeric_sample_metadata(
     frame: pd.DataFrame, columns: list[str], sample_metadata: dict[str, list[Any]]
 ) -> None:
     for column in columns:
-        sample_metadata[str(column)] = frame[column].where(pd.notna(frame[column]), None).tolist()
+        sample_metadata[str(column)] = _csv_metadata_values(frame[column])
 
 
 def _parse_legacy_csv_snapshot_as_sherpa(
@@ -1440,9 +1456,7 @@ def _parse_legacy_csv_snapshot_as_sherpa(
         sample_metadata_columns
     ):
         raise ValueError("Portable CSV sample metadata columns must have unique non-empty names")
-    sample_metadata = {
-        name: df[column].where(pd.notna(df[column]), None).tolist() for column, name in sample_metadata_columns.items()
-    }
+    sample_metadata = {name: _csv_metadata_values(df[column]) for column, name in sample_metadata_columns.items()}
     if sample_metadata_columns:
         df = df.drop(columns=list(sample_metadata_columns))
     active_raw_headers = [header for header in raw_headers if not str(header).startswith(SAMPLE_METADATA_CSV_PREFIX)]
@@ -1491,7 +1505,10 @@ def _parse_legacy_csv_snapshot_as_sherpa(
         None,
     )
     if sample_label_column is not None:
-        sample_labels = df[sample_label_column].astype(str).tolist()
+        sample_labels = _csv_sample_labels(df[sample_label_column], spectral=bool(spectral_cols))
+        # With repeated labels, separate spectra by source row and keep the
+        # original label as a property without implying specimen independence.
+        sample_label_column = sample_label_column if sample_labels is not None else None
 
     title = filepath.stem
 
@@ -1535,7 +1552,7 @@ def _parse_legacy_csv_snapshot_as_sherpa(
         if prop_label_cols:
             extra = {
                 "prop_names": prop_label_cols,
-                "properties": {column: df[column].tolist() for column in prop_label_cols},
+                "properties": {column: _csv_metadata_values(df[column]) for column in prop_label_cols},
             }
 
         target = None
@@ -1628,7 +1645,7 @@ def _parse_legacy_csv_snapshot_as_sherpa(
     remaining_properties = [column for column in non_numeric_cols if column != inferred_target_col]
     if remaining_properties:
         extra2["prop_names"] = remaining_properties
-        extra2["properties"] = {column: df[column].tolist() for column in remaining_properties}
+        extra2["properties"] = {column: _csv_metadata_values(df[column]) for column in remaining_properties}
 
     return SherpaDataset(
         X=data,

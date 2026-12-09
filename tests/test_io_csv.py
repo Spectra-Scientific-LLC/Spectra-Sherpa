@@ -49,7 +49,7 @@ def test_csv_layout_cannot_be_persisted_for_a_non_csv_or_reference_source(
 def test_load_csv_as_sherpa_named_feature_columns_preserves_target(tmp_path):
     csv_path = tmp_path / "sklearn_wine.csv"
     csv_path.write_text(
-        "alcohol,malic_acid,ash,target\n" "14.23,1.71,2.43,class_0\n" "13.20,1.78,2.14,class_1\n",
+        "alcohol,malic_acid,ash,target\n14.23,1.71,2.43,class_0\n13.20,1.78,2.14,class_1\n",
         encoding="ascii",
     )
 
@@ -115,9 +115,7 @@ def test_header_only_spectral_csv_preserves_a_typed_positional_sample_axis(tmp_p
 def test_csv_inspector_reports_the_final_spectral_property_and_metadata_mapping(tmp_path):
     csv_path = tmp_path / "portable-spectra.csv"
     csv_path.write_text(
-        "sample,400,401,reference_a,reference_b,sample_meta.fault_name\n"
-        "s1,0.1,0.2,1,0,normal\n"
-        "s2,0.3,0.4,0,1,fault\n",
+        "sample,400,401,reference_a,reference_b,sample_meta.fault_name\ns1,0.1,0.2,1,0,normal\ns2,0.3,0.4,0,1,fault\n",
         encoding="ascii",
     )
 
@@ -252,10 +250,7 @@ def test_any_numeric_feature_table_column_can_be_the_continuous_target(tmp_path,
 def test_load_csv_as_sherpa_axis_column_conditions_as_shared_x_spectra(tmp_path):
     csv_path = tmp_path / "Au NPs PEDOTPSS Raman Spectra.csv"
     csv_path.write_text(
-        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n"
-        "200,2139,9549\n"
-        "201,2159,9538\n"
-        "202,2178,9537\n",
+        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n200,2139,9549\n201,2159,9538\n202,2178,9537\n",
         encoding="ascii",
     )
 
@@ -426,7 +421,7 @@ def test_inspect_csv_import_plan_feature_table_target_roles(tmp_path):
 def test_load_csv_as_sherpa_axis_column_layout_wins_over_feature_role(tmp_path):
     csv_path = tmp_path / "feature_table.csv"
     csv_path.write_text(
-        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n" "200,2139,9549\n" "201,2159,9538\n",
+        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n200,2139,9549\n201,2159,9538\n",
         encoding="ascii",
     )
 
@@ -443,7 +438,7 @@ def test_load_csv_as_sherpa_axis_column_layout_wins_over_feature_role(tmp_path):
 def test_axis_column_csv_cannot_be_downgraded_by_prepared_feature_override(tmp_path):
     csv_path = tmp_path / "feature_table.csv"
     csv_path.write_text(
-        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n" "200,2139,9549\n" "201,2159,9538\n",
+        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n200,2139,9549\n201,2159,9538\n",
         encoding="ascii",
     )
 
@@ -484,7 +479,7 @@ def test_prepared_target_column_binds_registry_preserved_csv_property(tmp_path):
 def test_prepared_target_column_replaces_an_inferred_target(tmp_path):
     csv_path = tmp_path / "feature_table.csv"
     csv_path.write_text(
-        "length,width,inferred_target,chosen_target\n" "5.1,3.5,old-a,selected-b\n" "7.0,3.2,old-b,selected-a\n",
+        "length,width,inferred_target,chosen_target\n5.1,3.5,old-a,selected-b\n7.0,3.2,old-b,selected-a\n",
         encoding="ascii",
     )
 
@@ -506,10 +501,7 @@ def test_prepared_target_column_replaces_an_inferred_target(tmp_path):
 async def test_filter_samples_node_selects_shared_axis_csv_condition_by_label(tmp_path):
     csv_path = tmp_path / "raman_conditions.csv"
     csv_path.write_text(
-        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n"
-        "200,2139,9549\n"
-        "201,2159,9538\n"
-        "202,2178,9537\n",
+        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n200,2139,9549\n201,2159,9538\n202,2178,9537\n",
         encoding="ascii",
     )
 
@@ -540,10 +532,7 @@ async def test_filter_samples_node_selects_shared_axis_csv_condition_by_label(tm
 async def test_filter_samples_node_inverts_shared_axis_csv_label_selection(tmp_path):
     csv_path = tmp_path / "raman_conditions.csv"
     csv_path.write_text(
-        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n"
-        "200,2139,9549\n"
-        "201,2159,9538\n"
-        "202,2178,9537\n",
+        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n200,2139,9549\n201,2159,9538\n202,2178,9537\n",
         encoding="ascii",
     )
 
@@ -570,10 +559,7 @@ async def test_filter_samples_node_inverts_shared_axis_csv_label_selection(tmp_p
 async def test_filter_samples_node_selects_shared_axis_csv_condition_by_index(tmp_path):
     csv_path = tmp_path / "raman_conditions.csv"
     csv_path.write_text(
-        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n"
-        "200,2139,9549\n"
-        "201,2159,9538\n"
-        "202,2178,9537\n",
+        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n200,2139,9549\n201,2159,9538\n202,2178,9537\n",
         encoding="ascii",
     )
 
@@ -598,10 +584,7 @@ async def test_filter_samples_node_selects_shared_axis_csv_condition_by_index(tm
 async def test_filter_samples_node_selects_explicit_checkbox_values(tmp_path):
     csv_path = tmp_path / "raman_conditions.csv"
     csv_path.write_text(
-        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n"
-        "200,2139,9549\n"
-        "201,2159,9538\n"
-        "202,2178,9537\n",
+        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n200,2139,9549\n201,2159,9538\n202,2178,9537\n",
         encoding="ascii",
     )
 
@@ -627,10 +610,7 @@ async def test_filter_samples_node_selects_explicit_checkbox_values(tmp_path):
 async def test_filter_samples_node_allows_empty_explicit_checkbox_values(tmp_path):
     csv_path = tmp_path / "raman_conditions.csv"
     csv_path.write_text(
-        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n"
-        "200,2139,9549\n"
-        "201,2159,9538\n"
-        "202,2178,9537\n",
+        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n200,2139,9549\n201,2159,9538\n202,2178,9537\n",
         encoding="ascii",
     )
 
@@ -656,10 +636,7 @@ async def test_filter_samples_node_allows_empty_explicit_checkbox_values(tmp_pat
 async def test_filter_samples_node_selects_shared_axis_csv_condition_by_intensity(tmp_path):
     csv_path = tmp_path / "raman_conditions.csv"
     csv_path.write_text(
-        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n"
-        "200,2139,9549\n"
-        "201,2159,9538\n"
-        "202,2178,9537\n",
+        "Wavenumber (cm-1),Aqueous PP,15:85 AuNPs:PP AuNPs with KCl\n200,2139,9549\n201,2159,9538\n202,2178,9537\n",
         encoding="ascii",
     )
 
@@ -723,3 +700,44 @@ def test_filter_samples_node_is_available_in_data_sources_category():
     field_param = next(param for param in FilterSamplesNode.metadata.parameters if param.name == "field")
     assert {"label": "Intensity", "value": "intensity"} in field_param.options
     assert {"label": "Source Inclusion", "value": "source_inclusion"} in field_param.options
+
+
+def test_spectral_csv_retains_blank_properties_and_repeated_source_labels(tmp_path):
+    path = tmp_path / "replicates.csv"
+    path.write_text(
+        "SampleID,Reference,Site,sample_meta.Replicate,350,351\n"
+        "plant-1,2.5,North,1,0.1,0.2\n"
+        "plant-1,,,,0.3,0.4\n"
+        "plant-2,3.5,South,2,0.5,0.6\n",
+        encoding="utf-8",
+    )
+    dataset = load_csv_as_sherpa(path)
+    member = CollectionMember(dataset=dataset, file_name=path.name, size_bytes=path.stat().st_size, sha256="a" * 64)
+
+    reopened = assemble_collection([member], title="Replicate spectra")
+
+    np.testing.assert_array_equal(reopened.X, [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]])
+    np.testing.assert_array_equal(reopened.feature_axis.values, [350, 351])
+    assert reopened.get_extra("properties") == {
+        "SampleID": ["plant-1", "plant-1", "plant-2"],
+        "Reference": [2.5, None, 3.5],
+        "Site": ["North", None, "South"],
+    }
+    assert reopened.sample_axis.sample_table["Replicate"] == [1.0, None, 2.0]
+    source_observations = reopened.get_extra("source_observations")
+    assert [row["source_row"] for row in source_observations] == [0, 1, 2]
+    assert len({row["sample_id"] for row in source_observations}) == 3
+
+
+@pytest.mark.parametrize("target_type", [None, "continuous"])
+def test_numeric_csv_target_with_blank_cells_stays_numeric(tmp_path, target_type):
+    """Blank metadata cells are None; a numeric response keeps them as NaN, not a categorical class."""
+    from spectra_sherpa.core.prepared_data import PreparedDataOverrides, _bind_prepared_csv_target
+
+    path = tmp_path / "response.csv"
+    path.write_text("sample_id,1000,1001,Moisture\na,1,2,10.5\nb,3,4,\nc,5,6,12\n", encoding="utf-8")
+    dataset = load_csv_as_sherpa(str(path))
+    bound = _bind_prepared_csv_target(dataset, PreparedDataOverrides(target_column="Moisture", target_type=target_type))
+    assert bound.target.dtype == np.float64
+    np.testing.assert_array_equal(bound.target, [10.5, np.nan, 12.0])
+    assert bound.target_context.target_type == "continuous"

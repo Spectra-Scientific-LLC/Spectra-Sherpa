@@ -314,7 +314,18 @@ def _bind_prepared_csv_target(dataset: SherpaDataset, prepared: PreparedDataOver
         return dataset
     properties = dataset.get_extra("properties")
     if isinstance(properties, Mapping) and selected in properties:
-        target = np.asarray(properties[selected])
+        values = list(properties[selected])
+        present = [value for value in values if value is not None]
+        numeric = bool(present) and all(
+            isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, (bool, np.bool_))
+            for value in present
+        )
+        # CSV metadata keeps blank cells as None. A numeric response keeps
+        # them as NaN so the column stays numeric rather than categorical.
+        if numeric and prepared.target_type != "categorical":
+            target = np.asarray([np.nan if value is None else value for value in values], dtype=np.float64)
+        else:
+            target = np.asarray(values)
         if target.ndim != 1 or target.shape[0] != dataset.n_samples:
             raise ValueError("Prepared target column does not align with the dataset samples")
         target_type = prepared.target_type or ("categorical" if target.dtype.kind in {"O", "S", "U"} else "continuous")
