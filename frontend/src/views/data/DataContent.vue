@@ -399,11 +399,14 @@
                     </div>
                   </div>
                   <div class="registered-reference-card__actions">
-                    <a :href="ds.provider_page ?? undefined" target="_blank" rel="noopener noreferrer"
+                    <a
+                      :href="ds.provider_page ?? undefined" target="_blank" rel="noopener noreferrer"
                       :aria-label="`${ds.label}: provider page (opens in a new tab)`">Provider page</a>
-                    <a v-if="ds.download_url" :href="ds.download_url" target="_blank" rel="noopener noreferrer"
+                    <a
+                      v-if="ds.download_url" :href="ds.download_url" target="_blank" rel="noopener noreferrer"
                       :aria-label="`${ds.label}: download original file (opens in a new tab)`">Download original file</a>
-                    <a v-else-if="ds.download_page" :href="ds.download_page" target="_blank" rel="noopener noreferrer"
+                    <a
+                      v-else-if="ds.download_page" :href="ds.download_page" target="_blank" rel="noopener noreferrer"
                       :aria-label="`${ds.label}: source file list (opens in a new tab)`">Source file list</a>
                     <a v-if="ds.paper_url" :href="ds.paper_url" target="_blank" rel="noopener noreferrer">Paper · {{ ds.paper_status }}</a>
                     <a v-if="ds.companion_paper_url" :href="ds.companion_paper_url" target="_blank" rel="noopener noreferrer">Companion study</a>
