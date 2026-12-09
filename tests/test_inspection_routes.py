@@ -130,3 +130,34 @@ async def test_retained_consent_issues_scientific_classes_without_upgrading_old_
     new_grant = await test_session.get(InspectionGrant, scientific["client_id"], populate_existing=True)
     assert old_grant.disclosures == ["metadata"]
     assert set(new_grant.disclosures) == {"metadata", "metrics", "statistics"}
+
+
+async def test_setup_describes_this_installation_without_credentials(endpoint, monkeypatch):
+    client, _project = endpoint
+    assert (await client.get("/inspection-setup")).status_code == 403
+    monkeypatch.setattr(routes.importlib.util, "find_spec", lambda name: None)
+    response = await client.get("/inspection-setup", headers=CONTROL)
+    assert response.status_code == 200, response.text
+    setup = response.json()
+    # "localhost" in the browser becomes the loopback IP the adapter requires.
+    assert setup == {
+        "workbench_url": "http://127.0.0.1:80",
+        "command": routes.sys.executable,
+        "args": ["-m", "spectra_sherpa", "mcp"],
+        "credential_env": "SPECTRA_INSPECTION_CREDENTIAL",
+        "adapter_installed": False,
+    }
+    async with AsyncClient(
+        transport=ASGITransport(app=client._transport.app, client=("127.0.0.1", 1234)),
+        base_url="http://127.0.0.1:8791",
+    ) as custom:
+        same_origin = {"X-Spectra-Workbench": "inspection", "Origin": "http://127.0.0.1:8791"}
+        assert (await custom.get("/inspection-setup", headers=same_origin)).json()["workbench_url"] == (
+            "http://127.0.0.1:8791"
+        )
+
+
+async def test_setup_is_not_admitted_in_hosted_mode(endpoint, monkeypatch):
+    client, _project = endpoint
+    monkeypatch.setattr(routes, "is_local", lambda: False)
+    assert (await client.get("/inspection-setup", headers=CONTROL)).status_code == 404

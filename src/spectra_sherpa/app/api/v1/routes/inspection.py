@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
+import sys
 from datetime import datetime, timezone
 from typing import Any, Literal
 
@@ -79,6 +81,16 @@ class CreatedInspectionClient(InspectionClientInfo):
     credential: str = Field(repr=False)
 
 
+class InspectionSetup(BaseModel):
+    """What a local MCP client needs to launch the stdio adapter on this machine."""
+
+    workbench_url: str
+    command: str
+    args: list[str]
+    credential_env: str
+    adapter_installed: bool
+
+
 class InspectionCallRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     operation: str = Field(min_length=1, max_length=64)
@@ -135,6 +147,22 @@ def _info(grant: InspectionGrant) -> InspectionClientInfo:
         client_label=grant.client_label,
         expires_at=_utc(grant.expires_at),
         revoked_at=_utc(grant.revoked_at),
+    )
+
+
+@router.get("/inspection-setup", response_model=InspectionSetup)
+async def inspection_setup(request: Request, user: User = Depends(get_current_user)) -> InspectionSetup:
+    """Describe this installation's adapter launch; no credential is involved."""
+    _workbench_control(request)
+    # The adapter accepts only a loopback IP, so a browser on "localhost" still
+    # yields a 127.0.0.1 URL with the port this Workbench is serving.
+    host = "[::1]" if request.url.hostname == "::1" else "127.0.0.1"
+    return InspectionSetup(
+        workbench_url=f"http://{host}:{request.url.port or 80}",
+        command=sys.executable,
+        args=["-m", "spectra_sherpa", "mcp"],
+        credential_env="SPECTRA_INSPECTION_CREDENTIAL",
+        adapter_installed=importlib.util.find_spec("mcp") is not None,
     )
 
 

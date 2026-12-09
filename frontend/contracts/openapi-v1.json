@@ -6537,6 +6537,43 @@
         "title": "InspectionClientInfo",
         "type": "object"
       },
+      "InspectionSetup": {
+        "description": "What a local MCP client needs to launch the stdio adapter on this machine.",
+        "properties": {
+          "adapter_installed": {
+            "title": "Adapter Installed",
+            "type": "boolean"
+          },
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Args",
+            "type": "array"
+          },
+          "command": {
+            "title": "Command",
+            "type": "string"
+          },
+          "credential_env": {
+            "title": "Credential Env",
+            "type": "string"
+          },
+          "workbench_url": {
+            "title": "Workbench Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workbench_url",
+          "command",
+          "args",
+          "credential_env",
+          "adapter_installed"
+        ],
+        "title": "InspectionSetup",
+        "type": "object"
+      },
       "InstantiateTemplateRequest": {
         "description": "Schema for instantiating a template into a workflow.",
         "properties": {
@@ -24140,6 +24177,36 @@
         "summary": "Health Check",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/v1/inspection-setup": {
+      "get": {
+        "description": "Describe this installation's adapter launch; no credential is involved.",
+        "operationId": "inspection_setup_api_v1_inspection_setup_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionSetup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Inspection Setup",
+        "tags": [
+          "inspection"
         ]
       }
     },

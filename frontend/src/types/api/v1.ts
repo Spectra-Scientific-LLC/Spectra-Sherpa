@@ -1882,6 +1882,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspection-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspection Setup
+         * @description Describe this installation's adapter launch; no credential is involved.
+         */
+        get: operations["inspection_setup_api_v1_inspection_setup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspection/{project_id}/{client_id}/call": {
         parameters: {
             query?: never;
@@ -6854,6 +6874,22 @@ export interface components {
             retained_results: boolean;
             /** Revoked At */
             revoked_at: string | null;
+        };
+        /**
+         * InspectionSetup
+         * @description What a local MCP client needs to launch the stdio adapter on this machine.
+         */
+        InspectionSetup: {
+            /** Adapter Installed */
+            adapter_installed: boolean;
+            /** Args */
+            args: string[];
+            /** Command */
+            command: string;
+            /** Credential Env */
+            credential_env: string;
+            /** Workbench Url */
+            workbench_url: string;
         };
         /**
          * InstantiateTemplateRequest
@@ -15027,6 +15063,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    inspection_setup_api_v1_inspection_setup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionSetup"];
                 };
             };
         };
