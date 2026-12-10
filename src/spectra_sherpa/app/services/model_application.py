@@ -6,7 +6,7 @@ import asyncio
 import copy
 import logging
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal, Sequence
 
@@ -119,6 +119,7 @@ async def load_project_dataset(
     ),
     prepared_overrides_by_file: Mapping[str, PreparedDataOverrides] | None = None,
     strict_prepared_data: bool = False,
+    inspect_source: Callable[[CollectionMember], None] | None = None,
 ) -> LoadedProjectDataset:
     """Load a user-owned experiment collection as a SherpaDataset."""
     from sqlalchemy import or_, select
@@ -243,6 +244,7 @@ async def load_project_dataset(
         experiment.name,
         definition=definition,
         project_definition=file_id is not None or selected_file_ids is not None,
+        inspect_source=inspect_source,
     )
     source_manifest = dataset.meta["source_collection"]
     finished = time.perf_counter()
@@ -276,6 +278,7 @@ def _loaded_files_to_sherpa(
     *,
     definition: ValidatedCollectionDefinition | None = None,
     project_definition: bool = False,
+    inspect_source: Callable[[CollectionMember], None] | None = None,
 ) -> SherpaDataset:
     reject_spectrochempy_transport(loaded, boundary="model dataset-loader handoff")
     members: list[CollectionMember] = []
@@ -283,17 +286,18 @@ def _loaded_files_to_sherpa(
         if len(item.source_members) != 1:
             raise ValueError(f"Dataset member {item.file_name!r} lacks one exact source identity")
         source = item.source_members[0]
-        members.append(
-            CollectionMember(
-                dataset=item.dataset,
-                file_name=item.file_name,
-                size_bytes=source.size_bytes,
-                sha256=source.sha256,
-                prepared_data_sha256=prepared_data_digest(item.prepared_overrides),
-                asset_id=item.selected_asset_id,
-            )
+        member = CollectionMember(
+            dataset=item.dataset,
+            file_name=item.file_name,
+            size_bytes=source.size_bytes,
+            sha256=source.sha256,
+            prepared_data_sha256=prepared_data_digest(item.prepared_overrides),
+            asset_id=item.selected_asset_id,
         )
+        members.append(member)
         require_collection_budget(members)
+        if inspect_source is not None:
+            inspect_source(member)
     effective_definition = (
         project_collection_definition(definition, members)
         if definition is not None and project_definition
