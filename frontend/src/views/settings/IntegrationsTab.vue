@@ -31,34 +31,18 @@
               <strong>Share Workflow Context with Sherpa</strong>
               <p v-if="contextToggleReason">{{ contextToggleReason }}</p>
               <p v-else>
-                {{ showAdvisorSharing
-                  ? 'Enable both sharing rules below to give Advisor project context.'
-                  : 'Allow the Advisor to use workflow context. Your deployment controls which information is included.' }}
+                Allow the Advisor to use workflow context. Your deployment controls which information is included.
               </p>
             </div>
             <InputSwitch v-model="privacyForm.allow_llm_context" :disabled="!contextToggleEnabled" @change="savePrivacy" />
           </div>
 
-          <template v-if="showAdvisorSharing">
-            <p v-if="advisorSharingLoading" class="loading-row" role="status">Loading Advisor sharing rules…</p>
-            <p v-else-if="advisorSharingLoadError" class="message error" role="alert">{{ advisorSharingLoadError }}</p>
-            <template v-else>
-              <div v-for="rule in advisorSharingRules" :key="rule.type" class="toggle-row">
-                <div class="toggle-info">
-                  <strong>{{ rule.label }}</strong>
-                  <p>{{ rule.help }}</p>
-                </div>
-                <InputSwitch
-                  :model-value="advisorSharing[rule.type]"
-                  :aria-label="rule.label"
-                  :disabled="!contextToggleEnabled || !privacyForm.allow_llm_context || advisorSharingSaving !== null"
-                  @update:model-value="saveAdvisorSharing(rule.type, $event)"
-                />
-              </div>
-              <p v-if="advisorSharingSaveMessage" class="message success" role="status">{{ advisorSharingSaveMessage }}</p>
-              <p v-if="advisorSharingSaveError" class="message error" role="alert">{{ advisorSharingSaveError }}</p>
-            </template>
-          </template>
+          <component
+            v-for="section in serverModulePrivacySections"
+            :is="section.component"
+            :key="section.contributorId"
+            :context-sharing-enabled="contextToggleEnabled && privacyForm.allow_llm_context"
+          />
 
           <div class="toggle-row">
             <div class="toggle-info">
@@ -121,6 +105,7 @@ import InspectionSettingsSection from './InspectionSettingsSection.vue';
 import CustomNodesSettingsSection from './CustomNodesSettingsSection.vue';
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import api from '@/api/client';
+import { serverModulePrivacySections } from '@/boot/serverModules';
 import { useAppConfig } from '@/composables/useAppConfig';
 import { useDemoMode } from '@/composables/useDemoMode';
 import { getErrorMessage } from '@/utils/errors';
@@ -130,56 +115,6 @@ defineProps<{ privacyOnly?: boolean }>();
 const { appConfig, loadConfig, isFeatureEnabled } = useAppConfig();
 const appMode = computed(() => appConfig.value?.mode);
 const { isDemoMode } = useDemoMode();
-const showAdvisorSharing = computed(() => appMode.value === 'enterprise' && appConfig.value?.siteProfile === 'pro');
-const advisorSharingRules = [
-  { type: 'metadata', label: 'Share project metadata with Advisor', help: 'Allow project details such as its name.' },
-  { type: 'workflows', label: 'Share workflow information with Advisor', help: 'Allow workflow details such as sheet names.' },
-] as const;
-type AdvisorSharingType = typeof advisorSharingRules[number]['type'];
-type SharingPermission = { data_type: string; allowed: boolean };
-const advisorSharing = reactive<Record<AdvisorSharingType, boolean>>({ metadata: false, workflows: false });
-const advisorSharingLoading = ref(true);
-const advisorSharingLoadError = ref('');
-const advisorSharingSaving = ref<AdvisorSharingType | null>(null);
-const advisorSharingSaveMessage = ref('');
-const advisorSharingSaveError = ref('');
-
-async function loadAdvisorSharing() {
-  try {
-    const { data } = await api.get<SharingPermission[]>('/egress/permissions', {
-      params: { destination: 'llm_context' },
-    });
-    for (const rule of advisorSharingRules) {
-      advisorSharing[rule.type] = data.find(permission => permission.data_type === rule.type)?.allowed === true;
-    }
-  } catch (err: unknown) {
-    advisorSharingLoadError.value = getErrorMessage(err, 'Failed to load Advisor sharing rules');
-  } finally {
-    advisorSharingLoading.value = false;
-  }
-}
-
-async function saveAdvisorSharing(type: AdvisorSharingType, allowed: boolean) {
-  if (advisorSharingSaving.value || !contextToggleEnabled.value || !privacyForm.allow_llm_context) return;
-  const previous = advisorSharing[type];
-  advisorSharing[type] = allowed;
-  advisorSharingSaving.value = type;
-  advisorSharingSaveMessage.value = '';
-  advisorSharingSaveError.value = '';
-  try {
-    const { data } = await api.post<SharingPermission>('/egress/permissions', {
-      data_type: type, destination: 'llm_context', allowed,
-    });
-    advisorSharing[type] = data.allowed;
-    window.dispatchEvent(new CustomEvent('egress-defaults-changed'));
-    advisorSharingSaveMessage.value = 'Advisor sharing updated.';
-  } catch (err: unknown) {
-    advisorSharing[type] = previous;
-    advisorSharingSaveError.value = getErrorMessage(err, 'Failed to save the Advisor sharing rule');
-  } finally {
-    advisorSharingSaving.value = null;
-  }
-}
 // --- Data & Privacy state ---
 const privacyLoading = ref(true);
 const privacyLoadError = ref('');
@@ -247,7 +182,6 @@ async function savePrivacy() {
 onUnmounted(() => { if (privacySaveTimer) clearTimeout(privacySaveTimer); });
 onMounted(async () => {
   await loadConfig();
-  if (showAdvisorSharing.value) void loadAdvisorSharing();
   // Load privacy settings
   // Managed deployments may expose a separate synchronization permission.
   showSyncOption.value = appMode.value === 'enterprise' && appConfig.value?.siteProfile !== 'pro';

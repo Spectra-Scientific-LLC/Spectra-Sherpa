@@ -168,6 +168,8 @@ export interface HostContext {
   addRoute(route: RouteRecordRaw): void;
   mountShell(component: Component, contributorId?: string): void;
   unmountShells(contributorId: string): void;
+  /** Contribute account controls to Data & Privacy. Receives contextSharingEnabled. */
+  mountPrivacySection?(component: Component): void;
   extensions?: HostExtensions;
 }
 

@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
     __v_isRef: true,
     value: {
       mode: "enterprise",
-      siteProfile: "enterprise",
       subscription: { plan: "demo" },
       features: {
         apiTokenSettings: false,
@@ -113,6 +112,7 @@ const DialogStub = defineComponent({
   template: '<div v-if="visible"><slot /><slot name="footer" /></div>',
 });
 
+import { serverModulePrivacySections } from "@/boot/serverModules";
 import IntegrationsTab from "@/views/settings/IntegrationsTab.vue";
 
 describe("IntegrationsTab", () => {
@@ -124,7 +124,6 @@ describe("IntegrationsTab", () => {
     mocks.apiGet.mockReset();
     mocks.appConfig.value = {
       mode: "enterprise",
-      siteProfile: "enterprise",
       subscription: { plan: "demo" },
       features: {
         apiTokenSettings: false,
@@ -194,35 +193,21 @@ describe("IntegrationsTab", () => {
     expect(mocks.apiGet.mock.calls.map(([url]) => url)).toEqual(["/egress/defaults"]);
   });
 
-  it("shows the existing Pro Advisor rules and saves only the selected rule", async () => {
-    mocks.appConfig.value = { ...mocks.appConfig.value, siteProfile: "pro" };
-    mocks.apiGet.mockImplementation((url: string) => Promise.resolve({
-      data: url === "/egress/defaults"
-        ? { allow_llm_chat: true, allow_llm_context: true }
-        : [{ data_type: "metadata", allowed: true }, { data_type: "workflows", allowed: false }],
-    }));
-    mocks.apiPost.mockResolvedValueOnce({ data: { data_type: "workflows", allowed: true } });
-    const wrapper = mount(IntegrationsTab);
-    await flushPromises();
-    const metadata = wrapper.get<HTMLInputElement>('input[aria-label="Share project metadata with Advisor"]');
-    const workflows = wrapper.get<HTMLInputElement>('input[aria-label="Share workflow information with Advisor"]');
-    expect(metadata.element.checked).toBe(true);
-    expect(workflows.element.checked).toBe(false);
-    expect(mocks.apiPost).not.toHaveBeenCalled();
-    await workflows.setValue(true);
-    await flushPromises();
-    expect(mocks.apiGet).toHaveBeenCalledWith("/egress/permissions", { params: { destination: "llm_context" } });
-    expect(mocks.apiPost).toHaveBeenCalledExactlyOnceWith("/egress/permissions", {
-      data_type: "workflows", destination: "llm_context", allowed: true,
+  it("renders a server-owned Privacy section with the current context preference", async () => {
+    const section = defineComponent({
+      props: { contextSharingEnabled: Boolean },
+      template: '<p>Extension context enabled: {{ contextSharingEnabled }}</p>',
     });
-    expect(workflows.element.checked).toBe(true);
-
-    mocks.apiPost.mockRejectedValueOnce(new Error("Request failed"));
-    await metadata.setValue(false);
-    await flushPromises();
-    expect(metadata.element.checked).toBe(true);
-    expect(wrapper.get('[role="alert"]').text()).toContain("Request failed");
-    wrapper.unmount();
+    serverModulePrivacySections.value = [{ component: section, contributorId: "test" }];
+    const wrapper = mount(IntegrationsTab);
+    try {
+      await flushPromises();
+      expect(wrapper.text()).toContain("Extension context enabled: false");
+      expect(mocks.apiGet.mock.calls.map(([url]) => url)).toEqual(["/egress/defaults"]);
+    } finally {
+      wrapper.unmount();
+      serverModulePrivacySections.value = [];
+    }
   });
 
   it("never offers or probes a hosted-service connection in the desktop app", async () => {
