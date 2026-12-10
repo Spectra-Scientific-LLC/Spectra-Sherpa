@@ -46,7 +46,7 @@
         <ApiKeysTab />
       </TabPanel>
       <TabPanel v-if="!isManaged" header="Integrations">
-        <IntegrationsTab />
+        <IntegrationsTab v-if="appMode === 'local' || auth.user" :key="appMode === 'local' ? 'local' : auth.sessionRevision" />
       </TabPanel>
       <TabPanel v-if="!isManaged" header="Data">
         <PlateFormatSettingsSection />

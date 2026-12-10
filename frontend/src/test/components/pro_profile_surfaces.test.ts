@@ -57,7 +57,9 @@ describe("Pro routes with operator-owned configuration", () => {
     mocks.push.mockReset();
     mocks.deployErrors.watchesError = null; mocks.deployErrors.runsError = null;
   });
-  it("discards managed account privacy controls when the login changes", async () => {
+  it.each(["pro", "demo", "enterprise"])("discards %s account privacy controls when the login changes", async (profile) => {
+    mocks.profile.value = profile;
+    mocks.demo.value = profile === "demo";
     Object.assign(useAuthStore(), { user: { id: 1 } });
     const wrapper = mount(SettingsContent, settingsOptions);
     const settings = () => wrapper.findComponent({ name: "IntegrationsTab" });
