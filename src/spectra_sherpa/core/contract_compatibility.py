@@ -2195,8 +2195,50 @@ def _multipart_source_inspection_reader(current: NodeExecutionContract) -> NodeE
     return previous
 
 
+# Portable CSV fold citations add metadata without changing the declared
+# operations. Retained inspection can still use the exact public #314 reader.
+_PUBLISHER_FOLD_CSV_READERS = {
+    "data.collection_load": (
+        "da152a178a248cef68de6b3e9a18996f3c17980e87ce4af9c654b6ba3a19efd9",
+        "50b154d1ede1aa54403c7b6ff842a74fdde2c26a702aa5f753a3c615ff528663",
+    ),
+    "data.file_load": (
+        "7e9ada60924eec2df369255219ee1ffa9da7f6d2545e4f71a45df8a58fe13b2a",
+        "9434fcf93fed302c335d31c056d9ade2c01c58a8173a698f25316f0d945fd35a",
+    ),
+    "data.load_group": (
+        "bc458ee06818a1abd594cb6fe0de019179851e0bd9377d6872dc760d20a54ce4",
+        "3a95c5aa2fbbeef6419185dfc02d190d47e1ac80c6853c23b5d6b41e43051ccb",
+    ),
+}
+_PRE_PUBLISHER_FOLD_CSV_COMPONENTS = {
+    "spectra_sherpa.app.lib.io": "a5c5a2bf3cc6e93394b476ca14edf30a33e2b379738e9c7e86f17cdb4614e9f2",
+    "spectra_sherpa.app.lib.portable_csv": "7965182ed59762b40df3de35608db29d1df36f06ac3563c627ce68d8a5067916",
+}
+
+
+def _publisher_fold_csv_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    pair = _PUBLISHER_FOLD_CSV_READERS.get(current.payload["operation_id"])
+    if pair is None or current.digest != pair[0]:
+        return current
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        component_id = component["component_id"]
+        if component_id in _PRE_PUBLISHER_FOLD_CSV_COMPONENTS:
+            component["digest"] = _PRE_PUBLISHER_FOLD_CSV_COMPONENTS[component_id]
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("publisher fold CSV source inspection predecessor identity mismatch")
+    return previous
+
+
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     """Keep historical inspection on its exact preceding consumer identity."""
+    current = _publisher_fold_csv_inspection_reader(current)
     current = _csv_streaming_source_inspection_reader(current)
     current = _multipart_source_inspection_reader(current)
     current = _source_holdout_inspection_reader(current)

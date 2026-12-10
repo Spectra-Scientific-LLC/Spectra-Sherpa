@@ -21,7 +21,12 @@ from typing import Any, Mapping
 
 import numpy as np
 
-from spectra_sherpa.app.lib.portable_csv import SAMPLE_METADATA_CSV_PREFIX, encode_portable_csv_envelope
+from spectra_sherpa.app.lib.portable_csv import (
+    PUBLISHER_FOLD_SOURCE_EXTRA_KEY,
+    SAMPLE_METADATA_CSV_PREFIX,
+    PublisherFoldSource,
+    encode_portable_csv_envelope,
+)
 from spectra_sherpa.app.lib.portable_json import encode_portable_json
 from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset, axis_to_wire
 
@@ -222,7 +227,7 @@ def _label(axis_payload: Mapping[str, object], index: int, prefix: str) -> str:
     return f"{prefix}_{index + 1}"
 
 
-def _csv_content(payload: Mapping[str, Any], *, portable: bool = False) -> str:
+def _csv_content(payload: Mapping[str, Any], *, portable: bool = False, publisher_fold_source: object = None) -> str:
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer, lineterminator="\n")
     feature_axis = payload["feature_axis"]
@@ -270,6 +275,9 @@ def _csv_content(payload: Mapping[str, Any], *, portable: bool = False) -> str:
         ],
     }
     if portable:
+        if "source_fold" in sample_metadata and publisher_fold_source is not None:
+            fold_source = PublisherFoldSource.model_validate(publisher_fold_source)
+            envelope["dataset"]["publisher_fold_source"] = fold_source.model_dump()
         buffer.write(encode_portable_csv_envelope(envelope) + "\n")
     writer.writerow(headers)
     for row_index in range(n_samples):
@@ -401,7 +409,11 @@ def build_export_artifact(dataset: SherpaDataset, *, filename: str, format: str)
     if format in {"csv", "plain_csv", "portable_csv"}:
         # The ambiguous spelling is admitted for editing/retained files, but
         # cannot prepare new bytes without an explicit scientist choice.
-        content = _csv_content(payload, portable=format != "plain_csv")
+        content = _csv_content(
+            payload,
+            portable=format != "plain_csv",
+            publisher_fold_source=dataset.get_extra(PUBLISHER_FOLD_SOURCE_EXTRA_KEY),
+        )
     elif format == "jdx":
         encoded = _jdx_archive(payload, source_digest)
         content = base64.b64encode(encoded).decode("ascii")

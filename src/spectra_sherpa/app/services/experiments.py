@@ -588,14 +588,14 @@ async def import_reference_dataset(
             )
 
         elif source == "builtin" and name.startswith("prepared-"):
-            from spectra_sherpa.app.lib.local_example_pack import example_files, verified_example_bytes
+            from spectra_sherpa.app.lib.local_example_pack import materialized_example_files
 
-            files = example_files(name)
+            files = materialized_example_files(name)
             example_dir = raw_dir / "local-example"
             example_dir.mkdir(exist_ok=True)
-            for filename, source_path, digest in files:
+            while (member := await asyncio.to_thread(next, files, None)) is not None:
+                filename, data = member
                 destination = example_dir / filename
-                data = await asyncio.to_thread(verified_example_bytes, source_path, digest)
                 with destination.open("xb") as stream:
                     written_files.append(destination)
                     stream.write(data)

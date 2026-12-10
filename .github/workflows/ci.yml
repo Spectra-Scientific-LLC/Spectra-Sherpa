@@ -174,9 +174,9 @@ jobs:
             exit 1
           fi
 
-      - name: Hydrate the Öland PCA replay fixture
+      - name: Hydrate the bundled provenance and PCA fixtures
         if: matrix.test_shard != 'remaining'
-        run: git lfs pull --include="src/spectra_sherpa/data/release_reference_datasets/prepared-dryad-grassland-hyspex-species-manual-01-feb22819f0dd.csv" --exclude=""
+        run: git lfs pull --include="src/spectra_sherpa/data/release_reference_datasets/prepared-dryad-grassland-hyspex-species-manual-01-feb22819f0dd.csv,src/spectra_sherpa/data/release_reference_datasets/prepared-bioprocess-analytes-anton-532-01-a5ea10b524f4.csv" --exclude=""
 
       - name: Run tests
         id: public_tests

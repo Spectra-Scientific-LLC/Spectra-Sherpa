@@ -329,8 +329,10 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
     from spectra_sherpa.app.services.dag.node_base import node_registry
     from spectra_sherpa.core.contract_compatibility import (
         _CSV_STREAMING_INSPECTION_DIGESTS,
+        _CSV_STREAMING_SOURCE_CONSUMERS,
         _csv_streaming_source_inspection_reader,
         _multipart_source_inspection_reader,
+        _publisher_fold_csv_inspection_reader,
         _v076_reflectance_bindings,
         _v077_typed_sample_id_bindings,
         previous_board_inspection_reader,
@@ -343,7 +345,12 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
     assert set(bindings) == {"data.file_load", "data.collection_load", "data.load_group"}
     for operation, record in bindings.items():
         current = node_registry.get_metadata(operation).resolved_execution_contract()
-        pre_csv = _csv_streaming_source_inspection_reader(current)
+        pre_fold_csv = _publisher_fold_csv_inspection_reader(current)
+        assert pre_fold_csv.digest == _CSV_STREAMING_SOURCE_CONSUMERS[operation]
+        assert _publisher_fold_csv_inspection_reader(pre_fold_csv) is pre_fold_csv
+        assert not stateless_application_predecessor_is_compatible(operation, pre_fold_csv.digest, current.digest)
+        assert not stateless_application_predecessor_is_compatible(operation, current.digest, pre_fold_csv.digest)
+        pre_csv = _csv_streaming_source_inspection_reader(pre_fold_csv)
         assert pre_csv.digest == _CSV_STREAMING_INSPECTION_DIGESTS[operation]
         assert _csv_streaming_source_inspection_reader(pre_csv) is pre_csv
         pre_multipart = _multipart_source_inspection_reader(pre_csv)

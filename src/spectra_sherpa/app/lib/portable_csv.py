@@ -6,8 +6,11 @@ import base64
 import json
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
+from pydantic import BaseModel, ConfigDict, Field
+
+PUBLISHER_FOLD_SOURCE_EXTRA_KEY = "reference.publisher_fold_source"
 SAMPLE_METADATA_CSV_PREFIX = "sample_meta."
 PORTABLE_CSV_SCHEMA = "spectrasherpa-portable-csv/2"
 PORTABLE_CSV_PREFIX = f"#{PORTABLE_CSV_SCHEMA},"
@@ -25,6 +28,19 @@ _PORTABLE_CSV_FIELDS = frozenset(
         "sample_metadata_columns",
     }
 )
+
+
+class PublisherFoldSource(BaseModel):
+    """Source citation attached to a portable dataset's publisher fold column."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    column: Literal["source_fold"]
+    bundled_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    source_url: str = Field(pattern=r"^https://", max_length=500)
+    source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    source_license: str = Field(min_length=1, max_length=80)
+    source_license_url: str = Field(pattern=r"^https://", max_length=500)
 
 
 def encode_portable_csv_envelope(value: Mapping[str, Any]) -> str:

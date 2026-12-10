@@ -231,6 +231,9 @@
                       <a v-if="ds.paper_url" :href="ds.paper_url" target="_blank" rel="noopener noreferrer" @click.stop>Paper · {{ ds.paper_status }}</a>
                       <span v-else-if="ds.paper_status">{{ ds.paper_status }}</span>
                     </small>
+                    <small v-if="previewRefKey === dsKey(ds) && ds.source_version" class="ref-ds-meta" :title="ds.source_version">
+                      Source version · {{ /^[0-9a-f]{40}$/.test(ds.source_version) ? ds.source_version.slice(0, 12) : ds.source_version }}
+                    </small>
                     <small v-if="previewRefKey === dsKey(ds) && ds.reproduction_status" class="ref-ds-meta">
                       {{ ds.reproduction_status }} · {{ ds.reproduction_scope }}
                     </small>

@@ -211,7 +211,7 @@
     {
       "id": "prepared-dryad-grassland-hyspex-species-manual",
       "label": "Grassland hyspex species",
-      "technique": "NIR",
+      "technique": "VIS–SWIR reflectance",
       "provider": "Thomas Astor",
       "attribution": "Thomas Astor; Jonas Dalmayne; Oskar Löfgren; Honor C. Prenctice; Karin Hall. https://doi.org/10.5061/dryad.cfxpnvx9w",
       "provider_page": "https://doi.org/10.5061/dryad.cfxpnvx9w",
@@ -228,7 +228,9 @@
       "paper_url": "https://doi.org/10.1111/avsc.70060",
       "companion_paper_url": null,
       "license_id": "CC0-1.0",
-      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en"
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.en",
+      "source_version": "2023-05-17",
+      "publisher_fold_status": "unavailable"
     },
     {
       "id": "prepared-dryad-guava-leaf-infestation-visnir-manual",
@@ -552,7 +554,8 @@
       "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7163313/",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 1"
     },
     {
       "id": "prepared-mendeley-animal-feed-quality-nir",
@@ -576,7 +579,8 @@
       "paper_url": "https://doi.org/10.1016/j.dib.2020.105211",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 1"
     },
     {
       "id": "prepared-mendeley-chicken-meat-authenticity-handheld-nir",
@@ -600,7 +604,8 @@
       "paper_url": "https://doi.org/10.1016/j.dib.2020.105357",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 6"
     },
     {
       "id": "prepared-mendeley-cocoa-beans-moisture-fat-nir",
@@ -624,7 +629,8 @@
       "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7021542/",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 1"
     },
     {
       "id": "prepared-mendeley-coffee-drying-ftnir-moisture",
@@ -648,7 +654,8 @@
       "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11950784/",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 1"
     },
     {
       "id": "prepared-mendeley-cucurbitaceae-fruits-visnir",
@@ -672,7 +679,8 @@
       "paper_url": "https://arxiv.org/abs/2607.25636",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 1"
     },
     {
       "id": "prepared-mendeley-homemade-soil-om-tc-nir",
@@ -696,7 +704,8 @@
       "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12269513/",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 1"
     },
     {
       "id": "prepared-mendeley-specialty-coffee-green-roasted-ftnir",
@@ -724,7 +733,8 @@
       "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12142347/",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 3"
     },
     {
       "id": "prepared-mendeley-tobacco-leaf-chemical-nir-manual",
@@ -748,7 +758,8 @@
       "paper_url": "https://doi.org/10.1016/j.dib.2025.112418",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 1"
     },
     {
       "id": "prepared-adenine-colloidal-gold",
@@ -876,7 +887,8 @@
       "paper_url": "https://doi.org/10.1177/27551857251340426",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 2"
     },
     {
       "id": "prepared-aged-oils-raman-2",
@@ -900,7 +912,8 @@
       "paper_url": "https://doi.org/10.1177/27551857251340426",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 2"
     },
     {
       "id": "prepared-bioprocess-analytes-anton-532",
@@ -917,14 +930,295 @@
       "files": [
         {
           "name": "prepared-bioprocess-analytes-anton-532-01-a5ea10b524f4.csv",
-          "sha256": "a5ea10b524f48c4c92854578b071a0881d2e9715fa688df6282a176735f7f07e"
+          "sha256": "a5ea10b524f48c4c92854578b071a0881d2e9715fa688df6282a176735f7f07e",
+          "publisher_folds": {
+            "source_url": "https://git.tu-berlin.de/bvt-htbd/kiwi/tf3/raman-and-nir/-/blob/09f14097ab64fff104a75bcf7886530f4b4008b2/raman_and_nir/raw_data/data_as_csv/anton_532.csv",
+            "source_sha256": "796adb3958da7c2c1457aaaa3525545b9b9dbe1b697bb60526df7e14eec59d80",
+            "source_license": "MIT",
+            "source_license_url": "https://git.tu-berlin.de/bvt-htbd/kiwi/tf3/raman-and-nir/-/blob/09f14097ab64fff104a75bcf7886530f4b4008b2/LICENSE",
+            "by_sample_id": {
+              "bioprocess_analytes_anton_532:train.parquet:1": 2,
+              "bioprocess_analytes_anton_532:train.parquet:2": 2,
+              "bioprocess_analytes_anton_532:train.parquet:3": 2,
+              "bioprocess_analytes_anton_532:train.parquet:4": 2,
+              "bioprocess_analytes_anton_532:train.parquet:5": 2,
+              "bioprocess_analytes_anton_532:train.parquet:6": 2,
+              "bioprocess_analytes_anton_532:train.parquet:7": 2,
+              "bioprocess_analytes_anton_532:train.parquet:8": 2,
+              "bioprocess_analytes_anton_532:train.parquet:9": 2,
+              "bioprocess_analytes_anton_532:train.parquet:10": 2,
+              "bioprocess_analytes_anton_532:train.parquet:11": 2,
+              "bioprocess_analytes_anton_532:train.parquet:12": 2,
+              "bioprocess_analytes_anton_532:train.parquet:13": 2,
+              "bioprocess_analytes_anton_532:train.parquet:14": 2,
+              "bioprocess_analytes_anton_532:train.parquet:15": 2,
+              "bioprocess_analytes_anton_532:train.parquet:16": 2,
+              "bioprocess_analytes_anton_532:train.parquet:17": 2,
+              "bioprocess_analytes_anton_532:train.parquet:18": 2,
+              "bioprocess_analytes_anton_532:train.parquet:19": 2,
+              "bioprocess_analytes_anton_532:train.parquet:20": 2,
+              "bioprocess_analytes_anton_532:train.parquet:21": 2,
+              "bioprocess_analytes_anton_532:train.parquet:22": 2,
+              "bioprocess_analytes_anton_532:train.parquet:23": 2,
+              "bioprocess_analytes_anton_532:train.parquet:24": 2,
+              "bioprocess_analytes_anton_532:train.parquet:25": 2,
+              "bioprocess_analytes_anton_532:train.parquet:26": 2,
+              "bioprocess_analytes_anton_532:train.parquet:27": 2,
+              "bioprocess_analytes_anton_532:train.parquet:28": 2,
+              "bioprocess_analytes_anton_532:train.parquet:29": 2,
+              "bioprocess_analytes_anton_532:train.parquet:30": 2,
+              "bioprocess_analytes_anton_532:train.parquet:31": 2,
+              "bioprocess_analytes_anton_532:train.parquet:32": 2,
+              "bioprocess_analytes_anton_532:train.parquet:33": 2,
+              "bioprocess_analytes_anton_532:train.parquet:34": 2,
+              "bioprocess_analytes_anton_532:train.parquet:35": 2,
+              "bioprocess_analytes_anton_532:train.parquet:36": 2,
+              "bioprocess_analytes_anton_532:train.parquet:37": 2,
+              "bioprocess_analytes_anton_532:train.parquet:38": 2,
+              "bioprocess_analytes_anton_532:train.parquet:39": 2,
+              "bioprocess_analytes_anton_532:train.parquet:40": 2,
+              "bioprocess_analytes_anton_532:train.parquet:41": 2,
+              "bioprocess_analytes_anton_532:train.parquet:42": 2,
+              "bioprocess_analytes_anton_532:train.parquet:43": 2,
+              "bioprocess_analytes_anton_532:train.parquet:44": 2,
+              "bioprocess_analytes_anton_532:train.parquet:45": 2,
+              "bioprocess_analytes_anton_532:train.parquet:46": 2,
+              "bioprocess_analytes_anton_532:train.parquet:47": 2,
+              "bioprocess_analytes_anton_532:train.parquet:48": 2,
+              "bioprocess_analytes_anton_532:train.parquet:49": 2,
+              "bioprocess_analytes_anton_532:train.parquet:50": 2,
+              "bioprocess_analytes_anton_532:train.parquet:51": 2,
+              "bioprocess_analytes_anton_532:train.parquet:52": 2,
+              "bioprocess_analytes_anton_532:train.parquet:53": 2,
+              "bioprocess_analytes_anton_532:train.parquet:54": 2,
+              "bioprocess_analytes_anton_532:train.parquet:55": 2,
+              "bioprocess_analytes_anton_532:train.parquet:56": 3,
+              "bioprocess_analytes_anton_532:train.parquet:57": 3,
+              "bioprocess_analytes_anton_532:train.parquet:58": 3,
+              "bioprocess_analytes_anton_532:train.parquet:59": 3,
+              "bioprocess_analytes_anton_532:train.parquet:60": 3,
+              "bioprocess_analytes_anton_532:train.parquet:61": 3,
+              "bioprocess_analytes_anton_532:train.parquet:62": 3,
+              "bioprocess_analytes_anton_532:train.parquet:63": 3,
+              "bioprocess_analytes_anton_532:train.parquet:64": 3,
+              "bioprocess_analytes_anton_532:train.parquet:65": 3,
+              "bioprocess_analytes_anton_532:train.parquet:66": 3,
+              "bioprocess_analytes_anton_532:train.parquet:67": 3,
+              "bioprocess_analytes_anton_532:train.parquet:68": 3,
+              "bioprocess_analytes_anton_532:train.parquet:69": 3,
+              "bioprocess_analytes_anton_532:train.parquet:70": 3,
+              "bioprocess_analytes_anton_532:train.parquet:71": 3,
+              "bioprocess_analytes_anton_532:train.parquet:72": 3,
+              "bioprocess_analytes_anton_532:train.parquet:73": 3,
+              "bioprocess_analytes_anton_532:train.parquet:74": 3,
+              "bioprocess_analytes_anton_532:train.parquet:75": 3,
+              "bioprocess_analytes_anton_532:train.parquet:76": 3,
+              "bioprocess_analytes_anton_532:train.parquet:77": 3,
+              "bioprocess_analytes_anton_532:train.parquet:78": 3,
+              "bioprocess_analytes_anton_532:train.parquet:79": 3,
+              "bioprocess_analytes_anton_532:train.parquet:80": 3,
+              "bioprocess_analytes_anton_532:train.parquet:81": 3,
+              "bioprocess_analytes_anton_532:train.parquet:82": 3,
+              "bioprocess_analytes_anton_532:train.parquet:83": 3,
+              "bioprocess_analytes_anton_532:train.parquet:84": 3,
+              "bioprocess_analytes_anton_532:train.parquet:85": 3,
+              "bioprocess_analytes_anton_532:train.parquet:86": 3,
+              "bioprocess_analytes_anton_532:train.parquet:87": 3,
+              "bioprocess_analytes_anton_532:train.parquet:88": 3,
+              "bioprocess_analytes_anton_532:train.parquet:89": 3,
+              "bioprocess_analytes_anton_532:train.parquet:90": 3,
+              "bioprocess_analytes_anton_532:train.parquet:91": 3,
+              "bioprocess_analytes_anton_532:train.parquet:92": 3,
+              "bioprocess_analytes_anton_532:train.parquet:93": 3,
+              "bioprocess_analytes_anton_532:train.parquet:94": 3,
+              "bioprocess_analytes_anton_532:train.parquet:95": 3,
+              "bioprocess_analytes_anton_532:train.parquet:96": 3,
+              "bioprocess_analytes_anton_532:train.parquet:97": 3,
+              "bioprocess_analytes_anton_532:train.parquet:98": 3,
+              "bioprocess_analytes_anton_532:train.parquet:99": 3,
+              "bioprocess_analytes_anton_532:train.parquet:100": 3,
+              "bioprocess_analytes_anton_532:train.parquet:101": 3,
+              "bioprocess_analytes_anton_532:train.parquet:102": 3,
+              "bioprocess_analytes_anton_532:train.parquet:103": 3,
+              "bioprocess_analytes_anton_532:train.parquet:104": 3,
+              "bioprocess_analytes_anton_532:train.parquet:105": 3,
+              "bioprocess_analytes_anton_532:train.parquet:106": 3,
+              "bioprocess_analytes_anton_532:train.parquet:107": 3,
+              "bioprocess_analytes_anton_532:train.parquet:108": 3,
+              "bioprocess_analytes_anton_532:train.parquet:109": 3,
+              "bioprocess_analytes_anton_532:train.parquet:110": 3,
+              "bioprocess_analytes_anton_532:train.parquet:111": 4,
+              "bioprocess_analytes_anton_532:train.parquet:112": 4,
+              "bioprocess_analytes_anton_532:train.parquet:113": 4,
+              "bioprocess_analytes_anton_532:train.parquet:114": 4,
+              "bioprocess_analytes_anton_532:train.parquet:115": 4,
+              "bioprocess_analytes_anton_532:train.parquet:116": 4,
+              "bioprocess_analytes_anton_532:train.parquet:117": 4,
+              "bioprocess_analytes_anton_532:train.parquet:118": 4,
+              "bioprocess_analytes_anton_532:train.parquet:119": 4,
+              "bioprocess_analytes_anton_532:train.parquet:120": 4,
+              "bioprocess_analytes_anton_532:train.parquet:121": 4,
+              "bioprocess_analytes_anton_532:train.parquet:122": 4,
+              "bioprocess_analytes_anton_532:train.parquet:123": 4,
+              "bioprocess_analytes_anton_532:train.parquet:124": 4,
+              "bioprocess_analytes_anton_532:train.parquet:125": 4,
+              "bioprocess_analytes_anton_532:train.parquet:126": 4,
+              "bioprocess_analytes_anton_532:train.parquet:127": 4,
+              "bioprocess_analytes_anton_532:train.parquet:128": 4,
+              "bioprocess_analytes_anton_532:train.parquet:129": 4,
+              "bioprocess_analytes_anton_532:train.parquet:130": 4,
+              "bioprocess_analytes_anton_532:train.parquet:131": 4,
+              "bioprocess_analytes_anton_532:train.parquet:132": 4,
+              "bioprocess_analytes_anton_532:train.parquet:133": 4,
+              "bioprocess_analytes_anton_532:train.parquet:134": 4,
+              "bioprocess_analytes_anton_532:train.parquet:135": 4,
+              "bioprocess_analytes_anton_532:train.parquet:136": 4,
+              "bioprocess_analytes_anton_532:train.parquet:137": 4,
+              "bioprocess_analytes_anton_532:train.parquet:138": 4,
+              "bioprocess_analytes_anton_532:train.parquet:139": 4,
+              "bioprocess_analytes_anton_532:train.parquet:140": 4,
+              "bioprocess_analytes_anton_532:train.parquet:141": 4,
+              "bioprocess_analytes_anton_532:train.parquet:142": 4,
+              "bioprocess_analytes_anton_532:train.parquet:143": 4,
+              "bioprocess_analytes_anton_532:train.parquet:144": 4,
+              "bioprocess_analytes_anton_532:train.parquet:145": 4,
+              "bioprocess_analytes_anton_532:train.parquet:146": 4,
+              "bioprocess_analytes_anton_532:train.parquet:147": 4,
+              "bioprocess_analytes_anton_532:train.parquet:148": 4,
+              "bioprocess_analytes_anton_532:train.parquet:149": 4,
+              "bioprocess_analytes_anton_532:train.parquet:150": 4,
+              "bioprocess_analytes_anton_532:train.parquet:151": 4,
+              "bioprocess_analytes_anton_532:train.parquet:152": 4,
+              "bioprocess_analytes_anton_532:train.parquet:153": 4,
+              "bioprocess_analytes_anton_532:train.parquet:154": 4,
+              "bioprocess_analytes_anton_532:train.parquet:155": 4,
+              "bioprocess_analytes_anton_532:train.parquet:156": 4,
+              "bioprocess_analytes_anton_532:train.parquet:157": 4,
+              "bioprocess_analytes_anton_532:train.parquet:158": 4,
+              "bioprocess_analytes_anton_532:train.parquet:159": 4,
+              "bioprocess_analytes_anton_532:train.parquet:160": 4,
+              "bioprocess_analytes_anton_532:train.parquet:161": 4,
+              "bioprocess_analytes_anton_532:train.parquet:162": 4,
+              "bioprocess_analytes_anton_532:train.parquet:163": 4,
+              "bioprocess_analytes_anton_532:train.parquet:164": 4,
+              "bioprocess_analytes_anton_532:train.parquet:165": 4,
+              "bioprocess_analytes_anton_532:test.parquet:1": 0,
+              "bioprocess_analytes_anton_532:test.parquet:2": 0,
+              "bioprocess_analytes_anton_532:test.parquet:3": 0,
+              "bioprocess_analytes_anton_532:test.parquet:4": 0,
+              "bioprocess_analytes_anton_532:test.parquet:5": 0,
+              "bioprocess_analytes_anton_532:test.parquet:6": 0,
+              "bioprocess_analytes_anton_532:test.parquet:7": 0,
+              "bioprocess_analytes_anton_532:test.parquet:8": 0,
+              "bioprocess_analytes_anton_532:test.parquet:9": 0,
+              "bioprocess_analytes_anton_532:test.parquet:10": 0,
+              "bioprocess_analytes_anton_532:test.parquet:11": 0,
+              "bioprocess_analytes_anton_532:test.parquet:12": 0,
+              "bioprocess_analytes_anton_532:test.parquet:13": 0,
+              "bioprocess_analytes_anton_532:test.parquet:14": 0,
+              "bioprocess_analytes_anton_532:test.parquet:15": 0,
+              "bioprocess_analytes_anton_532:test.parquet:16": 0,
+              "bioprocess_analytes_anton_532:test.parquet:17": 0,
+              "bioprocess_analytes_anton_532:test.parquet:18": 0,
+              "bioprocess_analytes_anton_532:test.parquet:19": 0,
+              "bioprocess_analytes_anton_532:test.parquet:20": 0,
+              "bioprocess_analytes_anton_532:test.parquet:21": 0,
+              "bioprocess_analytes_anton_532:test.parquet:22": 0,
+              "bioprocess_analytes_anton_532:test.parquet:23": 0,
+              "bioprocess_analytes_anton_532:test.parquet:24": 0,
+              "bioprocess_analytes_anton_532:test.parquet:25": 0,
+              "bioprocess_analytes_anton_532:test.parquet:26": 0,
+              "bioprocess_analytes_anton_532:test.parquet:27": 0,
+              "bioprocess_analytes_anton_532:test.parquet:28": 0,
+              "bioprocess_analytes_anton_532:test.parquet:29": 0,
+              "bioprocess_analytes_anton_532:test.parquet:30": 0,
+              "bioprocess_analytes_anton_532:test.parquet:31": 0,
+              "bioprocess_analytes_anton_532:test.parquet:32": 0,
+              "bioprocess_analytes_anton_532:test.parquet:33": 0,
+              "bioprocess_analytes_anton_532:test.parquet:34": 0,
+              "bioprocess_analytes_anton_532:test.parquet:35": 0,
+              "bioprocess_analytes_anton_532:test.parquet:36": 0,
+              "bioprocess_analytes_anton_532:test.parquet:37": 0,
+              "bioprocess_analytes_anton_532:test.parquet:38": 0,
+              "bioprocess_analytes_anton_532:test.parquet:39": 0,
+              "bioprocess_analytes_anton_532:test.parquet:40": 0,
+              "bioprocess_analytes_anton_532:test.parquet:41": 0,
+              "bioprocess_analytes_anton_532:test.parquet:42": 0,
+              "bioprocess_analytes_anton_532:test.parquet:43": 0,
+              "bioprocess_analytes_anton_532:test.parquet:44": 0,
+              "bioprocess_analytes_anton_532:test.parquet:45": 0,
+              "bioprocess_analytes_anton_532:test.parquet:46": 0,
+              "bioprocess_analytes_anton_532:test.parquet:47": 0,
+              "bioprocess_analytes_anton_532:test.parquet:48": 0,
+              "bioprocess_analytes_anton_532:test.parquet:49": 0,
+              "bioprocess_analytes_anton_532:test.parquet:50": 0,
+              "bioprocess_analytes_anton_532:val.parquet:1": 1,
+              "bioprocess_analytes_anton_532:val.parquet:2": 1,
+              "bioprocess_analytes_anton_532:val.parquet:3": 1,
+              "bioprocess_analytes_anton_532:val.parquet:4": 1,
+              "bioprocess_analytes_anton_532:val.parquet:5": 1,
+              "bioprocess_analytes_anton_532:val.parquet:6": 1,
+              "bioprocess_analytes_anton_532:val.parquet:7": 1,
+              "bioprocess_analytes_anton_532:val.parquet:8": 1,
+              "bioprocess_analytes_anton_532:val.parquet:9": 1,
+              "bioprocess_analytes_anton_532:val.parquet:10": 1,
+              "bioprocess_analytes_anton_532:val.parquet:11": 1,
+              "bioprocess_analytes_anton_532:val.parquet:12": 1,
+              "bioprocess_analytes_anton_532:val.parquet:13": 1,
+              "bioprocess_analytes_anton_532:val.parquet:14": 1,
+              "bioprocess_analytes_anton_532:val.parquet:15": 1,
+              "bioprocess_analytes_anton_532:val.parquet:16": 1,
+              "bioprocess_analytes_anton_532:val.parquet:17": 1,
+              "bioprocess_analytes_anton_532:val.parquet:18": 1,
+              "bioprocess_analytes_anton_532:val.parquet:19": 1,
+              "bioprocess_analytes_anton_532:val.parquet:20": 1,
+              "bioprocess_analytes_anton_532:val.parquet:21": 1,
+              "bioprocess_analytes_anton_532:val.parquet:22": 1,
+              "bioprocess_analytes_anton_532:val.parquet:23": 1,
+              "bioprocess_analytes_anton_532:val.parquet:24": 1,
+              "bioprocess_analytes_anton_532:val.parquet:25": 1,
+              "bioprocess_analytes_anton_532:val.parquet:26": 1,
+              "bioprocess_analytes_anton_532:val.parquet:27": 1,
+              "bioprocess_analytes_anton_532:val.parquet:28": 1,
+              "bioprocess_analytes_anton_532:val.parquet:29": 1,
+              "bioprocess_analytes_anton_532:val.parquet:30": 1,
+              "bioprocess_analytes_anton_532:val.parquet:31": 1,
+              "bioprocess_analytes_anton_532:val.parquet:32": 1,
+              "bioprocess_analytes_anton_532:val.parquet:33": 1,
+              "bioprocess_analytes_anton_532:val.parquet:34": 1,
+              "bioprocess_analytes_anton_532:val.parquet:35": 1,
+              "bioprocess_analytes_anton_532:val.parquet:36": 1,
+              "bioprocess_analytes_anton_532:val.parquet:37": 1,
+              "bioprocess_analytes_anton_532:val.parquet:38": 1,
+              "bioprocess_analytes_anton_532:val.parquet:39": 1,
+              "bioprocess_analytes_anton_532:val.parquet:40": 1,
+              "bioprocess_analytes_anton_532:val.parquet:41": 1,
+              "bioprocess_analytes_anton_532:val.parquet:42": 1,
+              "bioprocess_analytes_anton_532:val.parquet:43": 1,
+              "bioprocess_analytes_anton_532:val.parquet:44": 1,
+              "bioprocess_analytes_anton_532:val.parquet:45": 1,
+              "bioprocess_analytes_anton_532:val.parquet:46": 1,
+              "bioprocess_analytes_anton_532:val.parquet:47": 1,
+              "bioprocess_analytes_anton_532:val.parquet:48": 1,
+              "bioprocess_analytes_anton_532:val.parquet:49": 1,
+              "bioprocess_analytes_anton_532:val.parquet:50": 1,
+              "bioprocess_analytes_anton_532:val.parquet:51": 1,
+              "bioprocess_analytes_anton_532:val.parquet:52": 1,
+              "bioprocess_analytes_anton_532:val.parquet:53": 1,
+              "bioprocess_analytes_anton_532:val.parquet:54": 1,
+              "bioprocess_analytes_anton_532:val.parquet:55": 1
+            }
+          }
         }
       ],
       "paper_status": "Verified",
       "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "84761d16f33c086e7127f5162f5dcc9b72b3ad87",
+      "source_partition_column": "source_partition",
+      "publisher_fold_status": "verified"
     },
     {
       "id": "prepared-bioprocess-analytes-anton-785",
@@ -948,7 +1242,8 @@
       "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "ad5a3c7de8d4009e74d4d4623e53906daec8839c"
     },
     {
       "id": "prepared-bioprocess-analytes-kaiser",
@@ -972,7 +1267,8 @@
       "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "416eb7cad1592298c4500e70ef7d7e57b6829135"
     },
     {
       "id": "prepared-bioprocess-analytes-metrohm",
@@ -996,7 +1292,8 @@
       "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "0dbc22c3a06ab1f743a4fecdec4877a9b36cd6f3"
     },
     {
       "id": "prepared-bioprocess-analytes-mettler-toledo",
@@ -1020,7 +1317,8 @@
       "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "2d474a03dc5a0bd9c753e39ae25abb6a347dc7fc"
     },
     {
       "id": "prepared-bioprocess-analytes-tec5",
@@ -1044,7 +1342,8 @@
       "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "440f59ed1bd93d57a6c712430030cd846159ddb1"
     },
     {
       "id": "prepared-bioprocess-analytes-timegate",
@@ -1068,7 +1367,8 @@
       "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "4b1abd46446960db516e14219ba0c3cba0d92ad3"
     },
     {
       "id": "prepared-bioprocess-analytes-tornado",
@@ -1092,7 +1392,8 @@
       "paper_url": "https://doi.org/10.1016/j.saa.2025.125861",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "ced56e901a28244035e68be0ecccd0fbe703b336"
     },
     {
       "id": "prepared-bioprocess-substrates",
@@ -1116,7 +1417,8 @@
       "paper_url": "https://doi.org/10.1016/j.measurement.2025.118884",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "887cf66d8cb25b2b953ee0a36889812f684de03e"
     },
     {
       "id": "prepared-cspp-serum-metabolites",
@@ -1164,7 +1466,8 @@
       "paper_url": "https://doi.org/10.1002/bit.70006",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "9db6a392de62ca8855b76bdd5a2f93d41fa2fa12"
     },
     {
       "id": "prepared-ecoli-metabolites",
@@ -1188,7 +1491,8 @@
       "paper_url": null,
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "c91285686a6058b5839e2465917a76adaae35e79"
     },
     {
       "id": "prepared-ecoli-metabolites-dig4bio",
@@ -1212,7 +1516,8 @@
       "paper_url": "https://doi.org/10.1002/bit.70006",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "4b468ab3392c67dd83a8084d43244ed53eecd2ca"
     },
     {
       "id": "prepared-hair-dyes-sers",
@@ -1260,7 +1565,8 @@
       "paper_url": "https://doi.org/10.1002/bit.70006",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "e6fb0fbc19d71f70d19f19ee9664c1436749e2c6"
     },
     {
       "id": "prepared-infant-formula-raman",
@@ -1284,7 +1590,8 @@
       "paper_url": null,
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 2"
     },
     {
       "id": "prepared-locust-phase-hemolymph",
@@ -1332,7 +1639,8 @@
       "paper_url": "https://doi.org/10.1016/j.scitotenv.2020.139990",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 2"
     },
     {
       "id": "prepared-nanoplastics-individual",
@@ -1566,7 +1874,8 @@
       "paper_url": null,
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "1028526d22d499568c4baf135b8633b7aadb90b0"
     },
     {
       "id": "prepared-sugar-mixtures-high-snr",
@@ -1662,7 +1971,8 @@
       "paper_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13720158/",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
-      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+      "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en",
+      "source_version": "Version 3"
     },
     {
       "id": "prepared-wheat-lines",

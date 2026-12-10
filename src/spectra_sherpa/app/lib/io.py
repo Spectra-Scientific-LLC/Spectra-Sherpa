@@ -22,7 +22,12 @@ import numpy as np
 import pandas as pd
 
 from spectra_sherpa.app.core.path_security import resolve_existing_file_path
-from spectra_sherpa.app.lib.portable_csv import SAMPLE_METADATA_CSV_PREFIX, read_portable_csv_envelope
+from spectra_sherpa.app.lib.portable_csv import (
+    PUBLISHER_FOLD_SOURCE_EXTRA_KEY,
+    SAMPLE_METADATA_CSV_PREFIX,
+    PublisherFoldSource,
+    read_portable_csv_envelope,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1268,10 +1273,21 @@ def _load_portable_csv_dataset(
     target, target_context = _portable_target(metadata, frame, target_columns)
 
     dataset_value = metadata.get("dataset")
-    if not isinstance(dataset_value, dict) or set(dataset_value) != {"title", "units", "data_role", "domain"}:
+    if not isinstance(dataset_value, dict) or set(dataset_value) - {"publisher_fold_source"} != {
+        "title",
+        "units",
+        "data_role",
+        "domain",
+    }:
         raise ValueError("portable CSV dataset metadata is malformed")
     if not isinstance(dataset_value["domain"], Mapping):
         raise ValueError("portable CSV domain metadata is malformed")
+    extra: dict[str, Any] = {"csv.layout": "spectrasherpa_portable_v2"}
+    if "publisher_fold_source" in dataset_value:
+        fold_source = PublisherFoldSource.model_validate(dataset_value["publisher_fold_source"])
+        if fold_source.column not in table:
+            raise ValueError("portable CSV publisher fold source requires its sample metadata column")
+        extra[PUBLISHER_FOLD_SOURCE_EXTRA_KEY] = fold_source.model_dump()
     return SherpaDataset(
         X=data,
         feature_axis=feature_axis,
@@ -1282,7 +1298,7 @@ def _load_portable_csv_dataset(
         title=dataset_value["title"],
         units=dataset_value["units"],
         data_role=dataset_value["data_role"],
-        extra={"csv.layout": "spectrasherpa_portable_v2"},
+        extra=extra,
     )
 
 
