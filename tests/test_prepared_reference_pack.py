@@ -52,12 +52,25 @@ def test_pack_requires_its_registered_manifest_and_does_not_appear_in_pro(staged
 
 
 @pytest.mark.anyio
-async def test_staging_import_requests_one_exact_grant_per_view(auth_client, staged_pack):
+async def test_staging_import_requests_one_exact_grant_per_view(auth_client, staged_pack, monkeypatch):
+    from spectra_sherpa.app.api.v1.routes import experiments
+
     grants = []
+    original_experiment = None
+    original_ids = {}
+
+    def refuse_summary(*_args):
+        pytest.fail("Prepared Demo import must not parse files to build its response")
+
+    monkeypatch.setattr(experiments, "_experiment_file_summary", refuse_summary)
 
     async def grant_provider(**kwargs):
         grants.append(kwargs)
-        return SimpleNamespace(experiment_id=kwargs["experiment_id"], file_id=kwargs["file_id"])
+        reference = kwargs["reference_name"]
+        if original_experiment is None:
+            original_ids[reference] = kwargs["file_id"]
+            return SimpleNamespace(experiment_id=kwargs["experiment_id"], file_id=kwargs["file_id"])
+        return SimpleNamespace(experiment_id=original_experiment, file_id=original_ids[reference])
 
     set_demo_policy_provider(lambda: DemoPolicy(disabled_capabilities=frozenset({"reference_data_import"})))
     set_trial_reference_grant_provider(grant_provider)
@@ -81,6 +94,21 @@ async def test_staging_import_requests_one_exact_grant_per_view(auth_client, sta
             url, json={"datasets": [{**reference, "overrides": {"x_title": "Rewritten axis"}}]}
         )
         assert refused.status_code == 400, refused.text
+
+        original_experiment = experiment["id"]
+        duplicate = await auth_client.post(
+            "/api/v1/experiments", json={"name": "Repeat import", "project_id": project["id"]}
+        )
+        repeated = await auth_client.post(
+            f"/api/v1/experiments/{duplicate.json()['id']}/import-reference",
+            json={"datasets": [reference]},
+        )
+        assert repeated.status_code == 201, repeated.text
+        assert repeated.json() == {
+            **payload,
+            "imported": 0,
+            "reused_existing": True,
+        }
     finally:
         set_trial_reference_grant_provider(None)
         set_demo_policy_provider(lambda: DemoPolicy())

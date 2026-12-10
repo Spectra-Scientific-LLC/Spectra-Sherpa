@@ -1334,8 +1334,13 @@ async def import_reference_datasets_endpoint(
     prepared_reference = len(payload.datasets) == 1 and (
         payload.datasets[0].source == "builtin" and payload.datasets[0].name.startswith("prepared-")
     )
-    if prepared_reference and app_config.site_profile == "demo" and payload.datasets[0].overrides:
+    prepared_demo_reference = prepared_reference and app_config.site_profile == "demo"
+    if prepared_demo_reference and payload.datasets[0].overrides:
         raise HTTPException(400, "Staging reference metadata comes from the approved source.")
+
+    # Match Demo's file inventory. Grant issuance already inspects each view
+    # and My Dataset reads the selected scientific view when it opens.
+    file_out = ExperimentFileOut.model_validate if prepared_demo_reference else _experiment_file_out
 
     all_files: list[ExperimentFile] = []
     exp_dir = experiment_dir(experiment_id)
@@ -1456,7 +1461,7 @@ async def import_reference_datasets_endpoint(
                 raise RuntimeError("reused reference grant has no retained source files")
             return ReferenceDatasetImportResponse(
                 imported=0,
-                files=[_experiment_file_out(existing) for existing in existing_files],
+                files=[file_out(existing) for existing in existing_files],
                 experiment_id=authoritative_experiment_id,
                 reused_existing=True,
                 initial_file_ids=authoritative_file_ids[:1] if prepared_reference else authoritative_file_ids,
@@ -1497,7 +1502,7 @@ async def import_reference_datasets_endpoint(
 
     return ReferenceDatasetImportResponse(
         imported=len(all_files),
-        files=[_experiment_file_out(f) for f in all_files],
+        files=[file_out(f) for f in all_files],
         experiment_id=experiment_id,
         initial_file_ids=([int(all_files[0].id)] if all_files and (len(all_files) == 1 or prepared_reference) else []),
     )
