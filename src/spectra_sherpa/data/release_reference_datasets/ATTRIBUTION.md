@@ -320,6 +320,20 @@ Each of the 270 bundled spectra matched exactly one source row across all
 the sample IDs used for the match. Sherpa retains the deposit partition in
 `source_partition` and adds `source_fold` to the imported sample table. [Author CSV at the pinned revision](https://git.tu-berlin.de/bvt-htbd/kiwi/tf3/raman-and-nir/-/blob/09f14097ab64fff104a75bcf7886530f4b4008b2/raman_and_nir/raw_data/data_as_csv/anton_532.csv) · [MIT license text](licenses/MIT-Lange.txt).
 
+The portable CSV embeds the fold source URL, SHA-256, and MIT license
+reference alongside the bundled member's SHA-256. This record travels
+with the CSV in project exports.
+
+For single-instrument PLS, Lange et al. use five-fold cross-validation
+with spectra of each specimen kept together and one out-of-fold
+prediction per observation. The Anton 532 cohort is all 270 spectra.
+Fold 0 is the deposit test partition (50 spectra), fold 1 is its
+validation partition (55), and folds 2–4 each take 55 spectra from the
+training partition. Report this replay as cross-validation across the
+whole cohort, with no independent test set. The paper also cautions
+that its procedure can overestimate generalization performance.
+[Publication, §2.2.1](https://doi.org/10.1016/j.saa.2025.125861) · [Author fold loader](https://git.tu-berlin.de/bvt-htbd/kiwi/tf3/raman-and-nir/-/blob/09f14097ab64fff104a75bcf7886530f4b4008b2/raman_and_nir/data/wrapper.py).
+
 
 ## Bioprocess analytes anton 785
 
