@@ -11,7 +11,7 @@
         <h3>Hosted providers are managed by your operator</h3>
       </div>
       <ApiKeysTab hitran-only />
-      <IntegrationsTab privacy-only />
+      <IntegrationsTab v-if="auth.user" :key="auth.sessionRevision" privacy-only />
       <PlateFormatSettingsSection />
       <DisplayPreferencesSection />
       <div v-if="showGuidanceSettings" class="my-preferences">
@@ -30,7 +30,7 @@
       </div>
 
       <ApiKeysTab />
-      <IntegrationsTab privacy-only />
+      <IntegrationsTab v-if="auth.user" :key="auth.sessionRevision" privacy-only />
       <PlateFormatSettingsSection />
       <DisplayPreferencesSection />
 
@@ -76,7 +76,9 @@ import DisplayPreferencesSection from "./DisplayPreferencesSection.vue";
 import RetainedStorageRecovery from "@/components/RetainedStorageRecovery.vue";
 import { useAppConfig } from "@/composables/useAppConfig";
 import { useDemoMode } from "@/composables/useDemoMode";
+import { useAuthStore } from "@/stores/auth";
 
+const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 const activeTab = ref("api-keys");

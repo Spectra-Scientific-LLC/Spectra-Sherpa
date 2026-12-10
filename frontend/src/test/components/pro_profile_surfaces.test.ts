@@ -11,6 +11,7 @@ import LogsView from "@/views/LogsView.vue";
 import DocumentationView from "@/views/DocumentationView.vue";
 const mocks = vi.hoisted(() => ({
   mode: { value: "enterprise" }, profile: { value: "pro" },
+  account: { user: null as { id: number } | null, token: null, sessionRevision: 1 },
   config: { value: {} as Record<string, unknown> },
   demo: { value: false }, get: vi.fn(), fetchWatches: vi.fn(),
   fetchDeployRuns: vi.fn(), fetchPredictions: vi.fn(), push: vi.fn(),
@@ -20,7 +21,12 @@ vi.mock("@/composables/useAppConfig", () => ({ useAppConfig: () => ({
   appMode: mocks.mode, siteProfile: mocks.profile, appConfig: mocks.config, isFeatureEnabled: () => true,
 }) }));
 vi.mock("@/composables/useDemoMode", () => ({ useDemoMode: () => ({ isDemoMode: mocks.demo }) }));
-vi.mock("@/stores/auth", () => ({ useAuthStore: () => ({ user: null, token: null }) }));
+vi.mock("@/stores/auth", async () => {
+  const { reactive } = await import("vue");
+  const account = reactive(mocks.account);
+  return { useAuthStore: () => account };
+});
+import { useAuthStore } from "@/stores/auth";
 vi.mock("@/composables/usePrimaryNavigation", () => ({ usePrimaryNavigation: () => ({ items: { value: [] } }) }));
 vi.mock("@/stores/notification", () => ({ useNotificationStore: () => ({ notifications: [], actionRequired: [], unreadCount: 0 }) }));
 vi.mock("@/stores/guidance", () => ({ useGuidanceStore: () => ({ notifications: [], loadNotifications: mocks.get }) }));
@@ -42,6 +48,7 @@ const settingsOptions = { global: { stubs: {
 describe("Pro routes with operator-owned configuration", () => {
   beforeEach(() => {
     mocks.mode.value = "enterprise"; mocks.profile.value = "pro"; mocks.demo.value = false;
+    Object.assign(useAuthStore(), { user: null, sessionRevision: 1 });
     mocks.config.value = {};
     mocks.get.mockReset();
     mocks.fetchWatches.mockReset();
@@ -50,6 +57,21 @@ describe("Pro routes with operator-owned configuration", () => {
     mocks.push.mockReset();
     mocks.deployErrors.watchesError = null; mocks.deployErrors.runsError = null;
   });
+  it("discards managed account privacy controls when the login changes", async () => {
+    Object.assign(useAuthStore(), { user: { id: 1 } });
+    const wrapper = mount(SettingsContent, settingsOptions);
+    const settings = () => wrapper.findComponent({ name: "IntegrationsTab" });
+    const original = settings().vm;
+    Object.assign(useAuthStore(), { user: null, sessionRevision: 2 });
+    await flushPromises();
+    expect(settings().exists()).toBe(false);
+    Object.assign(useAuthStore(), { user: { id: 2 }, sessionRevision: 3 });
+    await flushPromises();
+    expect(settings().exists()).toBe(true);
+    expect(settings().vm).not.toBe(original);
+    wrapper.unmount();
+  });
+
   it("offers durable and private project batch prediction", async () => {
     mocks.get.mockImplementation((url: string) => Promise.resolve({
       data: url === "/deploy/capabilities"
@@ -214,6 +236,7 @@ describe("Pro routes with operator-owned configuration", () => {
     expect(mocks.get).toHaveBeenCalledWith("/memory/map", { params: { project_id: 3 } });
   });
   it("offers HITRAN, disclosure, acquisition, and Guidance settings on Pro", () => {
+    Object.assign(useAuthStore(), { user: { id: 1 } });
     const wrapper = mount(SettingsContent, settingsOptions);
     expect(wrapper.text()).toContain("Hosted providers are managed by your operator");
     expect(wrapper.findComponent({ name: "ApiKeysTab" }).props("hitranOnly")).toBe(true);
