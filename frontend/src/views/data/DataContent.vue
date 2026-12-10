@@ -1048,7 +1048,7 @@
             :unavailable-reason="dataStoryUnavailableReason"
           />
 
-          <ProcessSelectionPanel v-if="!focusedDatasetDetail && activeTab === TAB_MY_DATASET"
+          <ProcessSelectionPanel v-if="!focusedDatasetDetail && datasetProcessSources.length"
             :sources="datasetProcessSources" :allowed-sample-ids="datasetProcessAllowedIds" :scope-key="JSON.stringify(dataScopeIdentity())"
             :disabled="datasetViewBusy" @selection="datasetProcessChoice = $event"
             @preview="datasetProcessPreview = $event" />
@@ -1668,7 +1668,7 @@
 <script setup lang="ts">
 import ProcessSelectionPanel from "./ProcessSelectionPanel.vue";
 import type { ProcessChoice, ProcessSource } from "@/utils/processSelection";
-import { processPreviewSources } from "@/utils/processSelection";
+import { hasProcessMetadata, processPreviewSources } from "@/utils/processSelection";
 import type { DataMatrixResponse } from "@/stores/data";
 import { navigationTab } from "@/router/legacyRoutes";
 import { useDatasetInspection } from "./composables/useDatasetInspection";
@@ -3186,9 +3186,21 @@ const datasetProcessAllowedIds = computed(() => {
 });
 const datasetProcessSources = computed<ProcessSource[]>(() => {
   const experiment = dataStore.activeExperimentId;
-  if (activeTab.value !== TAB_MY_DATASET || !experiment || dataStore.experimentFilesLoading) return [];
+  const inspected = dataStore.fileInfo;
+  if (
+    activeTab.value !== TAB_MY_DATASET || !experiment || dataStore.experimentFilesLoading ||
+    dataStore.fileInfoLoading || !inspected ||
+    !hasProcessMetadata(
+      inspected.sample_axis ?? inspected.y_axis, inspected.n_samples, inspected.metadata?.data_truncated === true,
+    )
+  ) return [];
   return activeSelectedFiles.value.map(file => ({key:String(file.id),label:extractFileName(file.file_path),
     ref:{kind:"experiment_file",experiment_id:experiment,file_id:file.id,asset_id:inspectionAssetId.value}}));
+});
+watch(datasetProcessSources, (sources) => {
+  if (sources.length) return;
+  datasetProcessChoice.value = null;
+  datasetProcessPreview.value = null;
 });
 const uploadProcessPlots = computed(() => processPreviewSources(uploadProcessPreview.value, uploadProcessSources.value));
 const datasetProcessPlots = computed(() => processPreviewSources(datasetProcessPreview.value, datasetProcessSources.value));
@@ -3613,66 +3625,47 @@ async function countOriginalSourceSamples(
 ): Promise<void> {
   if (!files.length || sourceSampleCounts.value[experimentId]?.filesKey === filesKey) return;
   const ticket = sourceCountRequests.begin();
-  let next = 0;
-  let failed = false;
-  let total = 0;
-  let counted = 0;
-  const workers = Array.from({ length: Math.min(4, files.length) }, async () => {
-    while (next < files.length && !failed && ticket.isCurrent()) {
-      const file = files[next++];
-      if (file.data_role === "sample_metadata") continue;
+  const spectralFiles = files.filter((file) => file.data_role !== "sample_metadata");
+  if (!spectralFiles.length) return;
+  let count: number;
+  if (spectralFiles.every((file) => Number.isInteger(file.n_samples) && (file.n_samples ?? 0) > 0)) {
+    count = spectralFiles.reduce((total, file) => total + file.n_samples!, 0);
+  } else {
+    // A filtered view can need the full source count. Read the admitted
+    // collection once, without opening each member's scientific inventory.
+    try {
+      const { data } = await api.post<SherpaDatasetDict>("/builder/file-info", {
+        experiment_id: experimentId,
+        ...(files[0].stage === "preprocessed" ? { file_ids: files.map((file) => file.id) } : {}),
+      }, { signal: ticket.signal });
       if (
-        typeof file.n_samples === "number" &&
-        Number.isInteger(file.n_samples) &&
-        file.n_samples > 0
-      ) {
-        total += file.n_samples;
-        counted += 1;
-        continue;
-      }
-      const inventory = inspection.inventory(experimentId, file.id);
-      try {
-        const assets = (await inventory).assets.filter(
-          (asset) => asset.data_role === "X_spectra" || asset.data_role === "X_features",
-        );
-        const count =
-          assets.length === 1 && ["sample", "observation"].includes(assets[0].dimension_roles?.[0])
-            ? assets[0].shape[0]
-            : null;
-        if (typeof count !== "number" || !Number.isInteger(count) || count < 1) {
-          failed = true;
-        } else {
-          total += count;
-          counted += 1;
-        }
-      } catch {
-        failed = true;
-      }
+        data.metadata?.contents_file_count !== files.length ||
+        data.metadata.contents_stage !== files[0].stage ||
+        !Number.isInteger(data.n_samples) || data.n_samples < 1
+      ) return;
+      count = data.n_samples;
+    } catch {
+      return;
     }
-  });
-  await Promise.all(workers);
-  if (
-    ticket.isCurrent() &&
-    !failed &&
-    counted > 0 &&
-    dataStore.activeExperimentId === experimentId &&
-    originalSourceFilesKey.value === filesKey
-  ) {
-    sourceSampleCounts.value = {
-      ...sourceSampleCounts.value,
-      [experimentId]: { filesKey, count: total },
-    };
   }
+  if (!ticket.isCurrent()) return;
+  sourceSampleCounts.value = {
+    ...sourceSampleCounts.value,
+    [experimentId]: { filesKey, count },
+  };
 }
 
 watch(
-  () => [activeTab.value, dataStore.activeExperimentId, originalSourceFilesKey.value] as const,
-  ([tab, experimentId, filesKey]) => {
+  () => [activeTab.value, dataStore.activeExperimentId, originalSourceFilesKey.value,
+    dataStore.fileInfo, dataStore.fileInfoLoading] as const,
+  ([tab, experimentId, filesKey, info, loading]) => {
     if (
-      tab === TAB_MY_DATASET &&
-      experimentId != null &&
-      filesKey &&
-      originalSourceSampleCount.value == null
+      tab === TAB_MY_DATASET && experimentId != null && filesKey && info && !loading &&
+      originalSourceSampleCount.value == null &&
+      (currentPortfolioView.value ||
+        (typeof info.metadata?.contents_file_count === "number" &&
+          info.metadata.contents_file_count < originalSourceFiles.value.length)) &&
+      !originalSourceFiles.value.some((file) => registeredPackageView(file.file_path) !== null)
     ) {
       void countOriginalSourceSamples(experimentId, [...originalSourceFiles.value], filesKey);
     }
@@ -6697,10 +6690,22 @@ async function showExperimentContents(
       !exactSelection &&
       !registeredPackageSelection &&
       sourceFiles.length > 1;
-    const inventories = await Promise.all(
-      (loadWholeCollection ? sourceFiles : inspectionFiles).map((file) =>
-        inspection.inventory(experimentId, file.id),
-      ),
+    let wholeCollection: SherpaDatasetDict | null = null;
+    if (loadWholeCollection) {
+      inspectionAssets.value = [];
+      inspectionAssetId.value = preferredAssetId;
+      pendingInspection.value = null;
+      try {
+        wholeCollection = await dataStore.inspectExperimentRawFiles(experimentId, preferredAssetId, null);
+      } catch (error) {
+        // An ambiguous format still needs the existing explicit asset chooser.
+        // Other refusals must not trigger a collection-wide inventory scan.
+        if (getErrorCode(error) !== "scientific_asset_selection_required") throw error;
+      }
+      if (!sourceCurrent()) return false;
+    }
+    const inventories = wholeCollection ? [] : await Promise.all(
+      inspectionFiles.map((file) => inspection.inventory(experimentId, file.id)),
     );
     if (!sourceCurrent()) return false;
     inspectionWarnings.value = uniqueAssetWarnings(
@@ -6737,7 +6742,9 @@ async function showExperimentContents(
     inspectionAssetId.value = preferredAssetId;
     pendingInspection.value = null;
     let inspectedDataset: SherpaDatasetDict;
-    if (
+    if (wholeCollection) {
+      inspectedDataset = wholeCollection;
+    } else if (
       !loadWholeCollection &&
       !exactSelection &&
       !registeredPackageSelection &&

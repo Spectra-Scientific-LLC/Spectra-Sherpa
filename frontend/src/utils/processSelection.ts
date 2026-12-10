@@ -1,4 +1,5 @@
 import type { DatasetPlotSource } from "@/types";
+import type { DatasetAxisWire } from "@/utils/datasetAxisSets";
 import type { DataMatrixRef, DataMatrixResponse } from "@/stores/data";
 
 /** Browser view models derived from typed sample axes; never a genealogy declaration. */
@@ -21,14 +22,38 @@ export const PROCESS_FIELDS = {
   time: ["timestamp_utc", "timestamp", "acquired_at", "time_utc"],
 } as const;
 
+/** Check the already-inspected axis before requesting per-file process matrices. */
+export function hasProcessMetadata(
+  axis: DatasetAxisWire | undefined,
+  sampleCount: number,
+  boundedPreview = false,
+): boolean {
+  const table = axis?.sample_table;
+  if (!table) return false;
+  const rowsRepresented = table.sample_id?.length;
+  if (boundedPreview && rowsRepresented && rowsRepresented < sampleCount) {
+    // A bounded preview can miss a rare step or tool. Let the full process
+    // reader decide only if the preview actually declares a process column.
+    return [...PROCESS_FIELDS.step, ...PROCESS_FIELDS.tool].some((field) => field in table);
+  }
+  return processActivated(rowsFromProcessAxis("", axis, sampleCount));
+}
+
 export function processRows(source: string, matrix: DataMatrixResponse): ProcessRow[] {
-  const axis = matrix.sample_axis;
+  return rowsFromProcessAxis(source, matrix.sample_axis, matrix.total_rows);
+}
+
+function rowsFromProcessAxis(
+  source: string,
+  axis: DatasetAxisWire | undefined,
+  sampleCount: number,
+): ProcessRow[] {
   const table = axis?.sample_table;
   const ids = table?.sample_id;
   if (
     !table ||
     !Array.isArray(ids) ||
-    ids.length !== matrix.total_rows ||
+    ids.length !== sampleCount ||
     ids.some((id) => typeof id !== "string" || !id) ||
     new Set(ids).size !== ids.length
   )

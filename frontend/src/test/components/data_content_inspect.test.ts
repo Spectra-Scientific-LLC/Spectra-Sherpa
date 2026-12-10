@@ -1235,9 +1235,8 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(mocks.dataStore.selectExperiment).not.toHaveBeenCalled();
     expect(mocks.dataStore.inspectFile).not.toHaveBeenCalled();
     expect(mocks.dataStore.inspectExperimentRawFiles).not.toHaveBeenCalled();
-    // The source-count label may request a lightweight asset inventory;
-    // the retained dataset itself must not be parsed or inspected again.
-    expect(mocks.dataStore.fetchFileAssets).toHaveBeenCalledWith(11, 22);
+    expect(mocks.dataStore.fetchFileAssets).not.toHaveBeenCalled();
+    expect(mocks.dataStore.fetchDataMatrix).not.toHaveBeenCalled();
     expect(wrapper.findComponent({ name: "DatasetSourcePreview" }).exists()).toBe(false);
     expect(wrapper.findComponent({ name: "SynthesisPanel" }).exists()).toBe(false);
     const tabs = wrapper.getComponent({ name: "TabView" });
@@ -2387,6 +2386,104 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     },
   );
 
+  it.each([
+    { name: "Lavender", files: 33, samples: 33, features: 1868, process: false, extension: "spa" },
+    { name: "B7/B10", files: 9, samples: 9, features: 971, process: false, extension: "csv" },
+    { name: "Corn M5", files: 1, samples: 80, features: 700, process: false, extension: "csv" },
+    { name: "wafer process", files: 2, samples: 4, features: 520, process: true, extension: "csv" },
+  ])("keeps $name loading scoped to its scientific data", async (fixture) => {
+    const originalStore = mocks.dataStore;
+    const previousLoading = originalStore.fileInfoLoading;
+    mocks.dataStore = reactive(originalStore);
+    try {
+      mocks.dataStore.fileInfoLoading = false;
+      const files = Array.from({ length: fixture.files }, (_, index) => ({
+        id: 1000 + index, experiment_id: 11, file_path: "raw/source-" + index + "." + fixture.extension,
+        file_size_bytes: 2048, stage: "raw", created_at: "2026-05-02T00:00:00Z",
+      }));
+      mocks.dataStore.experimentFiles = files;
+      const inspected = {
+        n_samples: fixture.samples, n_features: fixture.features,
+        y_axis: { sample_table: {
+          sample_id: Array.from({ length: fixture.samples }, (_, index) => "sample-" + index),
+          ...(fixture.process
+            ? { measurement_step: [2, 6, 2, 6] }
+            : { instrument: Array(fixture.samples).fill("one instrument") }),
+        } },
+        metadata: { contents_file_count: files.length, contents_stage: "raw" },
+      };
+      const display = async () => {
+        mocks.dataStore.fileInfo = inspected;
+        return inspected;
+      };
+      mocks.dataStore.inspectExperimentRawFiles.mockImplementation(display);
+      mocks.dataStore.inspectFile.mockImplementation(display);
+      mocks.dataStore.fetchDataMatrix.mockResolvedValue({
+        total_rows: 2,
+        sample_axis: { sample_table: { sample_id: ["a", "b"], measurement_step: [2, 6] } },
+      });
+      const wrapper = mountDataContent();
+      await flushPromises();
+      const vm = wrapper.vm as unknown as DataContentVm;
+      mocks.dataStore.fetchFileAssets.mockClear();
+      mocks.dataStore.inspectExperimentRawFiles.mockClear();
+      mocks.dataStore.fetchDataMatrix.mockClear();
+      vm.plotFileSelections = { 11: null };
+      expect(await vm.showExperimentContents(11)).toBe(true);
+      await flushPromises();
+      expect(mocks.dataStore.fileInfo).toMatchObject({ n_samples: fixture.samples, n_features: fixture.features });
+      if (files.length > 1) {
+        expect(mocks.dataStore.inspectExperimentRawFiles).toHaveBeenCalledExactlyOnceWith(11, null, null);
+        expect(mocks.dataStore.fetchFileAssets).not.toHaveBeenCalled();
+      }
+      const { datasetProcessSources: processSources } = vm as DataContentVm & {
+        datasetProcessSources: { key: string }[];
+      };
+      if (fixture.process) {
+        expect(processSources.map((source) => source.key)).toEqual(files.map((file) => String(file.id)));
+      } else {
+        expect(mocks.dataStore.fetchDataMatrix).not.toHaveBeenCalled();
+        expect(processSources).toEqual([]);
+      }
+      mocks.dataStore.fetchFileAssets.mockClear();
+      const opened = files[files.length - 1];
+      await vm.onInspectFile(opened, { updateRoute: false });
+      expect(mocks.dataStore.fetchFileAssets).toHaveBeenCalledExactlyOnceWith(11, opened.id);
+      wrapper.unmount();
+    } finally {
+      originalStore.fileInfoLoading = previousLoading;
+      mocks.dataStore = originalStore;
+    }
+  });
+
+  it("preserves the explicit asset chooser when a collection requires selection", async () => {
+    const files = [
+      { ...mocks.dataStore.experimentFiles[0], id: 40, file_path: "raw/a.0" },
+      { ...mocks.dataStore.experimentFiles[0], id: 41, file_path: "raw/b.0" },
+    ];
+    mocks.dataStore.experimentFiles = files;
+    const wrapper = mountDataContent();
+    await flushPromises();
+    mocks.dataStore.fetchFileAssets.mockClear();
+    mocks.dataStore.inspectExperimentRawFiles.mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { data: { detail: { code: "scientific_asset_selection_required" } } },
+    });
+    mocks.dataStore.fetchFileAssets.mockResolvedValue({
+      assets: [
+        { asset_id: "sm", title: "Sample spectrum", shape: [1, 1024] },
+        { asset_id: "igsm", title: "Interferogram", shape: [1, 2048] },
+      ],
+    });
+    const vm = wrapper.vm as unknown as DataContentVm;
+    vm.plotFileSelections = { 11: null };
+    expect(await vm.showExperimentContents(11)).toBe(false);
+    expect(vm.pendingInspection).toMatchObject({ kind: "experiment", experimentId: 11 });
+    expect(vm.inspectionAssets.map((asset) => asset.asset_id)).toEqual(["sm", "igsm"]);
+    expect(mocks.dataStore.fetchFileAssets).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+
   it("reports the original Lavender sample count after a 30-of-33 portfolio selection", async () => {
     const files = Array.from({ length: 33 }, (_, index) => ({
       id: 1000 + index,
@@ -2402,15 +2499,8 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       n_features: 1868,
       metadata: { contents_file_count: 30 },
     });
-    mocks.dataStore.fetchFileAssets.mockResolvedValue({
-      assets: [
-        {
-          asset_id: "spectra",
-          data_role: "X_spectra",
-          dimension_roles: ["sample", "spectral_variable"],
-          shape: [1, 1868],
-        },
-      ],
+    vi.mocked(api.post).mockResolvedValue({
+      data: { n_samples: 33, metadata: { contents_file_count: 33, contents_stage: "raw" } },
     });
     const wrapper = mountDataContent();
     await flushPromises();
@@ -2419,6 +2509,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     await vm.countOriginalSourceSamples(11, files, vm.originalSourceFilesKey);
     await flushPromises();
     expect(vm.originalSourceSampleCount).toBe(33);
+    expect(mocks.dataStore.fetchFileAssets).not.toHaveBeenCalled();
     expect(vm.inspectedDatasetShape).toBe("33 source samples × 1868 features");
     wrapper.unmount();
   });
@@ -2439,15 +2530,8 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       n_features: 1868,
       metadata: { contents_file_count: 1 },
     });
-    mocks.dataStore.fetchFileAssets.mockResolvedValue({
-      assets: [
-        {
-          asset_id: "spectra",
-          data_role: "X_spectra",
-          dimension_roles: ["sample", "spectral_variable"],
-          shape: [33, 1868],
-        },
-      ],
+    vi.mocked(api.post).mockResolvedValue({
+      data: { n_samples: 33, metadata: { contents_file_count: 1, contents_stage: "raw" } },
     });
     const wrapper = mountDataContent();
     await flushPromises();
@@ -2455,6 +2539,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     await vm.countOriginalSourceSamples(11, [file], vm.originalSourceFilesKey);
     await flushPromises();
     expect(vm.originalSourceSampleCount).toBe(33);
+    expect(mocks.dataStore.fetchFileAssets).not.toHaveBeenCalled();
     expect(vm.inspectedDatasetShape).toBe("33 source samples × 1868 features");
     wrapper.unmount();
   });

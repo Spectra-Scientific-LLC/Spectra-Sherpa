@@ -1984,6 +1984,40 @@ async def get_file_info(
     current_user: User = Depends(get_current_user),
 ) -> dict:
     """Inspect a file: load as SherpaDataset and return to_dict() format."""
+    try:
+        return await _get_file_info(payload, session, current_user)
+    except ValueError as exc:
+        if not _requires_asset_selection(exc):
+            raise
+        raise _file_info_refusal(exc) from exc
+
+
+def _requires_asset_selection(exc: ValueError) -> bool:
+    # Translate the legacy selector refusal only at the HTTP boundary.
+    # The shared reader is pinned by retained workflow operation contracts.
+    return (
+        type(exc) is ValueError
+        and re.fullmatch(
+            r"Source contains [0-9]+ scientific assets \(.*\); select one exact asset_id",
+            str(exc),
+        )
+        is not None
+    )
+
+
+def _file_info_refusal(exc: ValueError, fallback: str | None = None) -> HTTPException:
+    if _requires_asset_selection(exc):
+        return HTTPException(
+            status_code=400,
+            detail={
+                "code": "scientific_asset_selection_required",
+                "message": "Select a scientific result before opening this dataset.",
+            },
+        )
+    return HTTPException(status_code=400, detail=fallback or str(exc))
+
+
+async def _get_file_info(payload: FileInfoRequest, session: AsyncSession, current_user: User) -> dict:
     from spectra_sherpa.app.services.serialization import serialize_result
 
     _validate_file_info_selection(payload)
@@ -2053,9 +2087,8 @@ async def get_file_info(
                 # Curated trial refusals arrive as HTTPException from the provider.
                 # A loader ValueError can carry storage paths: log it, never echo it.
                 logger.warning("Trial dataset view admission failed: %s", exc)
-                raise HTTPException(
-                    status_code=400,
-                    detail="This dataset view could not be loaded. Reload the dataset or import the reference again.",
+                raise _file_info_refusal(
+                    exc, "This dataset view could not be loaded. Reload the dataset or import the reference again."
                 ) from exc
             result = serialize_result(loaded.dataset, owner_user_id=current_user.id, project_id=loaded.project_id)
             if not isinstance(result, dict):
@@ -2180,7 +2213,7 @@ async def get_file_info(
             _project_single_member_metadata(metadata, contents_file_count=contents_file_count)
             return await _finalize_file_info(result, dataset=sd, session=session, binding=analysis_binding)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise _file_info_refusal(exc) from exc
 
     if experiment is not None:
         selected_file = await session.scalar(
