@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   toastAdd: vi.fn(),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
+  apiPut: vi.fn(),
   appConfig: {
     __v_isRef: true,
     value: {
@@ -50,6 +51,7 @@ vi.mock("@/api/client", () => ({
   default: {
     get: mocks.apiGet,
     post: mocks.apiPost,
+    put: mocks.apiPut,
   },
 }));
 
@@ -112,6 +114,7 @@ const DialogStub = defineComponent({
   template: '<div v-if="visible"><slot /><slot name="footer" /></div>',
 });
 
+import { serverModulePrivacySections } from "@/boot/serverModules";
 import IntegrationsTab from "@/views/settings/IntegrationsTab.vue";
 
 describe("IntegrationsTab", () => {
@@ -120,6 +123,7 @@ describe("IntegrationsTab", () => {
     mocks.isFeatureEnabled.mockReturnValue(true);
     mocks.toastAdd.mockReset();
     mocks.apiPost.mockReset();
+    mocks.apiPut.mockReset();
     mocks.apiGet.mockReset();
     mocks.appConfig.value = {
       mode: "enterprise",
@@ -192,6 +196,48 @@ describe("IntegrationsTab", () => {
     expect(mocks.apiGet.mock.calls.map(([url]) => url)).toEqual(["/egress/defaults"]);
   });
 
+  it("renders a server-owned Privacy section with the current context preference", async () => {
+    const section = defineComponent({
+      props: { contextSharingEnabled: Boolean },
+      template: '<p>Extension context enabled: {{ contextSharingEnabled }}</p>',
+    });
+    serverModulePrivacySections.value = [{ component: section, contributorId: "test" }];
+    const wrapper = mount(IntegrationsTab);
+    try {
+      await flushPromises();
+      expect(wrapper.text()).toContain("Extension context enabled: false");
+      expect(mocks.apiGet.mock.calls.map(([url]) => url)).toEqual(["/egress/defaults"]);
+    } finally {
+      wrapper.unmount();
+      serverModulePrivacySections.value = [];
+    }
+  });
+
+  it("does not activate the extension using a failed context-sharing save", async () => {
+    const section = defineComponent({
+      props: { contextSharingEnabled: Boolean },
+      template: '<p>Extension context enabled: {{ contextSharingEnabled }}</p>',
+    });
+    serverModulePrivacySections.value = [{ component: section, contributorId: "test" }];
+    mocks.apiPut.mockRejectedValueOnce(new Error("Context save failed")).mockResolvedValueOnce({});
+    const wrapper = mount(IntegrationsTab);
+    try {
+      await flushPromises();
+      const context = wrapper.findAll<HTMLInputElement>('input[type="checkbox"]')[1];
+      await context.setValue(true);
+      await flushPromises();
+      expect(wrapper.text()).toContain("Context save failed");
+      expect(context.element.checked).toBe(false);
+      expect(wrapper.text()).toContain("Extension context enabled: false");
+      await context.setValue(true);
+      await flushPromises();
+      expect(wrapper.text()).toContain("Extension context enabled: true");
+    } finally {
+      wrapper.unmount();
+      serverModulePrivacySections.value = [];
+    }
+  });
+
   it("never offers or probes a hosted-service connection in the desktop app", async () => {
     mocks.appConfig.value = { ...mocks.appConfig.value, mode: "local", desktop: true };
     const wrapper = mount(IntegrationsTab, {
@@ -229,6 +275,6 @@ describe("IntegrationsTab", () => {
     expect(wrapper.text()).not.toContain("Connect & Enable Hybrid");
     expect(wrapper.text()).not.toContain("Validate Connection");
     expect(mocks.apiGet).not.toHaveBeenCalledWith("/config/spectrasherpa");
-    expect(mocks.apiGet).toHaveBeenCalledWith("/egress/defaults");
+    expect(mocks.apiGet).toHaveBeenCalledWith("/egress/defaults", expect.objectContaining({ signal: expect.any(AbortSignal) }));
   });
 });

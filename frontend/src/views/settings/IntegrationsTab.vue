@@ -23,7 +23,7 @@
               <p v-if="chatToggleReason">{{ chatToggleReason }}</p>
               <p v-else>Allow Spectra Sherpa to call configured chat services.</p>
             </div>
-            <InputSwitch v-model="privacyForm.allow_llm_chat" :disabled="!chatToggleEnabled" @change="savePrivacy" />
+            <InputSwitch v-model="privacyForm.allow_llm_chat" :disabled="!chatToggleEnabled || privacySaving" @change="savePrivacy" />
           </div>
 
           <div class="toggle-row">
@@ -34,15 +34,22 @@
                 Allow the Advisor to use workflow context. Your deployment controls which information is included.
               </p>
             </div>
-            <InputSwitch v-model="privacyForm.allow_llm_context" :disabled="!contextToggleEnabled" @change="savePrivacy" />
+            <InputSwitch v-model="privacyForm.allow_llm_context" :disabled="!contextToggleEnabled || privacySaving" @change="savePrivacy" />
           </div>
+
+          <component
+            v-for="section in serverModulePrivacySections"
+            :is="section.component"
+            :key="section.contributorId"
+            :context-sharing-enabled="contextToggleEnabled && savedPrivacy.allow_llm_context && !privacySaving"
+          />
 
           <div class="toggle-row">
             <div class="toggle-info">
               <strong>NIST WebBook Queries</strong>
               <p>Allow outbound requests to the NIST WebBook for spectral library lookups.</p>
             </div>
-            <InputSwitch v-model="privacyForm.allow_nist_queries" @change="savePrivacy" />
+            <InputSwitch v-model="privacyForm.allow_nist_queries" :disabled="privacySaving" @change="savePrivacy" />
           </div>
 
           <div class="toggle-row">
@@ -50,7 +57,7 @@
               <strong>HITRAN/HAPI Queries</strong>
               <p>Allow outbound HITRAN line-table requests for synthesis spectra.</p>
             </div>
-            <InputSwitch v-model="privacyForm.allow_hitran_queries" @change="savePrivacy" />
+            <InputSwitch v-model="privacyForm.allow_hitran_queries" :disabled="privacySaving" @change="savePrivacy" />
           </div>
 
           <div class="toggle-row">
@@ -63,7 +70,7 @@
             </div>
             <InputSwitch
               v-model="privacyForm.allow_export"
-              :disabled="appMode === 'local'"
+              :disabled="appMode === 'local' || privacySaving"
               @change="savePrivacy"
             />
           </div>
@@ -73,7 +80,7 @@
               <strong>Hosted workflow sync</strong>
               <p>Allow syncing workflow data with your hosted SpectraSherpa service.</p>
             </div>
-            <InputSwitch v-model="privacyForm.allow_spectrasherpa_sync" @change="savePrivacy" />
+            <InputSwitch v-model="privacyForm.allow_spectrasherpa_sync" :disabled="privacySaving" @change="savePrivacy" />
           </div>
         </template>
 
@@ -98,6 +105,7 @@ import InspectionSettingsSection from './InspectionSettingsSection.vue';
 import CustomNodesSettingsSection from './CustomNodesSettingsSection.vue';
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
 import api from '@/api/client';
+import { serverModulePrivacySections } from '@/boot/serverModules';
 import { useAppConfig } from '@/composables/useAppConfig';
 import { useDemoMode } from '@/composables/useDemoMode';
 import { getErrorMessage } from '@/utils/errors';
@@ -109,6 +117,8 @@ const appMode = computed(() => appConfig.value?.mode);
 const { isDemoMode } = useDemoMode();
 // --- Data & Privacy state ---
 const privacyLoading = ref(true);
+const privacySaving = ref(false);
+const privacyRequest = new AbortController();
 const privacyLoadError = ref('');
 const privacySaveMessage = ref('');
 const privacySaveError = ref('');
@@ -121,6 +131,8 @@ const privacyForm = reactive({
   allow_export: false,
   allow_spectrasherpa_sync: false,
 });
+
+const savedPrivacy = reactive({ ...privacyForm });
 
 const chatToggleEnabled = computed(() => !isDemoMode.value);
 const chatToggleReason = computed(() =>
@@ -143,6 +155,8 @@ const contextToggleReason = computed(() => {
 let privacySaveTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function savePrivacy() {
+  if (privacySaving.value) return;
+  privacySaving.value = true;
   privacySaveError.value = '';
   privacySaveMessage.value = '';
   try {
@@ -160,20 +174,30 @@ async function savePrivacy() {
       allow_hitran_queries: privacyForm.allow_hitran_queries,
       allow_export: privacyForm.allow_export,
       allow_spectrasherpa_sync: privacyForm.allow_spectrasherpa_sync,
-    });
+    }, { signal: privacyRequest.signal });
+    if (privacyRequest.signal.aborted) return;
+    Object.assign(savedPrivacy, privacyForm);
     window.dispatchEvent(new CustomEvent('egress-defaults-changed'));
     privacySaveMessage.value = 'Privacy settings updated.';
     if (privacySaveTimer) clearTimeout(privacySaveTimer);
     privacySaveTimer = setTimeout(() => { privacySaveMessage.value = ''; }, 3000);
   } catch (err: unknown) {
+    if (privacyRequest.signal.aborted) return;
+    Object.assign(privacyForm, savedPrivacy);
     privacySaveError.value = getErrorMessage(err, 'Failed to save privacy settings');
+  } finally {
+    privacySaving.value = false;
   }
 }
 
 
-onUnmounted(() => { if (privacySaveTimer) clearTimeout(privacySaveTimer); });
+onUnmounted(() => {
+  privacyRequest.abort();
+  if (privacySaveTimer) clearTimeout(privacySaveTimer);
+});
 onMounted(async () => {
   await loadConfig();
+  if (privacyRequest.signal.aborted) return;
   // Load privacy settings
   // Managed deployments may expose a separate synchronization permission.
   showSyncOption.value = appMode.value === 'enterprise' && appConfig.value?.siteProfile !== 'pro';
@@ -182,7 +206,8 @@ onMounted(async () => {
     privacyForm.allow_llm_context = true;
   }
   try {
-    const { data } = await api.get('/egress/defaults');
+    const { data } = await api.get('/egress/defaults', { signal: privacyRequest.signal });
+    if (privacyRequest.signal.aborted) return;
     if (data) {
       privacyForm.allow_llm_chat = isDemoMode.value ? true : (data.allow_llm_chat ?? false);
       privacyForm.allow_llm_context = isDemoMode.value
@@ -199,10 +224,11 @@ onMounted(async () => {
       }
     }
   } catch (err: unknown) {
-    if (!axios.isAxiosError(err) || err.response?.status !== 404) {
+    if (!privacyRequest.signal.aborted && (!axios.isAxiosError(err) || err.response?.status !== 404)) {
       privacyLoadError.value = getErrorMessage(err, 'Failed to load privacy settings');
     }
   } finally {
+    Object.assign(savedPrivacy, privacyForm);
     privacyLoading.value = false;
   }
 });

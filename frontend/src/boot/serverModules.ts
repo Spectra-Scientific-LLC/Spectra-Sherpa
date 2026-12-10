@@ -74,6 +74,7 @@ export interface ServerModuleShell {
  * ChangePasswordDialog + UserProfileDialog).
  */
 export const serverModuleShells = ref<ServerModuleShell[]>([]);
+export const serverModulePrivacySections = ref<ServerModuleShell[]>([]);
 
 /**
  * Set only when a fail-closed server module (currently /ui/auth.js)
@@ -203,6 +204,13 @@ function buildContext(
         contributorId: scope ? contributorId : id ?? contributorId,
       });
     },
+    mountPrivacySection: (component) => {
+      if (scope && !scope.current()) return;
+      serverModulePrivacySections.value = [
+        ...serverModulePrivacySections.value.filter((entry) => entry.contributorId !== contributorId),
+        { component: markRaw(component), contributorId },
+      ];
+    },
     unmountShells: (id) => {
       serverModuleShells.value = serverModuleShells.value.filter(
         (entry) => entry.contributorId !== (scope ? contributorId : id),
@@ -275,6 +283,7 @@ function disposeExtension(id: string): void {
   useTopbarMenu().removeItems(id);
   usePrimaryNavigation().removeItems(id);
   serverModuleShells.value = serverModuleShells.value.filter((item) => item.contributorId !== id);
+  serverModulePrivacySections.value = serverModulePrivacySections.value.filter((item) => item.contributorId !== id);
   for (const cleanup of scope.cleanups.reverse()) {
     try { cleanup(); } catch (error) { console.warn(`[boot] extension cleanup failed (${id})`, error); }
   }
@@ -436,6 +445,7 @@ export function __resetServerModulesForTests(): void {
     document.querySelectorAll("link[data-server-styles]").forEach((node) => node.remove());
   }
   serverModuleShells.value = [];
+  serverModulePrivacySections.value = [];
   serverModuleLoadFailed.value = null;
   nonCriticalModuleLoadFailures.value = [];
 }
