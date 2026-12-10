@@ -15,6 +15,47 @@ from spectra_sherpa.app.services.inspection_grants import InspectionAccessDenied
 from tests.test_inspection_runs import call, run_facts  # noqa: F401
 
 
+@pytest.mark.parametrize(
+    "dataset_status",
+    [
+        "Reproduced",
+        "Partly reproduced",
+        "Fold replay only",
+        "Built-in method unavailable",
+        "Source unavailable",
+        "Unverified",
+    ],
+)
+def test_reproduction_readers_keep_dataset_status_separate_from_saved_run(dataset_status, monkeypatch, tmp_path):
+    from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+    from spectra_sherpa.app.services import inspection_reproduction as reproduction
+
+    dataset, claim = reproduction.oland_record()
+    monkeypatch.setattr(
+        reproduction, "oland_record", lambda: ({**dataset, "reproduction_status": dataset_status}, claim)
+    )
+    monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
+
+    expected = reproduction.expected_reproduction(reproduction.TEMPLATE_ID)
+    assert expected.status == dataset_status
+    report = {
+        "schema_version": 1,
+        "claim_id": claim["id"],
+        "claim_revision": claim["revision"],
+        "population": claim["population"],
+        "status": "Unverified",
+        "reason": "population_mismatch",
+        "components": [],
+    }
+    evidence = RunEvidence.model_validate(
+        retention.retain_run_outputs(1, {"__workflow__": {"reproduction": report}}, {})
+    )
+    result = reproduction.retained_reproduction(1, evidence.outputs["__workflow__"]["reproduction"])
+    assert result.expected.status == dataset_status
+    assert result.status == "Unverified"
+    assert result.reason == "population_mismatch"
+
+
 @pytest.fixture
 async def scientific_run(run_facts, tmp_path, monkeypatch):  # noqa: F811
     from spectra_sherpa.app.services.dag.regression_comparison import build_regression_comparison

@@ -17,13 +17,17 @@ TEMPLATE_ID = "oland-grassland-pca"
 
 
 @lru_cache(maxsize=1)
-def oland_claim() -> dict[str, Any]:
+def oland_record() -> tuple[dict[str, Any], dict[str, Any]]:
     return next(
-        claim
+        (dataset, claim)
         for dataset in expected_reproduction_datasets(bundled=True)
         for claim in dataset["claims"]
         if claim["template"]["id"] == TEMPLATE_ID
     )
+
+
+def oland_claim() -> dict[str, Any]:
+    return oland_record()[1]
 
 
 def _variance_comparison(claim: dict[str, Any], ratios: Any) -> list[dict[str, Any]]:

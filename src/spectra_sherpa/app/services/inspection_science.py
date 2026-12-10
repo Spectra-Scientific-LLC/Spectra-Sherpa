@@ -22,6 +22,7 @@ from spectra_sherpa.app.services.inspection_evidence import (
     retained_context,
 )
 from spectra_sherpa.app.services.inspection_readers import authorize_policy
+from spectra_sherpa.app.services.inspection_reproduction import RetainedReproduction, retained_reproduction
 from spectra_sherpa.app.services.inspection_runs import authorize_run_reader
 from spectra_sherpa.app.services.tools.builtin.runs import RunArguments
 from spectra_sherpa.sdk.validate import REGRESSION_METRIC_FIELDS
@@ -75,6 +76,7 @@ class MetricSummary(ClosedModel):
     classification_results: list[ClassificationFact] = Field(max_length=128)
     classification_read_gaps: list[ReadGap] = Field(max_length=128)
     retained_context: RetainedContext
+    reproduction: RetainedReproduction | None = None
     limitations: list[str]
 
 
@@ -211,11 +213,14 @@ def _metrics(run, digest):
             )
         classification, classification_gaps = classification_facts(run, evidence)
         context = retained_context(run, evidence, reader)
+        reproduction = retained_reproduction(run.user_id, evidence.outputs.get("__workflow__", {}).get("reproduction"))
+        available = bool(records or classification or reproduction)
         return MetricSummary(
             run_id=run.id,
             evidence_identity=digest,
-            availability="available" if records or classification else "unavailable",
-            reason=None if records or classification else "No supported qualified statistics were retained.",
+            availability="available" if available else "unavailable",
+            reason=None if available else "No supported qualified statistics were retained.",
+            reproduction=reproduction,
             regression_results=records,
             classification_results=classification,
             classification_read_gaps=classification_gaps,
@@ -438,7 +443,7 @@ def register_scientific_catalog(registry):
             ScientificArguments,
             MetricSummary,
             get_results,
-            "Read retained regression/classification statistics with recorded scope and units; no raw rows or refit.",
+            "Read retained model statistics and published reproduction comparisons; no raw rows or refit.",
         ),
         (
             "get_diagnostics",
