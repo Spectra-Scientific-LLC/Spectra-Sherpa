@@ -53,7 +53,14 @@ class ExpectedReproduction(ClosedModel):
     publication_doi: Text
     method_locator: Text
     result_locator: Text
-    status: Literal["Partly reproduced"]
+    status: Literal[
+        "Reproduced",
+        "Partly reproduced",
+        "Fold replay only",
+        "Built-in method unavailable",
+        "Source unavailable",
+        "Unverified",
+    ]
     scope: Text
     population: Population
     metric: Literal["explained_variance_percent"]
