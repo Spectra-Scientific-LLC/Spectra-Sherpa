@@ -21,6 +21,16 @@ def build_saved_definition_snapshot(workflow: Any) -> dict[str, Any]:
             "fold_validation_plan": getattr(workflow, "fold_validation_plan", None),
             "name": workflow.name,
             "integrity_hash": workflow.integrity_hash,
+            **(
+                {
+                    "template_origin": {
+                        "name": workflow.created_from_template_name,
+                        "revision": getattr(workflow, "created_from_template_version", None),
+                    }
+                }
+                if getattr(workflow, "created_from_template_name", None)
+                else {}
+            ),
             "data_context": {
                 "schema_version": 1,
                 "data_source_id": getattr(workflow, "primary_data_source_id", None),

@@ -163,6 +163,8 @@ export interface ReferenceDatasetOption {
   license_id?: string | null;
   license_url?: string | null;
   paper_status?: string | null;
+  reproduction_status?: string | null;
+  reproduction_scope?: string | null;
   paper_url?: string | null;
   companion_paper_url?: string | null;
   name: string;

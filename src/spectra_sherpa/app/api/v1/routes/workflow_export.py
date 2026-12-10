@@ -392,13 +392,14 @@ async def get_report_data(
         from spectra_sherpa.app.services.run_validation_summary import validation_summary
 
         def retained_report_parts():
-            definitions, summaries = [], []
+            definitions, summaries, reproductions = [], [], []
             for run in runs:
                 # Request-local and per run: no definition or row matrices
                 # survive this export, and the definition is verified once.
                 definition_read = RetainedDefinitionRead()
                 definition = _saved_report_definition(run, definition_read=definition_read)
                 definitions.append(definition)
+                reproductions.append(_saved_report_reproduction(run, definition_read) if definition else None)
                 summaries.append(
                     validation_summary(
                         run,
@@ -407,9 +408,9 @@ async def get_report_data(
                         population_definition_read=definition_read,
                     )
                 )
-            return definitions, summaries
+            return definitions, summaries, reproductions
 
-        saved_definitions, validation_summaries = await to_thread(retained_report_parts)
+        saved_definitions, validation_summaries, reproductions = await to_thread(retained_report_parts)
         # Never attach the current edited canvas to historical measurements.
         common_definition = saved_definitions[0] if saved_definitions else None
         if common_definition is None or any(value != common_definition for value in saved_definitions):
@@ -454,6 +455,7 @@ async def get_report_data(
                     "workflow_version_id": r.workflow_version_id,
                 },
                 "saved_definition": definition,
+                **({"reproduction": reproduction} if reproduction is not None else {}),
                 "validation_summary": summary,
                 "workflow_identity": _workflow_identity(workflow, definition=definition),
                 "prediction_context": retained_prediction_context(r.source_metadata),
@@ -474,7 +476,9 @@ async def get_report_data(
                     )
                 ),
             }
-            for r, definition, summary in zip(runs, saved_definitions, validation_summaries)
+            for r, definition, summary, reproduction in zip(
+                runs, saved_definitions, validation_summaries, reproductions, strict=True
+            )
         ]
 
         # Compute comparison diff when 2+ runs
@@ -555,3 +559,16 @@ def _saved_report_definition(
         return canonicalize_serialized_workflow(definition)
     except (ValueError, OSError, TypeError):
         return None
+
+
+def _saved_report_reproduction(run: ExecutionRun, definition_read: RetainedDefinitionRead) -> dict | None:
+    # The caller has already checked the same retained definition. Reuse its
+    # request-local reader to present the original comparison and tolerances.
+    item = RunEvidence.model_validate(run.evidence_completeness).outputs.get("__workflow__", {}).get("reproduction")
+    if item is None:
+        return None
+    try:
+        comparison = definition_read.read(run.user_id, item)
+    except (ValueError, OSError, TypeError):
+        return None
+    return comparison if isinstance(comparison, dict) and comparison.get("schema_version") == 1 else None

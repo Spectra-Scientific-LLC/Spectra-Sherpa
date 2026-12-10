@@ -29,6 +29,30 @@ function fixture(): ReportData {
   };
 }
 
+it("renders retained PCA reproduction in summary and detailed exports", () => {
+  const data = fixture();
+  data.runs![0].reproduction = {
+    schema_version: 1,
+    publication: { doi: "10.1111/avsc.70060", result_locator: "Section 3" },
+    population: { samples: 104, spectral_bands: 317 },
+    status: "Reproduced",
+    reason: null,
+    components: [{
+      component: 1, published_value: "65.5", observed_percent: 65.4848868,
+      difference_pp: -0.0151132, absolute_tolerance: "0.05", within_tolerance: true,
+    }],
+  };
+  for (const reportMode of ["summary", "detailed"] as const) {
+    data.reportMode = reportMode;
+    for (const output of [generateProvenanceReport(data), generateMarkdownReport(data)]) {
+      expect(output).toContain("Published PCA variance shares");
+      expect(output).toContain("Reproduced · 104 plots · 317 bands");
+      expect(output.replace(/\\\./g, ".")).toContain("65.484887");
+      expect(output).toContain("Pass");
+    }
+  }
+});
+
 it('keeps backend retained exclusion counts and row-map custody in short and detailed HTML/Markdown', () => {
   const data = fixture();
   const rows = [

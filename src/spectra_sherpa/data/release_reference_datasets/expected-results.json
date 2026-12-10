@@ -1,0 +1,101 @@
+{
+  "schema": "spectra-sherpa.expected-reproduction-results/v1",
+  "datasets": [
+    {
+      "dataset_id": "prepared-dryad-grassland-hyspex-species-manual",
+      "reproduction_status": "Partly reproduced",
+      "claims": [
+        {
+          "id": "lofgren-2026-oland-pca-explained-variance",
+          "revision": 1,
+          "source": {
+            "doi": "10.5061/dryad.cfxpnvx9w",
+            "version": "2023-05-17",
+            "publisher_file": "Hyspex.csv",
+            "bundled_file": "prepared-dryad-grassland-hyspex-species-manual-01-feb22819f0dd.csv",
+            "sha256": "feb22819f0ddac7550f9f8598a92c5ad7742fadf1d18e3f3c0cb8ef4aa1a6681"
+          },
+          "publication": {
+            "doi": "10.1111/avsc.70060",
+            "method_locator": "Sections 2.3 and 2.4.1",
+            "result_locator": "Section 3, opening paragraph"
+          },
+          "template": {
+            "id": "oland-grassland-pca",
+            "revision": 1
+          },
+          "population": {
+            "role": "descriptive",
+            "sample_unit": "plot",
+            "samples": 104,
+            "spectral_bands": 317
+          },
+          "settings": {
+            "n_components": 10,
+            "center": true,
+            "scale": true
+          },
+          "metric": {
+            "id": "explained_variance_percent",
+            "definition": "Share of total variance in the centered and scaled spectra explained by each principal component.",
+            "unit": "percent",
+            "tolerance_rule": "Absolute tolerance of half the last printed digit, in percentage points. Both endpoints are inclusive.",
+            "components": [
+              {
+                "component": 1,
+                "published_value": "65.5",
+                "absolute_tolerance": "0.05"
+              },
+              {
+                "component": 2,
+                "published_value": "23.5",
+                "absolute_tolerance": "0.05"
+              },
+              {
+                "component": 3,
+                "published_value": "8.12",
+                "absolute_tolerance": "0.005"
+              },
+              {
+                "component": 4,
+                "published_value": "1.40",
+                "absolute_tolerance": "0.005"
+              },
+              {
+                "component": 5,
+                "published_value": "0.53",
+                "absolute_tolerance": "0.005"
+              },
+              {
+                "component": 6,
+                "published_value": "0.49",
+                "absolute_tolerance": "0.005"
+              },
+              {
+                "component": 7,
+                "published_value": "0.19",
+                "absolute_tolerance": "0.005"
+              },
+              {
+                "component": 8,
+                "published_value": "0.10",
+                "absolute_tolerance": "0.005"
+              },
+              {
+                "component": 9,
+                "published_value": "0.04",
+                "absolute_tolerance": "0.005"
+              },
+              {
+                "component": 10,
+                "published_value": "0.03",
+                "absolute_tolerance": "0.005"
+              }
+            ]
+          }
+        }
+      ],
+      "scope": "All ten PCA variance shares matched. The species-distribution analysis remains untested."
+    }
+  ]
+}

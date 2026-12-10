@@ -4409,7 +4409,8 @@
               "eigenvector",
               "sklearn",
               "oes",
-              "synthetic"
+              "synthetic",
+              "builtin"
             ],
             "title": "Source",
             "type": "string"

@@ -1,0 +1,44 @@
+schema_version: 1
+name: Öland Grassland PCA
+slug: oland-grassland-pca
+description: Reproduce the ten published PCA variance shares for 104 Öland grassland plots.
+category: exploratory
+is_active: true
+status: ready
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Load Öland Reflectance
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-dryad-grassland-hyspex-species-manual
+    position_x: 175
+    position_y: 50
+  - node_id: model_1
+    node_type: model.pca
+    label: Fit Ten Principal Components
+    parameters:
+      n_components: "10"
+      standardized: true
+      scaled: false
+    position_x: 175
+    position_y: 300
+  edges:
+  - from_node_id: data_1
+    to_node_id: model_1
+    from_output: default
+    to_input: default
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Published reflectance for all 104 Öland plots
+      accepted_data_roles:
+      - X_spectra
+  certified_datasets:
+  - source: builtin
+    name: prepared-dryad-grassland-hyspex-species-manual

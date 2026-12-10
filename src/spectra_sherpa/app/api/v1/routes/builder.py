@@ -2315,9 +2315,18 @@ def _builtin_dataset_options() -> list[dict[str, Any]]:
             option["files"] = files
             option["file_count"] = len(files)
         available.append(option)
-    from spectra_sherpa.app.lib.local_example_pack import prepared_examples
+    from spectra_sherpa.app.lib.local_example_pack import expected_reproduction_datasets, prepared_examples
 
-    return [*available, *(row.catalog_card() for row in prepared_examples())]
+    evidence = {item["dataset_id"]: item for item in expected_reproduction_datasets()}
+    for row in prepared_examples():
+        card = row.catalog_card()
+        if result := evidence.get(row.id):
+            files = {(file.name, file.sha256) for file in row.files}
+            if all((claim["source"]["bundled_file"], claim["source"]["sha256"]) in files for claim in result["claims"]):
+                card["reproduction_status"] = result["reproduction_status"]
+                card["reproduction_scope"] = result.get("scope")
+        available.append(card)
+    return available
 
 
 def _synthetic_dataset_options() -> list[dict[str, Any]]:
