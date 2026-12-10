@@ -5,6 +5,7 @@ import os
 import socket
 import sys
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -33,7 +34,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
     project = Project(name="MCP interoperability", user_id=test_user.id)
     test_session.add(project)
     await test_session.flush()
-    from datetime import datetime, timezone
+    from datetime import datetime, timedelta, timezone
 
     import numpy as np
 
@@ -67,9 +68,53 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
     )
     from spectra_sherpa.app.core.template_loader import TemplateLoader
     from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+    from spectra_sherpa.app.services import run_output_retention as retention
+    from spectra_sherpa.app.services.reproduction_evidence import capture_oland_comparison, oland_claim
 
-    definition = next(item for item in TemplateLoader().load_all() if item["slug"] == "pls_calibration")
-    test_session.add(WorkflowTemplate(**definition))
+    definitions = {item["slug"]: item for item in TemplateLoader().load_all()}
+    test_session.add_all([WorkflowTemplate(**definitions[slug]) for slug in ("pls_calibration", "oland-grassland-pca")])
+    monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
+    claim = oland_claim()
+    oland_definition = {
+        **definitions["oland-grassland-pca"]["template_data"],
+        "template_origin": {"name": "Öland Grassland PCA", "revision": "1"},
+    }
+    fits = []
+    for samples in (104, 103):
+        source = SherpaDataset(X=np.zeros((samples, 317)))
+        source.set_extra("ingestion.authority", {"source_members": [{"sha256": claim["source"]["sha256"]}]})
+        comparison = capture_oland_comparison(
+            oland_definition,
+            {
+                "data_1": {"default": source},
+                "model_1": {
+                    "scores": SherpaDataset(X=np.zeros((samples, 10))),
+                    "explained_variance": [
+                        float(row["published_value"]) / 100 for row in claim["metric"]["components"]
+                    ],
+                },
+            },
+            "completed",
+        )
+        fit = ExecutionRun(
+            user_id=test_user.id,
+            project_id=project.id,
+            workflow_id=workflow.id,
+            name=f"Öland test record {samples}",
+            status="completed",
+            run_kind="data",
+            params_snapshot={},
+            results_summary={},
+            executed_at=run.executed_at - timedelta(seconds=samples),
+            evidence_completeness=retention.retain_run_outputs(
+                test_user.id,
+                {"__workflow__": {"reproduction": {**comparison, "raw_test_marker": "PRIVATE_TEST_VALUE"}}},
+                {},
+            ),
+        )
+        test_session.add(fit)
+        await test_session.flush()
+        fits.append(fit)
     credential = await issue_inspection_credential(
         test_session, test_user, project.id, "MCP SDK 2.3.0", project_summaries=True, retained_results=True
     )
@@ -169,7 +214,9 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     templates = await client.call_tool("list_templates", {"limit": 1})
                     assert not templates.is_error
                     starter = templates.structured_content["items"][0]
-                    assert starter["slug"] == "pls_calibration"
+                    assert starter["slug"] == "oland-grassland-pca"
+                    assert starter["reproduction"]["status"] == "Partly reproduced"
+                    assert starter["reproduction"]["population"]["samples"] == 104
                     template = await client.call_tool(
                         "get_template", {"slug": starter["slug"], "template_digest": starter["template_digest"]}
                     )
@@ -177,6 +224,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     detail = template.structured_content
                     assert detail["availability"] == "available"
                     assert detail["scientific_projection"]["definition"]["nodes"]
+                    assert detail["summary"]["reproduction"] == starter["reproduction"]
                     stale = await client.call_tool(
                         "get_template", {"slug": starter["slug"], "template_digest": "0" * 64}
                     )
@@ -205,6 +253,42 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     assert steps.structured_content["steps"][0]["settings"] == {"n_components": 4}
                     metrics = await client.call_tool("get_results", {"run_id": run.id})
                     assert not metrics.is_error and metrics.structured_content["availability"] == "unavailable"
+                    match = await client.call_tool("get_results", {"run_id": fits[0].id})
+                    assert not match.is_error
+                    comparison = match.structured_content["reproduction"]
+                    assert comparison["status"] == "Reproduced"
+                    assert comparison["expected"] == starter["reproduction"]
+                    assert len(comparison["components"]) == 10
+                    assert "PRIVATE_TEST_VALUE" not in str(match)
+                    mismatch = await client.call_tool("get_results", {"run_id": fits[1].id})
+                    assert not mismatch.is_error
+                    comparison = mismatch.structured_content["reproduction"]
+                    assert comparison["status"] == "Unverified"
+                    assert comparison["reason"] == "population_mismatch"
+                    assert comparison["components"] == []
+                    from sqlalchemy import select
+
+                    async with sessions() as session:
+                        template_row = await session.scalar(
+                            select(WorkflowTemplate).where(WorkflowTemplate.slug == starter["slug"])
+                        )
+                        altered = deepcopy(template_row.template_data)
+                        for node in altered["nodes"]:
+                            if node["node_id"] == "model_1":
+                                node["parameters"]["n_components"] = "9"
+                        template_row.template_data = altered
+                        await session.commit()
+                    changed_template = await client.call_tool("get_template", {"slug": starter["slug"]})
+                    assert not changed_template.is_error
+                    changed_digest = changed_template.structured_content["summary"]["template_digest"]
+                    invalid_settings = await client.call_tool(
+                        "validate_template_request",
+                        {"slug": starter["slug"], "template_digest": changed_digest, "project_id": project.id},
+                    )
+                    assert not invalid_settings.is_error
+                    assert invalid_settings.structured_content["issues"] == [
+                        {"code": "settings_mismatch", "severity": "error"}
+                    ]
                     denied = await client.call_tool("run_workflow", {})
                     assert denied.is_error
                     async with sessions() as session:

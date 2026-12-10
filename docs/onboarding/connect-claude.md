@@ -69,6 +69,15 @@ Then ask, for example:
 **Recent requests from Claude**, on the same page, records each request and its
 outcome. It never shows credentials or response contents.
 
+## Review a published comparison
+
+Ask Claude to get the **Öland Grassland PCA** template and show its expected
+10 variance shares. Ask it to validate the planned template, then resolve any
+settings, source, or population mismatch it reports. Start the workflow in
+Spectra Sherpa. After it finishes, ask Claude to show the saved run's
+expected and observed variance shares and the recorded result for each
+component. Claude reads the saved report through the same connection.
+
 ## Stopping access
 
 Select **Revoke** next to the connection. Access stops immediately, even after a

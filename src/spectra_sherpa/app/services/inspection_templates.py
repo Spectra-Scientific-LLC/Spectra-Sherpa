@@ -9,6 +9,7 @@ from spectra_sherpa.app.lib.data_roles import normalize_modalities
 from spectra_sherpa.app.lib.template_runtime import template_runtime_readiness
 from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
 from spectra_sherpa.app.services.dag.proposal_contract import content_digest
+from spectra_sherpa.app.services.inspection_reproduction import ExpectedReproduction, expected_reproduction
 from spectra_sherpa.app.services.template_availability import (
     active_templates,
     supports_cross_block_validation,
@@ -44,6 +45,7 @@ class TemplateSummary(BaseModel):
     template_digest: str
     supported_validation_goals: list[str]
     limitations: list[str]
+    reproduction: ExpectedReproduction | None = None
 
 
 class TemplatePage(BaseModel):
@@ -77,6 +79,7 @@ def _summary(template: WorkflowTemplate, projection: dict[str, Any]) -> Template
         template_digest=content_digest(projection),
         supported_validation_goals=goals,
         limitations=limitations,
+        reproduction=expected_reproduction(template.slug),
     )
 
 

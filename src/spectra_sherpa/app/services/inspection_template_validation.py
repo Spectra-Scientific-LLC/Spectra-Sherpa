@@ -19,7 +19,9 @@ from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
 from spectra_sherpa.app.schemas.template_schema import TemplateData
 from spectra_sherpa.app.services.dag.node_base import node_registry
 from spectra_sherpa.app.services.inspection_readers import authorize_policy
+from spectra_sherpa.app.services.inspection_reproduction import PREFLIGHT_ISSUES
 from spectra_sherpa.app.services.inspection_templates import GetTemplateArguments
+from spectra_sherpa.app.services.reproduction_evidence import TEMPLATE_ID, oland_claim, oland_graph_issue
 from spectra_sherpa.app.services.template_availability import active_templates, template_visible
 from spectra_sherpa.app.services.template_identity import template_digest
 from spectra_sherpa.app.services.workflow_access import require_experiment_access
@@ -180,6 +182,12 @@ async def validate_template_request(sessions, identity, args: ValidateTemplateAr
             result.definition_checks = "refused"
             result.issues.append(ValidationIssue(code="template_definition_refused"))
             return result.model_dump()
+        if template.slug == TEMPLATE_ID and (
+            issue := oland_graph_issue({"nodes": nodes, "edges": edges}, oland_claim())
+        ):
+            result.definition_checks = "refused"
+            result.issues.append(ValidationIssue(code=issue))
+            return result.model_dump()
         result.definition_checks = "partial"
         if not args.data_bindings:
             result.not_assessed.extend(["bound_graph_preflight", "data_admission", "creation_admission"])
@@ -215,9 +223,14 @@ async def validate_template_request(sessions, identity, args: ValidateTemplateAr
                 *required,
                 bounded_preview=True,
             )
-        except (HTTPException, OSError, ValueError):
+        except (HTTPException, OSError, ValueError) as exc:
+            code = "template_binding_refused"
+            if template.slug == TEMPLATE_ID and isinstance(exc, HTTPException) and isinstance(exc.detail, dict):
+                candidate = exc.detail.get("code")
+                if isinstance(candidate, str) and candidate in PREFLIGHT_ISSUES:
+                    code = candidate
             result.data_admission = "refused"
-            result.issues.append(ValidationIssue(code="template_binding_refused"))
+            result.issues.append(ValidationIssue(code=code))
             return result.model_dump()
 
         result.definition_checks = "passed"
