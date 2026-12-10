@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasProcessMetadata,
   processActivated,
   processChoices,
   processGroupKey,
@@ -28,6 +29,12 @@ const wafer = () =>
   });
 
 describe("typed process selection", () => {
+  it("keeps process inspection available for a sampled axis with process columns", () => {
+    const sample = { sample_id: ["a", "b"], measurement_step: [2, 2] };
+    expect(hasProcessMetadata({ sample_table: sample }, 2)).toBe(false);
+    expect(hasProcessMetadata({ sample_table: sample }, 8, true)).toBe(true);
+    expect(hasProcessMetadata({ sample_table: { sample_id: sample.sample_id } }, 8, true)).toBe(false);
+  });
   it("detects multi-step and multi-equipment sources without source-name heuristics", () => {
     const rows = processRows("one", wafer());
     expect(processActivated(rows)).toBe(true);

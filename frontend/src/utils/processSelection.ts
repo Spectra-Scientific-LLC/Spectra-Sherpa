@@ -23,7 +23,19 @@ export const PROCESS_FIELDS = {
 } as const;
 
 /** Check the already-inspected axis before requesting per-file process matrices. */
-export function hasProcessMetadata(axis: DatasetAxisWire | undefined, sampleCount: number): boolean {
+export function hasProcessMetadata(
+  axis: DatasetAxisWire | undefined,
+  sampleCount: number,
+  boundedPreview = false,
+): boolean {
+  const table = axis?.sample_table;
+  if (!table) return false;
+  const rowsRepresented = table.sample_id?.length;
+  if (boundedPreview && rowsRepresented && rowsRepresented < sampleCount) {
+    // A bounded preview can miss a rare step or tool. Let the full process
+    // reader decide only if the preview actually declares a process column.
+    return [...PROCESS_FIELDS.step, ...PROCESS_FIELDS.tool].some((field) => field in table);
+  }
   return processActivated(rowsFromProcessAxis("", axis, sampleCount));
 }
 

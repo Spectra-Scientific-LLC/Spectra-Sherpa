@@ -3187,7 +3187,9 @@ const datasetProcessSources = computed<ProcessSource[]>(() => {
   if (
     activeTab.value !== TAB_MY_DATASET || !experiment || dataStore.experimentFilesLoading ||
     dataStore.fileInfoLoading || !inspected ||
-    !hasProcessMetadata(inspected.sample_axis ?? inspected.y_axis, inspected.n_samples)
+    !hasProcessMetadata(
+      inspected.sample_axis ?? inspected.y_axis, inspected.n_samples, inspected.metadata?.data_truncated === true,
+    )
   ) return [];
   return activeSelectedFiles.value.map(file => ({key:String(file.id),label:extractFileName(file.file_path),
     ref:{kind:"experiment_file",experiment_id:experiment,file_id:file.id,asset_id:inspectionAssetId.value}}));
