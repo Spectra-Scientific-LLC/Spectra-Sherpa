@@ -5,18 +5,31 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from spectra_sherpa.app.core.config import app_config
 
 
+class PublisherFolds(BaseModel):
+    """Fold labels recovered from one exact publisher file for a bundled member."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_url: str = Field(pattern=r"^https://", max_length=500)
+    source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    source_license: str = Field(min_length=1, max_length=80)
+    by_sample_id: dict[str, Annotated[int, Field(strict=True, ge=0)]] = Field(min_length=2, max_length=5000)
+
+
 class ExampleFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(pattern=r"^[a-zA-Z0-9_-]+\.csv$", max_length=150)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    publisher_folds: PublisherFolds | None = None
 
 
 class ReferenceCitation(BaseModel):
@@ -37,6 +50,9 @@ class PreparedExample(ReferenceCitation):
     attribution: str
     provider_page: str = Field(pattern=r"^https://")
     description: str
+    source_version: str | None = Field(default=None, min_length=1, max_length=120)
+    source_partition_column: Literal["source_partition"] | None = None
+    publisher_fold_status: Literal["verified", "unavailable", "unverified"] = "unverified"
     target_type: Literal["categorical", "continuous"] | None = None
     target_fields: list[str] = Field(default_factory=list)
     files: list[ExampleFile] = Field(min_length=1, max_length=24)
@@ -58,6 +74,20 @@ class PreparedExample(ReferenceCitation):
             "paper_url": self.paper_url,
             "companion_paper_url": self.companion_paper_url,
             "provider_page": self.provider_page,
+            "source_version": self.source_version,
+            "source_partition_column": self.source_partition_column,
+            "publisher_fold_status": self.publisher_fold_status,
+            "publisher_fold_sources": [
+                {
+                    "column": "source_fold",
+                    "bundled_sha256": file.sha256,
+                    "source_url": file.publisher_folds.source_url,
+                    "source_sha256": file.publisher_folds.source_sha256,
+                    "source_license": file.publisher_folds.source_license,
+                }
+                for file in self.files
+                if file.publisher_folds is not None
+            ],
             "target_type": self.target_type,
             "target_fields": self.target_fields,
             "has_embedded_target": bool(self.target_fields),
@@ -135,6 +165,9 @@ def prepared_examples() -> list[PreparedExample]:
         names = {file.name for file in row.files}
         if len(names) != len(row.files):
             raise ValueError(f"Duplicate file names for local example {row.id}")
+        any_folds = any(file.publisher_folds is not None for file in row.files)
+        if any_folds != (row.publisher_fold_status == "verified"):
+            raise ValueError(f"Publisher fold status and assignments disagree for {row.id}")
         if any((pack_root / name).resolve().parent != pack_root or not (pack_root / name).is_file() for name in names):
             raise ValueError(f"File missing or outside the local example pack for {row.id}")
     return rows
@@ -144,14 +177,65 @@ def is_prepared_example(name: str | None) -> bool:
     return bool(name and name.startswith("prepared-") and any(row.id == name for row in prepared_examples()))
 
 
-def example_files(name: str) -> list[tuple[str, Path, str]]:
+def _prepared_example(name: str) -> tuple[Path, PreparedExample]:
     pack_root = _pack_root()
     if pack_root is None:
         raise ValueError("Local example pack is unavailable")
     example = next((row for row in prepared_examples() if row.id == name), None)
     if example is None:
         raise ValueError(f"Unknown prepared example: {name}")
+    return pack_root, example
+
+
+def example_files(name: str) -> list[tuple[str, Path, str]]:
+    pack_root, example = _prepared_example(name)
     return [(file.name, (pack_root / file.name).resolve(), file.sha256) for file in example.files]
+
+
+def _with_publisher_folds(filename: str, content: bytes, folds: PublisherFolds) -> bytes:
+    from tempfile import TemporaryDirectory
+
+    from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+    from spectra_sherpa.io import ingest
+
+    with TemporaryDirectory() as directory:
+        verified = Path(directory) / filename
+        verified.write_bytes(content)
+        (asset,) = ingest(verified).assets
+
+    dataset = asset.dataset
+    axis = dataset.sample_axis
+    table = axis.sample_table if axis is not None else None
+    if table is None or "sample_id" not in table or "source_fold" in table:
+        raise ValueError("Publisher folds require a sample ID column and an unused source_fold column")
+    sample_ids = table["sample_id"]
+    if (
+        any(not isinstance(sample_id, str) for sample_id in sample_ids)
+        or len(set(sample_ids)) != dataset.n_samples
+        or set(sample_ids) != folds.by_sample_id.keys()
+    ):
+        raise ValueError("Publisher folds do not match the exact bundled sample IDs")
+    table["source_fold"] = [folds.by_sample_id[sample_id] for sample_id in sample_ids]
+    dataset.sample_axis = axis.model_copy(update={"sample_table": table})
+    exported = build_export_artifact(dataset, filename=filename, format="portable_csv")
+    return exported["content"].encode("utf-8")
+
+
+def materialized_example_files(name: str, *, member: int | None = None) -> Iterator[tuple[str, bytes]]:
+    """Read the verified members and preserve declared publisher annotations."""
+    pack_root, example = _prepared_example(name)
+    files = example.files
+    if member is not None:
+        if not 1 <= member <= len(files):
+            raise ValueError("Prepared example member is outside the mounted catalog")
+        files = files[member - 1 : member]
+    for file in files:
+        content = verified_example_bytes(pack_root / file.name, file.sha256)
+        if file.publisher_folds is None:
+            yield file.name, content
+        else:
+            filename = file.name.removesuffix(".csv") + "-publisher-folds.csv"
+            yield filename, _with_publisher_folds(filename, content, file.publisher_folds)
 
 
 def prepared_example_view(name: str, member: int = 1):
@@ -160,13 +244,10 @@ def prepared_example_view(name: str, member: int = 1):
 
     from spectra_sherpa.io import ingest
 
-    files = example_files(name)
-    if not 1 <= member <= len(files):
-        raise ValueError("Prepared example member is outside the mounted catalog")
-    filename, path, digest = files[member - 1]
+    ((filename, content),) = materialized_example_files(name, member=member)
     with TemporaryDirectory() as directory:
         verified = Path(directory) / filename
-        verified.write_bytes(verified_example_bytes(path, digest))
+        verified.write_bytes(content)
         return ingest(verified).assets[0].dataset
 
 

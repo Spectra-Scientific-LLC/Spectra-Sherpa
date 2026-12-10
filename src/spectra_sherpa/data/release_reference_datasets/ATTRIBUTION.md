@@ -314,6 +314,13 @@ Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 270 × 1601. Local
 
 Local published-template baseline. See the issue ledger for method and release gates.
 
+The publisher’s five-fold labels come from the corresponding source CSV.
+Each of the 270 bundled spectra matched exactly one source row across all
+1,601 shared bands at the stored precision. The bundled file SHA-256 binds
+the sample IDs used for the match. Sherpa retains the deposit partition in
+`source_partition` and adds `source_fold` to the imported sample table. [Author CSV at the pinned revision](https://git.tu-berlin.de/bvt-htbd/kiwi/tf3/raman-and-nir/-/blob/09f14097ab64fff104a75bcf7886530f4b4008b2/raman_and_nir/raw_data/data_as_csv/anton_532.csv) · [MIT license text](licenses/MIT-Lange.txt).
+
+
 ## Bioprocess analytes anton 785
 
 chlange. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton785/tree/ad5a3c7de8d4009e74d4d4623e53906daec8839c) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).

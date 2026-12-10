@@ -165,6 +165,7 @@ export interface ReferenceDatasetOption {
   paper_status?: string | null;
   reproduction_status?: string | null;
   reproduction_scope?: string | null;
+  source_version?: string | null;
   paper_url?: string | null;
   companion_paper_url?: string | null;
   name: string;
