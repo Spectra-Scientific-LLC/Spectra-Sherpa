@@ -32,6 +32,8 @@ async def test_anton_publisher_assignments_reopen(auth_client, monkeypatch, tmp_
     assert card["source_version"] == "84761d16f33c086e7127f5162f5dcc9b72b3ad87"
     assert card["source_partition_column"] == "source_partition"
     assert card["publisher_fold_status"] == "verified"
+    assert card["reproduction_status"] == "Fold replay only"
+    assert "all 270 spectra" in card["reproduction_scope"]
 
     (file_info,) = pack.example_files(ANTON)
     filename, source, digest = file_info

@@ -96,6 +96,12 @@
         }
       ],
       "scope": "All ten PCA variance shares matched. The species-distribution analysis remains untested."
+    },
+    {
+      "dataset_id": "prepared-bioprocess-analytes-anton-532",
+      "reproduction_status": "Fold replay only",
+      "claims": [],
+      "scope": "Five publisher folds replayed over all 270 spectra from 54 original wells. Two of three reported PLS R² values matched the printed precision."
     }
   ]
 }

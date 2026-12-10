@@ -1,0 +1,33 @@
+{
+  "doi": "10.1016/j.saa.2025.125861",
+  "method": "Sections 2.1 and 2.2.1; single-instrument PLS",
+  "result": "Table 2, Anton 532, PLS columns",
+  "member_sha256": "a5ea10b524f48c4c92854578b071a0881d2e9715fa688df6282a176735f7f07e",
+  "publisher_sha256": "796adb3958da7c2c1457aaaa3525545b9b9dbe1b697bb60526df7e14eec59d80",
+  "publisher_revision": "09f14097ab64fff104a75bcf7886530f4b4008b2",
+  "fold_sizes": [
+    50,
+    55,
+    55,
+    55,
+    55
+  ],
+  "wavenumber_bounds_cm_inverse": [
+    300,
+    4000
+  ],
+  "savgol": {
+    "window_length": 25,
+    "polyorder": 1,
+    "deriv": 1
+  },
+  "pls_components": 8,
+  "pls_scale": true,
+  "r_squared": {
+    "glucose": "0.87",
+    "Na_acetate": "0.43",
+    "Mg_SO4": "0.87"
+  },
+  "absolute_tolerance": "0.005",
+  "wells_manifest_sha256": "2b68b49829b43000a7d43a2518c5567106831cb241c8eec9eb7d3cde68941cb6"
+}
