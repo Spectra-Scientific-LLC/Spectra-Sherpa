@@ -308,7 +308,7 @@ Collection 2 holds out entire class–assay groups. Independent bottle identifie
 
 ## Bioprocess analytes anton 532
 
-chlange. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton532/tree/84761d16f33c086e7127f5162f5dcc9b72b3ad87) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton532/tree/84761d16f33c086e7127f5162f5dcc9b72b3ad87) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 270 × 1601. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -337,7 +337,7 @@ that its procedure can overestimate generalization performance.
 
 ## Bioprocess analytes anton 785
 
-chlange. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton785/tree/ad5a3c7de8d4009e74d4d4623e53906daec8839c) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton785/tree/ad5a3c7de8d4009e74d4d4623e53906daec8839c) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 270 × 1001. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -345,7 +345,7 @@ Local published-template baseline. See the issue ledger for method and release g
 
 ## Bioprocess analytes kaiser
 
-chlange. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesKaiser/tree/416eb7cad1592298c4500e70ef7d7e57b6829135) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesKaiser/tree/416eb7cad1592298c4500e70ef7d7e57b6829135) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 134 × 5472. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -353,7 +353,7 @@ Quarantined 4 training and 1 test row linked across provider partitions. All 27 
 
 ## Bioprocess analytes metrohm
 
-chlange. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMetrohm/tree/0dbc22c3a06ab1f743a4fecdec4877a9b36cd6f3) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMetrohm/tree/0dbc22c3a06ab1f743a4fecdec4877a9b36cd6f3) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 399 × 1875. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -361,7 +361,7 @@ Local published-template baseline. See the issue ledger for method and release g
 
 ## Bioprocess analytes mettler toledo
 
-chlange. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMettlerToledo/tree/2d474a03dc5a0bd9c753e39ae25abb6a347dc7fc) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMettlerToledo/tree/2d474a03dc5a0bd9c753e39ae25abb6a347dc7fc) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 275 × 2901. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -369,7 +369,7 @@ Local published-template baseline. See the issue ledger for method and release g
 
 ## Bioprocess analytes tec5
 
-chlange. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTec5/tree/440f59ed1bd93d57a6c712430030cd846159ddb1) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTec5/tree/440f59ed1bd93d57a6c712430030cd846159ddb1) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 315 × 2911. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -377,7 +377,7 @@ Local published-template baseline. See the issue ledger for method and release g
 
 ## Bioprocess analytes timegate
 
-chlange. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTimegate/tree/4b1abd46446960db516e14219ba0c3cba0d92ad3) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTimegate/tree/4b1abd46446960db516e14219ba0c3cba0d92ad3) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 133 × 486. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -385,7 +385,7 @@ Local published-template baseline. See the issue ledger for method and release g
 
 ## Bioprocess analytes tornado
 
-chlange. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTornado/tree/ced56e901a28244035e68be0ecccd0fbe703b336) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTornado/tree/ced56e901a28244035e68be0ecccd0fbe703b336) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 285 × 3001. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -393,7 +393,7 @@ Quarantined 15 training and 10 test rows linked across provider partitions. The 
 
 ## Bioprocess substrates
 
-chlange. [Source and version](https://huggingface.co/datasets/chlange/SubstrateMixRaman/tree/887cf66d8cb25b2b953ee0a36889812f684de03e) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Altmann, Madeline; Stors, Daniel; Seidel, Simon; Moynahan, Kyle; Cai, Linda; Born, Stefan; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/SubstrateMixRaman/tree/887cf66d8cb25b2b953ee0a36889812f684de03e) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 434 × 1870. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -409,7 +409,7 @@ Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 150 × 2048. Local
 
 ## Ecoli fermentation
 
-chlange. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraEcoliFermentation/tree/9db6a392de62ca8855b76bdd5a2f93d41fa2fa12) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Seidel, Simon; Altmann, Madeline; Stors, Daniel; Kemmer, Annina; Cai, Linda; Born, Stefan; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/RamanSpectraEcoliFermentation/tree/9db6a392de62ca8855b76bdd5a2f93d41fa2fa12) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 259 × 1870. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -417,7 +417,7 @@ Provider-row glucose baseline. Two training rows with missing glucose stayed out
 
 ## Ecoli metabolites
 
-HTW-KI-Werkstatt. [Source and version](https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolites/tree/c91285686a6058b5839e2465917a76adaae35e79) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Koddenbrock, Mario; Lange, Christoph; Legner, Robin; Jäger, Martin; Kögler, Martin; Bournazou, Mariano N. Cruz; Neubauer, Peter; Biessmann, Felix; Rodner, Erik (RamanBench). Distributed by HTW-KI-Werkstatt on Hugging Face. [Source and version](https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolites/tree/c91285686a6058b5839e2465917a76adaae35e79) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 1520 × 594. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -425,7 +425,7 @@ The full replay mounted 1,920 original spectra. It retained all 1,175 train and 
 
 ## Ecoli metabolites dig4bio
 
-HTW-KI-Werkstatt. [Source and version](https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolitesDig4Bio/tree/4b468ab3392c67dd83a8084d43244ed53eecd2ca) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Seidel, Simon; Altmann, Madeline; Stors, Daniel; Kemmer, Annina; Cai, Linda; Born, Stefan; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by HTW-KI-Werkstatt on Hugging Face. [Source and version](https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolitesDig4Bio/tree/4b468ab3392c67dd83a8084d43244ed53eecd2ca) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 384 × 1869. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -441,7 +441,7 @@ The full replay retained 1,310 train and 403 test spectra across 26 and seven wh
 
 ## Ht raman bio catalysis axp
 
-chlange. [Source and version](https://huggingface.co/datasets/chlange/HTRamanBioCatalysisAXP/tree/e6fb0fbc19d71f70d19f19ee9664c1436749e2c6) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Lange, Christoph; Seidel, Simon; Altmann, Madeline; Stors, Daniel; Kemmer, Annina; Cai, Linda; Born, Stefan; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/HTRamanBioCatalysisAXP/tree/e6fb0fbc19d71f70d19f19ee9664c1436749e2c6) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 344 × 2048. Local validation view with the retained source observations and documented evaluation scope.
 
@@ -481,7 +481,7 @@ One native member per particle. Five polymer classes use a fixed local particle 
 
 ## Ocean polymers raw
 
-Emily Miller and coauthors. [Source and version](https://osf.io/7cqv4/) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Miller, Emily A.; Yamahara, Kevan M.; French, Chris; Spingarn, Neil; Birch, James M.; Van Houtan, Kyle S. [Source and version](https://osf.io/7cqv4/) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 54 × 3200. Local validation view with the retained source observations and documented evaluation scope.
 
