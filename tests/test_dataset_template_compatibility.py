@@ -359,7 +359,7 @@ def test_registered_projection_template_matrix_is_total() -> None:
         "registered:public-nir-shootout-validation1-assay-v1",
         "registered:public-nir-shootout-validation2-assay-v1",
     ]
-    assert len(templates) == 35
+    assert len(templates) == 36
     registered_ids = {
         f"registered:{projection.projection_id}" for projection in load_reference_artifact_registry().projections
     }
@@ -369,12 +369,17 @@ def test_registered_projection_template_matrix_is_total() -> None:
     expected_pairs = {(dataset_id, template["slug"]) for dataset_id in dataset_ids for template in templates}
     assert {(item["dataset_id"], item["template_slug"]) for item in matrix} == expected_pairs
     assert len(matrix) == len(expected_pairs)
-    assert Counter(item["status"] for item in matrix if item["dataset_id"] in legacy_dataset_ids) == {
+    legacy_cells = [item for item in matrix if item["dataset_id"] in legacy_dataset_ids]
+    assert Counter(item["status"] for item in legacy_cells if item["template_slug"] != "oland-grassland-pca") == {
         "compatible": 346,
         "needs_input": 254,
         "incompatible": 206,
         "pending": 104,
     }
+    # This matrix checks structural roles. The reproduction launch separately
+    # admits the exact Öland source and population.
+    oland_cells = [item for item in legacy_cells if item["template_slug"] == "oland-grassland-pca"]
+    assert Counter(item["status"] for item in oland_cells) == {"compatible": 19, "incompatible": 7}
     assert all(item["status"] in {"compatible", "needs_input", "incompatible", "pending"} for item in matrix)
     assert all(item["status"] == "compatible" or item["reason_codes"] for item in matrix)
     assert not any("unsupported_template_requirement" in item["reason_codes"] for item in matrix)
