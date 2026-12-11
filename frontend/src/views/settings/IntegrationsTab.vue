@@ -138,17 +138,23 @@ const chatToggleEnabled = computed(() => !isDemoMode.value);
 const chatToggleReason = computed(() =>
   isDemoMode.value ? 'Chat access is always enabled in the Sherpa demo.' : ''
 );
+const accountContextAllowed = ref(false);
+const capabilityUnavailable = ref(false);
+const chatCapability = computed(() => appConfig.value?.siteProfile === 'pro'
+  ? accountContextAllowed.value
+  : isFeatureEnabled('chatAssistant'));
 const contextToggleEnabled = computed(() => {
   if (isDemoMode.value) return false;
   if (appMode.value === 'local') return false;
   if (!privacyForm.allow_llm_chat) return false;
-  return isFeatureEnabled('chatAssistant');
+  return chatCapability.value;
 });
 const contextToggleReason = computed(() => {
   if (isDemoMode.value) return 'Workflow context sharing is always enabled in the Sherpa demo.';
   if (appMode.value === 'local') return 'Context-aware chat requires a Sherpa subscription.';
   if (!privacyForm.allow_llm_chat) return 'Enable Chat Access to share workflow context with Sherpa.';
-  if (!isFeatureEnabled('chatAssistant')) return 'Context-aware chat requires a Sherpa subscription.';
+  if (capabilityUnavailable.value) return 'Could not verify account access. Reload Settings to retry.';
+  if (!chatCapability.value) return 'Context-aware chat requires a Sherpa subscription.';
   return '';
 });
 
@@ -164,12 +170,13 @@ async function savePrivacy() {
       privacyForm.allow_llm_chat = true;
       privacyForm.allow_llm_context = true;
     } else {
-      if (!contextToggleEnabled.value) privacyForm.allow_llm_context = false;
+      // An unrelated preference edit must preserve the stored disclosure choice.
+      if (!contextToggleEnabled.value) privacyForm.allow_llm_context = savedPrivacy.allow_llm_context;
       if (!privacyForm.allow_llm_chat) privacyForm.allow_llm_context = false;
     }
     await api.put('/egress/defaults', {
       allow_llm_chat: isDemoMode.value ? true : privacyForm.allow_llm_chat,
-      allow_llm_context: isDemoMode.value ? true : (contextToggleEnabled.value ? privacyForm.allow_llm_context : false),
+      allow_llm_context: isDemoMode.value ? true : (contextToggleEnabled.value ? privacyForm.allow_llm_context : undefined),
       allow_nist_queries: privacyForm.allow_nist_queries,
       allow_hitran_queries: privacyForm.allow_hitran_queries,
       allow_export: privacyForm.allow_export,
@@ -206,7 +213,15 @@ onMounted(async () => {
     privacyForm.allow_llm_context = true;
   }
   try {
-    const { data } = await api.get('/egress/defaults', { signal: privacyRequest.signal });
+    const signal = privacyRequest.signal;
+    const resolver = serverModulePrivacySections.value.find(section => section.canShareContext)?.canShareContext;
+    const [{ data }, allowed] = await Promise.all([
+      api.get('/egress/defaults', { signal }),
+      appConfig.value?.siteProfile === 'pro' && resolver
+        ? resolver(signal).catch(() => { capabilityUnavailable.value = true; return false; })
+        : false,
+    ]);
+    accountContextAllowed.value = allowed;
     if (privacyRequest.signal.aborted) return;
     if (data) {
       privacyForm.allow_llm_chat = isDemoMode.value ? true : (data.allow_llm_chat ?? false);

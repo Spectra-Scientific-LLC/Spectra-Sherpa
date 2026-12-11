@@ -169,7 +169,7 @@ export interface HostContext {
   mountShell(component: Component, contributorId?: string): void;
   unmountShells(contributorId: string): void;
   /** Contribute account controls to Data & Privacy. Receives contextSharingEnabled. */
-  mountPrivacySection?(component: Component): void;
+  mountPrivacySection?(component: Component, canShareContext?: (signal: AbortSignal) => Promise<boolean>): void;
   extensions?: HostExtensions;
 }
 

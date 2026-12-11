@@ -74,7 +74,10 @@ export interface ServerModuleShell {
  * ChangePasswordDialog + UserProfileDialog).
  */
 export const serverModuleShells = ref<ServerModuleShell[]>([]);
-export const serverModulePrivacySections = ref<ServerModuleShell[]>([]);
+interface PrivacySection extends ServerModuleShell {
+  canShareContext?: (signal: AbortSignal) => Promise<boolean>;
+}
+export const serverModulePrivacySections = ref<PrivacySection[]>([]);
 
 /**
  * Set only when a fail-closed server module (currently /ui/auth.js)
@@ -204,11 +207,11 @@ function buildContext(
         contributorId: scope ? contributorId : id ?? contributorId,
       });
     },
-    mountPrivacySection: (component) => {
+    mountPrivacySection: (component, canShareContext) => {
       if (scope && !scope.current()) return;
       serverModulePrivacySections.value = [
         ...serverModulePrivacySections.value.filter((entry) => entry.contributorId !== contributorId),
-        { component: markRaw(component), contributorId },
+        { component: markRaw(component), contributorId, canShareContext },
       ];
     },
     unmountShells: (id) => {
