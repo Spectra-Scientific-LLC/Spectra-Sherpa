@@ -5,7 +5,7 @@ All notable changes to SpectraSherpa will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.7.6] - Unreleased
+## [0.7.8] - Unreleased
 
 ### Added
 
@@ -28,11 +28,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     folds with a fixed, minimum or one-standard-error LV choice.
   - Train/Test Split gains **Stratified by response range**
     (`stratified_quantile`) for continuous responses.
-
-- Explore recorded material, batch, step, tool and time groups in a native
-  selection matrix during ZIP import and on My Dataset. Save selected rows with
-  aligned spectra, targets and sample metadata; preserve specimen authority.
-
 
 ### Changed
 
@@ -66,6 +61,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   My Dataset, and a refusal names what differs.
 - A reproduction run never reports more than its claim: a full Öland match
   reads "Partly reproduced", as the claim does, including in MCP results.
+
+## [0.7.6] - Unreleased
+
+### Added
+
+- Explore recorded material, batch, step, tool and time groups in a native
+  selection matrix during ZIP import and on My Dataset. Save selected rows with
+  aligned spectra, targets and sample metadata; preserve specimen authority.
+
 
 ## [0.7.5] - Unreleased
 
