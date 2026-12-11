@@ -2946,6 +2946,8 @@ async def _prepare_template_bindings(
             edges=edges_data,
         )
 
+    if payload.launch_mode == "example" and _is_pinned_anton_example(nodes_data):
+        required_source_bindings = required_source_bindings - {nodes_data[0]["node_id"]}
     if payload.launch_mode != "draft":
         _require_bound_template_inputs(
             required_source_bindings, applied_bindings, required_separate_targets, injected_targets

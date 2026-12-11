@@ -164,6 +164,14 @@ async def test_ready_template_persists_its_exact_preflighted_analysis_dag(
         for role in roles.values()
         if isinstance(role, dict) and role.get("required", True) and role.get("binding_mode") == "separate_source"
     }
+    fixed_anton = slug == "anton-532-publisher-fold-pls"
+    if fixed_anton:
+        assert required_source_ids == {"evaluation"}
+        assert (
+            declared_nodes["evaluation"]["example_binding"]["dataset_name"] == "prepared-bioprocess-analytes-anton-532"
+        )
+        required_source_ids = set()
+        separate_target_source_ids = set()
     data_bindings: dict[str, dict[str, object]] = {}
     fixture = BUNDLED_PACK / oland_claim()["source"]["bundled_file"] if slug == TEMPLATE_ID else None
     for source_id in sorted(required_source_ids):
@@ -236,6 +244,7 @@ async def test_ready_template_persists_its_exact_preflighted_analysis_dag(
             "workflow_name": f"Canonical {slug}",
             "project_id": project.id,
             "data_bindings": data_bindings,
+            **({"launch_mode": "example"} if fixed_anton else {}),
         },
     )
     assert response.status_code == 201, f"{slug}: {response.text}"
