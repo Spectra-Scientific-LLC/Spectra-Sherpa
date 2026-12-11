@@ -2,7 +2,7 @@
 
 The files in this directory retain their original dataset licenses. The package includes the license terms in the licenses directory. Sherpa prepared these views as CSV references, selected the published data scope and retained the source measurements and associated labels described below.
 
-## Avocado oo benchtop snv
+## Avocado benchtop NIR · SNV-preprocessed spectra
 
 Peishih Liang. [Source and version](https://doi.org/10.5061/dryad.98sf7m0rj) · [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) · [License text](licenses/CC0-1.0.txt).
 
@@ -74,7 +74,7 @@ Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 111 × 2151. Descr
 
 Independent review tied the mounted spectra to original source values or source-verified native inputs, replayed exact row selection, and recalculated the retained PCA numerics for descriptive library QA.  Descriptive PCA on 1 native view(s), runs 5. Systematic source excerpts where needed. This workflow supports descriptive diagnostics.
 
-## Grassland hyspex species
+## Öland grassland reflectance · HySpex
 
 Thomas Astor; Jonas Dalmayne; Oskar Löfgren; Honor C. Prentice; Karin Hall. [Source and version](https://doi.org/10.5061/dryad.cfxpnvx9w) · [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) · [License text](licenses/CC0-1.0.txt).
 
@@ -90,7 +90,7 @@ Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 15 × 751. Descrip
 
 Independent review tied the mounted spectra to original source values or source-verified native inputs, replayed exact row selection, and recalculated the retained PCA numerics for descriptive library QA.  Descriptive PCA on 1 native view(s), runs 7. Systematic source excerpts where needed. This workflow supports descriptive diagnostics.
 
-## dryad_herbarium_resurvey_nirs_manual-view1
+## Herbarium resurvey · near-infrared spectra
 
 Paul Kühn; Raymond Umazekabiri; Christine Römermann; Helge Bruelheide; Karsten Wesche. [Source and version](https://doi.org/10.5061/dryad.z34tmpgpw) · [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) · [License text](licenses/CC0-1.0.txt).
 
@@ -98,7 +98,7 @@ Sherpa prepared 2 CSV file(s) with spectral matrix dimensions 111 × 2151, 111 �
 
 Independent review tied the mounted spectra to original source values or source-verified native inputs, replayed exact row selection, and recalculated the retained PCA numerics for descriptive library QA. Independent review found the calibration and Be prediction excerpts duplicate all 111 spectra in runs 33/35, and 14 selected field spectra overlap. One library entry, with no independent holdout claim. Descriptive PCA on 3 native view(s), runs 33, 34, 35. Systematic source excerpts where needed. This workflow supports descriptive diagnostics.
 
-## dryad_rice_leaf_reflectance_manual-view1
+## Rice leaf reflectance
 
 Hao Zhang; Zheng Duan; Yiyun Li; Guangyu Zhao; Shiming Zhu; Wei Fu; Ting Peng; Quanzhi Zhao; Sune Svanberg; Jiandong Hu. [Source and version](https://doi.org/10.5061/dryad.p8pq7fq) · [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) · [License text](licenses/CC0-1.0.txt).
 
@@ -154,7 +154,7 @@ Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 163 × 1469. Local
 
 Seward Peninsula canopy reflectance, screened 350–1818 nm
 
-## Ngee tropics gliht puerto rico campaign leaf spectral r
+## Puerto Rico leaf reflectance · NGEE Tropics G-LiHT campaign
 
 Shawn Serbin; Ran Meng; Jin Wu; Kim Ely. [Source and version](https://doi.org/10.15486/NGT/1495204) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
@@ -399,7 +399,7 @@ Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 434 × 1870. Local
 
 Verified all 6,960 original spectra. Scoped single-file view kept one exact signal per complete, phase-consistent signature group. Used 400 training and 34 test groups with no shared complete assay or spectral components.
 
-## Cspp serum metabolites
+## CSPP serum metabolites
 
 Esposito, Alessandro; Bonifacio, Alois; Sergo, Valter; Fornasaro, Stefano. [Source and version](https://doi.org/10.5281/zenodo.5644790) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
@@ -439,7 +439,7 @@ Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 165 × 1340. Local
 
 The full replay retained 1,310 train and 403 test spectra across 26 and seven whole formulations. Accuracy 51.1166%, balanced accuracy 27.1453% and macro F1 21.9978%. Three of seven formulation votes were correct. Clairol and L’Oréal recall were zero.
 
-## Ht raman bio catalysis axp
+## Biocatalysis · high-throughput Raman (AXP)
 
 Lange, Christoph; Seidel, Simon; Altmann, Madeline; Stors, Daniel; Kemmer, Annina; Cai, Linda; Born, Stefan; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. [Source and version](https://huggingface.co/datasets/chlange/HTRamanBioCatalysisAXP/tree/e6fb0fbc19d71f70d19f19ee9664c1436749e2c6) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
@@ -519,7 +519,7 @@ Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 31 × 3276. Descri
 
 Independent review confirmed a descriptive Raman library only. Published PCA retained scores, loadings and three views for 31 exact product centroids built from 3,405 original scans. Three components explain 93.14% of in-sample variance. The excluded 105 scans carry an unconfirmed label alias. Physical lots are untracked; this supports spectral browsing and no held-out classification claim.
 
-## Raman mpi
+## Raman MPI reference spectra
 
 Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. [Source and version](https://doi.org/10.5683/SP3/8UQQQN) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 

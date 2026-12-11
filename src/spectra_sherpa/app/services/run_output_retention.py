@@ -281,6 +281,29 @@ def retain_output(
     )
 
 
+def _with_provider_exclusion_counts(node_id: str, ports: dict, exclusions: dict) -> dict:
+    """Describe publisher partitions using the same full source and retained row map."""
+    from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
+
+    companion = ports.get("__workflow_population")
+    if not isinstance(companion, dict) or exclusions.get("source_node_id") != node_id:
+        return exclusions
+    source = companion.get("outputs", {}).get("default")
+    rows = exclusions.get("rows")
+    if not isinstance(source, SherpaDataset) or source.sample_axis is None or not isinstance(rows, list):
+        return exclusions
+    partitions = (source.sample_axis.sample_table or {}).get("source_partition")
+    if partitions is None or len(partitions) != len(rows) or len(rows) != source.n_samples:
+        return exclusions
+    counts = {"val": 0, "quarantine": 0}
+    for index, (partition, row) in enumerate(zip(partitions, rows), 1):
+        if not isinstance(row, dict) or row.get("source_row") != index or type(row.get("source_included")) is not bool:
+            return exclusions
+        if isinstance(partition, str) and partition in counts and not row["source_included"]:
+            counts[partition] += 1
+    return {**exclusions, "provider_exclusions": counts}
+
+
 def retain_run_outputs(
     user_id: int, results: dict[str, Any], diagnostics: dict[str, Any], *, previous: dict[str, Any] | None = None
 ) -> dict[str, Any]:
@@ -327,6 +350,8 @@ def retain_run_outputs(
             try:
                 if stored_bytes >= RUN_BYTES_LIMIT:
                     raise ValueError("Run exceeds the configured retained-output budget")
+                if port == "exclusions" and isinstance(value, dict):
+                    value = _with_provider_exclusion_counts(node_id, ports, value)
                 admit_retained_value(value)
                 # Typed evaluations and scalar/date outputs use the same API
                 # serializer as datasets; a second type allowlist drops valid

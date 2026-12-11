@@ -119,6 +119,25 @@ def test_dictionary_default_and_private_port_omissions_are_explicit():
     assert ports["_runtime"].storage is None
 
 
+def test_retained_publisher_counts_exclude_only_source_masked_rows():
+    import numpy as np
+
+    from spectra_sherpa.app.lib.axes import SampleAxis
+    from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
+    from spectra_sherpa.app.lib.workflow_population import source_population_outputs
+    from spectra_sherpa.app.services.dag.population_display import DISPLAY_KEY
+
+    axis = SampleAxis(
+        count=3, include_mask=[False, True, True], sample_table={"source_partition": ["val", "quarantine", "train"]}
+    )
+    source = source_population_outputs(SherpaDataset(np.ones((3, 4)), sample_axis=axis), node_id="load")
+    source[DISPLAY_KEY] = {"outputs": {"default": source.pop("__source_population")}}
+    evidence = RunEvidence.model_validate(retention.retain_run_outputs(1, {"load": source}, {}))
+    reopened = retention.read_output(1, evidence.outputs["load"]["exclusions"])
+    assert reopened["provider_exclusions"] == {"val": 1, "quarantine": 0}
+    assert "provider_exclusions" not in source["exclusions"]
+
+
 def test_display_population_is_retained_but_private_source_cannot_escape():
     from spectra_sherpa.app.lib.axes import SampleAxis
     from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
