@@ -174,9 +174,8 @@ jobs:
             exit 1
           fi
 
-      - name: Hydrate the bundled provenance and PCA fixtures
-        if: matrix.test_shard != 'remaining'
-        run: git lfs pull --include="src/spectra_sherpa/data/release_reference_datasets/prepared-dryad-grassland-hyspex-species-manual-01-feb22819f0dd.csv,src/spectra_sherpa/data/release_reference_datasets/prepared-bioprocess-analytes-anton-532-01-a5ea10b524f4.csv" --exclude=""
+      - name: Hydrate bundled scientific test fixtures
+        run: git lfs pull --include="src/spectra_sherpa/data/release_reference_datasets/prepared-dryad-grassland-hyspex-species-manual-01-feb22819f0dd.csv,src/spectra_sherpa/data/release_reference_datasets/prepared-bioprocess-analytes-anton-532-01-a5ea10b524f4.csv,src/spectra_sherpa/data/release_reference_datasets/prepared-dryad-walnut-moisture-nir-manual-01-7d93155704f0.csv,src/spectra_sherpa/data/release_reference_datasets/prepared-locust-phase-hemolymph-01-b7c07e06feb5.csv" --exclude=""
 
       - name: Run tests
         id: public_tests
