@@ -98,7 +98,10 @@ class Lifecycle {
       this.allowClose = false;
       this.actions.trace?.('shutdown-failed');
       await this.actions.failed(error);
-    } finally { this.intent = null; this.busy = false; }
+    } finally {
+      this.intent = null; this.busy = false;
+      this.actions.trace?.('request-finished');
+    }
   }
   cancelUnload() { this.actions.trace?.('unload-cancelled'); this.allowClose = false; this.intent = null; }
 }

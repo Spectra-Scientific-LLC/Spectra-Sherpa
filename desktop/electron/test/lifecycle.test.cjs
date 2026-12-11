@@ -115,3 +115,34 @@ test('delete-all-data with active work names the destructive choice', () => {
   assert.equal(question.defaultId, 0);
   assert.equal(question.cancelId, 0);
 });
+
+
+test('cancel prompt is not completion: restart waits for the busy guard to settle', async () => {
+  const { controller, actions, calls } = fixture({}, 0);
+  let releaseNavigation;
+  let finished = false;
+  actions.trace = stage => {
+    if (stage === 'request-finished') {
+      assert.equal(controller.busy, false);
+      assert.equal(controller.intent, null);
+      finished = true;
+    }
+  };
+  actions.prepareClose = async () => {
+    controller.cancelUnload();
+    await new Promise(resolve => { releaseNavigation = resolve; });
+    return false;
+  };
+  const cancelled = controller.request('restart');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(controller.busy, true);
+  assert.equal(finished, false);
+  await controller.request('restart');
+  assert.deepEqual(calls, [], 'An early second restart is ignored while cancellation settles');
+  releaseNavigation();
+  await cancelled;
+  assert.equal(finished, true);
+  actions.prepareClose = async () => true;
+  await controller.request('restart');
+  assert.deepEqual(calls, ['stop', 'close', 'restart']);
+});
