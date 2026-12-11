@@ -106,5 +106,3 @@ template_data:
     name: nir_shootout_test1
   - source: eigenvector
     name: nir_shootout_test2
-  - source: oes
-    name: uvspectra10
