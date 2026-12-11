@@ -120,10 +120,10 @@ EXECUTED_TEMPLATE_PROJECTS: dict[str, dict[str, str]] = {
         ),
         "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
     },
-    "pub-lange-2025-glucose-anton-532": {
+    "anton-532-publisher-fold-pls": {
         "evidence_test_id": (
             "tests/test_publication_templates.py::"
-            "test_publication_template_runs_on_its_bundled_dataset[pub-lange-2025-glucose-anton-532]"
+            "test_publication_template_runs_on_its_bundled_dataset[anton-532-publisher-fold-pls]"
         ),
         "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
     },

@@ -253,6 +253,10 @@ function runGroups(run: RunReportEntry): SummaryGroup[] {
         ]),
       },
       notices: [
+        ...results.filter(result => result.role === "held_out_test" && typeof result.metrics.n_samples === "number" && result.metrics.n_samples > 1 &&
+          typeof result.reference_sd === "number" && result.reference_sd > 0 &&
+          typeof result.metrics.r2 === "number" && Number.isFinite(result.metrics.r2) && result.metrics.r2 <= 0)
+          .map(result => `Held-out R² = ${number(result.metrics.r2)}. This model did not improve on predicting the held-out reference mean for every observation.`),
         "A dash (—) denotes an unavailable or undefined value, not zero. Reference mean and sample SD describe the full retained population, not a preview. RMSE uses n observations; calibration RMSE is RMSEC, not degrees-of-freedom-adjusted SEC. SEP is bias-corrected residual SD (n−1).",
         "Bias = predicted − reference; slope/intercept fit predicted against reference. Units apply to range, SD, RMSE, bias, SEP and intercept; R² and slope are dimensionless.",
         "SEC and its effective degrees of freedom, reference-method precision/replicate weighting, bias significance, 95% agreement coverage and outlier/extrapolation qualification are not established by this table. It is not an ASTM E1655 compliance assessment.",

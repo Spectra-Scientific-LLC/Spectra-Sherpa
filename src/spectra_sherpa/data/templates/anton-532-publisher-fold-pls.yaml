@@ -17,3 +17,27 @@ template_data:
     position_x: 175
     position_y: 50
   edges: []
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: evaluation
+      description: Fixed bundled Anton 532 spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: evaluation
+      target_type: continuous
+      description: Three publisher responses pinned by acquisition identity
+  certified_datasets:
+  - source: builtin
+    name: prepared-bioprocess-analytes-anton-532
+  publication:
+    status: reproduced
+    citation: Lange et al. (2025), Spectrochimica Acta Part A, Table 2
+    doi: 10.1016/j.saa.2025.125861
+    dataset_id: prepared-bioprocess-analytes-anton-532
+    protocol: Pooled out-of-fold predictions on 270 spectra from 54 acquisition wells. Five publisher folds, fold-local MSC, SG first derivative (25 points, order 1), scaled eight-component PLS2.
+    result: All three pooled R² values fall within 0.03 of the published values.
+    comparisons:
+    - {metric: Glucose R², paper: '0.87', sherpa: '0.86786'}
+    - {metric: Magnesium sulfate R², paper: '0.87', sherpa: '0.87099'}
+    - {metric: Sodium acetate R², paper: '0.43', sherpa: '0.42484'}

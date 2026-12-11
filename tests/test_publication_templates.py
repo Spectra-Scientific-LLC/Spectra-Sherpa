@@ -28,8 +28,7 @@ EXPECTED_HEADLINES = {
     "pub-lange-2025-glucose-tec5": ("cv_1", "q2", 0.826, 0.002),
     "pub-lange-2025-glucose-timegate": ("cv_1", "q2", 0.860, 0.002),
     "pub-munawar-2020-soil-nitrogen": ("cv_1", "q2", -0.278, 0.002),
-    # Not reproduced, but its displayed comparison is pinned on the publisher folds.
-    "pub-lange-2025-glucose-anton-532": ("cv_1", "q2", 0.839, 0.002),
+    "anton-532-publisher-fold-pls": ("evaluation", "glucose_oof_r2", 0.86786, 0.00001),
 }
 
 

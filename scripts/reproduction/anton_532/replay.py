@@ -108,7 +108,12 @@ def verified_cohort(publisher_csv: Path, well_directory: Path, expected: dict):
 
 def replay(publisher_csv: Path, well_directory: Path, expected: dict) -> tuple[dict, dict]:
     cohort = verified_cohort(publisher_csv, well_directory, expected)
-    return evaluate(*cohort, expected)
+    from sklearn.cross_decomposition import PLSRegression
+
+    def solver_control(x, y, validation, components, scale):
+        return PLSRegression(n_components=components, scale=scale).fit(x, y).predict(validation)
+
+    return evaluate(*cohort, expected, solver_control=solver_control)
 
 
 if __name__ == "__main__":

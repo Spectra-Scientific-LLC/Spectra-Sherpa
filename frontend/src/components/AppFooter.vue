@@ -3,7 +3,7 @@
     <span class="app-footer-brand">SpectraSherpa</span>
     <span class="app-footer-version" :title="versionTooltip">
       FE {{ frontendVersion }} - BE {{ backendVersion ?? "—"
-      }}<template v-if="deploymentSuffix"> ({{ deploymentSuffix }})</template>
+      }}<template v-if="shortBuildCommit"> ({{ shortBuildCommit }})</template>
     </span>
     <span v-if="versionDrift" class="app-footer-drift-badge" :title="driftTooltip">
       <i class="pi pi-exclamation-triangle"></i> bundle drift
@@ -15,7 +15,7 @@
 import { computed } from "vue";
 import { useAppVersion } from "@/composables/useAppVersion";
 
-const { frontendVersion, backendVersion, buildCommit, deploymentSuffix, versionDrift } =
+const { frontendVersion, backendVersion, buildCommit, shortBuildCommit, versionDrift } =
   useAppVersion();
 
 const versionTooltip = computed(() => {

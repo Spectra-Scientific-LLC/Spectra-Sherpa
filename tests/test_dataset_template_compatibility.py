@@ -517,7 +517,7 @@ def test_family_leader_interaction_matrix_is_total(monorepo_root: Path) -> None:
 
 
 def test_reference_matrix_applies_current_runtime_readiness():
-    template = TemplateLoader().load_all()[0]
+    template = next(item for item in TemplateLoader().load_all() if item["slug"] == "pca")
     template = {
         **template,
         "runtime_readiness": {

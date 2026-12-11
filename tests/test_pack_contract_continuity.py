@@ -92,6 +92,7 @@ CHANGED = {
 
 # Operations added after the pinned inspection profile; they have no predecessor.
 NEW_NODE_TYPES = {
+    "selection.anton_publisher_replay",
     "data.metadata_features",
     "diagnostics.calibration_cv",
     "model.group_calibration",

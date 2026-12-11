@@ -140,6 +140,10 @@ type="button" class="project-open"
       </TabPanel>
     </WorkspaceTabs>
 
+    <Dialog :visible="choosingWorkspace" modal header="Choose a workspace" @update:visible="!$event && finishWorkspace(null)">
+      <Button v-for="option in availableWorkspaces" :key="option.subscription_id + ':' + option.workspace_id"
+        :label="option.label" @click="finishWorkspace(option)" />
+    </Dialog>
     <Dialog
       v-model:visible="templateGalleryVisible"
       modal
@@ -247,7 +251,7 @@ label="Data → Import" icon="pi pi-upload" class="p-button-text p-button-sm"
 
 <script setup lang="ts">
 import RelativeTime from "@/components/RelativeTime.vue";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Button from "primevue/button";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
@@ -269,6 +273,7 @@ import TemplateGallery from "@/views/workflow-builder/TemplateGallery.vue";
 import StarterPanel from "@/views/dashboard/StarterPanel.vue";
 import type { StarterOverview, StarterStartRequest } from "@/lib/starterAdapter";
 import type { ReferenceDatasetOption } from "@/stores/workflow-types";
+import { api } from "@/api";
 import { useAppConfig } from "@/composables/useAppConfig";
 import { legacyStorageRedirect } from "@/router/storageRedirect";
 import { formatTimestamp, parseTimestamp } from "@/utils/format";
@@ -337,7 +342,38 @@ function projectNextStep(project: ProjectSummary): string {
   return "apply or report a model";
 }
 const workflowStore = useWorkflowStore();
-const { appMode } = useAppConfig();
+const { appMode, siteProfile } = useAppConfig();
+interface WorkspaceChoice { subscription_id: number; workspace_id: number | null; label: string }
+const availableWorkspaces = ref<WorkspaceChoice[]>([]);
+const choosingWorkspace = ref(false);
+let chooseWorkspace: ((value: WorkspaceChoice | null) => void) | undefined;
+let dashboardMounted = true;
+
+function finishWorkspace(option: WorkspaceChoice | null) {
+  choosingWorkspace.value = false;
+  chooseWorkspace?.(option);
+  chooseWorkspace = undefined;
+}
+onBeforeUnmount(() => {
+  dashboardMounted = false;
+  finishWorkspace(null);
+});
+
+async function creationDestination() {
+  if (appMode.value !== "enterprise" || siteProfile?.value !== "pro") return {};
+  const { data } = await api.get<{ options: WorkspaceChoice[] }>("/commercial/projects/options");
+  if (!dashboardMounted) return null;
+  if (!data.options.length) throw new Error("No workspace is available for project creation.");
+  availableWorkspaces.value = data.options;
+  const selected = data.options.length === 1 ? data.options[0] : await new Promise<WorkspaceChoice | null>(resolve => {
+    chooseWorkspace = resolve;
+    choosingWorkspace.value = true;
+  });
+  return selected ? {
+    commercial_subscription_id: selected.subscription_id,
+    commercial_workspace_id: selected.workspace_id,
+  } : null;
+}
 const isLocalMode = computed(() => appMode.value === "local");
 
 const templateGalleryVisible = ref(false);
@@ -559,7 +595,10 @@ async function createAnalysisStarter(template?: WorkflowTemplate, goalStart?: An
   selectedTemplateId.value = template?.id ?? null;
   isStartingAnalysis.value = true;
   try {
+    const destination = await creationDestination();
+    if (!destination) return;
     const project = await projectStore.createProject({
+      ...destination,
       name: goalStart?.name || starterProjectName(dataset, template),
       ...(goalStart ? { goal: goalStart.goalPlan.goal, goal_plan: goalStart.goalPlan } : {}),
       description: template ? template.description || null : null,
@@ -679,7 +718,10 @@ async function startPublicationTemplate(template: WorkflowTemplate): Promise<voi
   isStartingAnalysis.value = true;
   let createdProjectId: number | null = null;
   try {
+    const destination = await creationDestination();
+    if (!destination) return;
     const project = await projectStore.createProject({
+      ...destination,
       name: template.name,
       description: template.description || null,
       technique: null,

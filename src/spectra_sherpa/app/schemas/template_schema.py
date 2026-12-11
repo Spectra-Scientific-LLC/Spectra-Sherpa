@@ -273,7 +273,7 @@ class TemplateFile(BaseModel):
         bindings = [
             node.example_binding
             for node in self.template_data.nodes
-            if node.node_type == "data.file_load" and node.example_binding is not None
+            if node.node_type in {"data.file_load", "selection.anton_publisher_replay"} and node.example_binding is not None
         ]
         if len(bindings) != 1 or bindings[0].source != "builtin" or bindings[0].dataset_name != publication.dataset_id:
             raise ValueError("publication templates must bind exactly their bundled dataset in one data.file_load node")

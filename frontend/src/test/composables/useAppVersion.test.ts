@@ -51,7 +51,7 @@ describe("useAppVersion", () => {
     await nextTick();
     await nextTick();
     expect(version.buildCommit.value).toBe(commit);
-    expect(version.deploymentSuffix.value).toBe("002676");
+    expect(version.shortBuildCommit.value).toBe("abcdefabc");
   });
 
   it.each([undefined, "", "main", "abcdef", "0".repeat(40)])(
@@ -62,7 +62,7 @@ describe("useAppVersion", () => {
       const version = useAppVersion();
       await nextTick();
       await nextTick();
-      expect(version.deploymentSuffix.value).toBeNull();
+      expect(version.shortBuildCommit.value).toBeNull();
     },
   );
 

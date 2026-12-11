@@ -26,6 +26,8 @@ async def test_retained_anton_glucose_report(tmp_path):
     assert report["glucose_oof_r2"] == pytest.approx(0.87, abs=0.005)
     assert report["glucose_within_tolerance"] is True
     assert report["metrics"][1]["within_tolerance"] is False
+    assert report["status"] == "Reproduced"
+    assert all(metric["within_publication_tolerance"] for metric in report["metrics"])
     verify_local_receipt(
         {"runs": report["fold_evidence"], "sample_folds": report["membership"]},
         {"runs": result["fold_evidence"], "sample_folds": result["membership"]},

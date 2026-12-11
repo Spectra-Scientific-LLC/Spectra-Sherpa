@@ -11,7 +11,6 @@ import scipy
 import sklearn
 from scipy.optimize import minimize
 from scipy.signal import savgol_filter
-from sklearn.cross_decomposition import PLSRegression
 from sklearn.metrics import r2_score
 
 from spectra_sherpa.app.lib.axes import SampleAxis, SpectralAxis
@@ -90,7 +89,7 @@ def sherpa_pls_workflow(components: int, scale: bool):
     )
 
 
-def evaluate(prepared, actual, specimens, wells, expected):
+def evaluate(prepared, actual, specimens, wells, expected, *, solver_control=None):
     from spectra_sherpa.sdk.runtime import execute_workflow
 
     table = prepared.sample_axis.sample_table
@@ -102,7 +101,7 @@ def evaluate(prepared, actual, specimens, wells, expected):
     provenance = prepared.get_extra("reference.publisher_fold_source")
     table = {**table, "specimen_id": specimens}
     sherpa_predictions = np.full(actual.shape, np.nan)
-    author_solver_predictions = np.full(actual.shape, np.nan)
+    author_solver_predictions = np.full(actual.shape, np.nan) if solver_control is not None else None
     components, scale = expected["pls_components"], expected["pls_scale"]
     workflow = sherpa_pls_workflow(components, scale)
     spec_axis = SpectralAxis(values=axis, units="cm⁻¹")
@@ -139,11 +138,10 @@ def evaluate(prepared, actual, specimens, wells, expected):
             deployment_inputs={"calibration": calibration, "validation": validation},
         )
         sherpa_predictions[validate] = execution.output("apply")
-        author_solver_predictions[validate] = (
-            PLSRegression(n_components=components, scale=scale)
-            .fit(spectral_input[train], actual[train])
-            .predict(spectral_input[validate])
-        )
+        if solver_control is not None:
+            author_solver_predictions[validate] = solver_control(
+                spectral_input[train], actual[train], spectral_input[validate], components, scale
+            )
         identity = execution.output("apply", "prediction_identity")
         if identity["sample_ids"] != [ids[i] for i in validate]:
             raise ValueError("Sherpa prediction custody differs from the held-out sample IDs")
@@ -157,12 +155,14 @@ def evaluate(prepared, actual, specimens, wells, expected):
                 "validation_predictions": sherpa_predictions[validate].tolist(),
             }
         )
-    if not np.isfinite(sherpa_predictions).all() or not np.isfinite(author_solver_predictions).all():
+    if not np.isfinite(sherpa_predictions).all() or (
+        author_solver_predictions is not None and not np.isfinite(author_solver_predictions).all()
+    ):
         raise ValueError("A publisher observation is missing a finite out-of-fold prediction")
 
     tolerance = Decimal(expected["absolute_tolerance"])
     sherpa_r2 = r2_score(actual, sherpa_predictions, multioutput="raw_values")
-    control_r2 = r2_score(actual, author_solver_predictions, multioutput="raw_values")
+    control_r2 = r2_score(actual, author_solver_predictions, multioutput="raw_values") if solver_control else None
     metrics = []
     for i, name in enumerate(targets):
         published = expected["r_squared"][name]
@@ -172,9 +172,10 @@ def evaluate(prepared, actual, specimens, wells, expected):
                 "target": name,
                 "published_r2": published,
                 "sherpa_r2": float(sherpa_r2[i]),
-                "author_solver_control_r2": float(control_r2[i]),
+                **({"author_solver_control_r2": float(control_r2[i])} if control_r2 is not None else {}),
                 "delta": float(delta),
                 "within_tolerance": abs(delta) <= tolerance,
+                "within_publication_tolerance": abs(delta) <= Decimal("0.03"),
             }
         )
     return {
@@ -198,7 +199,9 @@ def evaluate(prepared, actual, specimens, wells, expected):
             "scikit_learn": sklearn.__version__,
         },
         "provenance": provenance,
-        "status": "Fold replay only",
+        "status": "Reproduced" if all(m["within_publication_tolerance"] for m in metrics) else "Not reproduced",
+        "publication_r2_tolerance": 0.03,
+        "population_scope": "54 acquisition wells; independence of cultivations is unestablished.",
         "specimens": len(wells),
     }, {
         "workflow": workflow.as_dict(),

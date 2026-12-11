@@ -99,7 +99,7 @@ The visible `max_selector_fits` budget limits selector calls; its current defaul
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/selection-validation.md", "node_types": ["data.merge_features", "data.metadata_features", "diagnostics.calibration_cv", "diagnostics.classification_evaluator", "diagnostics.cross_validation", "diagnostics.labeled_regression_evaluator", "diagnostics.outliers", "diagnostics.regression_evaluator", "selection.audit", "selection.band_area", "selection.cars", "selection.compare", "selection.dimension_project", "selection.ipls", "selection.mcuve", "selection.nested_cv", "selection.select_columns", "selection.spa", "selection.stability", "selection.variable_select", "selection.weighted_band_summary"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/selection-validation.md", "node_types": ["data.merge_features", "data.metadata_features", "diagnostics.calibration_cv", "diagnostics.classification_evaluator", "diagnostics.cross_validation", "diagnostics.labeled_regression_evaluator", "diagnostics.outliers", "diagnostics.regression_evaluator", "selection.anton_publisher_replay", "selection.audit", "selection.band_area", "selection.cars", "selection.compare", "selection.dimension_project", "selection.ipls", "selection.mcuve", "selection.nested_cv", "selection.select_columns", "selection.spa", "selection.stability", "selection.variable_select", "selection.weighted_band_summary"]} -->
 
 ## Registry reference
 
@@ -118,6 +118,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Held-out Regression with Source Labels | <code>diagnostics.labeled_regression_evaluator</code> |
 | Detect Outliers | <code>diagnostics.outliers</code> |
 | Reference Regression Evaluator (v2) | <code>diagnostics.regression_evaluator</code> |
+| Anton 532 publisher-fold PLS | <code>selection.anton_publisher_replay</code> |
 | Audit Feature Selection | <code>selection.audit</code> |
 | Band Area | <code>selection.band_area</code> |
 | CARS | <code>selection.cars</code> |
@@ -275,6 +276,20 @@ No parameters.
 | Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | <code>target_names</code> | <code>string_list</code> | <code>false</code> | <code>[]</code> | — | — | <code>{&quot;category&quot;: &quot;internal&quot;}</code> | Exact response labels inherited from the selected dataset target. |
+
+### Anton 532 publisher-fold PLS (`selection.anton_publisher_replay`)
+
+#### Ports
+
+No input ports (source node).
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| output | <code>default</code> | <code>spectrasherpa://types/ValidationResult/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+No parameters.
 
 ### Audit Feature Selection (`selection.audit`)
 
@@ -549,7 +564,7 @@ No parameters.
 | <code>scale</code> | <code>select</code> | <code>true</code> | <code>&quot;fraction&quot;</code> | <code>[{&quot;label&quot;: &quot;Fraction (0-1)&quot;, &quot;value&quot;: &quot;fraction&quot;}, {&quot;label&quot;: &quot;Percent&quot;, &quot;value&quot;: &quot;percent&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Scale of the input values; absorptivity is scale − R − T. |
 
 <!-- END GENERATED NODE REFERENCE -->
-## Anton 532 publisher-fold PLS
+## Anton 532 publisher-fold PLS (`selection.anton_publisher_replay`)
 
 The template evaluates the bundled Lange et al. 532 nm Raman reference cohort. Each spectrum receives one out-of-fold prediction. All scans of a well stay together. The reference for multiplicative scatter correction is fitted independently on each training partition. The subsequent first derivative and scaled eight-component PLS fit use the published settings.
 

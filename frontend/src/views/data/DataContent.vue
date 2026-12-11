@@ -4699,6 +4699,15 @@ async function onImportSelectedDatasets(): Promise<boolean> {
     if (!request.isCurrent()) return false;
     activeTab.value = TAB_MY_DATASET;
     persistActiveDataTab();
+    // Adding a reference opens that dataset alone. The plot controls still allow an intentional comparison.
+    plotFileSelections.value = {};
+    const choice = datasets.length === 1 && !datasets[0].overrides
+      ? allReferenceDatasets.value.find(item => item.source === datasets[0].source && item.name === datasets[0].name)
+      : undefined;
+    if (!result.reused_existing) {
+      const targets = choice?.target_fields ?? choice?.analysis_profile?.target_fields ?? [];
+      requestedAnalysisSelection.value = { target: targets.length === 1 ? targets[0] : "", group: "" };
+    }
     const initialFileId = result.initial_file_ids?.[0] ?? null;
     const initialFile = result.files.find((file) => file.id === initialFileId);
     if (initialFile) {
@@ -4806,7 +4815,8 @@ async function onRegisteredReferenceSelection(event: Event): Promise<void> {
     if (!request.isCurrent()) return;
     if (initialFileIds.length) {
       const initialIds = new Set(initialFileIds);
-      const initialViews = result.files
+      plotFileSelections.value = {};
+    const initialViews = result.files
         .filter((entry) => initialIds.has(entry.id))
         .map(({ id, file_path, stage }) => ({ id, file_path, stage }));
       setExperimentPlotSelection(admittedExperimentId, initialViews);

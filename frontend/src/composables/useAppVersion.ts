@@ -15,7 +15,7 @@ const frontendVersion = __SHERPA_FRONTEND_VERSION__;
 
 const backendVersion = ref<string | null>(null);
 const buildCommit = ref<string | null>(null);
-const deploymentSuffix = computed(() => buildCommit.value?.slice(-6) ?? null);
+const shortBuildCommit = computed(() => buildCommit.value?.slice(0, 9) ?? null);
 const loadError = ref<string | null>(null);
 let inflight: Promise<void> | null = null;
 
@@ -70,7 +70,7 @@ export function useAppVersion() {
     frontendVersion,
     backendVersion: readonly(backendVersion),
     buildCommit: readonly(buildCommit),
-    deploymentSuffix,
+    shortBuildCommit,
     loadError: readonly(loadError),
     versionDrift,
     reload: () => loadBackendVersion(),

@@ -44,3 +44,5 @@ the prediction digests against Sherpa's emitted run outputs.
 python scripts/reproduction/anton_532/replay.py /path/to/anton_532.csv /path/to/v_well \
   --local-receipt /path/to/anton-532-receipt.json
 ```
+
+The retired single-response starter returned Q² 0.839 on 215 scans and four folds. The publication starter uses all 270 scans and the three publisher responses. The catalog applies the published absolute R² tolerance of 0.03. The stricter 0.005 check remains recorded for comparison with printed precision.

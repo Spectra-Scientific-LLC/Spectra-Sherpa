@@ -18,7 +18,7 @@ describe("deployment identity in the footer", () => {
     await flushPromises();
     expect(wrapper.find(".app-footer-brand").text()).toBe("SpectraSherpa");
     expect(wrapper.find(".app-footer-version").text()).toBe(
-      `FE ${__SHERPA_FRONTEND_VERSION__} - BE 0.6.0 (267376)`,
+      `FE ${__SHERPA_FRONTEND_VERSION__} - BE 0.6.0 (aaaaaaaaa)`,
     );
     expect(wrapper.find(".app-footer-version").attributes("title")).toContain(commit);
     wrapper.unmount();
