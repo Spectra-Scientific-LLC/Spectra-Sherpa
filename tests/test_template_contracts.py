@@ -349,7 +349,7 @@ class TestDAGStructure:
     def test_all_non_source_nodes_have_incoming_edge(self, all_templates: list[dict]) -> None:
         """Every non-source, non-deploy-input node should have at least one incoming edge."""
         errors = []
-        exempt_types = {"data.file_load", "deploy.input"}
+        exempt_types = {"data.file_load", "deploy.input", "selection.anton_publisher_replay"}
         for t in all_templates:
             slug = t["slug"]
             nodes = t["template_data"]["nodes"]

@@ -17,3 +17,16 @@ template_data:
     position_x: 175
     position_y: 50
   edges: []
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: evaluation
+      description: Fixed bundled Anton 532 spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: evaluation
+      target_type: continuous
+      description: Three publisher responses pinned by acquisition identity
+  certified_datasets:
+  - source: builtin
+    name: prepared-bioprocess-analytes-anton-532
