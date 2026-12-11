@@ -277,9 +277,17 @@ def test_template_bindings_distinguish_intent_from_current_execution() -> None:
             "tests/test_phase1c_consumer_projects.py::" "test_vip_assisted_pls_project_applies_one_training_owned_mask"
         ),
     }
+    # Every publication starter is proven by running it on its bundled study dataset.
+    executed_projects.update(
+        {
+            slug: f"tests/test_publication_templates.py::test_publication_template_runs_on_its_bundled_dataset[{slug}]"
+            for slug in template_nodes
+            if slug.startswith("pub-")
+        }
+    )
 
-    assert len(template_nodes) == 36
-    assert list(template_statuses.values()).count("ready") == 32
+    assert len(template_nodes) == 65
+    assert list(template_statuses.values()).count("ready") == 61
     assert list(template_statuses.values()).count("pending_data") == 0
     assert list(template_statuses.values()).count("pending_qualification") == 4
     assert list(template_statuses.values()).count("wip") == 0

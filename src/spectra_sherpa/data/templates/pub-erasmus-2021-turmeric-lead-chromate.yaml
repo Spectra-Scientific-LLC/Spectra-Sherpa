@@ -1,0 +1,83 @@
+schema_version: 1
+name: Erasmus 2021 · Lead chromate in turmeric (FT-Raman PLSR)
+slug: pub-erasmus-2021-turmeric-lead-chromate
+description: 'Re-run the whole-range PLSR: 1750–200 cm⁻¹, linear baseline, normalization, mean-centring, 2 factors,
+  leave-one-out validation.'
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Turmeric FT-Raman spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-turmeric-lead-chromate
+      selected_target: Lead chromate
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: cv_1
+    node_type: diagnostics.calibration_cv
+    label: Cross-Validated Calibration Curve
+    parameters:
+      preprocessing:
+      - node_type: preprocess.clip_range
+        parameters:
+          minimum: 200.0
+          maximum: 1750.0
+          exclude_range: false
+      - node_type: baseline.rubberband
+        parameters: {}
+      - node_type: preprocess.normalize
+        parameters:
+          method: snv
+      cv_method: leave_one_out
+      max_components: 4
+      selection_rule: fixed
+      n_components: 2
+    position_x: 175
+    position_y: 250
+  edges:
+  - from_node_id: data_1
+    to_node_id: cv_1
+    from_output: default
+    to_input: default
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled turmeric ft-raman spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Lead chromate values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-turmeric-lead-chromate
+  publication:
+    dataset_id: prepared-turmeric-lead-chromate
+    status: reproduced
+    citation: Erasmus et al. (2021) Food Control 121:107714
+    doi: 10.1016/j.foodcont.2020.107714
+    protocol: 70 samples (0–10 % w/w); 1750–200 cm⁻¹; linear baseline; SNV normalization (the paper does not name
+      the type); mean-centred PLS, 2 factors.
+    result: Leave-one-out R² and RMSE agree with the published model within 2 %.
+    comparisons:
+    - metric: R²
+      paper: '0.913'
+      sherpa: '0.911'
+    - metric: RMSE (% w/w)
+      paper: '0.993'
+      sherpa: '1.008'
