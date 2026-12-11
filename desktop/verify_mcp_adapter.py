@@ -16,7 +16,7 @@ from pathlib import Path
 from uuid import uuid4
 
 
-async def verify(executable: Path) -> dict:
+async def verify(executable: Path, prefix: tuple[str, ...] = ()) -> dict:
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -42,7 +42,7 @@ async def verify(executable: Path) -> dict:
                 return
             body = json.loads(self.rfile.read(size))
             calls.append(body["operation"])
-            payload = json.dumps({"items": [], "packaging_fixture": True}).encode()
+            payload = json.dumps({"items": [], "next_offset": None}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
@@ -55,6 +55,7 @@ async def verify(executable: Path) -> dict:
     params = StdioServerParameters(
         command=str(executable.resolve()),
         args=[
+            *prefix,
             "mcp",
             "--workbench-url",
             f"http://127.0.0.1:{server.server_port}",
@@ -72,8 +73,8 @@ async def verify(executable: Path) -> dict:
                 listed = await session.list_tools()
                 assert any(tool.name == "list_node_types" for tool in listed.tools)
                 result = await session.call_tool("list_node_types", {"limit": 1})
-                assert not result.isError
-                assert result.structuredContent["packaging_fixture"] is True
+                assert not result.is_error
+                assert result.structured_content == {"items": [], "next_offset": None}
                 assert calls.count("list_node_types") >= 2
                 return {
                     "scope": "frozen_adapter_synthetic_transport",
