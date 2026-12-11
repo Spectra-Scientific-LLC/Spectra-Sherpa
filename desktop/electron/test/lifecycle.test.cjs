@@ -146,3 +146,40 @@ test('cancel prompt is not completion: restart waits for the busy guard to settl
   await controller.request('restart');
   assert.deepEqual(calls, ['stop', 'close', 'restart']);
 });
+
+
+test('early loadURL resolution cannot stop backend before the cancellation decision', async () => {
+  const { EventEmitter } = require('node:events');
+  const { prepareWindowClose } = require('../lifecycle.cjs');
+  const contents = new EventEmitter();
+  contents.getURL = () => 'http://127.0.0.1:1234';
+  let cancelled = false;
+  contents.on('will-prevent-unload', () => { cancelled = true; });
+  const { controller, actions, calls } = fixture({}, 0);
+  actions.prepareClose = () => prepareWindowClose({ webContents: contents, loadURL: async () => {} },
+    'data:text/html,closing', () => cancelled);
+  const pending = controller.request('restart');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, []);
+  contents.emit('will-prevent-unload');
+  await pending;
+  assert.deepEqual(calls, []);
+  assert.equal(contents.listenerCount('did-finish-load'), 0);
+});
+
+test('close preparation requires the destination load and fails closed on timeout', async () => {
+  const { EventEmitter } = require('node:events');
+  const { prepareWindowClose } = require('../lifecycle.cjs');
+  const contents = new EventEmitter();
+  let url = 'http://127.0.0.1:1234';
+  contents.getURL = () => url;
+  const window = { webContents: contents, loadURL: async () => {} };
+  const pending = prepareWindowClose(window, 'data:text/html,closing', () => false);
+  contents.emit('did-finish-load');
+  url = 'data:text/html,closing';
+  contents.emit('will-prevent-unload'); // Accepted discard still waits for load.
+  contents.emit('did-finish-load');
+  assert.equal(await pending, true);
+  await assert.rejects(prepareWindowClose(window, url, () => false, 10), /timed out/);
+  assert.equal(contents.listenerCount('did-finish-load'), 0);
+});
