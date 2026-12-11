@@ -858,8 +858,7 @@ SYSTEM_PROJECTS: dict[str, dict[str, Any]] = {
             "packages/spectra-sherpa/tests/test_plsda_response_permutation.py",
         ],
         "evidence_test_id": (
-            "tests/test_plsda_response_permutation.py::"
-            "test_workflow_node_and_python_export_share_one_result"
+            "tests/test_plsda_response_permutation.py::" "test_workflow_node_and_python_export_share_one_result"
         ),
         "evidence_test_path": "packages/spectra-sherpa/tests/test_plsda_response_permutation.py",
         "status": "existing_execution",
