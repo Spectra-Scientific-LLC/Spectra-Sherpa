@@ -53,7 +53,7 @@ export async function instantiate(
     return { data: await response.json() };
   });
   const template = catalog.templates.find(item => item.slug === slug);
-  expect(template, `Required template ${slug}`).toBeTruthy();
+  if (!template) throw new Error(`Required template ${slug} is missing from the catalog`);
   const preview = await request.post("/api/v1/workflow-templates/binding-compatibility-preview", {
     data: {
       project_id: dataset.project.id,
