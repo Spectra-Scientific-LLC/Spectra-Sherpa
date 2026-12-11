@@ -34,6 +34,7 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
         "preprocess.derivative",
         "baseline.penalized_ls",
         "selection.variable_select",
+        "selection.anton_publisher_replay",
         "preprocess.clip_range",
         "baseline.rubberband",
         "analysis.peak_finding",
@@ -67,7 +68,9 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
 
 # Node admission alone does not qualify every composition in the starter library.
 # Each listed starter has an end-to-end managed journey with retained evidence.
-QUALIFIED_SCIENTIFIC_TEMPLATES = frozenset({"msc_reference_correction", "pca", "pls_calibration", "peaks"})
+QUALIFIED_SCIENTIFIC_TEMPLATES = frozenset(
+    {"msc_reference_correction", "pca", "pls_calibration", "peaks", "anton-532-publisher-fold-pls"}
+)
 
 ScienceOperation = Literal["read", "write", "execute"]
 _provider: Callable[..., Awaitable[None]] | None = None

@@ -336,7 +336,7 @@ describe("Quick Plot visualization observation identity", () => {
       const totals: number[] = [];
       for (let first = 0; first < 101 + excludedCount; first += 100) {
         const paginator = wrapper.findComponent(Paginator);
-        totals.push(Number(paginator.attributes("total-records")));
+        totals.push(paginator.props("totalRecords"));
         paginator.vm.$emit("page", { first });
         await settle();
         const controls = wrapper.findAllComponents(ObservationExclusionButton);
