@@ -1958,8 +1958,53 @@ _BOARD_STATELESS_APPLICATION_PREDECESSORS = (
 )
 
 
+@lru_cache(maxsize=1)
+def _v078_stratified_quantile_bindings() -> dict:
+    """Exact pre-quantile-stratification readers for the split planner and its two consumers.
+
+    Adding the ``stratified_quantile`` split method changed only the shared split
+    planner implementation (and, for the split node, one new select option). Every
+    other scientific declaration is identical, so saved graphs keep their exact
+    previous identity for inspection and application.
+    """
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v078_stratified_quantile.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "540d147ba80d83b532d4e428eedf374adcdfc51039cba9df886fe3ad37a8b35e":
+        raise ValueError("trusted v0.7.8 stratified-quantile reader bindings mismatch")
+    return json.loads(raw)
+
+
+def _stratified_quantile_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    record = _v078_stratified_quantile_bindings().get(current.payload["operation_id"])
+    if record is None or record["consumer_digest"] != current.digest:
+        return current
+    previous = NodeExecutionContract.from_dict(record["previous"]["payload"])
+    ignored = {"implementation_components", "implementation_digest"}
+    if current.payload["operation_id"] == "data.train_test_split":
+        # One new select option; older graphs keep their original parameter schema.
+        ignored.add("parameter_schema_digest")
+    if previous.digest != record["previous"]["digest"] or {
+        key: value for key, value in previous.payload.items() if key not in ignored
+    } != {key: value for key, value in current.payload.items() if key not in ignored}:
+        raise ValueError("v0.7.8 stratified-quantile inspection declarations differ")
+    return previous
+
+
+def stratified_quantile_previous_consumer(operation: str, consumer: str) -> str | None:
+    """The exact consumer identity this contract succeeded, if it is a v0.7.8 split successor."""
+    record = _v078_stratified_quantile_bindings().get(operation)
+    if record is None or record["consumer_digest"] != consumer:
+        return None
+    return str(record["previous"]["digest"])
+
+
 def stateless_application_predecessor_is_compatible(operation: str, predecessor: object, consumer: str) -> bool:
     """Read an exact saved stateless transform for application only."""
+    succeeded = stratified_quantile_previous_consumer(operation, consumer)
+    if succeeded is not None:
+        # The successor reads everything its exact predecessor read, plus that predecessor itself.
+        return predecessor == succeeded or stateless_application_predecessor_is_compatible(
+            operation, predecessor, succeeded
+        )
     binding = (operation, predecessor, consumer)
     holdout_reader = _SOURCE_HOLDOUT_CONSUMERS.get(operation)
     native_response = {tuple(entry) for entry in _v076_native_response_bindings()["stateless_application"]}
@@ -2081,6 +2126,8 @@ _SOURCE_HOLDOUT_CONSUMERS = {
 
 
 def _source_holdout_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    # The v0.7.8 split-planner successor reads exactly as its source-holdout predecessor.
+    current = _stratified_quantile_inspection_reader(current)
     operation = current.payload["operation_id"]
     pair = _SOURCE_HOLDOUT_CONSUMERS.get(operation)
     if pair is None or pair[0] != current.digest:
