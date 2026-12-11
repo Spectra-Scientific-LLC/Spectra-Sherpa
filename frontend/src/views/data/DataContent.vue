@@ -2793,7 +2793,7 @@ function referenceDatasetSummary(ds: { technique?: string | null; is_spectra?: b
   const targets = ds.target_fields?.length ?? 0;
   return [
     ds.technique || null,
-    count ? `${count} files` : null,
+    count ? `${count} ${count === 1 ? "file" : "files"}` : null,
     targets ? `${targets} ${ds.target_type === "categorical" ? "label" : ds.target_type === "continuous" ? "continuous target" : "target"}${targets === 1 ? "" : "s"}` : null,
   ].filter(Boolean).join(" · ");
 }

@@ -4,7 +4,7 @@
   "examples": [
     {
       "id": "prepared-dryad-avocado-oo-benchtop-snv-nir-manual",
-      "label": "Avocado oo benchtop snv",
+      "label": "Avocado benchtop NIR · SNV-preprocessed spectra",
       "technique": "NIR",
       "provider": "Peishih Liang",
       "attribution": "Peishih Liang. https://doi.org/10.5061/dryad.98sf7m0rj",
@@ -33,7 +33,7 @@
       "provider": "Andrew Miles",
       "attribution": "Andrew Miles; Eliana Torres-Bedoya; Enrico Bonello; Anna Conrad. https://doi.org/10.5061/dryad.m37pvmdgv",
       "provider_page": "https://doi.org/10.5061/dryad.m37pvmdgv",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "The bundle contains 449 leaf spectra. It omits the tree and symptom identifiers needed to recreate the paper’s tree-level averages.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -210,12 +210,12 @@
     },
     {
       "id": "prepared-dryad-grassland-hyspex-species-manual",
-      "label": "Grassland hyspex species",
+      "label": "Öland grassland reflectance · HySpex",
       "technique": "VIS–SWIR reflectance",
       "provider": "Thomas Astor",
       "attribution": "Thomas Astor; Jonas Dalmayne; Oskar Löfgren; Honor C. Prentice; Karin Hall. https://doi.org/10.5061/dryad.cfxpnvx9w",
       "provider_page": "https://doi.org/10.5061/dryad.cfxpnvx9w",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "Reflectance from 104 Öland grassland plots at 317 wavelengths for comparison with the published PCA variance shares.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -256,7 +256,7 @@
     },
     {
       "id": "prepared-dryad-herbarium-resurvey-nirs-manual",
-      "label": "dryad_herbarium_resurvey_nirs_manual-view1",
+      "label": "Herbarium resurvey · near-infrared spectra",
       "technique": "NIR",
       "provider": "Paul Kühn",
       "attribution": "Paul Kühn; Raymond Umazekabiri; Christine Römermann; Helge Bruelheide; Karsten Wesche. https://doi.org/10.5061/dryad.z34tmpgpw",
@@ -282,7 +282,7 @@
     },
     {
       "id": "prepared-dryad-rice-leaf-reflectance-manual",
-      "label": "dryad_rice_leaf_reflectance_manual-view1",
+      "label": "Rice leaf reflectance",
       "technique": "NIR",
       "provider": "Hao Zhang",
       "attribution": "Hao Zhang; Zheng Duan; Yiyun Li; Guangyu Zhao; Shiming Zhu; Wei Fu; Ting Peng; Quanzhi Zhao; Sune Svanberg; Jiandong Hu. https://doi.org/10.5061/dryad.p8pq7fq",
@@ -446,7 +446,7 @@
     },
     {
       "id": "prepared-ecosis-ngee-tropics-gliht-puerto-rico-campaign-leaf-spectral-r-reflectance-nirs",
-      "label": "Ngee tropics gliht puerto rico campaign leaf spectral r",
+      "label": "Puerto Rico leaf reflectance · NGEE Tropics G-LiHT campaign",
       "technique": "NIR",
       "provider": "Shawn Serbin; Ran Meng; Jin Wu; Kim Ely",
       "attribution": "Shawn Serbin; Ran Meng; Jin Wu; Kim Ely. https://doi.org/10.15486/NGT/1495204",
@@ -1422,7 +1422,7 @@
     },
     {
       "id": "prepared-cspp-serum-metabolites",
-      "label": "Cspp serum metabolites",
+      "label": "CSPP serum metabolites",
       "technique": "Raman",
       "provider": "Esposito, Alessandro",
       "attribution": "Esposito, Alessandro; Bonifacio, Alois; Sergo, Valter; Fornasaro, Stefano. https://doi.org/10.5281/zenodo.5644790",
@@ -1545,7 +1545,7 @@
     },
     {
       "id": "prepared-ht-raman-bio-catalysis-axp",
-      "label": "Ht raman bio catalysis axp",
+      "label": "Biocatalysis · high-throughput Raman (AXP)",
       "technique": "Raman",
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Seidel, Simon; Altmann, Madeline; Stors, Daniel; Kemmer, Annina; Cai, Linda; Born, Stefan; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/HTRamanBioCatalysisAXP/tree/e6fb0fbc19d71f70d19f19ee9664c1436749e2c6",
@@ -1600,7 +1600,7 @@
       "provider": "Aidan P. Holman",
       "attribution": "Aidan P. Holman; Audélia Mechti; Andie C. Miller; Maeva A. Techer; Nicolas K. Goff; Hojun Song; Spencer T. Behmer; Dmitry Kurouski; Gregory A. Sword. https://doi.org/10.5281/zenodo.19653302",
       "provider_page": "https://doi.org/10.5281/zenodo.19653302",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "Includes 3 of the 25 technical spectra per sample.",
       "target_type": "categorical",
       "target_fields": [
         "Rearing environment"
@@ -1769,7 +1769,7 @@
       "provider": "Aaron R. Flanagan",
       "attribution": "Aaron R. Flanagan; Frank G. Glavin. https://doi.org/10.6084/m9.figshare.27931131.v1",
       "provider_page": "https://doi.org/10.6084/m9.figshare.27931131.v1",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "31 of 32 published products. The omitted compound is N,N-dimethylformamide.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -1786,7 +1786,7 @@
     },
     {
       "id": "prepared-raman-mpi",
-      "label": "Raman mpi",
+      "label": "Raman MPI reference spectra",
       "technique": "Raman",
       "provider": "Smith, Rodney",
       "attribution": "Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. https://doi.org/10.5683/SP3/8UQQQN",
@@ -2014,8 +2014,8 @@
           "sha256": "888af9747c5c2977c636e7f9a58b1706e68b182b7630d06f3960161546571f29"
         }
       ],
-      "paper_status": "Preprint or thesis",
-      "paper_url": "https://research.tudelft.nl/en/publications/rapid-calibration-of-raman-spectroscopy-models-for-bioreactor-mon/",
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1007/s00216-025-05768-5",
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
       "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"

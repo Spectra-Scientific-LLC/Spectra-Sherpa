@@ -243,6 +243,13 @@ def source_population_outputs(
             for i, ref in enumerate(refs)
         ],
     }
+    # Count only provider-labelled rows excluded at source, before workflow exclusions.
+    partitions = (axis.sample_table or {}).get("source_partition")
+    if partitions is not None and len(partitions) == len(base):
+        state["provider_exclusions"] = {
+            label: sum(1 for name, included in zip(partitions, base) if name == label and not included)
+            for label in ("val", "quarantine")
+        }
     state["data"] = state["rows"]  # canonical structured-record table projection
     state["metadata"] = {
         "column_names": [

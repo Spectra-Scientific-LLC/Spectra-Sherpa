@@ -6,7 +6,7 @@
       <template v-if="source.available">
         <span title="Observations in the source">n = {{ source.sourceCount }}</span>
         <span title="Used in the retained source result. Downstream use may differ.">used {{ source.usedCount }}</span>
-        <span title="Excluded from the retained source result, not the current workflow.">excluded {{ source.excludedCount }}</span>
+        <span title="Excluded from the retained source result, not the current workflow.">excluded {{ source.excludedCount }}<template v-if="source.partitionSummary"> ({{ source.partitionSummary }})</template></span>
       </template>
       <span v-else title="Sample map unavailable">
         <template v-if="hasRecordedCounts">Sample counts not recorded for {{ labels?.[source.nodeId] || source.nodeId }}.</template>

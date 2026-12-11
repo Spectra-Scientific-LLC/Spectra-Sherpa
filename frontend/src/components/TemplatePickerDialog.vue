@@ -98,7 +98,7 @@
                 <i class="pi pi-database" aria-hidden="true" />
                 {{ exampleDataSummary(tpl) }}
               </p>
-              <p v-if="currentSelectionDecisionMessage(tpl)" class="tp-row-requirement">
+              <p v-if="!usesFixedExample(tpl) && currentSelectionDecisionMessage(tpl)" class="tp-row-requirement">
                 <i class="pi pi-info-circle" aria-hidden="true" />
                 Current selection: {{ currentSelectionDecisionMessage(tpl) }}
               </p>
@@ -328,7 +328,7 @@ const groupedTemplates = computed(() => {
   const groups = new Map<string, TemplateOut[]>();
   const unavailable: TemplateOut[] = [];
   for (const tpl of templates.value) {
-    if (!matchesProvenance(tpl)) continue;
+    if (!matchesProvenance(tpl) || (hasCurrentData.value && tpl.template_data?.study_source_required === true)) continue;
     if (compactUnavailable(tpl)) {
       unavailable.push(tpl);
       continue;

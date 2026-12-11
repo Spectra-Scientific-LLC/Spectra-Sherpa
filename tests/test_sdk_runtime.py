@@ -319,3 +319,20 @@ def test_sdk_scientific_conveniences_have_no_direct_node_or_estimator_authority(
     validate_source = (sdk_dir / "validate.py").read_text(encoding="utf-8")
     for retired_authority in ("GridSearchCV", "sklearn.base", "sklearn.pipeline"):
         assert retired_authority not in validate_source
+
+
+def test_sdk_executes_bundled_spectra_with_their_exact_annotations():
+    from spectra_sherpa.app.lib.local_example_pack import example_files
+
+    _, path, _ = example_files("prepared-dryad-walnut-moisture-nir-manual")[0]
+    source = ss.data.read(path)
+    result = ss.runtime.execute_operation(
+        "preprocess.normalize", parameters={"method": "snv"}, inputs={"default": source}
+    )
+    assert result.output().sample_axis.sample_table == source.sample_axis.sample_table
+    changed = source.copy()
+    axis = changed.sample_axis
+    axis.sample_table["analysis_group"][0] = "unverified"
+    changed.sample_axis = axis
+    with pytest.raises(ValueError, match="sample_table is not admitted"):
+        ss.runtime.operation_workflow("preprocess.normalize", inputs={"default": changed})

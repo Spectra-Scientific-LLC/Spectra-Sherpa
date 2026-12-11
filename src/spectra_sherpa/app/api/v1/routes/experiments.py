@@ -1309,6 +1309,38 @@ async def _enforce_reference_import_target(
         )
 
 
+async def _initialize_reference_selection(
+    session: AsyncSession, experiment: Experiment, payload: ReferenceDatasetImportRequest
+) -> None:
+    """Seed the normal dataset selection once, using the server's bundled catalog."""
+    if len(payload.datasets) != 1:
+        return
+    reference = payload.datasets[0]
+    if reference.source != "builtin" or not reference.name.startswith("prepared-") or reference.overrides:
+        return
+    from spectra_sherpa.app.lib.local_example_pack import prepared_examples
+
+    example = next((item for item in prepared_examples() if item.id == reference.name), None)
+    if example is None or len(example.target_fields) != 1 or example.target_type is None:
+        return
+    metadata = read_metadata(resolve_data_path(experiment.metadata_path))
+    if "analysis_selection" in metadata:
+        return
+    selection = ExperimentAnalysisSelection(
+        schema_version=_ANALYSIS_SELECTION_SCHEMA,
+        selected_target=example.target_fields[0],
+        target_type=example.target_type,
+        updated_at=datetime.now(timezone.utc),
+    )
+    await update_experiment(
+        session,
+        experiment=experiment,
+        name=None,
+        description=None,
+        metadata={**metadata, "analysis_selection": selection.model_dump(mode="json")},
+    )
+
+
 @router.post(
     "/{experiment_id}/import-reference",
     response_model=ReferenceDatasetImportResponse,
@@ -1459,6 +1491,8 @@ async def import_reference_datasets_endpoint(
             existing_files = list((await session.scalars(existing_query.order_by(ExperimentFile.id))).all())
             if not existing_files:
                 raise RuntimeError("reused reference grant has no retained source files")
+            retained = await _require_experiment(session, authoritative_experiment_id, current_user.id)
+            await _initialize_reference_selection(session, retained, payload)
             return ReferenceDatasetImportResponse(
                 imported=0,
                 files=[file_out(existing) for existing in existing_files],
@@ -1497,6 +1531,8 @@ async def import_reference_datasets_endpoint(
 
     # Post-commit: refresh is best-effort — files and DB rows are already safe.
     # A refresh failure here must NOT trigger file cleanup.
+    if not existing_paths:
+        await _initialize_reference_selection(session, experiment, payload)
     for f in all_files:
         await session.refresh(f)
 

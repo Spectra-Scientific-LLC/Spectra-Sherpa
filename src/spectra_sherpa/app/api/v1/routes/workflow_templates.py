@@ -828,6 +828,30 @@ def _supports_example_mode(template_data: dict) -> bool:
     return False
 
 
+async def _admit_prepared_example_binding(
+    session: AsyncSession, binding: "DataBindingSpec", *, user_id: int, project_id: int, source: str, name: str
+) -> "DataBindingSpec":
+    if app_config.site_profile != "demo" or source != "builtin" or not name.startswith("prepared-"):
+        return binding
+    from spectra_sherpa.app.contracts.demo_policy import issue_trial_reference_grant
+
+    # Example launches admit exactly one portable member. Use the same catalog
+    # identity and byte-checking issuer as Add to My Dataset.
+    grant = await issue_trial_reference_grant(
+        session=session,
+        user_id=user_id,
+        project_id=project_id,
+        experiment_id=binding.experiment_id,
+        reference_source=source,
+        reference_name=f"{name}.1",
+        stage=binding.stage,
+        file_id=binding.file_id,
+    )
+    if grant is None or grant.file_id is None:
+        raise HTTPException(503, "The bundled example could not be admitted for execution.")
+    return binding.model_copy(update={"experiment_id": grant.experiment_id, "file_id": grant.file_id})
+
+
 def _example_experiment_name(template: WorkflowTemplate, source_node: dict, multiple_sources: bool) -> str:
     if multiple_sources:
         label = source_node.get("label") or source_node.get("node_id") or "Source"
@@ -930,7 +954,9 @@ async def _materialize_example_bindings(
                 dataset_name=dataset_name,
             )
             if existing_binding is not None:
-                exact_binding = existing_binding
+                exact_binding = await _admit_prepared_example_binding(
+                    session, existing_binding, user_id=user_id, project_id=project_id, source=source, name=dataset_name
+                )
                 if selected_target is not None or target_type is not None:
                     if not isinstance(selected_target, str) or target_type not in {"continuous", "categorical"}:
                         raise HTTPException(
@@ -1002,6 +1028,14 @@ async def _materialize_example_bindings(
                 stage=files[0].stage,
                 file_id=files[0].id,
             )
+            exact_binding = await _admit_prepared_example_binding(
+                session, exact_binding, user_id=user_id, project_id=project_id, source=source, name=dataset_name
+            )
+            if exact_binding.experiment_id != experiment.id:
+                # The issuer re-admitted a previously imported copy in this project.
+                await session.delete(experiment)
+                await session.flush()
+                delete_experiment_files(experiment.id)
             if selected_target is not None or target_type is not None:
                 if not isinstance(selected_target, str) or target_type not in {"continuous", "categorical"}:
                     raise HTTPException(
@@ -2493,7 +2527,9 @@ async def get_reference_compatibility_matrix(
         }
         for template in templates
     ]
-    catalog = model_neutral_dataset_catalog(site_profile=app_config.site_profile)
+    from spectra_sherpa.app.lib.reference_artifacts import prepared_dataset_profiles
+
+    catalog = [*model_neutral_dataset_catalog(site_profile=app_config.site_profile), *prepared_dataset_profiles()]
     from spectra_sherpa.app.services.experiments import builtin_lavender_source_files
 
     if not builtin_lavender_source_files():

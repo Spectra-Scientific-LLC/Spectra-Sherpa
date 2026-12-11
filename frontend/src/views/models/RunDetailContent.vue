@@ -39,6 +39,13 @@
       <div v-if="detail.prediction_context" role="note" aria-label="Prediction scope">
         <p v-for="line in predictionScopeLines(detail.prediction_context)" :key="line">{{ line }}</p>
       </div>
+      <table v-if="publisherFoldResults.length" aria-label="Publisher-fold replay results">
+        <caption>Pooled out-of-fold R²</caption>
+        <thead><tr><th>Target</th><th>Published</th><th>Sherpa</th></tr></thead>
+        <tbody><tr v-for="row in publisherFoldResults" :key="row.target">
+          <th scope="row">{{ row.target }}</th><td>{{ row.published }}</td><td>{{ row.sherpa.toFixed(4) }}</td>
+        </tr></tbody>
+      </table>
       <ModelSummaryCard
 :summary="modelSummary" compact display="context" :titled="!actionsInMenu"
         :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
@@ -622,6 +629,13 @@ const rawOpen = ref<Record<string, boolean>>({});
 const outputMessages = ref<string[]>([]);
 const modelSummary = shallowRef<ModelSummary | null>(null);
 const retainedSummaryRecords = shallowRef<Array<{ source: SummarySource; value: unknown }>>([]);
+const publisherFoldResults = computed(() => {
+  const replay = retainedSummaryRecords.value.find(record => record.source.kind === 'publisher_fold_replay')?.value;
+  if (!replay || typeof replay !== 'object' || !('metrics' in replay) || !Array.isArray(replay.metrics)) return [];
+  return replay.metrics.flatMap(row => typeof row?.target === 'string' && Number.isFinite(row.sherpa_r2)
+    && (typeof row.published_r2 === 'number' || typeof row.published_r2 === 'string')
+    ? [{ target: row.target as string, published: String(row.published_r2), sherpa: row.sherpa_r2 as number }] : []);
+});
 const summaryError = ref('');
 const populationDownloadError = ref('');
 const populationInspection = ref<{ nodeId: string; loading: boolean; value?: unknown; error?: string } | null>(null);
@@ -1205,7 +1219,7 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       if (!request.isCurrent()) return;
     }
     modelSummary.value = summary;
-    retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection"].includes(record.source.kind));
+    retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection", "publisher_fold_replay"].includes(record.source.kind));
     // The model record restores only the count; the curve's RMSEC/RMSECV, Q², CV design and
     // selection rule are still missing, so the limitation stays, stated precisely.
     if (curveMissing) {

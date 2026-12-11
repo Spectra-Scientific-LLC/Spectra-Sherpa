@@ -45,9 +45,11 @@ def test_135_142_exclusion_subset_restore_and_restore_all():
 def test_restore_does_not_override_source_curation():
     data = source()
     axis = data.sample_axis
+    axis.sample_table = {"source_partition": ["val", "quarantine"] + ["train"] * 148}
     axis.include_mask = [False] + [True] * 149
     data.sample_axis = axis
     result = source_population_outputs(data, node_id="load")
+    assert result["exclusions"]["provider_exclusions"] == {"val": 1, "quarantine": 0}
     assert result["default"].n_samples == 149
     assert result["exclusions"]["workflow_excluded_count"] == 0
     assert result["exclusions"]["rows"][0]["source_included"] is False

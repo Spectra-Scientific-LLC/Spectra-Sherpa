@@ -629,9 +629,6 @@ const bounded = computed(() => overlay.value.displayedSpectra < overlay.value.to
 const displayError = computed(() => {
   if (props.plotDatasetsError) return props.plotDatasetsError;
   if (featureTablePreview.value) return null;
-  if (props.plotDatasetCount > 0 && props.plotDatasets.length !== props.plotDatasetCount) {
-    return "Some selected data could not be plotted.";
-  }
   return overlay.value.error;
 });
 const harmonizationAvailable = computed(() =>

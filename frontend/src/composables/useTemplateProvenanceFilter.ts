@@ -1,7 +1,7 @@
 import { computed, ref } from "vue";
 
 /** How a starter relates to the literature: a generic method, or a re-run of a published study. */
-export type TemplateProvenance = "generic" | "reproduced" | "not_reproduced";
+export type TemplateProvenance = "generic" | "reproduced" | "partly_reproduced" | "not_reproduced";
 
 export interface TemplatePublicationComparison {
   metric: string;
@@ -10,7 +10,7 @@ export interface TemplatePublicationComparison {
 }
 
 export interface TemplatePublication {
-  status: "reproduced" | "not_reproduced";
+  status: "reproduced" | "partly_reproduced" | "not_reproduced";
   citation: string;
   doi: string;
   dataset_id: string;
@@ -24,6 +24,12 @@ interface TemplateLike {
   template_data?: unknown;
 }
 
+export const publicationLabels: Record<TemplatePublication["status"], string> = {
+  reproduced: "Agrees with the reported result",
+  partly_reproduced: "Partial agreement",
+  not_reproduced: "Comparison differs",
+};
+
 export const TEMPLATE_PROVENANCE_OPTIONS: ReadonlyArray<{
   value: TemplateProvenance;
   label: string;
@@ -32,13 +38,18 @@ export const TEMPLATE_PROVENANCE_OPTIONS: ReadonlyArray<{
   { value: "generic", label: "Generic", description: "Method starters for your own data" },
   {
     value: "reproduced",
-    label: "Publication · reproduced",
-    description: "Published studies Sherpa reasonably reproduces on their bundled data",
+    label: publicationLabels.reproduced,
+    description: "The named result agrees within the stated tolerance",
+  },
+  {
+    value: "partly_reproduced",
+    label: publicationLabels.partly_reproduced,
+    description: "The comparison supports only part of the published claim",
   },
   {
     value: "not_reproduced",
-    label: "Publication · not reproduced",
-    description: "Published studies Sherpa re-runs on their bundled data but does not reproduce, with the reason",
+    label: publicationLabels.not_reproduced,
+    description: "See how the bundled analysis differs in data, method, or result",
   },
 ];
 
@@ -55,7 +66,7 @@ export function templatePublication(template: TemplateLike): TemplatePublication
   const raw = (data as Record<string, unknown>).publication;
   if (!raw || typeof raw !== "object") return null;
   const block = raw as Record<string, unknown>;
-  if (block.status !== "reproduced" && block.status !== "not_reproduced") return null;
+  if (block.status !== "reproduced" && block.status !== "partly_reproduced" && block.status !== "not_reproduced") return null;
   const text = (key: string) => (typeof block[key] === "string" ? (block[key] as string) : "");
   const comparisons = Array.isArray(block.comparisons) ? block.comparisons.filter(isComparison) : [];
   return {
@@ -88,7 +99,7 @@ export function useTemplateProvenanceFilter() {
         totals[templateProvenance(template)] += 1;
         return totals;
       },
-      { generic: 0, reproduced: 0, not_reproduced: 0 },
+      { generic: 0, reproduced: 0, partly_reproduced: 0, not_reproduced: 0 },
     );
   const isPublicationView = computed(() => provenance.value !== "generic");
   return { provenance, matches, counts, isPublicationView, options: TEMPLATE_PROVENANCE_OPTIONS };
