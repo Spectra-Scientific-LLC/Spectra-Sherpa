@@ -1,0 +1,76 @@
+schema_version: 1
+name: Munawar 2020 · Soil nitrogen (PLSR calibration)
+slug: pub-munawar-2020-soil-nitrogen
+description: Re-run the published PLSR calibration for soil nitrogen and show its cross-validated skill alongside.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Agricultural soil NIR spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-mendeley-agricultural-soil-fertility-nir
+      selected_target: Soil nitrogen
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: cv_1
+    node_type: diagnostics.calibration_cv
+    label: Cross-Validated Calibration Curve
+    parameters:
+      preprocessing: []
+      cv_method: contiguous
+      folds: 10
+      max_components: 10
+      selection_rule: fixed
+      n_components: 7
+    position_x: 175
+    position_y: 250
+  edges:
+  - from_node_id: data_1
+    to_node_id: cv_1
+    from_output: default
+    to_input: default
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled agricultural soil nir spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Soil nitrogen values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-mendeley-agricultural-soil-fertility-nir
+  publication:
+    dataset_id: prepared-mendeley-agricultural-soil-fertility-nir
+    status: reproduced
+    citation: Munawar et al. (2020) Data in Brief
+    doi: 10.1016/j.dib.2020.105469
+    protocol: 40 soils, 1000–2500 nm, PLSR; the paper reports calibration statistics only.
+    result: 'The published calibration fit is matched at 6–7 LV, but cross-validated Q² stays ≤ 0.09 at every LV:
+      the calibration statistic does not indicate predictive skill.'
+    comparisons:
+    - metric: N calibration R²
+      paper: '0.87'
+      sherpa: 0.86–0.91 (6–7 LV)
+    - metric: RMSEC
+      paper: '0.04'
+      sherpa: 0.054–0.043
+    - metric: Cross-validated Q²
+      paper: not reported
+      sherpa: ≤ 0.09

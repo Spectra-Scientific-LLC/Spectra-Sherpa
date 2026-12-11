@@ -681,6 +681,68 @@ it("late closed-picker failure cannot overwrite reopened portfolio", async () =>
     }));
   });
 
+  it("offers a publication starter only on its bundled study data, even with sheet data loaded", async () => {
+    mocks.workflowNodes = [
+      { id: "data_1", type: "data.file_load", params: { experiment_id: 8, file_id: 9, stage: "raw" } },
+    ];
+    mocks.apiGet.mockResolvedValue({ data: { total: 1, templates: [{
+      id: 41, slug: "pub-klaverdijk-2025-yeast-ethanol", name: "Klaverdijk 2025 Yeast", description: "Re-run",
+      category: "calibration", status: "ready", status_detail: null, is_active: true,
+      template_data: {
+        publication: {
+          status: "reproduced", citation: "Klaverdijk et al. (2025)", doi: "10.1007/s00216-025-05768-5",
+          dataset_id: "prepared-yeast-bioreactor-fermentation", protocol: "p", result: "r",
+          comparisons: [{ metric: "RMSECV", paper: "4.34", sherpa: "4.15" }],
+        },
+        nodes: [{ node_id: "data_1", node_type: "data.file_load", parameters: {},
+          example_binding: { source: "builtin", dataset_name: "prepared-yeast-bioreactor-fermentation" } }],
+      },
+    }] } });
+    const wrapper = mount(TemplatePickerDialog, { props: { visible: false } });
+    await wrapper.setProps({ visible: true });
+    await flushPromises();
+    await wrapper.get('[data-testid="provenance-reproduced"]').trigger("click");
+
+    const labels = wrapper.findAll("button").map((button) => button.text());
+    expect(labels).toContain("Use Bundled Example");
+    expect(labels.some((label) => label.startsWith("Use Sheet Data") || label.startsWith("Use Current Data"))).toBe(false);
+    await wrapper.findAll("button").find((button) => button.text() === "Use Bundled Example")!.trigger("click");
+    await flushPromises();
+    expect(mocks.openTemplateAsSheet).toHaveBeenCalledWith(
+      expect.anything(), expect.anything(), expect.objectContaining({ launchMode: "example" }),
+    );
+    wrapper.unmount();
+  });
+
+  it("shows an unavailable publication starter as disabled with its reason, even with sheet data", async () => {
+    mocks.workflowNodes = [
+      { id: "data_1", type: "data.file_load", params: { experiment_id: 8, file_id: 9, stage: "raw" } },
+    ];
+    mocks.apiGet.mockResolvedValue({ data: { total: 1, templates: [{
+      id: 42, slug: "pub-chen-2025-tobacco-ph", name: "Chen 2025 Tobacco", description: "Re-run",
+      category: "calibration", status: "ready", status_detail: null, is_active: true,
+      example_unavailable_reason: "Provider example import is unavailable in this deployment.",
+      template_data: {
+        publication: {
+          status: "reproduced", citation: "Chen et al. (2025)", doi: "10.1016/j.dib.2025.112418",
+          dataset_id: "prepared-mendeley-tobacco-leaf-chemical-nir-manual", protocol: "p", result: "r",
+          comparisons: [{ metric: "RMSE", paper: "0.0386", sherpa: "0.0442" }],
+        },
+        nodes: [{ node_id: "data_1", node_type: "data.file_load", parameters: {},
+          example_binding: { source: "builtin", dataset_name: "prepared-mendeley-tobacco-leaf-chemical-nir-manual" } }],
+      },
+    }] } });
+    const wrapper = mount(TemplatePickerDialog, { props: { visible: false } });
+    await wrapper.setProps({ visible: true });
+    await flushPromises();
+    await wrapper.get('[data-testid="provenance-reproduced"]').trigger("click");
+    const unavailable = wrapper.findAll("button").find((button) => button.text() === "Unavailable");
+    expect(unavailable?.attributes("disabled")).toBeDefined();
+    expect(wrapper.get('[data-testid="publication-launch-blocker"]').text()).toContain("Provider example import");
+    expect(wrapper.findAll("button").some((button) => button.text() === "Use Bundled Example")).toBe(false);
+    wrapper.unmount();
+  });
+
   it("preflights an active sheet source before offering Use Current Data", async () => {
     mocks.workflowNodes = [
       {

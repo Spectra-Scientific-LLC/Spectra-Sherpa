@@ -1,0 +1,134 @@
+schema_version: 1
+name: Xie 2023 · Individual nanoplastics (first derivative + kNN)
+slug: pub-xie-2023-nanoplastics
+description: Identify five nanoplastic polymers from first-derivative Raman spectra with k-nearest neighbours.
+category: classification
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Nanoplastic Raman spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-nanoplastics-individual
+      selected_target: Polymer
+      target_type: categorical
+    position_x: 175
+    position_y: 50
+  - node_id: grid_1
+    node_type: preprocess.resample_grid
+    label: Resample to Even 2 cm⁻¹ Grid
+    parameters:
+      start: 500.0
+      stop: 1798.0
+      step: 2.0
+      method: linear
+    position_x: 175
+    position_y: 250
+  - node_id: deriv_1
+    node_type: preprocess.derivative
+    label: First Derivative
+    parameters:
+      method: savitzky_golay
+      size: 11
+      order: 2
+      deriv: '1'
+    position_x: 175
+    position_y: 450
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Training / Test Split
+    parameters:
+      split_method: stratified
+      test_size: 0.2
+      random_seed: 42
+    position_x: 175
+    position_y: 650
+  - node_id: model_1
+    node_type: classification.knn
+    label: Fit Classifier
+    parameters:
+      n_neighbors: 3
+    position_x: 175
+    position_y: 850
+  - node_id: predict_1
+    node_type: classification.apply_knn
+    label: Classify Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 1050
+  - node_id: eval_1
+    node_type: diagnostics.classification_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 1250
+  edges:
+  - from_node_id: data_1
+    to_node_id: grid_1
+    from_output: default
+    to_input: default
+  - from_node_id: grid_1
+    to_node_id: deriv_1
+    from_output: default
+    to_input: default
+  - from_node_id: deriv_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: y_pred
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled nanoplastic raman spectra
+      accepted_data_roles:
+      - X_spectra
+    class_labels:
+      role_type: class_labels
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: categorical
+      description: Published Polymer values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-nanoplastics-individual
+  publication:
+    dataset_id: prepared-nanoplastics-individual
+    status: not_reproduced
+    citation: Xie et al. (2023) Environmental Science & Technology
+    doi: 10.1021/acs.est.3c03210
+    protocol: PEER and baseline correction, first derivative, random forest (100 trees).
+    result: The template substitutes k-nearest neighbours for the random forest.
+    comparisons:
+    - metric: Identification accuracy
+      paper: 98.8 % (random forest)
+      sherpa: 90.0 % (kNN, k = 3)
+    reason: Sherpa has no random forest classifier, the paper's method.

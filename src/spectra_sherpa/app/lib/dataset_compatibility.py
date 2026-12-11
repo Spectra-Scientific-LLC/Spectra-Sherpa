@@ -374,15 +374,26 @@ def compatibility_display_group(decision: Mapping[str, Any]) -> CompatibilityDis
     return "needs_source"
 
 
+def is_publication_template(template: Mapping[str, Any]) -> bool:
+    """True for a starter that re-runs a published study on its bundled dataset."""
+    data = template.get("template_data")
+    return isinstance(data, Mapping) and isinstance(data.get("publication"), Mapping)
+
+
 def build_compatibility_matrix(
     datasets: Sequence[Mapping[str, Any]],
     templates: Sequence[Mapping[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Return a deterministic total matrix for identified datasets/templates."""
+    """Return a deterministic total matrix for identified datasets/templates.
+
+    Publication starters are excluded: each runs only on its own bundled study
+    dataset, so a decision against other catalog datasets has no meaning.
+    """
 
     matrix: list[dict[str, Any]] = []
+    choosable = [template for template in templates if not is_publication_template(template)]
     for dataset in sorted(datasets, key=lambda item: str(item["dataset_id"])):
-        for template in sorted(templates, key=lambda item: str(item["slug"])):
+        for template in sorted(choosable, key=lambda item: str(item["slug"])):
             decision = evaluate_template_compatibility(dataset["analysis_profile"], template)
             readiness = template.get("runtime_readiness")
             if isinstance(readiness, Mapping) and readiness.get("ready") is False:
@@ -442,8 +453,12 @@ def build_analysis_profile_readiness(
     in My Dataset. The saved-workflow admission path independently derives the
     profile from the admitted source, so this navigation projection cannot
     weaken execution-time checks.
+
+    Publication starters are left out: each runs only on its own bundled study
+    dataset, so they are never suggested for a scientist's data.
     """
 
+    templates = [template for template in templates if not is_publication_template(template)]
     try:
         profile = normalize_analysis_profile(analysis_profile)
     except (KeyError, TypeError, ValueError):

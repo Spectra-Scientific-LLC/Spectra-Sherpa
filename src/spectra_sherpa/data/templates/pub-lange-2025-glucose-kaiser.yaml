@@ -1,0 +1,80 @@
+schema_version: 1
+name: Lange 2025 · Glucose on Kaiser RXN1 (MSC + SG + PLS)
+slug: pub-lange-2025-glucose-kaiser
+description: Re-run the published PLS pipeline for glucose on the Kaiser RXN1 Raman data with fold-local MSC.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Kaiser RXN1 bioprocess Raman spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-bioprocess-analytes-kaiser
+      selected_target: Glucose
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: cv_1
+    node_type: diagnostics.calibration_cv
+    label: Cross-Validated Calibration Curve
+    parameters:
+      preprocessing:
+      - node_type: preprocess.msc
+        parameters:
+          reference_method: mean
+      - node_type: preprocess.smooth
+        parameters:
+          method: savitzky_golay
+          size: 11
+          order: 2
+      cv_method: contiguous
+      folds: 5
+      max_components: 12
+      selection_rule: minimum
+      scale: true
+    position_x: 175
+    position_y: 250
+  edges:
+  - from_node_id: data_1
+    to_node_id: cv_1
+    from_output: default
+    to_input: default
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled kaiser rxn1 bioprocess raman spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Glucose values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-bioprocess-analytes-kaiser
+  publication:
+    dataset_id: prepared-bioprocess-analytes-kaiser
+    status: reproduced
+    citation: Lange et al. (2025) Spectrochimica Acta A 334:125861
+    doi: 10.1016/j.saa.2025.125861
+    protocol: MSC (training-mean reference) then a Savitzky–Golay filter tuned per device, autoscaled PLS, 5-fold
+      cross-validation (paper Table 2, PLS column). This template uses MSC refitted in every fold and SG smoothing
+      (11, 2), the best of six filter settings, with 5 contiguous folds because this bundle carries no published
+      fold_idx.
+    result: Cross-validated glucose R² is within 0.03 of the published PLS value for the Kaiser RXN1.
+    comparisons:
+    - metric: Glucose R² (5-fold CV, PLS)
+      paper: '0.91'
+      sherpa: '0.908'

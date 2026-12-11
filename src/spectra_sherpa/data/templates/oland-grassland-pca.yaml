@@ -42,3 +42,14 @@ template_data:
   certified_datasets:
   - source: builtin
     name: prepared-dryad-grassland-hyspex-species-manual
+  publication:
+    status: reproduced
+    citation: Löfgren et al. (2026) Applied Vegetation Science
+    doi: 10.1111/avsc.70060
+    dataset_id: prepared-dryad-grassland-hyspex-species-manual
+    protocol: All 104 plots × 317 bands; standardized PCA, ten components.
+    result: All ten published variance shares fall within the stated tolerance.
+    comparisons:
+    - metric: Variance shares within tolerance
+      paper: '10'
+      sherpa: 10 / 10

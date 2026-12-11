@@ -149,6 +149,10 @@ export interface WorkflowTemplate {
     /** Present when the template is also a canonical procedure for governed use. */
     governed_procedure?: { source_node: string; tunable?: Record<string, string[]> };
   };
+  /** Why the bundled example cannot be imported on this site, if it cannot. */
+  example_unavailable_reason?: string | null;
+  /** Whether this server has every optional operation the starter needs. */
+  runtime_readiness?: { ready?: boolean; unavailable_nodes?: Array<{ node_type?: string }> } | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
