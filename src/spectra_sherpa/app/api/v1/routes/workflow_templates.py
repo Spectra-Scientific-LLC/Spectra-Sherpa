@@ -796,7 +796,19 @@ def _assert_certified_example_reference(
     )
 
 
+def _is_pinned_anton_example(nodes: list[dict]) -> bool:
+    # The replay node verifies its own fixed, packaged reference bytes.
+    return (
+        len(nodes) == 1
+        and isinstance(nodes[0], dict)
+        and nodes[0].get("node_type") == "selection.anton_publisher_replay"
+        and _extract_example_reference(nodes[0]) == ("builtin", "prepared-bioprocess-analytes-anton-532")
+    )
+
+
 def _supports_example_mode(template_data: dict) -> bool:
+    if _is_pinned_anton_example(template_data.get("nodes", [])):
+        return True
     for node in template_data.get("nodes", []):
         if isinstance(node, dict) and node.get("node_type") == "data.file_load" and _extract_example_reference(node):
             return True
@@ -855,6 +867,10 @@ async def _materialize_example_bindings(
         for node in nodes_data
         if isinstance(node, dict) and node.get("node_type") == "data.file_load" and _extract_example_reference(node)
     ]
+    if _is_pinned_anton_example(nodes_data):
+        if example_bindings:
+            raise HTTPException(status_code=400, detail="The Anton benchmark uses its fixed publisher cohort.")
+        return {}
     if not example_nodes:
         raise HTTPException(
             status_code=400,
@@ -2930,6 +2946,8 @@ async def _prepare_template_bindings(
             edges=edges_data,
         )
 
+    if payload.launch_mode == "example" and _is_pinned_anton_example(nodes_data):
+        required_source_bindings = required_source_bindings - {nodes_data[0]["node_id"]}
     if payload.launch_mode != "draft":
         _require_bound_template_inputs(
             required_source_bindings, applied_bindings, required_separate_targets, injected_targets

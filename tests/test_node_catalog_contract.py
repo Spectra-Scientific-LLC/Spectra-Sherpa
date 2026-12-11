@@ -55,7 +55,7 @@ def test_builtin_catalog_uses_coherent_scientist_families() -> None:
         "output": 4,
         "preprocessing": 19,
         "regression": 12,
-        "selection": 11,
+        "selection": 12,
         "synthesis": 14,
         "time_series": 2,
         "transfer": 4,

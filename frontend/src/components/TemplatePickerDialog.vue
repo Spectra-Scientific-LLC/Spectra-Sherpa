@@ -109,7 +109,7 @@
             </div>
             <div class="tp-row-actions">
               <Button
-                v-if="hasCurrentData || projectDatasetChoiceError"
+                v-if="(hasCurrentData || projectDatasetChoiceError) && !usesFixedExample(tpl)"
                 :label="currentDataButtonLabel(tpl)"
                 :icon="currentDataButtonIcon(tpl)"
                 icon-pos="right"
@@ -119,7 +119,7 @@
                 @click="onUse(tpl, 'current')"
               />
               <Button
-                v-if="!hasCurrentData && supportsExample(tpl)"
+                v-if="(!hasCurrentData || usesFixedExample(tpl)) && supportsExample(tpl)"
                 label="Use Bundled Example"
                 :icon="instantiating === tpl.id ? 'pi pi-spin pi-spinner' : 'pi pi-box'"
                 icon-pos="right"
@@ -320,11 +320,14 @@ const groupedTemplates = computed(() => {
 
 // Example selection is template metadata. The persisted DAG receives only an
 // exact data.file_load identity after materialization.
+const usesFixedExample = (tpl: TemplateOut): boolean =>
+  (tpl.template_data.nodes ?? []).some(n => n.node_type === "selection.anton_publisher_replay");
+
 const supportsExample = (tpl: TemplateOut): boolean => {
   if (tpl.example_unavailable_reason) return false;
   const nodes = tpl.template_data?.nodes ?? [];
   return nodes.some((n) => {
-    if (n.node_type !== "data.file_load") return false;
+    if (n.node_type !== "data.file_load" && n.node_type !== "selection.anton_publisher_replay") return false;
     return (
       typeof n.example_binding?.source === "string" &&
       typeof n.example_binding.dataset_name === "string"

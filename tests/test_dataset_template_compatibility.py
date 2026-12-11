@@ -359,7 +359,7 @@ def test_registered_projection_template_matrix_is_total() -> None:
         "registered:public-nir-shootout-validation1-assay-v1",
         "registered:public-nir-shootout-validation2-assay-v1",
     ]
-    assert len(templates) == 36
+    assert len(templates) == 37
     registered_ids = {
         f"registered:{projection.projection_id}" for projection in load_reference_artifact_registry().projections
     }
@@ -370,7 +370,11 @@ def test_registered_projection_template_matrix_is_total() -> None:
     assert {(item["dataset_id"], item["template_slug"]) for item in matrix} == expected_pairs
     assert len(matrix) == len(expected_pairs)
     legacy_cells = [item for item in matrix if item["dataset_id"] in legacy_dataset_ids]
-    assert Counter(item["status"] for item in legacy_cells if item["template_slug"] != "oland-grassland-pca") == {
+    assert Counter(
+        item["status"]
+        for item in legacy_cells
+        if item["template_slug"] not in {"oland-grassland-pca", "anton-532-publisher-fold-pls"}
+    ) == {
         "compatible": 346,
         "needs_input": 254,
         "incompatible": 206,
@@ -516,7 +520,7 @@ def test_family_leader_interaction_matrix_is_total(monorepo_root: Path) -> None:
 
 
 def test_reference_matrix_applies_current_runtime_readiness():
-    template = TemplateLoader().load_all()[0]
+    template = next(item for item in TemplateLoader().load_all() if item["slug"] == "pca")
     template = {
         **template,
         "runtime_readiness": {

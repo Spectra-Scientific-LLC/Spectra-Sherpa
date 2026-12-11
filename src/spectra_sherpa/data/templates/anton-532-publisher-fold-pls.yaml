@@ -1,0 +1,32 @@
+schema_version: 1
+name: Anton 532 · Publisher-fold PLS
+slug: anton-532-publisher-fold-pls
+description: Replay Lange et al. Table 2 on the fixed 270-scan reference cohort. Compare pooled out-of-fold R² for glucose, sodium acetate and magnesium sulfate.
+category: calibration
+is_active: true
+status: ready
+template_data:
+  nodes:
+  - node_id: evaluation
+    node_type: selection.anton_publisher_replay
+    label: Anton 532 · five publisher folds
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-bioprocess-analytes-anton-532
+    position_x: 175
+    position_y: 50
+  edges: []
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: evaluation
+      description: Fixed bundled Anton 532 spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: evaluation
+      target_type: continuous
+      description: Three publisher responses pinned by acquisition identity
+  certified_datasets:
+  - source: builtin
+    name: prepared-bioprocess-analytes-anton-532
