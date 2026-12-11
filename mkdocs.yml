@@ -52,6 +52,7 @@ nav:
       - 5.3. Classification Starters: workflow-templates/classification.md
       - 5.4. MCR-ALS Starter: workflow-templates/mcr-als.md
       - 5.5. Peak ID and Library Comparison: workflow-templates/peaks-library.md
+      - 5.6. Published Studies Re-run in Sherpa: workflow-templates/publications.md
   - 6. Node Library:
       - Overview: nodes/index.md
       - 6.1. Data Nodes: nodes/data.md

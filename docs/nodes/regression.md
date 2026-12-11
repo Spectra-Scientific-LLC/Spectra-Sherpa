@@ -196,7 +196,7 @@ a result used the corrected implementation; retain run/source identity.
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/regression.md", "node_types": ["model.apply_fitted_linear_regression", "model.apply_fitted_pcr", "model.apply_fitted_pls", "model.apply_fitted_svr", "model.fitted_linear_regression", "model.fitted_pcr", "model.fitted_pls", "model.fitted_svr", "model.linear_regression", "model.load_apply", "model.pcr", "model.predict_regression", "model.svr"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/regression.md", "node_types": ["model.apply_fitted_linear_regression", "model.apply_fitted_pcr", "model.apply_fitted_pls", "model.apply_fitted_svr", "model.fitted_linear_regression", "model.fitted_pcr", "model.fitted_pls", "model.fitted_svr", "model.group_calibration", "model.linear_regression", "model.load_apply", "model.pcr", "model.predict_regression", "model.svr"]} -->
 
 ## Registry reference
 
@@ -215,6 +215,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Fit PCR | <code>model.fitted_pcr</code> |
 | Fit PLS1 / PLS2 Regression (SIMPLS) | <code>model.fitted_pls</code> |
 | Fit SVR | <code>model.fitted_svr</code> |
+| Calibrate per Group | <code>model.group_calibration</code> |
 | Train Linear Regression | <code>model.linear_regression</code> |
 | Apply Saved Model Artifact | <code>model.load_apply</code> |
 | Train PCR Regression | <code>model.pcr</code> |
@@ -396,6 +397,25 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | <code>coef0</code> | <code>number</code> | <code>false</code> | <code>0.0</code> | — | <code>{&quot;min_value&quot;: -1.0, &quot;step&quot;: 0.1}</code> | <code>{&quot;category&quot;: &quot;advanced&quot;}</code> | Independent term for poly/sigmoid kernels |
 | <code>target_index</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;min_value&quot;: 1, &quot;step&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | 1-based target/property column to model when the dataset contains multiple reference properties |
 | <code>scale</code> | <code>boolean</code> | <code>false</code> | <code>true</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Apply mean centering and scaling |
+
+### Calibrate per Group (`model.group_calibration`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>calibration</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| input | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/TargetMatrix/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>group_models</code> | <code>spectrasherpa://types/ValidationResult/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>group_column</code> | <code>text</code> | <code>true</code> | <code>&quot;laboratory&quot;</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Sample-table column that names each row&#x27;s group. |
+| <code>model</code> | <code>select</code> | <code>true</code> | <code>&quot;linear&quot;</code> | <code>[{&quot;label&quot;: &quot;Linear (least squares)&quot;, &quot;value&quot;: &quot;linear&quot;}, {&quot;label&quot;: &quot;PLS&quot;, &quot;value&quot;: &quot;pls&quot;}, {&quot;label&quot;: &quot;PCR&quot;, &quot;value&quot;: &quot;pcr&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Model fitted separately within each group. |
+| <code>n_components</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;max_value&quot;: 30, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;model&quot;: [&quot;pls&quot;, &quot;pcr&quot;]}}</code> | Latent variables or principal components for PLS/PCR. Per-group calibration sets are small; thirty components exceed their rank. |
 
 ### Train Linear Regression (`model.linear_regression`)
 

@@ -654,6 +654,7 @@ def test_node_contract_exposes_the_closed_method_and_exact_membership_vocabulary
     assert [option["value"] for option in parameters["split_method"].options] == [
         "random",
         "stratified",
+        "stratified_quantile",
         "sequential",
         "group_holdout",
         "kennard_stone",

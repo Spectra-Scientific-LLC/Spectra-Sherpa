@@ -49,17 +49,17 @@ def test_builtin_catalog_uses_coherent_scientist_families() -> None:
     assert counts == {
         "classification": 6,
         "clustering": 3,
-        "data": 8,
+        "data": 9,
         "deploy": 3,
         "exploratory": 10,
         "output": 4,
-        "preprocessing": 19,
-        "regression": 12,
-        "selection": 11,
+        "preprocessing": 20,
+        "regression": 13,
+        "selection": 13,
         "synthesis": 14,
         "time_series": 2,
         "transfer": 4,
-        "validation": 7,
+        "validation": 8,
     }
     assert set(counts) == CANONICAL_CATALOG_FAMILIES
     assert not ({"custom", "diagnostics", "modeling"} & counts.keys())
@@ -208,7 +208,7 @@ def test_census_classifies_the_entire_catalog_against_the_managed_optimization_p
     assert census["aggregates"]["managed_optimization_profile_eligible"] == len(eligible)
     assert census["aggregates"]["outside_managed_optimization_profile"] == len(rows) - len(eligible)
     assert census["aggregates"]["managed_optimization_profile_eligible"] == 22
-    assert census["aggregates"]["outside_managed_optimization_profile"] == 81
+    assert census["aggregates"]["outside_managed_optimization_profile"] == 87
     assert {
         "preprocess.clip_range",
         "baseline.rubberband",

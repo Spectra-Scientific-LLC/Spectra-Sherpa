@@ -9,10 +9,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Express more published chemometric protocols directly as workflows:
+  - **Resample to Even Grid** (`preprocess.resample_grid`) puts spectra on an
+    evenly spaced grid in any axis unit, so derivatives work on instruments
+    with uneven wavelength spacing.
+  - **Band Area** (`selection.band_area`) integrates fixed windows, optionally
+    above a straight baseline between the window edges.
+  - **Calibrate per Group** (`model.group_calibration`) fits one linear, PLS or
+    PCR model per laboratory, instrument or batch and predicts each sample
+    with its own group's model.
+  - **Metadata Covariates** (`data.metadata_features`) turns numeric sample
+    metadata into features, with powers and interactions.
+  - **Weighted Band Summary** (`selection.weighted_band_summary`) gives
+    weighted reflectivity, transmissivity and absorptivity over bands.
+  - **Cross-Validated Calibration Curve** (`diagnostics.calibration_cv`)
+    refits MSC, EMSC and other preprocessing inside every fold, and offers
+    contiguous, venetian-blind, repeated random, leave-one-out and grouped
+    folds with a fixed, minimum or one-standard-error LV choice.
+  - Train/Test Split gains **Stratified by response range**
+    (`stratified_quantile`) for continuous responses.
+
 - Explore recorded material, batch, step, tool and time groups in a native
   selection matrix during ZIP import and on My Dataset. Save selected rows with
   aligned spectra, targets and sample metadata; preserve specimen authority.
 
+
+### Changed
+
+- Analysis starters whose bundled example is server-local (built-in prepared
+  data, synthetic or scikit-learn references) now launch with their example on
+  Demo and Pro, the same imports Data -> Example datasets already allows there.
+  Provider examples (Eigenvector) remain unavailable on hosted sites.
+- Pro qualifies ten more starters, each proven by a managed end-to-end run on
+  its bundled example: the Öland PCA starter and the Aw, beech, Chen, coffee,
+  Flanagan, homemade-soil, Kusumiyati, Peng and Samadi publication starters.
+- The New Analysis starter catalog is the same on every site. On Pro, a
+  starter whose operations are not yet qualified for managed projects is
+  listed there as pending qualification with the reason, and cannot be opened
+  or launched. Analysis Starters and MCP template listing still show only
+  starters that can be launched on the site.
 
 ## [0.7.5] - Unreleased
 

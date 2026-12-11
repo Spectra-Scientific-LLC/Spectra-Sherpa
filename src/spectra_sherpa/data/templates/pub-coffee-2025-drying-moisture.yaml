@@ -1,0 +1,115 @@
+schema_version: 1
+name: Coffee drying 2025 · Wet-basis moisture (PCR)
+slug: pub-coffee-2025-drying-moisture
+description: Run principal component regression of moisture on the bundled FT-NIR spectra.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Coffee drying FT-NIR spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-mendeley-coffee-drying-ftnir-moisture
+      selected_target: Wet-basis moisture
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Calibration / Test Split
+    parameters:
+      split_method: random
+      test_size: 0.25
+      random_seed: 42
+    position_x: 175
+    position_y: 250
+  - node_id: model_1
+    node_type: model.fitted_pcr
+    label: Fit Calibration
+    parameters:
+      n_components: 1
+      scale: false
+    position_x: 175
+    position_y: 450
+  - node_id: predict_1
+    node_type: model.predict_regression
+    label: Predict Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 650
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 850
+  edges:
+  - from_node_id: data_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: X_test
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled coffee drying ft-nir spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Wet-basis moisture values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-mendeley-coffee-drying-ftnir-moisture
+  publication:
+    dataset_id: prepared-mendeley-coffee-drying-ftnir-moisture
+    status: not_reproduced
+    citation: Data in Brief (2025) 59:111436
+    doi: 10.1016/j.dib.2025.111436
+    protocol: Moisture = b0 + b1·time + b2·PC1 + b3·time² + b4·PC1·time, fitted on all samples.
+    result: One principal component alone explains R² 0.58; the paper's model also uses drying time.
+    comparisons:
+    - metric: Moisture R²
+      paper: '> 0.98'
+      sherpa: 0.58 (PC1 only)
+    - metric: RMSE (% w.b.)
+      paper: < 3.4
+      sherpa: 11.4 (PC1 only)
+    reason: Drying time is not in the bundled dataset, so the published covariate model (now expressible with Metadata
+      Covariates) cannot be fitted.

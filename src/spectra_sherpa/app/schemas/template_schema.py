@@ -157,6 +157,48 @@ class TemplateGovernedProcedure(BaseModel):
     )
 
 
+class PublicationComparison(BaseModel):
+    """One published number next to the number this template's Sherpa workflow produced."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    metric: str = Field(..., min_length=1, max_length=120)
+    paper: str = Field(..., min_length=1, max_length=120)
+    sherpa: str = Field(..., min_length=1, max_length=160)
+
+
+PublicationStatus = Literal["reproduced", "not_reproduced"]
+
+
+class TemplatePublication(BaseModel):
+    """The published study a publication template re-runs, and how close Sherpa came.
+
+    ``reproduced`` means the paper's headline metric lies inside the Sherpa run's split
+    or fold variability, or within 10 % relative (0.03 absolute for R²/Q²/accuracy), using
+    the paper's stated choices. ``not_reproduced`` templates still run the paper's protocol
+    as far as Sherpa can express it on the same bundled data, and say why the result differs.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: PublicationStatus
+    citation: str = Field(..., min_length=1, max_length=300)
+    doi: str = Field(..., pattern=r"^10\.\d{4,9}/\S+$")
+    dataset_id: str = Field(..., min_length=1, description="Bundled reference example id this template runs on")
+    protocol: str = Field(..., min_length=1, max_length=600)
+    result: str = Field(..., min_length=1, max_length=400)
+    comparisons: list[PublicationComparison] = Field(..., min_length=1, max_length=12)
+    reason: str | None = Field(None, min_length=1, max_length=600)
+
+    @model_validator(mode="after")
+    def _reason_matches_status(self) -> "TemplatePublication":
+        if self.status == "not_reproduced" and not self.reason:
+            raise ValueError("not_reproduced publication templates must state the reason")
+        if self.status == "reproduced" and self.reason is not None:
+            raise ValueError("reproduced publication templates must not carry a failure reason")
+        return self
+
+
 class TemplateData(BaseModel):
     """The inner ``template_data`` payload of a workflow template."""
 
@@ -180,6 +222,9 @@ class TemplateData(BaseModel):
     )
     governed_procedure: TemplateGovernedProcedure | None = Field(
         None, description="Declares this template as a canonical procedure for governed use."
+    )
+    publication: TemplatePublication | None = Field(
+        None, description="The published study this template re-runs on its bundled dataset."
     )
 
 
@@ -215,6 +260,26 @@ class TemplateFile(BaseModel):
             or self.status_detail != self.status_detail.strip()
         ):
             raise ValueError(f"{self.status} templates must declare status_detail")
+        return self
+
+    @model_validator(mode="after")
+    def _publication_runs_on_its_matched_dataset(self) -> "TemplateFile":
+        publication = self.template_data.publication
+        if publication is None:
+            return self
+        # Reproduced and not-reproduced publication templates are both runnable as shipped.
+        if self.status != "ready":
+            raise ValueError("publication templates must be ready to run on their matched dataset")
+        bindings = [
+            node.example_binding
+            for node in self.template_data.nodes
+            if node.node_type == "data.file_load" and node.example_binding is not None
+        ]
+        if len(bindings) != 1 or bindings[0].source != "builtin" or bindings[0].dataset_name != publication.dataset_id:
+            raise ValueError("publication templates must bind exactly their bundled dataset in one data.file_load node")
+        certified = {(entry.source, entry.name) for entry in self.template_data.certified_datasets}
+        if certified != {("builtin", publication.dataset_id)}:
+            raise ValueError("publication templates must certify exactly their bundled dataset")
         return self
 
     @field_validator("data_modalities", mode="before")

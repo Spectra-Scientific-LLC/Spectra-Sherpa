@@ -99,7 +99,7 @@ The visible `max_selector_fits` budget limits selector calls; its current defaul
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/selection-validation.md", "node_types": ["data.merge_features", "diagnostics.classification_evaluator", "diagnostics.cross_validation", "diagnostics.labeled_regression_evaluator", "diagnostics.outliers", "diagnostics.regression_evaluator", "selection.audit", "selection.cars", "selection.compare", "selection.dimension_project", "selection.ipls", "selection.mcuve", "selection.nested_cv", "selection.select_columns", "selection.spa", "selection.stability", "selection.variable_select"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/selection-validation.md", "node_types": ["data.merge_features", "data.metadata_features", "diagnostics.calibration_cv", "diagnostics.classification_evaluator", "diagnostics.cross_validation", "diagnostics.labeled_regression_evaluator", "diagnostics.outliers", "diagnostics.regression_evaluator", "selection.audit", "selection.band_area", "selection.cars", "selection.compare", "selection.dimension_project", "selection.ipls", "selection.mcuve", "selection.nested_cv", "selection.select_columns", "selection.spa", "selection.stability", "selection.variable_select", "selection.weighted_band_summary"]} -->
 
 ## Registry reference
 
@@ -111,12 +111,15 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Node | Operation |
 | --- | --- |
 | Merge Features | <code>data.merge_features</code> |
+| Metadata Covariates | <code>data.metadata_features</code> |
+| Cross-Validated Calibration Curve | <code>diagnostics.calibration_cv</code> |
 | Reference Classification Evaluator (v2) | <code>diagnostics.classification_evaluator</code> |
 | Evaluate Out-of-Fold Predictions | <code>diagnostics.cross_validation</code> |
 | Held-out Regression with Source Labels | <code>diagnostics.labeled_regression_evaluator</code> |
 | Detect Outliers | <code>diagnostics.outliers</code> |
 | Reference Regression Evaluator (v2) | <code>diagnostics.regression_evaluator</code> |
 | Audit Feature Selection | <code>selection.audit</code> |
+| Band Area | <code>selection.band_area</code> |
 | CARS | <code>selection.cars</code> |
 | Compare Feature Selections | <code>selection.compare</code> |
 | Dimension Projection | <code>selection.dimension_project</code> |
@@ -127,6 +130,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | SPA-MLR Variable Selection (Araújo 2001) | <code>selection.spa</code> |
 | Stability Selection | <code>selection.stability</code> |
 | Variable Selection Rule | <code>selection.variable_select</code> |
+| Weighted Band Summary | <code>selection.weighted_band_summary</code> |
 
 ### Merge Features (`data.merge_features`)
 
@@ -143,6 +147,48 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | <code>match_by</code> | <code>select</code> | <code>true</code> | <code>&quot;sample_labels&quot;</code> | <code>[&quot;sample_labels&quot;, &quot;sample_index&quot;]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Unique sample labels or retained sample-axis coordinates, not row count |
+
+### Metadata Covariates (`data.metadata_features`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>columns</code> | <code>string_list</code> | <code>true</code> | <code>[]</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Exact numeric sample-table column names. |
+| <code>degree</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;max_value&quot;: 3, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Add powers up to this degree for each column. Higher powers of raw covariates are numerically ill-conditioned without scaling. |
+| <code>interactions</code> | <code>boolean</code> | <code>true</code> | <code>false</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Add the product of every pair of selected columns. |
+
+### Cross-Validated Calibration Curve (`diagnostics.calibration_cv`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;, &quot;X_features&quot;]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/ValidationResult/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>preprocessing</code> | <code>json</code> | <code>true</code> | <code>[]</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Ordered list of {node_type, parameters}; admitted: MSC, EMSC and sample-local steps. |
+| <code>cv_method</code> | <code>select</code> | <code>true</code> | <code>&quot;contiguous&quot;</code> | <code>[{&quot;label&quot;: &quot;Contiguous blocks&quot;, &quot;value&quot;: &quot;contiguous&quot;}, {&quot;label&quot;: &quot;Venetian blinds&quot;, &quot;value&quot;: &quot;venetian&quot;}, {&quot;label&quot;: &quot;Random (seeded)&quot;, &quot;value&quot;: &quot;random&quot;}, {&quot;label&quot;: &quot;Leave-one-out&quot;, &quot;value&quot;: &quot;leave_one_out&quot;}, {&quot;label&quot;: &quot;Whole groups&quot;, &quot;value&quot;: &quot;group&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | How held-out folds are formed. |
+| <code>folds</code> | <code>number</code> | <code>true</code> | <code>5</code> | — | <code>{&quot;min_value&quot;: 2}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Number of folds (ignored for leave-one-out). |
+| <code>repeats</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;max_value&quot;: 50, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;random&quot;]}}</code> | Random fold assignments averaged (random design only). Each repeat refits every fold; fifty repeats already bound Monte-Carlo error. |
+| <code>random_seed</code> | <code>number</code> | <code>true</code> | <code>42</code> | — | <code>{&quot;max_value&quot;: 4294967295, &quot;min_value&quot;: 0}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;random&quot;]}}</code> | Seed of the first random repeat. NumPy seeds are unsigned 32-bit integers. |
+| <code>group_column</code> | <code>text</code> | <code>false</code> | <code>&quot;&quot;</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;group&quot;]}}</code> | Sample-table column whose values are held out together. |
+| <code>max_components</code> | <code>number</code> | <code>true</code> | <code>10</code> | — | <code>{&quot;max_value&quot;: 30, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Largest latent-variable count evaluated. Thirty latent variables exceed practical calibration rank for bundled data. |
+| <code>selection_rule</code> | <code>select</code> | <code>true</code> | <code>&quot;one_standard_error&quot;</code> | <code>[{&quot;label&quot;: &quot;One standard error&quot;, &quot;value&quot;: &quot;one_standard_error&quot;}, {&quot;label&quot;: &quot;Minimum RMSECV&quot;, &quot;value&quot;: &quot;minimum&quot;}, {&quot;label&quot;: &quot;Fixed&quot;, &quot;value&quot;: &quot;fixed&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Rule used to report one LV count. |
+| <code>n_components</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;max_value&quot;: 30, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;selection_rule&quot;: [&quot;fixed&quot;]}}</code> | LV count reported when the rule is Fixed. Bounded by the maximum LV count. |
+| <code>scale</code> | <code>boolean</code> | <code>true</code> | <code>false</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Scale every wavelength to unit variance inside each training fold. |
+| <code>work_limit</code> | <code>number</code> | <code>true</code> | <code>2000000000</code> | — | <code>{&quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;advanced&quot;}</code> | Upper bound on samples × features × LVs × folds × repeats; refused above it. |
 
 ### Reference Classification Evaluator (v2) (`diagnostics.classification_evaluator`)
 
@@ -245,6 +291,22 @@ No parameters.
 | Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | <code>include_scores</code> | <code>boolean</code> | <code>true</code> | <code>true</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Include finite per-feature scores when present; their digest is always recorded |
+
+### Band Area (`selection.band_area`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>windows</code> | <code>json</code> | <code>true</code> | <code>[[715.0, 750.0]]</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | List of [lower, upper] windows in the input axis units. |
+| <code>baseline</code> | <code>select</code> | <code>true</code> | <code>&quot;none&quot;</code> | <code>[{&quot;label&quot;: &quot;None&quot;, &quot;value&quot;: &quot;none&quot;}, {&quot;label&quot;: &quot;Linear between window edges&quot;, &quot;value&quot;: &quot;linear&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Subtract a straight line between the window edge points before integrating. |
 
 ### CARS (`selection.cars`)
 
@@ -467,5 +529,23 @@ No parameters.
 | <code>include_negative_extrema</code> | <code>boolean</code> | <code>true</code> | <code>false</code> | — | — | <code>{&quot;category&quot;: &quot;advanced&quot;, &quot;visible_when&quot;: {&quot;method&quot;: [&quot;peak_window&quot;]}}</code> | — |
 | <code>threshold</code> | <code>number</code> | <code>true</code> | <code>1.0</code> | — | <code>{&quot;min_value&quot;: 0.0, &quot;step&quot;: 0.1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;method&quot;: [&quot;vip&quot;, &quot;coef_abs&quot;, &quot;selectivity_ratio&quot;]}}</code> | — |
 | <code>invert</code> | <code>boolean</code> | <code>true</code> | <code>false</code> | — | — | <code>{&quot;category&quot;: &quot;advanced&quot;}</code> | — |
+
+### Weighted Band Summary (`selection.weighted_band_summary`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| input | <code>weights</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| input | <code>transmittance</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>false</code> | <code>false</code> | <code>[]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>windows</code> | <code>json</code> | <code>true</code> | <code>[[400.0, 700.0], [700.0, 1700.0]]</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | List of [lower, upper] windows in the input axis units. |
+| <code>scale</code> | <code>select</code> | <code>true</code> | <code>&quot;fraction&quot;</code> | <code>[{&quot;label&quot;: &quot;Fraction (0-1)&quot;, &quot;value&quot;: &quot;fraction&quot;}, {&quot;label&quot;: &quot;Percent&quot;, &quot;value&quot;: &quot;percent&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Scale of the input values; absorptivity is scale − R − T. |
 
 <!-- END GENERATED NODE REFERENCE -->

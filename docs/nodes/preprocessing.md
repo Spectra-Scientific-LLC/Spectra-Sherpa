@@ -174,7 +174,7 @@ rejected.
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/preprocessing.md", "node_types": ["baseline.penalized_ls", "baseline.rubberband", "preprocess.apply_fitted_emsc", "preprocess.apply_fitted_msc", "preprocess.apply_fitted_osc", "preprocess.apply_fitted_scale", "preprocess.clip_floor", "preprocess.clip_range", "preprocess.cosmic_ray", "preprocess.derivative", "preprocess.emsc", "preprocess.msc", "preprocess.normalize", "preprocess.osc", "preprocess.scale", "preprocess.shared_reference_scale", "preprocess.smooth", "preprocess.wavenumber_align", "time_series.moving_window", "time_series.trend_removal", "transfer.apply_fitted", "transfer.ds", "transfer.pds", "transfer.sws"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/preprocessing.md", "node_types": ["baseline.penalized_ls", "baseline.rubberband", "preprocess.apply_fitted_emsc", "preprocess.apply_fitted_msc", "preprocess.apply_fitted_osc", "preprocess.apply_fitted_scale", "preprocess.clip_floor", "preprocess.clip_range", "preprocess.cosmic_ray", "preprocess.derivative", "preprocess.emsc", "preprocess.msc", "preprocess.normalize", "preprocess.osc", "preprocess.resample_grid", "preprocess.scale", "preprocess.shared_reference_scale", "preprocess.smooth", "preprocess.wavenumber_align", "time_series.moving_window", "time_series.trend_removal", "transfer.apply_fitted", "transfer.ds", "transfer.pds", "transfer.sws"]} -->
 
 ## Registry reference
 
@@ -199,6 +199,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Multiplicative Scatter Correction (MSC) | <code>preprocess.msc</code> |
 | Normalize | <code>preprocess.normalize</code> |
 | Orthogonal Signal Correction | <code>preprocess.osc</code> |
+| Resample to Even Grid | <code>preprocess.resample_grid</code> |
 | Scale / Center | <code>preprocess.scale</code> |
 | Shared Reference Scale | <code>preprocess.shared_reference_scale</code> |
 | Smooth | <code>preprocess.smooth</code> |
@@ -457,6 +458,24 @@ No parameters.
 | Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | <code>n_components</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;max_value&quot;: 10, &quot;min_value&quot;: 1, &quot;step&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Dominant target-orthogonal spectral components to remove. Bounds SVD work and prevents an interactive correction from removing an unreviewably broad orthogonal subspace; resolved data rank imposes the tighter runtime limit. |
+
+### Resample to Even Grid (`preprocess.resample_grid`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>start</code> | <code>number</code> | <code>true</code> | <code>1000.0</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | First grid coordinate, in the input feature-axis units. |
+| <code>stop</code> | <code>number</code> | <code>true</code> | <code>2500.0</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Last allowed grid coordinate (inclusive when start + k·step reaches it). |
+| <code>step</code> | <code>number</code> | <code>true</code> | <code>2.0</code> | — | <code>{&quot;min_value&quot;: 1e-09}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Even spacing between grid coordinates, in the input feature-axis units. |
+| <code>method</code> | <code>select</code> | <code>true</code> | <code>&quot;linear&quot;</code> | <code>[{&quot;label&quot;: &quot;Linear&quot;, &quot;value&quot;: &quot;linear&quot;}, {&quot;label&quot;: &quot;Shape-preserving cubic (PCHIP)&quot;, &quot;value&quot;: &quot;pchip&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Interpolant evaluated at each grid coordinate. |
 
 ### Scale / Center (`preprocess.scale`)
 

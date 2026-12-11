@@ -67,7 +67,27 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
 
 # Node admission alone does not qualify every composition in the starter library.
 # Each listed starter has an end-to-end managed journey with retained evidence.
-QUALIFIED_SCIENTIFIC_TEMPLATES = frozenset({"msc_reference_correction", "pca", "pls_calibration", "peaks"})
+QUALIFIED_SCIENTIFIC_TEMPLATES = frozenset(
+    {
+        "msc_reference_correction",
+        "pca",
+        "pls_calibration",
+        "peaks",
+        # Publication starters built only from admitted nodes. Each runs on its
+        # server-local bundled example through Pro admission in
+        # spectra-server/tests/test_pro_publication_starters.py.
+        "oland-grassland-pca",
+        "pub-aw-2019-drosophila-nir",
+        "pub-beech-2026-leaf-pca",
+        "pub-chen-2025-tobacco-ph",
+        "pub-coffee-2025-drying-moisture",
+        "pub-flanagan-2025-pharmaceutical-peaks",
+        "pub-homemade-soil-2025-organic-matter",
+        "pub-kusumiyati-2021-cucurbitaceae-water",
+        "pub-peng-2021-walnut-moisture",
+        "pub-samadi-2020-feed-ndf",
+    }
+)
 
 ScienceOperation = Literal["read", "write", "execute"]
 _provider: Callable[..., Awaitable[None]] | None = None

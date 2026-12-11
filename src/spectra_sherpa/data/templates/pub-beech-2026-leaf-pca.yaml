@@ -1,0 +1,64 @@
+schema_version: 1
+name: Beech leaf disease 2026 · NIR second-derivative PCA
+slug: pub-beech-2026-leaf-pca
+description: Run the published standardized PCA on the bundled second-derivative spectra.
+category: exploratory
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Beech leaf second-derivative NIR spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-dryad-beech-leaf-second-derivative-nir-manual
+    position_x: 175
+    position_y: 50
+  - node_id: model_1
+    node_type: model.pca
+    label: Standardized PCA
+    parameters:
+      n_components: '4'
+      standardized: true
+      scaled: false
+    position_x: 175
+    position_y: 250
+  edges:
+  - from_node_id: data_1
+    to_node_id: model_1
+    from_output: default
+    to_input: default
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled beech leaf second-derivative nir spectra
+      accepted_data_roles:
+      - X_spectra
+  certified_datasets:
+  - source: builtin
+    name: prepared-dryad-beech-leaf-second-derivative-nir-manual
+  publication:
+    dataset_id: prepared-dryad-beech-leaf-second-derivative-nir-manual
+    status: not_reproduced
+    citation: Frontiers in Forests and Global Change (2026) 9:1782331
+    doi: 10.3389/ffgc.2026.1782331
+    protocol: SNV, SG second derivative (11, 2), spectra averaged per tree and symptom type, centred and scaled
+      PCA.
+    result: On the 449 individual bundled spectra PC1/PC2 explain 42.2 % / 8.0 %; on the authors' tree-level averages
+      (Dryad) Sherpa gives 47.82 % / 9.03 %, matching the paper.
+    comparisons:
+    - metric: PC1 variance
+      paper: 47.8 %
+      sherpa: 42.2 % (bundle) · 47.82 % (tree averages)
+    - metric: PC2 variance
+      paper: 9.0 %
+      sherpa: 8.0 % (bundle) · 9.03 % (tree averages)
+    reason: The bundled view keeps individual spectra without tree and symptom identifiers, so the paper's tree-level
+      averages cannot be formed from it.

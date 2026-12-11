@@ -17,11 +17,13 @@ This package contains:
 # Import all node modules to trigger @register_node decorators
 from . import (  # noqa: F401
     apply_fitted_pls_node,
+    calibration_cv_node,
     clustering_nodes,
     decomposition_nodes,
     efa_nodes,
     fitted_pls_node,
     fitted_regression_nodes,
+    group_calibration_node,
     ica_node,
     library_compare_node,
     load_apply_node,

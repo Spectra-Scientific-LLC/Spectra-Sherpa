@@ -41,6 +41,8 @@ _SYMBOL_ALLOWLIST = {
         "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/pls_core.py",
     },
     "fit_simpls_exact": {
+        "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/calibration_cv_node.py",
+        "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/group_calibration_node.py",
         "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/pls_core.py",
         "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/selection/cars_node.py",
         "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/selection/ipls_node.py",

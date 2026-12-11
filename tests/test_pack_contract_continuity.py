@@ -29,6 +29,7 @@ from spectra_sherpa.core.contract_compatibility import (
     previous_board_inspection_reader,
     saved_state_predecessor_is_compatible,
     stateless_application_predecessor_is_compatible,
+    stratified_quantile_previous_consumer,
 )
 from spectra_sherpa.execution_contract_vocabulary import NodeExecutionContract
 
@@ -89,6 +90,17 @@ CHANGED = {
 }
 
 
+# Operations added after the pinned inspection profile; they have no predecessor.
+NEW_NODE_TYPES = {
+    "data.metadata_features",
+    "diagnostics.calibration_cv",
+    "model.group_calibration",
+    "preprocess.resample_grid",
+    "selection.band_area",
+    "selection.weighted_band_summary",
+}
+
+
 @pytest.fixture(autouse=True)
 def types():
     if not type_registry.is_loaded:
@@ -102,7 +114,8 @@ def test_exact_contract_changes_preserve_all_scientific_declarations():
         for m in node_registry.list_nodes()
         if (c := m.resolved_execution_contract()) is not None
     }
-    assert set(live) == set(before["contracts"])
+    assert set(live) - set(before["contracts"]) == NEW_NODE_TYPES
+    live = {op: contract for op, contract in live.items() if op not in NEW_NODE_TYPES}
     assert {op: c.digest for op, c in live.items() if c.digest != before["contracts"][op]["digest"]} == CHANGED
     for op, old in before["contracts"].items():
         assert NodeExecutionContract.from_dict(old["payload"]).digest == old["digest"]
@@ -161,7 +174,22 @@ def test_direct_readers_are_closed_and_directional(entry):
 @pytest.mark.parametrize("operation", sorted(_SOURCE_HOLDOUT_CONSUMERS))
 def test_source_holdout_readers_keep_legacy_application_directional(operation):
     consumer, predecessor, archived = _SOURCE_HOLDOUT_CONSUMERS[operation]
-    current = node_registry.get_metadata(operation).resolved_execution_contract()
+    live = node_registry.get_metadata(operation).resolved_execution_contract()
+    # v0.7.8 added stratified_quantile to the shared split planner; the live contract
+    # succeeds exactly the source-holdout consumer and still reads all of its predecessors.
+    assert stratified_quantile_previous_consumer(operation, live.digest) == consumer
+    assert stateless_application_predecessor_is_compatible(operation, consumer, live.digest)
+    assert stateless_application_predecessor_is_compatible(operation, predecessor, live.digest)
+    assert not stateless_application_predecessor_is_compatible(operation, live.digest, consumer)
+    current = NodeExecutionContract.from_dict(
+        next(
+            record["previous"]["payload"]
+            for op, record in json.loads(
+                files("spectra_sherpa.core").joinpath("contract_readers_v078_stratified_quantile.json").read_text()
+            ).items()
+            if op == operation
+        )
+    )
     assert current.digest == consumer
     assert previous_board_inspection_reader(current).digest == archived
     assert stateless_application_predecessor_is_compatible(operation, predecessor, consumer)

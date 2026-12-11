@@ -126,8 +126,12 @@ def _managed_filter_parameters(values: dict[str, object]) -> dict[str, object]:
 # who named both the method and the setting in one call, which is a mistake worth
 # reporting rather than a stale field worth normalizing.
 _SPLIT_METHOD_SCOPED_PARAMETERS: tuple[tuple[str, frozenset[str], object], ...] = (
-    ("test_size", frozenset({"random", "stratified", "sequential", "kennard_stone", "duplex", "spxy"}), 0.2),
-    ("random_seed", frozenset({"random", "stratified"}), 42),
+    (
+        "test_size",
+        frozenset({"random", "stratified", "stratified_quantile", "sequential", "kennard_stone", "duplex", "spxy"}),
+        0.2,
+    ),
+    ("random_seed", frozenset({"random", "stratified", "stratified_quantile"}), 42),
     ("distance_metric", frozenset({"kennard_stone", "duplex"}), "euclidean"),
     ("n_components", frozenset({"kennard_stone", "duplex"}), 0),
     ("held_out_groups", frozenset({"group_holdout"}), []),
@@ -457,7 +461,15 @@ class TrainTestSplitNode(Node):
                 description="Fraction of data to use for testing (0.2 = 20%)",
                 required=True,
                 visible_when={
-                    "split_method": ["random", "stratified", "sequential", "kennard_stone", "duplex", "spxy"]
+                    "split_method": [
+                        "random",
+                        "stratified",
+                        "stratified_quantile",
+                        "sequential",
+                        "kennard_stone",
+                        "duplex",
+                        "spxy",
+                    ]
                 },
             ),
             NodeParameter(
@@ -467,6 +479,7 @@ class TrainTestSplitNode(Node):
                 options=[
                     {"label": "Random", "value": "random"},
                     {"label": "Stratified", "value": "stratified"},
+                    {"label": "Stratified by response range (5 quantile bins)", "value": "stratified_quantile"},
                     {"label": "Sequential", "value": "sequential"},
                     {"label": "Group Holdout (selected groups)", "value": "group_holdout"},
                     {"label": "Kennard–Stone", "value": "kennard_stone"},
@@ -514,7 +527,7 @@ class TrainTestSplitNode(Node):
                 step=1,
                 description="Seed for reproducible random splits",
                 required=False,
-                visible_when={"split_method": ["random", "stratified"]},
+                visible_when={"split_method": ["random", "stratified", "stratified_quantile"]},
             ),
             NodeParameter(
                 name="distance_metric",

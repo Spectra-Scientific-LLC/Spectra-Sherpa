@@ -4,6 +4,13 @@ import Button from "primevue/button";
 import ProgressSpinner from "primevue/progressspinner";
 import Message from "primevue/message";
 import { useWorkflowStore, type WorkflowTemplate } from "@/stores/workflow";
+import TemplateProvenanceToggle from "@/components/TemplateProvenanceToggle.vue";
+import TemplatePublicationSummary from "@/components/TemplatePublicationSummary.vue";
+import {
+  publicationLaunchBlocker,
+  templatePublication,
+  useTemplateProvenanceFilter,
+} from "@/composables/useTemplateProvenanceFilter";
 import { useAppConfig } from "@/composables/useAppConfig";
 import type {
   CompatibilityStatus,
@@ -24,6 +31,10 @@ const emit = defineEmits<{
 
 const workflowStore = useWorkflowStore();
 const selectedModality = ref<"all" | DataModality>("all");
+const { provenance, matches: matchesProvenance, counts: provenanceCounts } = useTemplateProvenanceFilter();
+const provenanceTotals = computed(() => provenanceCounts(workflowStore.availableTemplates));
+// A publication starter brings its own bundled dataset, so it never waits for a dataset choice.
+const isPublicationTemplate = (template: WorkflowTemplate) => templatePublication(template) !== null;
 
 const templateStatus = (template: WorkflowTemplate) => template.status;
 const { isFeatureEnabled } = useAppConfig();
@@ -35,8 +46,11 @@ const GUIDED_TOOLTIP =
 
 const isTemplateDisabled = (template: WorkflowTemplate): boolean =>
   templateStatus(template) !== "ready" ||
-  (props.requireDatasetSelection === true && !props.selectedDatasetId) ||
-  (!!props.selectedDatasetId && decisionFor(template)?.status !== "compatible");
+  // A publication starter needs its bundled example and runtime on this site.
+  (isPublicationTemplate(template) && publicationLaunchBlocker(template) !== null) ||
+  (!isPublicationTemplate(template) &&
+    ((props.requireDatasetSelection === true && !props.selectedDatasetId) ||
+      (!!props.selectedDatasetId && decisionFor(template)?.status !== "compatible")));
 
 const templateStatusLabel = (template: WorkflowTemplate) =>
   ({
@@ -117,6 +131,9 @@ const decisionMessage = (template: WorkflowTemplate): string | null => {
 const groupedTemplates = computed(() => {
   const groups = new Map<string, WorkflowTemplate[]>();
   const visibleTemplates = workflowStore.availableTemplates.filter((template) => {
+    if (!matchesProvenance(template)) {
+      return false;
+    }
     if (selectedModality.value === "all") {
       return true;
     }
@@ -186,7 +203,14 @@ onMounted(async () => {
       </div>
     </div>
 
-    <small v-if="props.selectedDatasetId" class="compatibility-scope-note">
+    <div class="provenance-row">
+      <TemplateProvenanceToggle v-model="provenance" :counts="provenanceTotals" />
+      <small v-if="provenance !== 'generic'" class="provenance-note">
+        Each publication starter runs on the study's own bundled dataset; no dataset choice is needed.
+      </small>
+    </div>
+
+    <small v-if="props.selectedDatasetId && provenance === 'generic'" class="compatibility-scope-note">
       Catalog matches use the declared reference values, not an imported file. After import, readiness is recalculated
       from the imported data and selected response. Scientific sufficiency is checked when the workflow runs.
     </small>
@@ -241,10 +265,21 @@ onMounted(async () => {
                 </span>
               </div>
               <p>{{ template.description }}</p>
+              <TemplatePublicationSummary
+                v-if="templatePublication(template)"
+                :publication="templatePublication(template)!"
+              />
               <p v-if="template.status !== 'ready'" class="template-status-detail">
                 {{ template.status_detail }}
               </p>
-              <p v-else-if="decisionMessage(template)" class="template-status-detail">
+              <p
+                v-else-if="isPublicationTemplate(template) && publicationLaunchBlocker(template)"
+                class="template-status-detail"
+                data-testid="publication-launch-blocker"
+              >
+                {{ publicationLaunchBlocker(template) }}
+              </p>
+              <p v-else-if="!isPublicationTemplate(template) && decisionMessage(template)" class="template-status-detail">
                 {{ decisionMessage(template) }}
               </p>
             </div>
@@ -279,6 +314,18 @@ onMounted(async () => {
   margin: 0;
   color: var(--text-color-secondary);
   line-height: 1.5;
+}
+
+.provenance-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.provenance-note {
+  color: var(--text-color-secondary);
 }
 
 .modality-filters {

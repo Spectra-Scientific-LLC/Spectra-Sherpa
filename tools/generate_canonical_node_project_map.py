@@ -29,6 +29,209 @@ TEMPLATE_INTENT_STATES = {
 # retained by the release/qualification run; this map does not invent that
 # later outcome.
 EXECUTED_TEMPLATE_PROJECTS: dict[str, dict[str, str]] = {
+    "pub-agussabti-2020-cocoa-moisture": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-agussabti-2020-cocoa-moisture]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-aw-2019-drosophila-nir": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-aw-2019-drosophila-nir]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-beech-2026-leaf-pca": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-beech-2026-leaf-pca]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-chen-2025-tobacco-ph": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-chen-2025-tobacco-ph]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-coffee-2025-drying-moisture": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-coffee-2025-drying-moisture]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-erasmus-2021-turmeric-lead-chromate": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-erasmus-2021-turmeric-lead-chromate]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-flanagan-2025-pharmaceutical-peaks": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-flanagan-2025-pharmaceutical-peaks]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-fornasaro-2020-adenine-cau": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-fornasaro-2020-adenine-cau]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-fornasaro-2020-adenine-sau": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-fornasaro-2020-adenine-sau]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-holman-2026-locust-phase": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-holman-2026-locust-phase]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-homemade-soil-2025-organic-matter": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-homemade-soil-2025-organic-matter]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-klaverdijk-2025-yeast-ethanol": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-klaverdijk-2025-yeast-ethanol]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-kusumiyati-2021-cucurbitaceae-water": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-kusumiyati-2021-cucurbitaceae-water]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-lange-2025-glucose-anton-532": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-lange-2025-glucose-anton-532]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-lange-2025-glucose-anton-785": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-lange-2025-glucose-anton-785]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-lange-2025-glucose-kaiser": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-lange-2025-glucose-kaiser]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-lange-2025-glucose-metrohm": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-lange-2025-glucose-metrohm]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-lange-2025-glucose-mettler-toledo": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-lange-2025-glucose-mettler-toledo]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-lange-2025-glucose-tec5": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-lange-2025-glucose-tec5]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-lange-2025-glucose-timegate": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-lange-2025-glucose-timegate]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-lange-2025-glucose-tornado": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-lange-2025-glucose-tornado]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-li-2022-organic-compounds": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-li-2022-organic-compounds]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-munawar-2020-soil-nitrogen": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-munawar-2020-soil-nitrogen]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-nocera-2026-nitrate": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-nocera-2026-nitrate]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-ospina-rozo-2022-beetle-heating": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-ospina-rozo-2022-beetle-heating]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-parastar-2020-chicken-freshness": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-parastar-2020-chicken-freshness]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-peng-2021-walnut-moisture": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-peng-2021-walnut-moisture]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-samadi-2020-feed-ndf": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-samadi-2020-feed-ndf]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-xie-2023-nanoplastics": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-xie-2023-nanoplastics]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
     "bilinear_mixture_synthesis": {
         "evidence_test_id": (
             "tests/test_c2_synthesis_contracts.py::"
@@ -602,6 +805,28 @@ SYSTEM_PROJECTS: dict[str, dict[str, Any]] = {
         "evidence_test_path": "packages/spectra-sherpa/tests/test_c3b_missing_consumer_projects.py",
         "status": "existing_execution",
     },
+    "publication-reproduction-capabilities": {
+        "kind": "canonical_qualification_project",
+        "required_evidence": "consumer_workflows_for_publication_reproduction_operations",
+        "scientific_question": (
+            "Can published protocols that need even-grid resampling, band areas, per-laboratory calibration, "
+            "metadata covariates, weighted band summaries and fold-local MSC cross-validation be expressed "
+            "as authentic DAG workflows?"
+        ),
+        "source_paths": [
+            "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/preprocessing/resample_grid_node.py",
+            "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/data/derived_features.py",
+            "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/calibration_cv_node.py",
+            "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/group_calibration_node.py",
+            "packages/spectra-sherpa/tests/test_publication_capability_consumer.py",
+        ],
+        "evidence_test_id": (
+            "tests/test_publication_capability_consumer.py::"
+            "test_uneven_nir_axis_is_resampled_then_cross_validated_with_fold_local_msc"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_capability_consumer.py",
+        "status": "existing_execution",
+    },
     "validation-diagnostics": {
         "kind": "canonical_qualification_project",
         "required_evidence": "producer_bound_out_of_fold_evidence_consumption",
@@ -727,6 +952,8 @@ EXACT_SYSTEM_BINDINGS: dict[str, tuple[str, ...]] = {
 # consumer. Assigning a node here does not certify it: the generated binding is
 # marked planned_addition or system_consumer until C3b supplies executable proof.
 UNCOVERED_BINDINGS: dict[str, str] = {
+    "data.metadata_features": "publication-reproduction-capabilities",
+    "selection.weighted_band_summary": "publication-reproduction-capabilities",
     "custom.catmull_rom_curve": "custom-mixture-design",
     "custom.concentration_curve": "custom-mixture-design",
     "custom.golden_grid_align": "custom-mixture-design",
@@ -985,7 +1212,8 @@ def _template_consumers(template_dir: Path, repository_root: Path) -> tuple[list
             evidence_path = repository_root / execution["evidence_test_path"]
             if not evidence_path.is_file():
                 raise ValueError(f"executed New Analysis project {slug!r} has no evidence test")
-            test_name = execution["evidence_test_id"].split("::", 1)[1]
+            # A parametrized case names its test function before the "[case]" suffix.
+            test_name = execution["evidence_test_id"].split("::", 1)[1].split("[", 1)[0]
             if f"def {test_name}(" not in evidence_path.read_text(encoding="utf-8"):
                 raise ValueError(f"executed New Analysis project {slug!r} evidence test is absent")
             intent_status = "existing_execution"
@@ -1052,7 +1280,7 @@ def build_map(repository_root: Path) -> dict[str, Any]:
         evidence_path = repository_root / consumer["evidence_test_path"]
         if not evidence_path.is_file():
             raise ValueError(f"existing execution {consumer['consumer_id']!r} has no evidence test")
-        test_name = consumer["evidence_test_id"].split("::", 1)[1]
+        test_name = consumer["evidence_test_id"].split("::", 1)[1].split("[", 1)[0]
         if f"def {test_name}(" not in evidence_path.read_text(encoding="utf-8"):
             raise ValueError(f"existing execution {consumer['consumer_id']!r} evidence test is absent")
     nodes: list[dict[str, Any]] = []

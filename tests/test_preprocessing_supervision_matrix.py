@@ -20,6 +20,10 @@ from spectra_sherpa.core.execution_runtime import ExecutionRuntime
 CASES = [
     *[("time_series.trend_removal", {"method": m}) for m in ("linear", "polynomial", "difference", "moving_average")],
     ("preprocess.clip_range", {"minimum": 1200, "maximum": 1700}),
+    *[
+        ("preprocess.resample_grid", {"start": 1005.0, "stop": 1795.0, "step": 5.0, "method": m})
+        for m in ("linear", "pchip")
+    ],
     ("preprocess.clip_floor", {"floor": 0.5}),
     ("preprocess.cosmic_ray", {}),
     *[("preprocess.wavenumber_align", {"method": m}) for m in ("pchip", "linear", "sinc")],
