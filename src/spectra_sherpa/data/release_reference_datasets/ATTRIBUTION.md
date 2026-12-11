@@ -60,7 +60,7 @@ Bird dorsal plumage reflectance, normal–normal NIR subset
 
 ## Dragon lizard
 
-Kathleeen R. Smith; Viviana Cadena; John A. Endler; Warren P. Porter; Michael R. Kearney; Devi Stuart-Fox; Kathleen R. Smith. [Source and version](https://doi.org/10.5061/dryad.t34qq) · [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) · [License text](licenses/CC0-1.0.txt).
+Kathleen R. Smith; Viviana Cadena; John A. Endler; Warren P. Porter; Michael R. Kearney; Devi Stuart-Fox. [Source and version](https://doi.org/10.5061/dryad.t34qq) · [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) · [License text](licenses/CC0-1.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 137 × 906. Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.
 
@@ -76,7 +76,7 @@ Independent review tied the mounted spectra to original source values or source-
 
 ## Grassland hyspex species
 
-Thomas Astor; Jonas Dalmayne; Oskar Löfgren; Honor C. Prenctice; Karin Hall. [Source and version](https://doi.org/10.5061/dryad.cfxpnvx9w) · [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) · [License text](licenses/CC0-1.0.txt).
+Thomas Astor; Jonas Dalmayne; Oskar Löfgren; Honor C. Prentice; Karin Hall. [Source and version](https://doi.org/10.5061/dryad.cfxpnvx9w) · [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) · [License text](licenses/CC0-1.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 104 × 317. Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.
 
@@ -148,7 +148,7 @@ Cedar Creek and Minneapolis leaf litter, intact and ground views
 
 ## Seward Peninsula canopy reflectance, screened 350–1818 nm
 
-Shawn P. Serbin  Daryl Yang  Ran Meng  Andrew McMahon  Wouter Hantson  Daniel Hayes  Kim Ely. [Source and version](https://doi.org/10.5440/1783190) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Shawn P. Serbin; Daryl Yang; Ran Meng; Andrew McMahon; Wouter Hantson; Daniel Hayes; Kim Ely. [Source and version](https://doi.org/10.5440/1783190) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 163 × 1469. Local descriptive PCA reference. All 511 original spectra are within the documented percent bounds on the screened detector range. The band is empirical rather than an instrument calibration range. https://doi.org/10.5440/1783190
 
@@ -156,7 +156,7 @@ Seward Peninsula canopy reflectance, screened 350–1818 nm
 
 ## Ngee tropics gliht puerto rico campaign leaf spectral r
 
-Shawn Serbin  Ran Meng  Jin Wu  Kim Ely. [Source and version](https://doi.org/10.15486/NGT/1495204) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Shawn Serbin; Ran Meng; Jin Wu; Kim Ely. [Source and version](https://doi.org/10.15486/NGT/1495204) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 111 × 2151. Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.
 
@@ -164,7 +164,7 @@ Original DataONE workbook confirms 357 finite observations across 302 producer l
 
 ## Puerto Rico relative leaf transmittance, screened 506–1901 nm
 
-Shawn Serbin  Ran Meng  Jin Wu  Kim Ely. [Source and version](https://doi.org/10.15486/NGT/1495204) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Shawn Serbin; Ran Meng; Jin Wu; Kim Ely. [Source and version](https://doi.org/10.15486/NGT/1495204) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 171 × 1396. Local descriptive PCA reference. All 223 source spectra are physically bounded on the original 1,396 selected channels. Shared labels with the reflectance arm prevent treating the two as independent cohorts. The band is an empirical range screen. https://doi.org/10.15486/NGT/1495204
 

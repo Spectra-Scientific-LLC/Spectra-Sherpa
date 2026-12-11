@@ -282,7 +282,7 @@ def test_template_bindings_distinguish_intent_from_current_execution() -> None:
         {
             slug: f"tests/test_publication_templates.py::test_publication_template_runs_on_its_bundled_dataset[{slug}]"
             for slug in template_nodes
-            if slug.startswith("pub-")
+            if slug.startswith("pub-") or slug == "anton-532-publisher-fold-pls"
         }
     )
 
