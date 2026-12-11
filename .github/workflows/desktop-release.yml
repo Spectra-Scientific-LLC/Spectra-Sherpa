@@ -328,6 +328,11 @@ jobs:
         shell: pwsh
         run: ./desktop/install_inno.ps1
 
+      - name: Verify installer long-path support
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./desktop/verify_inno_long_paths.ps1 | Set-Content desktop/signing-evidence/windows-long-paths.json
+
       - name: Package Windows Installer
         if: runner.os == 'Windows'
         shell: pwsh

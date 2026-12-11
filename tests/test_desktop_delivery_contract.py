@@ -127,7 +127,8 @@ def test_signing_lane_has_pinned_actions_and_job_scoped_authority():
     assert named["Install Inno Setup"]["run"] == "./desktop/install_inno.ps1"
     source = (PACKAGE / "desktop/install_inno.ps1").read_text()
     assert source.index("Get-FileHash") < source.index("Start-Process")
-    assert "0bcb2a409dea17e305a27a6b09555cabe600e984f88570ab72575cd7e93c95e6" in source
+    assert "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0" in source
+    assert "innosetup-7.1.1-x64.exe" in source
 
 
 def test_pinned_inno_compiler_is_used_instead_of_runner_preinstallation():

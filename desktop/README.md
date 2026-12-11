@@ -282,9 +282,10 @@ acceptance. Real signing and clean-machine receipts remain release gates.
 
 ### Release supply-chain and evidence controls
 
-Release actions are pinned to reviewed full commit SHAs. Inno Setup 6.3.3 is
+Release actions are pinned to reviewed full commit SHAs. Inno Setup 7.1.1 is
 downloaded from its upstream release and checked against a committed SHA-256
 before execution. Updating a tool requires reviewing and updating its pin.
+Version 7 supports long source and destination paths in bundled reference data.
 Build jobs have read-only repository access plus OIDC/attestation permissions;
 only the upload job has repository write access.
 
