@@ -103,7 +103,11 @@ def test_exact_contract_changes_preserve_all_scientific_declarations():
         if (c := m.resolved_execution_contract()) is not None
     }
     assert set(live) == set(before["contracts"]) | {"selection.anton_publisher_replay"}
-    assert {op: c.digest for op, c in live.items() if op in before["contracts"] and c.digest != before["contracts"][op]["digest"]} == CHANGED
+    assert {
+        op: c.digest
+        for op, c in live.items()
+        if op in before["contracts"] and c.digest != before["contracts"][op]["digest"]
+    } == CHANGED
     for op, old in before["contracts"].items():
         assert NodeExecutionContract.from_dict(old["payload"]).digest == old["digest"]
         ignored = {"implementation_components", "implementation_digest"}
