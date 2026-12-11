@@ -18,7 +18,8 @@ AppName=Spectra packaging path probe
 AppVersion=1
 DefaultDirName=$Install
 PrivilegesRequired=lowest
-Uninstallable=no
+Uninstallable=yes
+CreateUninstallRegKey=no
 OutputDir=$Root
 OutputBaseFilename=probe
 Compression=none
@@ -31,4 +32,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Long-path compilation failed' }
 $Process = Start-Process -FilePath (Join-Path $Root 'probe.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-' -WindowStyle Hidden -Wait -PassThru
 if ($Process.ExitCode -ne 0) { throw 'Long-path installation failed' }
 if ((Get-FileHash -LiteralPath $Payload).Hash -ne (Get-FileHash -LiteralPath $Expected).Hash) { throw 'Long-path installed data differs' }
-@{ passed = $true; source_length = $Payload.Length; installed_length = $Expected.Length } | ConvertTo-Json -Compress
+# Uninstall changes its working directory; relative /LOG paths fail before
+# removing anything. Use an absolute log path, as in the full installer gate.
+$Log = Join-Path $Root 'uninstall.log'
+$Process = Start-Process -FilePath (Join-Path $Install 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$Log`"" -WindowStyle Hidden -Wait -PassThru
+if ($Process.ExitCode -ne 0 -or (Test-Path -LiteralPath $Expected) -or -not (Test-Path -LiteralPath $Log)) { throw 'Long-path silent uninstall failed' }
+@{ passed = $true; source_length = $Payload.Length; installed_length = $Expected.Length; uninstall_verified = $true } | ConvertTo-Json -Compress

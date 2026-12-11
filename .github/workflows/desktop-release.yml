@@ -360,7 +360,11 @@ jobs:
         run: |
           . ./desktop/windows_signing.ps1
           $InstallerReceipt = Get-DesktopSignatureReceipt -Path desktop/Output/SpectraSherpa_Setup.exe -ExpectedSubject $env:EXPECTED_SUBJECT
-          $Install = Start-Process desktop/Output/SpectraSherpa_Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/LOG=desktop/signing-evidence/windows-install.log" -WindowStyle Hidden -Wait -PassThru
+          $EvidenceRoot = [System.IO.Path]::GetFullPath("desktop/signing-evidence")
+          New-Item -ItemType Directory -Force $EvidenceRoot | Out-Null
+          $InstallLog = Join-Path $EvidenceRoot 'windows-install.log'
+          $UninstallLog = Join-Path $EvidenceRoot 'windows-uninstall.log'
+          $Install = Start-Process desktop/Output/SpectraSherpa_Setup.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/LOG=`"$InstallLog`"" -WindowStyle Hidden -Wait -PassThru
           if ($Install.ExitCode -ne 0) { throw "Installer failed" }
           $Location = "$env:LOCALAPPDATA\Programs\SpectraSherpa"
           New-Item -ItemType Directory -Force desktop/signing-evidence | Out-Null
@@ -389,8 +393,8 @@ jobs:
           if ($BeforeData.Count -eq 0) { throw "No preservation evidence" }
           $UninstallerReceipt = Get-DesktopSignatureReceipt -Path "$Location\unins000.exe" -ExpectedSubject $env:EXPECTED_SUBJECT
           @{ installer = $InstallerReceipt; uninstaller = $UninstallerReceipt } | ConvertTo-Json -Depth 5 | Set-Content desktop/signing-evidence/windows-installer-signatures.json
-          $Uninstall = Start-Process "$Location\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=desktop/signing-evidence/windows-uninstall.log" -WindowStyle Hidden -Wait -PassThru
-          if ($Uninstall.ExitCode -ne 0) { throw "Uninstaller failed" }
+          $Uninstall = Start-Process "$Location\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=`"$UninstallLog`"" -WindowStyle Hidden -Wait -PassThru
+          if ($Uninstall.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($Uninstall.ExitCode)" }
           if ((Get-Content -LiteralPath $Sentinel -Raw).Trim() -ne $SentinelValue) { throw "Silent uninstall removed user data" }
           $AfterData = @(Get-ChildItem -LiteralPath $DataDir -Recurse -File | Sort-Object FullName | Get-FileHash | Select-Object Path, Hash)
           if (($BeforeData | ConvertTo-Json -Compress) -ne ($AfterData | ConvertTo-Json -Compress)) { throw "Silent uninstall changed persisted workflow data" }

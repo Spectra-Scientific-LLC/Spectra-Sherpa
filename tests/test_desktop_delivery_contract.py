@@ -42,6 +42,9 @@ def test_windows_smoke_waits_for_installation_and_preserves_real_data(path):
     jobs = workflow(path)["jobs"]
     steps = next(job["steps"] for job in jobs.values() if "strategy" in job)
     script = next(step["run"] for step in steps if step.get("name") == "Verify Windows Installer")
+    assert '[System.IO.Path]::GetFullPath("desktop/signing-evidence")' in script
+    assert "$UninstallLog = Join-Path $EvidenceRoot" in script
+    assert '/LOG=`"$UninstallLog`"' in script
     for process in ("Install", "Uninstall"):
         line = next(line for line in script.splitlines() if line.strip().startswith(f"${process} ="))
         assert "Start-Process" in line and "-Wait" in line and "-PassThru" in line
