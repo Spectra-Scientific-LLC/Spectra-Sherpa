@@ -34,6 +34,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   aligned spectra, targets and sample metadata; preserve specimen authority.
 
 
+### Changed
+
+- Analysis starters whose bundled example is server-local (built-in prepared
+  data, synthetic or scikit-learn references) now launch with their example on
+  Demo and Pro, the same imports Data -> Example datasets already allows there.
+  Provider examples (Eigenvector) remain unavailable on hosted sites.
+- Pro qualifies ten more starters, each proven by a managed end-to-end run on
+  its bundled example: the Öland PCA starter and the Aw, beech, Chen, coffee,
+  Flanagan, homemade-soil, Kusumiyati, Peng and Samadi publication starters.
+- The New Analysis starter catalog is the same on every site. On Pro, a
+  starter whose operations are not yet qualified for managed projects is
+  listed there as pending qualification with the reason, and cannot be opened
+  or launched. Analysis Starters and MCP template listing still show only
+  starters that can be launched on the site.
+
 ## [0.7.5] - Unreleased
 
 ### Added
