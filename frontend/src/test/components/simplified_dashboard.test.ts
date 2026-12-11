@@ -270,3 +270,96 @@ describe("SimplifiedDashboard analysis starters", () => {
     },
   );
 });
+
+describe("SimplifiedDashboard publication starters", () => {
+  const publicationStarter = (extra: Record<string, unknown> = {}) => ({
+    id: 41,
+    slug: "pub-klaverdijk-2025-yeast-ethanol",
+    name: "Klaverdijk 2025 Yeast",
+    description: "Re-run",
+    category: "calibration",
+    status: "ready",
+    status_detail: null,
+    template_data: {
+      nodes: [],
+      edges: [],
+      status: "ready",
+      publication: {
+        status: "reproduced",
+        citation: "Klaverdijk et al. (2025)",
+        doi: "10.1007/s00216-025-05768-5",
+        dataset_id: "prepared-yeast-bioreactor-fermentation",
+        protocol: "p",
+        result: "r",
+        comparisons: [{ metric: "RMSECV", paper: "4.34", sherpa: "4.15" }],
+      },
+    },
+    is_active: true,
+    created_at: "2026-12-10T00:00:00Z",
+    updated_at: "2026-12-10T00:00:00Z",
+    ...extra,
+  });
+
+  async function mountDashboard() {
+    setActivePinia(createPinia());
+    vi.clearAllMocks();
+    mocks.route.hash = "";
+    const projectStore = useProjectStore();
+    const workflowStore = useWorkflowStore();
+    vi.spyOn(projectStore, "ensureProjectForBrowserTab").mockResolvedValue(null);
+    vi.spyOn(projectStore, "fetchProjects").mockResolvedValue(undefined);
+    vi.spyOn(projectStore, "fetchArchivedProjects").mockResolvedValue([]);
+    vi.spyOn(projectStore, "createProject").mockResolvedValue(createdProject());
+    vi.spyOn(projectStore, "fetchProject").mockResolvedValue(createdProject());
+    vi.spyOn(workflowStore, "fetchTemplates").mockResolvedValue([]);
+    vi.spyOn(workflowStore, "fetchCompatibilityMatrix").mockResolvedValue(null);
+    const wrapper = mount(SimplifiedDashboard, {
+      global: {
+        plugins: [PrimeVue],
+        stubs: {
+          Button: {
+            props: ["label", "disabled", "loading"],
+            emits: ["click"],
+            template: '<button :disabled="disabled" @click="$emit(\'click\', $event)">{{ label }}</button>',
+          },
+          Dialog: { props: ["visible"], template: '<div v-if="visible"><slot /></div>' },
+          Dropdown: true,
+          InputText: true,
+          Tag: true,
+        },
+      },
+    });
+    await flushPromises();
+    await wrapper.findAll("button").find((button) => button.text() === "New Analysis")!.trigger("click");
+    return { wrapper, projectStore };
+  }
+
+  it("never creates a project for a publication starter this site cannot launch", async () => {
+    const { wrapper, projectStore } = await mountDashboard();
+    wrapper
+      .findComponent({ name: "TemplateGallery" })
+      .vm.$emit("select", publicationStarter({ example_unavailable_reason: "Example import is unavailable on the demo." }));
+    await flushPromises();
+    expect(projectStore.createProject).not.toHaveBeenCalled();
+    expect(mocks.toastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ summary: "Starter Unavailable", detail: "Example import is unavailable on the demo." }),
+    );
+  });
+
+  it("archives the new project when the publication starter cannot be opened", async () => {
+    const { useWorkbookStore } = await import("@/stores/workbook");
+    const { wrapper, projectStore } = await mountDashboard();
+    const workbook = useWorkbookStore();
+    vi.spyOn(workbook, "loadSheets").mockResolvedValue(undefined as never);
+    vi.spyOn(workbook, "openTemplateAsSheet").mockRejectedValue(new Error("Example import failed"));
+    const archive = vi.spyOn(projectStore, "archiveProject").mockResolvedValue(true);
+    wrapper.findComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
+    await flushPromises();
+    expect(projectStore.createProject).toHaveBeenCalledOnce();
+    expect(archive).toHaveBeenCalledWith(99);
+    expect(mocks.routerPush).not.toHaveBeenCalledWith("/workflow");
+    expect(mocks.toastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ summary: "Analysis Not Started", detail: "Example import failed The empty project was archived." }),
+    );
+  });
+});

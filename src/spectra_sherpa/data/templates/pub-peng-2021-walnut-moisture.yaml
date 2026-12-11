@@ -1,0 +1,151 @@
+schema_version: 1
+name: Peng 2021 · Walnut kernel moisture (1349–1490 nm, SNV + derivative)
+slug: pub-peng-2021-walnut-moisture
+description: 'Re-run the optimized model: 1349–1490 nm band, SNV then first derivative, random 3:1 split, 3-LV PLS.'
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Walnut kernel NIR spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-dryad-walnut-moisture-nir-manual
+      selected_target: Moisture
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: clip_1
+    node_type: preprocess.clip_range
+    label: Water Band 1349–1490 nm
+    parameters:
+      minimum: 1349.0
+      maximum: 1490.0
+    position_x: 175
+    position_y: 250
+  - node_id: snv_1
+    node_type: preprocess.normalize
+    label: SNV
+    parameters:
+      method: snv
+    position_x: 175
+    position_y: 450
+  - node_id: deriv_1
+    node_type: preprocess.derivative
+    label: SG First Derivative
+    parameters:
+      method: savitzky_golay
+      size: 11
+      order: 2
+      deriv: '1'
+    position_x: 175
+    position_y: 650
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Calibration / Test Split
+    parameters:
+      split_method: random
+      test_size: 0.25
+      random_seed: 42
+    position_x: 175
+    position_y: 850
+  - node_id: model_1
+    node_type: model.fitted_pls
+    label: Fit Calibration
+    parameters:
+      n_components: 3
+      scale: false
+    position_x: 175
+    position_y: 1050
+  - node_id: predict_1
+    node_type: model.predict_regression
+    label: Predict Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 1250
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 1450
+  edges:
+  - from_node_id: data_1
+    to_node_id: clip_1
+    from_output: default
+    to_input: default
+  - from_node_id: clip_1
+    to_node_id: snv_1
+    from_output: default
+    to_input: default
+  - from_node_id: snv_1
+    to_node_id: deriv_1
+    from_output: default
+    to_input: default
+  - from_node_id: deriv_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: X_test
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled walnut kernel nir spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Moisture values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-dryad-walnut-moisture-nir-manual
+  publication:
+    dataset_id: prepared-dryad-walnut-moisture-nir-manual
+    status: reproduced
+    citation: Peng et al. (2021) Journal of Spectroscopy 2021:9986940
+    doi: 10.1155/2021/9986940
+    protocol: 136 kernels, random 3:1 split (102/34); 1349–1490 nm; SNV + first derivative; PLS.
+    result: Every published pretreatment's calibration and prediction errors fall inside Sherpa's range over 30
+      random 102/34 splits.
+    comparisons:
+    - metric: Moisture R² (prediction)
+      paper: '0.9865'
+      sherpa: 0.990 this run · 0.974–0.995 over 30 splits
+    - metric: RMSEP
+      paper: 0.17 %
+      sherpa: 0.17 % this run · 0.10–0.23 %

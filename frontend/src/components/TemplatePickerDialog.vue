@@ -34,6 +34,13 @@
       <p v-if="projectDatasetChoiceError" class="tp-status tp-status-warning" role="alert">
         {{ projectDatasetChoiceError }}
       </p>
+      <div class="tp-provenance">
+        <TemplateProvenanceToggle v-model="provenance" :counts="provenanceTotals" />
+      </div>
+      <p v-if="provenance !== 'generic' && groupedTemplates.length" class="tp-provenance-note">
+        Each publication starter runs on the study's own bundled dataset with "Use Bundled Example".
+      </p>
+      <div v-if="!groupedTemplates.length" class="tp-status">No analysis starters in this view.</div>
       <div v-for="(group, idx) in groupedTemplates" :key="group.category" class="tp-group">
         <h4 class="tp-group-title">
           {{ group.category }}
@@ -76,7 +83,15 @@
                 </span>
               </div>
               <p v-if="tpl.description" class="tp-row-description">{{ tpl.description }}</p>
-              <p v-if="!hasCurrentData && tpl.example_unavailable_reason" class="tp-row-requirement">
+              <TemplatePublicationSummary v-if="templatePublication(tpl)" :publication="templatePublication(tpl)!" />
+              <p
+                v-if="isPublicationStarter(tpl) && publicationLaunchBlocker(tpl)"
+                class="tp-row-requirement"
+                data-testid="publication-launch-blocker"
+              >
+                {{ publicationLaunchBlocker(tpl) }}
+              </p>
+              <p v-else-if="!hasCurrentData && tpl.example_unavailable_reason" class="tp-row-requirement">
                 {{ tpl.example_unavailable_reason }}
               </p>
               <p v-else-if="!hasCurrentData && exampleDataSummary(tpl)" class="tp-row-requirement">
@@ -109,7 +124,7 @@
             </div>
             <div class="tp-row-actions">
               <Button
-                v-if="hasCurrentData || projectDatasetChoiceError"
+                v-if="(hasCurrentData || projectDatasetChoiceError) && !isPublicationStarter(tpl)"
                 :label="currentDataButtonLabel(tpl)"
                 :icon="currentDataButtonIcon(tpl)"
                 icon-pos="right"
@@ -119,7 +134,7 @@
                 @click="onUse(tpl, 'current')"
               />
               <Button
-                v-if="!hasCurrentData && supportsExample(tpl)"
+                v-if="(!hasCurrentData || isPublicationStarter(tpl)) && supportsExample(tpl) && !(isPublicationStarter(tpl) && publicationLaunchBlocker(tpl))"
                 label="Use Bundled Example"
                 :icon="instantiating === tpl.id ? 'pi pi-spin pi-spinner' : 'pi pi-box'"
                 icon-pos="right"
@@ -129,7 +144,15 @@
                 @click="onUse(tpl, 'example')"
               />
               <Button
-                v-if="!hasCurrentData && !projectDatasetChoiceError && !supportsExample(tpl)"
+                v-if="isPublicationStarter(tpl) && publicationLaunchBlocker(tpl)"
+                label="Unavailable"
+                icon="pi pi-lock"
+                class="p-button-sm"
+                disabled
+                :title="publicationLaunchBlocker(tpl) || undefined"
+              />
+              <Button
+                v-if="!isPublicationStarter(tpl) && !hasCurrentData && !projectDatasetChoiceError && !supportsExample(tpl)"
                 :label="templateRuntimeReady(tpl) ? 'Needs data' : 'Unavailable'"
                 icon="pi pi-lock"
                 class="p-button-sm"
@@ -163,6 +186,14 @@
 </template>
 
 <script setup lang="ts">
+import TemplateProvenanceToggle from "@/components/TemplateProvenanceToggle.vue";
+import TemplatePublicationSummary from "@/components/TemplatePublicationSummary.vue";
+import {
+  fetchTemplateCatalog,
+  publicationLaunchBlocker,
+  templatePublication,
+  useTemplateProvenanceFilter,
+} from "@/composables/useTemplateProvenanceFilter";
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import Dialog from "primevue/dialog";
@@ -272,6 +303,8 @@ const crossBlockRequested = ref(false);
 const heldOutBlock = ref("");
 
 const projectAvailable = computed(() => workbookStore.projectId !== null);
+const { provenance, matches: matchesProvenance, counts: provenanceCounts } = useTemplateProvenanceFilter();
+const provenanceTotals = computed(() => provenanceCounts(templates.value));
 
 // "Pretty" category labels — keys match the slugs in the YAML catalog
 // (calibration, classification, curve_resolution, etc.).  Anything not
@@ -295,6 +328,7 @@ const groupedTemplates = computed(() => {
   const groups = new Map<string, TemplateOut[]>();
   const unavailable: TemplateOut[] = [];
   for (const tpl of templates.value) {
+    if (!matchesProvenance(tpl)) continue;
     if (compactUnavailable(tpl)) {
       unavailable.push(tpl);
       continue;
@@ -320,6 +354,10 @@ const groupedTemplates = computed(() => {
 
 // Example selection is template metadata. The persisted DAG receives only an
 // exact data.file_load identity after materialization.
+// A publication starter re-runs one study on its own bundled dataset, so it is
+// offered only as the bundled example, never on whatever data the sheet holds.
+const isPublicationStarter = (tpl: TemplateOut): boolean => templatePublication(tpl) !== null;
+
 const supportsExample = (tpl: TemplateOut): boolean => {
   if (tpl.example_unavailable_reason) return false;
   const nodes = tpl.template_data?.nodes ?? [];
@@ -740,8 +778,12 @@ const currentDataButtonLabel = (tpl: TemplateOut): string => {
   return "Not Available for Current Dataset";
 };
 
+// Publication starters run on their own bundled study data, so the sheet's
+// current selection never makes them unavailable.
 const compactUnavailable = (tpl: TemplateOut): boolean =>
-  (hasCurrentData.value || !!projectDatasetChoiceError.value) && !canUseCurrentData(tpl);
+  !isPublicationStarter(tpl) &&
+  (hasCurrentData.value || !!projectDatasetChoiceError.value) &&
+  !canUseCurrentData(tpl);
 
 const unavailableReason = (tpl: TemplateOut): string => {
   const decision = currentSelectionDecisionMessage(tpl);
@@ -807,7 +849,12 @@ const loadTemplates = async () => {
     activeProjectDataset.value = null;
     projectDatasetChoiceError.value = null;
     const [templateResponse, choiceResult] = await Promise.all([
-      api.get<{ templates: TemplateOut[]; total: number }>("/workflow-templates", { signal: ticket.signal }),
+      fetchTemplateCatalog((page) =>
+        api.get<{ templates: TemplateOut[]; total: number }>("/workflow-templates", {
+          signal: ticket.signal,
+          params: page,
+        }),
+      ).then((catalog) => ({ data: catalog })),
       !receipt && projectId != null
         ? api.get<{ dataset: ActiveProjectDataset | null }>(
             `/projects/${projectId}/choices/current-dataset`, { signal: ticket.signal },
@@ -1057,6 +1104,16 @@ const onUse = async (tpl: TemplateOut, launchMode: "current" | "example") => {
 
 .tp-group {
   margin-bottom: 4px;
+}
+
+.tp-provenance {
+  margin-bottom: 0.5rem;
+}
+
+.tp-provenance-note {
+  margin: 0 0 0.5rem;
+  color: var(--text-color-secondary);
+  font-size: 0.85rem;
 }
 
 .tp-group-title {

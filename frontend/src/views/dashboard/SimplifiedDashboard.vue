@@ -262,6 +262,8 @@ import Tag from "primevue/tag";
 import { useToast } from "primevue/usetoast";
 import { useProjectStore } from "@/stores/project";
 import { useWorkflowStore, type WorkflowTemplate } from "@/stores/workflow";
+import { useWorkbookStore } from "@/stores/workbook";
+import { publicationLaunchBlocker, templatePublication } from "@/composables/useTemplateProvenanceFilter";
 import type { ProjectSummary, StarterPlan } from "@/types";
 import TemplateGallery from "@/views/workflow-builder/TemplateGallery.vue";
 import StarterPanel from "@/views/dashboard/StarterPanel.vue";
@@ -657,7 +659,70 @@ async function startBlankProject(): Promise<void> {
 }
 
 async function startTemplateProject(template: WorkflowTemplate): Promise<void> {
+  if (templatePublication(template)) {
+    await startPublicationTemplate(template);
+    return;
+  }
   await createAnalysisStarter(template);
+}
+
+// A publication starter runs on the study's own bundled dataset: create the
+// project, instantiate the template with its example, and open the workflow.
+async function startPublicationTemplate(template: WorkflowTemplate): Promise<void> {
+  // Never create a project for a starter this site cannot launch.
+  const blocker = publicationLaunchBlocker(template);
+  if (blocker) {
+    toast.add({ severity: "warn", summary: "Starter Unavailable", detail: blocker, life: 6000 });
+    return;
+  }
+  selectedTemplateId.value = template.id;
+  isStartingAnalysis.value = true;
+  let createdProjectId: number | null = null;
+  try {
+    const project = await projectStore.createProject({
+      name: template.name,
+      description: template.description || null,
+      technique: null,
+      sample_type: null,
+    });
+    if (!project) {
+      toast.add({
+        severity: "error",
+        summary: "Project Not Created",
+        detail: projectStore.error || undefined,
+        life: 5000,
+      });
+      return;
+    }
+    createdProjectId = project.id;
+    await projectStore.fetchProject(project.id);
+    const workbookStore = useWorkbookStore();
+    await workbookStore.loadSheets(project.id, { createIfEmpty: false });
+    await workbookStore.openTemplateAsSheet(template.id, template.name, { launchMode: "example" });
+    createdProjectId = null;
+    templateGalleryVisible.value = false;
+    toast.add({
+      severity: "success",
+      summary: "Publication starter ready",
+      detail: `${template.name} is set up on its bundled dataset. Run it to compare with the paper.`,
+      life: 4000,
+    });
+    await router.push("/workflow");
+  } catch (error: unknown) {
+    // Do not leave an empty project behind when the starter could not be opened.
+    const archived = createdProjectId !== null && (await projectStore.archiveProject(createdProjectId));
+    toast.add({
+      severity: "error",
+      summary: "Analysis Not Started",
+      detail:
+        (error instanceof Error ? error.message : "Could not start the publication starter.") +
+        (archived ? " The empty project was archived." : ""),
+      life: 6000,
+    });
+  } finally {
+    isStartingAnalysis.value = false;
+    selectedTemplateId.value = null;
+  }
 }
 
 function requestArchive(project: ProjectSummary): void {
