@@ -1,0 +1,470 @@
+{
+  "schema_version": 1,
+  "column": "specimen_id",
+  "note": "Curated specimen identity for bundled reference datasets. A listed dataset's specimen_id is the listed columns joined with '|', added on import only when the bundled file matches the recorded SHA-256. 'unestablished' datasets get no specimen_id and hosted held-out calibration refuses them with that reason.",
+  "datasets": {
+    "prepared-adenine-colloidal-gold": {
+      "columns": [
+        "laboratory",
+        "source_batch",
+        "source_sample"
+      ],
+      "basis": "A specimen is one laboratory's preparation of one sample in one batch; source_replica a/b/c are repeated spectra of it.",
+      "file_sha256": [
+        "45c2c4f2cc279db799d45fa7eb2d122fcd3468373981f46fc5c313e9bdffd922"
+      ]
+    },
+    "prepared-adenine-colloidal-silver": {
+      "columns": [
+        "laboratory",
+        "source_batch",
+        "source_sample"
+      ],
+      "basis": "A specimen is one laboratory's preparation of one sample in one batch; source_replica a/b/c are repeated spectra of it.",
+      "file_sha256": [
+        "e3ff2cc06001589ac4ab44c7b6bf69adf42dbdc2cadcc905dca983b82dacb590",
+        "5a9a937236b1ea69fdff0656b8549eaba6caf88492e8996dc2d8cec3cbd9f67d"
+      ]
+    },
+    "prepared-adenine-solid-gold": {
+      "columns": [
+        "laboratory",
+        "source_batch",
+        "source_sample"
+      ],
+      "basis": "A specimen is one laboratory's preparation of one sample in one batch; source_replica a/b/c are repeated spectra of it.",
+      "file_sha256": [
+        "193999ecd3a340009ede79541baba787f1e3576e2f774dda0fb853644ff0d38b"
+      ]
+    },
+    "prepared-adenine-solid-silver": {
+      "columns": [
+        "laboratory",
+        "source_batch",
+        "source_sample"
+      ],
+      "basis": "A specimen is one laboratory's preparation of one sample in one batch; source_replica a/b/c are repeated spectra of it.",
+      "file_sha256": [
+        "02222ac47959a8334532b73c25f11f212957f03f5321972746607f8ad36d226a",
+        "a308baa80351c483e3b4f7a75a6ddb34bc0fe73b358f84fc3d4a4947881bb1e0"
+      ]
+    },
+    "prepared-aged-oils-raman-1a": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "248c68d4d97fb51f3fc61b5730c8b8fc687b9710a1bf4507cf9e4cdbfc23c06d"
+      ]
+    },
+    "prepared-aged-oils-raman-2": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "b5f317a87c4dfd3e51ea987687806a42a36b959fe4edea245c94a917b2d84a28"
+      ]
+    },
+    "prepared-bioprocess-analytes-anton-532": {
+      "status": "unestablished",
+      "basis": "The bundle carries no sample grouping, and the source cultivations' time-series structure is not recorded, so independent specimens cannot be established.",
+      "file_sha256": [
+        "a5ea10b524f48c4c92854578b071a0881d2e9715fa688df6282a176735f7f07e"
+      ]
+    },
+    "prepared-bioprocess-analytes-anton-785": {
+      "status": "unestablished",
+      "basis": "The bundle carries no sample grouping, and the source cultivations' time-series structure is not recorded, so independent specimens cannot be established.",
+      "file_sha256": [
+        "df56762b98c307abd109da72d632bb76340c0be114b77b9a9a44517133a5f2b4"
+      ]
+    },
+    "prepared-bioprocess-analytes-kaiser": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number, repeated for re-measured samples. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "0d08edf5aa2cb7bb555ba2d3544a83614cce9a4fa6d87de4d1ad752bec7292d0"
+      ]
+    },
+    "prepared-bioprocess-analytes-metrohm": {
+      "status": "unestablished",
+      "basis": "The bundle carries no sample grouping, and the source cultivations' time-series structure is not recorded, so independent specimens cannot be established.",
+      "file_sha256": [
+        "cc063f51e2453c76aa24d1b55e5c3b70d2a523cffc588b3c7732c5f366065ac6"
+      ]
+    },
+    "prepared-bioprocess-analytes-mettler-toledo": {
+      "status": "unestablished",
+      "basis": "The bundle carries no sample grouping, and the source cultivations' time-series structure is not recorded, so independent specimens cannot be established.",
+      "file_sha256": [
+        "7102f860bcb6b4d73fcb9acd737d88b0a29fefb9a27e58f9477f8c2d0a33387f"
+      ]
+    },
+    "prepared-bioprocess-analytes-tec5": {
+      "status": "unestablished",
+      "basis": "The bundle carries no sample grouping, and the source cultivations' time-series structure is not recorded, so independent specimens cannot be established.",
+      "file_sha256": [
+        "2b88edc250aab09a4af012d0845ba6bc6615207884d32f941eb6cedd24a3d9aa"
+      ]
+    },
+    "prepared-bioprocess-analytes-timegate": {
+      "status": "unestablished",
+      "basis": "The bundle carries no sample grouping, and the source cultivations' time-series structure is not recorded, so independent specimens cannot be established.",
+      "file_sha256": [
+        "a0adfab844e454bc09880ec28d40dcbff1d7ab27fd874991889065d31394af50"
+      ]
+    },
+    "prepared-bioprocess-analytes-tornado": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number, repeated for re-measured samples. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "524426bf38b61231d6ce92fd5e8cf1910951ccc87ecaa34a4470befd37749411"
+      ]
+    },
+    "prepared-bioprocess-substrates": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "83ec6b3db0c86fc6224f6785aa548753d71ac9ce1596cecd6ec385b4a882c099"
+      ]
+    },
+    "prepared-cspp-serum-metabolites": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: ten spectra per serum background (Bkg:n). Repeated identities require a grouped split.",
+      "file_sha256": [
+        "e7fb243ba824ec89eaa3d39a2e1cbdef1f802f3300ba78a959ff02c64588e56b"
+      ]
+    },
+    "prepared-dryad-avocado-oo-benchtop-snv-nir-manual": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "ea0ad60fe3aa0c6a1b717688c88c82b42e805442aa97b37c482915cb7577921d"
+      ]
+    },
+    "prepared-dryad-beetle-reflectance-manual": {
+      "columns": [
+        "sample_id"
+      ],
+      "basis": "Each row is a distinct beetle specimen; analysis_group is a category (genus), not a physical unit.",
+      "file_sha256": [
+        "03fe985e3580d1b6c194d910acb035baaee8e4b7b33189e8276c1e1142c69946"
+      ]
+    },
+    "prepared-dryad-beetle-transmittance-top-manual": {
+      "columns": [
+        "sample_id"
+      ],
+      "basis": "Each row is a distinct beetle specimen; analysis_group is a category (genus), not a physical unit.",
+      "file_sha256": [
+        "7fd070e6e4af4348a73a004b5f2339f89da62a65d4ad36a799ec69b6a4ec69de"
+      ]
+    },
+    "prepared-dryad-beetle-transmittance-ventral-manual": {
+      "columns": [
+        "sample_id"
+      ],
+      "basis": "Each row is a distinct beetle specimen; analysis_group is a category (genus), not a physical unit.",
+      "file_sha256": [
+        "47ef1933c6f76ab24da756efcdb135ccb3865acf4729b5405c49384cd953b65d"
+      ]
+    },
+    "prepared-dryad-walnut-moisture-nir-manual": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "7d93155704f00a99137e6f2c0813e28203aa2a0cad3a5b04bc930ef8485a8a2e"
+      ]
+    },
+    "prepared-ecoli-fermentation": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number shared by paired spectra. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "c9f86f26cd38a90bb0c70da96bcb71cf78e18ca879d547dadf919b0cde88604a"
+      ]
+    },
+    "prepared-ecoli-metabolites": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number shared by five spectra. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "9898e298de05e7d54c99f0e3e8aaff7bf084a1de851ed1f98438f47c88ddcf41"
+      ]
+    },
+    "prepared-ecoli-metabolites-dig4bio": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number shared by paired spectra. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "c23c428924136919b61e2674264d1266cf7c7f0eca36195ecd787011f8baac2e"
+      ]
+    },
+    "prepared-hair-dyes-sers": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: five SERS spectra per dye sample. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "54a03ea263fb26b88f0bbfca59c0e9c6f936fbdfa481b624c35dfa5bc5b00d52"
+      ]
+    },
+    "prepared-ht-raman-bio-catalysis-axp": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number shared by repeated spectra. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "73953a3032adab08515fb4c50c334aecc30e35429328e1a99b6e571a4580c71a"
+      ]
+    },
+    "prepared-infant-formula-raman": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the formula product (A, B, N, Q). Repeated identities require a grouped split.",
+      "file_sha256": [
+        "1807e94ec883cf3a346cfa77094ba47b4f4fef7ab12ef228bd2a54976b21168f"
+      ]
+    },
+    "prepared-locust-phase-hemolymph": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: three technical spectra per hemolymph sample. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "b7c07e06feb5ab27d4721c456c1ca844f4e9fdb4f5bee68d45b942a53d610783"
+      ]
+    },
+    "prepared-mendeley-agricultural-soil-fertility-nir": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "63c32224de4633219fe200b091655cf5296c534f8710e279ca6e7552648f3f16"
+      ]
+    },
+    "prepared-mendeley-animal-feed-quality-nir": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "1a65ffa74d2cacaa4179a26ddff17c8bf19fae27494bc7027379ca741a5bf4b2"
+      ]
+    },
+    "prepared-mendeley-chicken-meat-authenticity-handheld-nir": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: each meat sample is measured fresh and thawed (…-FR / …-TH). Repeated identities require a grouped split.",
+      "file_sha256": [
+        "e63e5096c945e4ed4964d31c5b8891ef55e44517f21a288f29105d63a4328ec0"
+      ]
+    },
+    "prepared-mendeley-cocoa-beans-moisture-fat-nir": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "ecfe1dbadf793cdb371fb243ac33aa78134733b902f6e43a961d948e2d4f8bbf"
+      ]
+    },
+    "prepared-mendeley-coffee-drying-ftnir-moisture": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: each coffee sample is measured at several drying times (M n_k). Repeated identities require a grouped split.",
+      "file_sha256": [
+        "1d0a5e4792afe6dc0819433cd14b40de25e70cd15526cc3d1f37ebcbff68f328"
+      ]
+    },
+    "prepared-mendeley-cucurbitaceae-fruits-visnir": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "a425b87b4959261f9054559aec45e7bc76a09e9ee65579fe28299848b2f4e783"
+      ]
+    },
+    "prepared-mendeley-homemade-soil-om-tc-nir": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "9f078d603f51784db412bca2b6068733e3c36b940c5bbd1d0e4032497d93eb5d"
+      ]
+    },
+    "prepared-mendeley-specialty-coffee-green-roasted-ftnir": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: three spectra per coffee sample (n:1–n:3). Repeated identities require a grouped split.",
+      "file_sha256": [
+        "3845e0b5694a060e055da9c843c28e5c032b1575194ff335d08a716f98b73a88",
+        "b7924a69aab62d2c4822641a981349480020dd93f325ce9f7fc56483613d2397"
+      ]
+    },
+    "prepared-mendeley-tobacco-leaf-chemical-nir-manual": {
+      "columns": [
+        "sample_id"
+      ],
+      "basis": "Each row is a distinct tobacco leaf sample; analysis_group is a category (harvest year), not a physical unit.",
+      "file_sha256": [
+        "1c8b4c730d676f748ac77f11763f78919cf281f675fa0d28589704542e348c52"
+      ]
+    },
+    "prepared-microplastics-weathered": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "4a6749e9c43ec5daaa36d597cf10dd64002cd8558e02108fffeb8ed13aa1683a"
+      ]
+    },
+    "prepared-nanoplastics-individual": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the particle number, repeated for re-measured particles. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "621d21d3d7dc101fc75dc970d900dc7d41e7e5414cefe0641e12eee5503b5896"
+      ]
+    },
+    "prepared-ocean-polymers-raw": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: one particle measured at two excitation wavelengths. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "9a1b8416f43fd0312b58015c6015a05d1294ead7c00b0b7ec39e01cb6dd69dca"
+      ]
+    },
+    "prepared-olive-sunflower-mixtures": {
+      "columns": [
+        "source_observation"
+      ],
+      "basis": "source_observation names the prepared mixture; S1–S5 are repeated spectra of it, acquired on several dates.",
+      "file_sha256": [
+        "8e9560ce8755fca48fc02f06c6b44dd5cfbe0ba01ba9ce70be6eb5345b4a3d2a"
+      ]
+    },
+    "prepared-organic-compounds-preprocess": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "48389b42095090650bae840ee26606268836e3431e44a311eba6d2d1afaa928f"
+      ]
+    },
+    "prepared-organic-compounds-raw": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "acf4c9bcad1a3dc93316189fb2136f3aac7defd600cc08aed00e8352247eddbc"
+      ]
+    },
+    "prepared-raman-mpi": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: pixels of one Raman map. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "03efc8dea35627cc0e94b717dce824694482c0eef40442d33a4131de0d2e10a6",
+        "fb3162ea6b96cb1d543c8700ef83ddd1ec8519f6979695b8536de0bc8cb61789",
+        "a8f7341df25d87d89639cf24756ec012892ec92f2f65121a35821dbe87e1657d",
+        "4e34d102c839332fdf121956fce529f910452f46a1137b91271c453bbb24d15a",
+        "65b9e86ff7cf51b6ac96d0e598ffcfe3e0eecab15826a34fa255489cfc1fdd7f"
+      ]
+    },
+    "prepared-raman-spi": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: repeated spectra of one particle (…a / …b). Repeated identities require a grouped split.",
+      "file_sha256": [
+        "2e4a837002fe9736b523a96d2e3eba06df767dd37ac9007a733e4e3f228b6a12",
+        "2a3253a69c6fffee566015edcda4726feae17b1719106aff5beeec3cb0ad6544"
+      ]
+    },
+    "prepared-sers-gna-bacteria": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: SERS spectra of one bacterial strain. Repeated identities require a grouped split.",
+      "file_sha256": [
+        "2764ae545c77330d45759f6b3a72f9aafa2e555ccf775b717c505aa0968c8ad9"
+      ]
+    },
+    "prepared-sugar-mixtures-high-snr": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "6136d37c771c7671415eb28ce574104e4cf6944bc76bc316ca1063187cf8a35a"
+      ]
+    },
+    "prepared-sugar-mixtures-low-snr": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "751ac9c4dcf229c2cbba34b7cc57936fc041d15e52c58e1e90c2fb3c28977953"
+      ]
+    },
+    "prepared-turmeric-lead-chromate": {
+      "columns": [
+        "source_specimen"
+      ],
+      "basis": "source_specimen names the physical turmeric sample; its seven rows are spiking levels of that sample.",
+      "file_sha256": [
+        "941f0e312e8b35014ffe00d95e213544aeffaace9a051907638ea213fb37fa3e"
+      ]
+    },
+    "prepared-water-quality-ions": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group has one row per value: each spectrum is a distinct item.",
+      "file_sha256": [
+        "93f41d3fa4439ff736a6f9f12114906f8f164e19bba2e683ce4e7dd51e10f58d"
+      ]
+    },
+    "prepared-yeast-bioreactor-fermentation": {
+      "columns": [
+        "analysis_group"
+      ],
+      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: time points of one bioreactor batch (B1–B4, FB). Repeated identities require a grouped split.",
+      "file_sha256": [
+        "888af9747c5c2977c636e7f9a58b1706e68b182b7630d06f3960161546571f29"
+      ]
+    }
+  }
+}

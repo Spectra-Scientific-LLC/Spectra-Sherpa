@@ -409,3 +409,49 @@ def test_component_selection_reports_the_chosen_count_and_its_curve(monkeypatch)
     assert "set manually" in manual["calibration.selection.components"].meaning
     assert "calibration.selection.cv_folds" not in manual
     assert inspection_science._component_selection_facts(SimpleNamespace(user_id=1), evidence, "other", 0, None) == {}
+
+
+@pytest.mark.parametrize(
+    "dataset_status,run_status",
+    [
+        ("Reproduced", "Reproduced"),
+        ("Partly reproduced", "Partly reproduced"),
+        ("Fold replay only", "Partly reproduced"),
+        ("Unverified", "Partly reproduced"),
+    ],
+)
+def test_a_matched_run_never_reports_more_than_its_claim(dataset_status, run_status, monkeypatch):
+    from spectra_sherpa.app.services.reproduction_evidence import capped_reproduction_status
+
+    assert capped_reproduction_status(True, dataset_status) == run_status
+    assert capped_reproduction_status(False, dataset_status) == "Unverified"
+
+
+def test_a_report_retained_as_reproduced_reads_at_the_claims_level(monkeypatch, tmp_path):
+    from decimal import Decimal
+
+    from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+    from spectra_sherpa.app.services import inspection_reproduction as reproduction
+    from spectra_sherpa.app.services.reproduction_evidence import _variance_comparison
+
+    monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
+    dataset, claim = reproduction.oland_record()
+    assert dataset["reproduction_status"] == "Partly reproduced"
+    shares = [float(Decimal(row["published_value"]) / 100) for row in claim["metric"]["components"]]
+    report = {
+        "schema_version": 1,
+        "claim_id": claim["id"],
+        "claim_revision": claim["revision"],
+        "population": claim["population"],
+        # Retained before the cap: an exact match was reported as fully reproduced.
+        "status": "Reproduced",
+        "reason": None,
+        "components": _variance_comparison(claim, shares),
+    }
+    evidence = RunEvidence.model_validate(
+        retention.retain_run_outputs(1, {"__workflow__": {"reproduction": report}}, {})
+    )
+    result = reproduction.retained_reproduction(1, evidence.outputs["__workflow__"]["reproduction"])
+    assert result.status == "Partly reproduced"
+    assert result.expected.status == "Partly reproduced"
+    assert len(result.components) == 10

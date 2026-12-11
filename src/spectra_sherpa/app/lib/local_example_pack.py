@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from collections.abc import Iterator
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -228,6 +229,60 @@ def _with_publisher_folds(filename: str, content: bytes, file: ExampleFile) -> b
     return exported["content"].encode("utf-8")
 
 
+SPECIMEN_IDENTITY_MANIFEST = (
+    Path(__file__).resolve().parents[2] / "data" / "release_reference_datasets" / "specimen_identity.json"
+)
+
+
+@lru_cache(maxsize=1)
+def _specimen_identity_manifest() -> dict[str, Any]:
+    document = json.loads(SPECIMEN_IDENTITY_MANIFEST.read_text(encoding="utf-8"))
+    if document.get("schema_version") != 1 or document.get("column") != "specimen_id":
+        raise ValueError("Unsupported specimen identity manifest")
+    return document["datasets"]
+
+
+def specimen_identity_columns(example_id: str, file_sha256: str) -> tuple[str, ...] | None:
+    """The curated columns that identify one physical specimen, for these exact bytes only.
+
+    None means no specimen identity is established for the file (unlisted,
+    explicitly unestablished, or a different file than the one curated).
+    """
+    entry = _specimen_identity_manifest().get(example_id)
+    if not isinstance(entry, dict) or file_sha256 not in entry.get("file_sha256", ()):
+        return None
+    columns = entry.get("columns")
+    return tuple(columns) if isinstance(columns, list) and columns else None
+
+
+def _with_specimen_identity(filename: str, content: bytes, columns: tuple[str, ...]) -> bytes:
+    from tempfile import TemporaryDirectory
+
+    from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+    from spectra_sherpa.io import ingest
+
+    with TemporaryDirectory() as directory:
+        verified = Path(directory) / filename
+        verified.write_bytes(content)
+        (asset,) = ingest(verified).assets
+
+    dataset = asset.dataset
+    axis = dataset.sample_axis
+    table = axis.sample_table if axis is not None else None
+    if table is None or "specimen_id" in table or any(column not in table for column in columns):
+        raise ValueError("Specimen identity requires its curated columns and an unused specimen_id column")
+    identities = []
+    for row in range(dataset.n_samples):
+        parts = [str(table[column][row]).strip() for column in columns]
+        if any(not part or part.lower() in {"nan", "none"} for part in parts):
+            raise ValueError("Curated specimen identity is incomplete for this bundled file")
+        identities.append("|".join(parts))
+    table["specimen_id"] = identities
+    dataset.sample_axis = axis.model_copy(update={"sample_table": table})
+    exported = build_export_artifact(dataset, filename=filename, format="portable_csv")
+    return exported["content"].encode("utf-8")
+
+
 def materialized_example_files(name: str, *, member: int | None = None) -> Iterator[tuple[str, bytes]]:
     """Read the verified members and preserve declared publisher annotations."""
     pack_root, example = _prepared_example(name)
@@ -238,11 +293,17 @@ def materialized_example_files(name: str, *, member: int | None = None) -> Itera
         files = files[member - 1 : member]
     for file in files:
         content = verified_example_bytes(pack_root / file.name, file.sha256)
-        if file.publisher_folds is None:
-            yield file.name, content
-        else:
-            filename = file.name.removesuffix(".csv") + "-publisher-folds.csv"
-            yield filename, _with_publisher_folds(filename, content, file)
+        filename = file.name
+        if file.publisher_folds is not None:
+            filename = filename.removesuffix(".csv") + "-publisher-folds.csv"
+            content = _with_publisher_folds(filename, content, file)
+        # Curated specimen identity lets hosted held-out calibration keep each
+        # physical specimen in one partition.
+        columns = specimen_identity_columns(example.id, file.sha256)
+        if columns is not None:
+            filename = filename.removesuffix(".csv") + "-specimens.csv"
+            content = _with_specimen_identity(filename, content, columns)
+        yield filename, content
 
 
 def prepared_example_view(name: str, member: int = 1):
