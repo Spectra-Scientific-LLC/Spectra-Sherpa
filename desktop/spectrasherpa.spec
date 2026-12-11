@@ -21,6 +21,10 @@ PACKAGE_SOURCE = PACKAGE_ROOT / "src" / "spectra_sherpa"
 sys.path.insert(0, str(PACKAGE_ROOT / "src"))
 
 datas = collect_data_files("spectra_sherpa", excludes=["**/__pycache__/*"])
+# jsonschema's optional IRI validator loads its grammar at import time. Its
+# Python modules alone are insufficient for the bundled MCP catalog to start.
+datas += collect_data_files("rfc3987_syntax")
+datas += collect_data_files("lark", includes=["grammars/*.lark"])
 # Alembic executes ``env.py`` and revision scripts by file path. PyInstaller
 # therefore needs the entire script directory as data rather than only as
 # Python modules reachable from the desktop entry point.

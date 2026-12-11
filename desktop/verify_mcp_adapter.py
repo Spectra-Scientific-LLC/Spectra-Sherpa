@@ -92,7 +92,12 @@ if __name__ == "__main__":
     parser.add_argument("executable", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    result = asyncio.run(verify(args.executable))
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    # Preserve a failed packaging verdict even if the child exits before MCP
+    # initialization; do not put credentials or exception details in receipts.
+    args.output.write_text(
+        json.dumps({"scope": "frozen_adapter_synthetic_transport", "passed": False}) + "\n", encoding="utf-8"
+    )
+    result = asyncio.run(verify(args.executable))
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print("Frozen MCP adapter transport passed")
