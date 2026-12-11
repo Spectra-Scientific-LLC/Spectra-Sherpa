@@ -1670,6 +1670,7 @@
 
 <script setup lang="ts">
 import ProcessSelectionPanel from "./ProcessSelectionPanel.vue";
+import { fetchTemplateCatalog } from "@/composables/useTemplateProvenanceFilter";
 import type { ProcessChoice, ProcessSource } from "@/utils/processSelection";
 import { hasProcessMetadata, processPreviewSources } from "@/utils/processSelection";
 import type { DataMatrixResponse } from "@/stores/data";
@@ -3491,9 +3492,9 @@ watch(() => [cornTransferFiles.value, ...dataScopeIdentity(), authStore.sessionR
   if (!files) return;
   const request = cornTransferCatalog.begin();
   try {
-    const { data } = await api.get<{ templates: Array<{ id: number; slug: string }> }>("/workflow-templates", {
-      signal: request.signal,
-    });
+    const data = await fetchTemplateCatalog<{ id: number; slug: string }>(params =>
+      api.get("/workflow-templates", { signal: request.signal, params }),
+    );
     if (request.isCurrent()) {
       cornTransferTemplateId.value = data.templates.find(candidate => candidate.slug === "calibration_transfer")?.id ?? null;
     }
@@ -4816,7 +4817,7 @@ async function onRegisteredReferenceSelection(event: Event): Promise<void> {
     if (initialFileIds.length) {
       const initialIds = new Set(initialFileIds);
       plotFileSelections.value = {};
-    const initialViews = result.files
+      const initialViews = result.files
         .filter((entry) => initialIds.has(entry.id))
         .map(({ id, file_path, stage }) => ({ id, file_path, stage }));
       setExperimentPlotSelection(admittedExperimentId, initialViews);

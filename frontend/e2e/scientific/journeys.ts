@@ -1,3 +1,4 @@
+import { fetchTemplateCatalog } from "../../src/composables/useTemplateProvenanceFilter";
 import { readFileSync } from "node:fs";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -46,11 +47,12 @@ export async function instantiate(
   dataset: Awaited<ReturnType<typeof createDataset>>,
   slug: string,
 ) {
-  const response = await request.get("/api/v1/workflow-templates");
-  expect(response.ok()).toBeTruthy();
-  const template = (await response.json()).templates.find(
-    (item: { slug: string }) => item.slug === slug,
-  );
+  const catalog = await fetchTemplateCatalog<{ id: number; slug: string }>(async (params) => {
+    const response = await request.get("/api/v1/workflow-templates", { params });
+    expect(response.ok()).toBeTruthy();
+    return { data: await response.json() };
+  });
+  const template = catalog.templates.find(item => item.slug === slug);
   expect(template, `Required template ${slug}`).toBeTruthy();
   const preview = await request.post("/api/v1/workflow-templates/binding-compatibility-preview", {
     data: {
