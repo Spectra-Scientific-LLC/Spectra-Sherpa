@@ -102,5 +102,3 @@ template_data:
     name: corn_mp5
   - source: eigenvector
     name: corn_mp6
-  - source: oes
-    name: uvspectra10

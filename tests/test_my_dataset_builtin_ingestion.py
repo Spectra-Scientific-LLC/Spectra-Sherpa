@@ -48,8 +48,7 @@ async def test_curation_ids_are_projected_by_canonical_current_row_authority(mon
 @pytest.mark.parametrize(
     "source,name",
     [("sklearn", name) for name in ("iris", "wine", "breast_cancer")]
-    + [("synthetic", name) for name in SYNTHETIC_REFERENCE_CATALOG]
-    + [("oes", "uvspectra10")],
+    + [("synthetic", name) for name in SYNTHETIC_REFERENCE_CATALOG],
 )
 async def test_builtin_import_inspection_and_persisted_matrix(auth_client: AsyncClient, source: str, name: str):
     project = (await auth_client.post("/api/v1/projects", json={"name": name})).json()
@@ -100,3 +99,13 @@ async def test_builtin_import_inspection_and_persisted_matrix(auth_client: Async
         assert sorted((item["label"], item["count"]) for item in matrix["target"]["classes"]) == sorted(
             (item["label"], item["count"]) for item in reference["target"]["classes"]
         )
+
+
+def test_withdrawn_uvspectra10_reference_fails_as_unknown():
+    """UVSpectra10 was withdrawn; a saved oes:uvspectra10 reference gets the existing refusal."""
+    from spectra_sherpa.app.lib.oes_datasets import OES_CATALOG, OES_DATA_DIR, load_oes_dataset
+
+    assert "uvspectra10" not in OES_CATALOG
+    assert not (OES_DATA_DIR / "UVSpectra10.csv").exists()
+    with pytest.raises(ValueError, match="Unknown OES dataset: uvspectra10"):
+        load_oes_dataset("uvspectra10")

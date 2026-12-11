@@ -149,5 +149,3 @@ template_data:
     name: wine
   - source: sklearn
     name: iris
-  - source: oes
-    name: uvspectra10

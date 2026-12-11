@@ -17,17 +17,11 @@ from spectra_sherpa.app.lib.eigenvector import build_catalog_preview
 
 OES_DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "oes"
 
-OES_CATALOG: dict[str, dict[str, Any]] = {
-    "uvspectra10": {
-        "label": "UV Spectra (120 samples, 2038 wavelengths, 190-416 nm)",
-        "file": "UVSpectra10.csv",
-        "technique": "OES",
-        "x_title": "Wavelength",
-        "x_units": "nm",
-        "description": "UV/OES emission spectra — 120 measurements across 190-416 nm",
-        "featured": True,
-    },
-}
+# No OES dataset is bundled. UVSpectra10 was withdrawn in v0.7.x. Eigenvector's
+# metal_etch_oes remains available as an OES example where its provider archive
+# has been acquired. Saved references to a removed entry fail with
+# "Unknown OES dataset".
+OES_CATALOG: dict[str, dict[str, Any]] = {}
 
 
 def load_oes_dataset(
