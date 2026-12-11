@@ -22,7 +22,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spectra_sherpa.app.api.deps import (
-    check_demo_capability,
     get_current_user,
     get_session,
 )
@@ -132,6 +131,17 @@ class CompatibilityPreviewRequest(BaseModel):
     group_column: str | None = None
 
 
+def _template_listed_status_detail(template: WorkflowTemplate) -> str | None:
+    from spectra_sherpa.app.services.template_availability import (
+        MANAGED_QUALIFICATION_PENDING,
+        template_listed_status,
+    )
+
+    if template_status(template) == "ready" and template_listed_status(template) != "ready":
+        return MANAGED_QUALIFICATION_PENDING
+    return _template_status_detail(template)
+
+
 def _template_status_detail(template: WorkflowTemplate) -> str | None:
     template_data = template.template_data if isinstance(template.template_data, dict) else {}
     status = template_status(template)
@@ -155,7 +165,10 @@ def _template_modalities(template: WorkflowTemplate) -> list[DataModality]:
 
 
 def _template_to_out(template: WorkflowTemplate) -> "WorkflowTemplateOut":
-    from spectra_sherpa.app.services.template_availability import template_example_unavailable_reason
+    from spectra_sherpa.app.services.template_availability import (
+        template_example_unavailable_reason,
+        template_listed_status,
+    )
 
     return WorkflowTemplateOut(
         id=template.id,
@@ -163,8 +176,8 @@ def _template_to_out(template: WorkflowTemplate) -> "WorkflowTemplateOut":
         name=template.name,
         description=template.description,
         category=template.category,
-        status=template_status(template),
-        status_detail=_template_status_detail(template),
+        status=template_listed_status(template),
+        status_detail=_template_listed_status_detail(template),
         runtime_readiness=_template_runtime_readiness(template),
         data_modalities=_template_modalities(template),
         template_data=template.template_data,
@@ -846,10 +859,8 @@ async def _materialize_example_bindings(
     created_experiment_ids: list[int],
     example_bindings: dict[str, "ExampleBindingSpec"] | None = None,
 ) -> dict[str, "DataBindingSpec"]:
-    from spectra_sherpa.app.services.template_availability import template_example_unavailable_reason
-
-    if reason := template_example_unavailable_reason(template):
-        raise HTTPException(status_code=422, detail=reason)
+    # The hosted import policy is judged on the effective references (defaults
+    # after overrides) below, not on the template's default bindings.
     example_nodes = [
         node
         for node in nodes_data
@@ -865,17 +876,27 @@ async def _materialize_example_bindings(
     cached_bindings: dict[tuple[str, str, str | None, TargetType | None], DataBindingSpec] = {}
     bindings_by_node: dict[str, DataBindingSpec] = {}
 
+    # Resolve every effective reference (defaults after overrides) and apply the
+    # certification and hosted import policy to all of them before any binding
+    # is reused or any example experiment is created.
+    from spectra_sherpa.app.services.template_availability import admit_effective_example_references
+
+    resolved_references: dict[str, tuple[str, str]] = {}
+    for node in example_nodes:
+        node_id = str(node["node_id"])
+        example_ref = _resolve_example_reference(node, (example_bindings or {}).get(node_id))
+        if example_ref is None:
+            continue
+        _assert_certified_example_reference(template, node_id=node_id, example_ref=example_ref)
+        resolved_references[node_id] = example_ref
+    admit_effective_example_references(list(resolved_references.values()))
+
     for node in example_nodes:
         node_id = str(node["node_id"])
         override = (example_bindings or {}).get(node_id)
-        example_ref = _resolve_example_reference(node, override)
+        example_ref = resolved_references.get(node_id)
         if example_ref is None:
             continue
-        from spectra_sherpa.app.contracts.project_access import uses_managed_project_access
-
-        if uses_managed_project_access() and example_ref[0] != "synthetic":
-            raise HTTPException(422, "Provider example import is unavailable. Select an uploaded My Dataset instead.")
-        _assert_certified_example_reference(template, node_id=node_id, example_ref=example_ref)
 
         template_binding = node.get("example_binding") if isinstance(node.get("example_binding"), dict) else {}
         selected_target = override.selected_target if override is not None else template_binding.get("selected_target")
@@ -2402,7 +2423,9 @@ async def list_templates(
         query = query.where(WorkflowTemplate.category == category)
 
     result = await session.execute(query.order_by(WorkflowTemplate.category, WorkflowTemplate.name))
-    templates = [template for template in result.scalars() if template_visible(template, include_wip=include_wip)]
+    from spectra_sherpa.app.services.template_availability import template_listed
+
+    templates = [template for template in result.scalars() if template_listed(template, include_wip=include_wip)]
 
     total = len(templates)
     templates = templates[offset : offset + limit]
@@ -2422,9 +2445,9 @@ async def list_template_categories(
     result = await session.execute(
         select(WorkflowTemplate).where(WorkflowTemplate.is_active.is_(True)).order_by(WorkflowTemplate.category)
     )
-    templates = [template for template in result.scalars().all() if template_admitted_in_profile(template)]
-    if not include_wip:
-        templates = [template for template in templates if template_status(template) == "ready"]
+    from spectra_sherpa.app.services.template_availability import template_listed
+
+    templates = [template for template in result.scalars().all() if template_listed(template, include_wip=include_wip)]
 
     categories = sorted({template.category for template in templates})
     return categories
@@ -3010,7 +3033,7 @@ async def instantiate_template_revision(
     checks and trusted host launch remain the authorities for persistence.
     """
     from spectra_sherpa.app.services.inspection_template_validation import _prepare_definition
-    from spectra_sherpa.app.services.template_availability import active_templates, template_visible
+    from spectra_sherpa.app.services.template_availability import active_templates
     from spectra_sherpa.app.services.template_identity import template_digest
 
     await require_scientific_access(session, actor.id, arguments.project_id, "write")
@@ -3083,7 +3106,8 @@ async def _instantiate_template(
     try:
         bindings_to_apply: dict[str, DataBindingSpec]
         if payload.launch_mode == "example":
-            check_demo_capability("reference_data_import")
+            # The hosted import policy is applied in _materialize_example_bindings
+            # to the effective references (after overrides), before any import.
             if payload.data_bindings:
                 raise HTTPException(
                     status_code=400,
