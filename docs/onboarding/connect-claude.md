@@ -9,6 +9,10 @@ local browser Workbench. The page fills in every value for you.
 
 ## 1. Install the Claude adapter
 
+The Windows installer includes the adapter. Its generated Claude configuration
+starts the bundled backend with `mcp`; no separate Python installation is needed.
+Keep Spectra Sherpa running while Claude uses the connection.
+
 The page says whether the optional adapter is installed. If it is not, copy the
 install command it shows. The command uses the exact Python that runs Spectra
 Sherpa, and adds only the adapter to it. Then restart Spectra Sherpa. To install

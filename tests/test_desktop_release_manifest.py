@@ -15,6 +15,34 @@ TAG = "spectra-sherpa-v0.6.0"
 SHA = "a" * 40
 
 
+def test_windows_rehearsal_has_no_release_tag_and_is_not_publishable(tmp_path, monkeypatch):
+    import spectra_sherpa
+
+    shell = json.loads((PACKAGE / "desktop/electron/package.json").read_text())
+    monkeypatch.setattr(spectra_sherpa, "__version__", shell["version"])
+    monkeypatch.setattr(release.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(release.platform, "machine", lambda: "AMD64")
+    monkeypatch.chdir(tmp_path)
+    installer = tmp_path / release.TARGETS["windows-x86_64"][2]
+    installer.parent.mkdir(parents=True)
+    installer.write_bytes(b"synthetic installer fixture")
+    provenance = tmp_path / "desktop/electron/out/SpectraSherpa-win32-x64/resources/backend/_internal/provenance.json"
+    provenance.parent.mkdir(parents=True)
+    provenance.write_text(
+        json.dumps({"build_commit": SHA, "version": shell["version"], "dependency_provenance": dependency_fixture()})
+    )
+    output = tmp_path / "candidate"
+    receipt = release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
+    record = json.loads(receipt.read_text())
+    assert record["tag"] is None and record["rehearsal_only"] is True
+    assert f"-rehearsal-{SHA[:12]}" in record["asset"]
+    assert record["sha256"] == release.digest(output / record["asset"])
+    with pytest.raises(ValueError, match="Incomplete"):
+        release.validate(output, "spectra-sherpa-v" + shell["version"], SHA)
+    with pytest.raises(ValueError, match="no release tag"):
+        release.prepare("windows-x86_64", TAG, SHA, output, rehearsal=True)
+
+
 def dependency_fixture():
     return {
         "schema_version": 1,
@@ -102,8 +130,11 @@ def test_publication_refuses_inconsistent_candidates(tmp_path, defect):
 def test_release_lane_uses_complete_native_matrix_and_stages_draft_until_acceptance():
     text = (PACKAGE / ".github/workflows/desktop-release.yml").read_text()
     workflow = yaml.load(text, Loader=yaml.BaseLoader)
-    targets = {row["target"] for row in workflow["jobs"]["build"]["strategy"]["matrix"]["include"]}
+    matrix = workflow["jobs"]["build"]["strategy"]["matrix"]["include"]
+    targets = {row["target"] for row in json.loads(matrix.split(" || '", 1)[1].split("'", 1)[0])}
     assert targets | {"ubuntu-x86_64"} == set(release.TARGETS)
+    rehearsal = json.loads(matrix.split(" && '", 1)[1].split("'", 1)[0])
+    assert rehearsal == [{"os": "windows-2022", "target": "windows-x86_64"}]
     assert "--clobber" not in text
     assert 'if [ "$SOURCE_COMMIT" != "$GITHUB_SHA" ]' in text
     assert text.index("release_manifest.py validate") < text.index('gh release create "$TAG" --draft')

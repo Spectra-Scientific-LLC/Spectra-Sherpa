@@ -41,7 +41,7 @@ def _dialogs_allowed() -> bool:
     have nobody to click, so a crash there must fail fast on the log rather
     than hang the process until a job timeout.
     """
-    if os.environ.get("CI") or os.environ.get("SPECTRA_DESKTOP_NO_DIALOG"):
+    if sys.argv[1:2] == ["mcp"] or os.environ.get("CI") or os.environ.get("SPECTRA_DESKTOP_NO_DIALOG"):
         return False
     return "--no-browser" not in sys.argv and "--desktop-ipc" not in sys.argv
 
@@ -78,7 +78,8 @@ if __name__ == "__main__":
     # inside the signed application; compilation caches belong to user data.
     sys.dont_write_bytecode = True
     _ensure_streams()
-    _acquire_windows_mutex()
+    if sys.argv[1:2] != ["mcp"]:
+        _acquire_windows_mutex()
     # Opt-in CI diagnostics: stack frames only, never locals or launch credentials.
     if os.environ.get("SPECTRA_DESKTOP_STARTUP_TRACE") == "1":
         import faulthandler

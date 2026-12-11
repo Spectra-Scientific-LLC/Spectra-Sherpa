@@ -5,8 +5,12 @@ on:
     inputs:
       tag:
         description: "Existing reviewed spectra-sherpa version tag (candidate only; does not publish)"
-        required: true
+        required: false
         type: string
+      windows_rehearsal:
+        description: "Windows-only branch rehearsal; signed Actions artifact, no tag or release publication"
+        type: boolean
+        default: false
       store_candidate:
         description: "Audit/sign every Windows PE for an EXE Store candidate (manual artifacts only)"
         type: boolean
@@ -24,7 +28,7 @@ concurrency:
 jobs:
   ubuntu:
     # Operator may publish source/pip before scheduling signed installers.
-    if: ${{ vars.DESKTOP_RELEASE_PAUSED != 'true' }}
+    if: ${{ vars.DESKTOP_RELEASE_PAUSED != 'true' && !inputs.windows_rehearsal }}
     name: Ubuntu AppImage qualification
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -42,6 +46,7 @@ jobs:
         with:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
+          lfs: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.11.9'
@@ -84,6 +89,7 @@ jobs:
 
   build:
     needs: ubuntu
+    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.windows_rehearsal && startsWith(github.ref, 'refs/heads/')) || needs.ubuntu.result == 'success') }}
     permissions:
       contents: read
       id-token: write
@@ -95,11 +101,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-14
-            target: macos-arm64
-          - os: windows-2022
-            target: windows-x86_64
+        include: ${{ fromJSON(inputs.windows_rehearsal && '[{"os":"windows-2022","target":"windows-x86_64"}]' || '[{"os":"macos-14","target":"macos-arm64"},{"os":"windows-2022","target":"windows-x86_64"}]') }}
     defaults:
       run:
         shell: bash
@@ -108,13 +110,19 @@ jobs:
         with:
           ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
+          lfs: true
 
       - name: Bind candidate source identity
         env:
           TAG: ${{ inputs.tag || github.ref_name }}
+          REHEARSAL: ${{ inputs.windows_rehearsal }}
+          REQUESTED_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           SOURCE_COMMIT=$(git rev-parse HEAD)
+          if [ "$REHEARSAL" = 'true' ] && [ -n "$REQUESTED_TAG" ]; then
+            echo 'Windows rehearsal must not select a release tag'; exit 1
+          fi
           if [ "$SOURCE_COMMIT" != "$GITHUB_SHA" ]; then
             echo "::error::Dispatch this workflow from the same tag requested for the candidate; event provenance must match checkout."
             exit 1
@@ -247,6 +255,10 @@ jobs:
           node desktop/electron/harden.cjs "$FUSE_TARGET" --verify
           node desktop/electron/hardened-smoke.cjs "$NATIVE_APP"
 
+      - name: Verify frozen Windows MCP adapter
+        if: runner.os == 'Windows'
+        run: python desktop/verify_mcp_adapter.py desktop/dist/SpectraSherpa/SpectraSherpa.exe --output desktop/signing-evidence/windows-mcp-adapter.json
+
       - name: Azure Login (Windows)
         if: runner.os == 'Windows'
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -361,6 +373,8 @@ jobs:
           $DataDir = "$env:RUNNER_TEMP\native-installed-profile"
           node desktop/electron/hardened-smoke.cjs "$Location\SpectraSherpa.exe" $DataDir
           if ($LASTEXITCODE -ne 0) { throw "Installed native application failed" }
+          python desktop/verify_mcp_adapter.py "$Location\resources\backend\SpectraSherpa.exe" --output desktop/signing-evidence/windows-installed-mcp-adapter.json
+          if ($LASTEXITCODE -ne 0) { throw "Installed MCP adapter failed" }
           $DefaultData = "$env:USERPROFILE\.spectra_sherpa"
           New-Item -ItemType Directory -Force $DefaultData | Out-Null
           $Sentinel = Join-Path $DefaultData "installer-preservation.txt"
@@ -429,9 +443,14 @@ jobs:
           cat SpectraSherpa.dmg.sha256
 
       - name: Prepare versioned artifact and identity manifest
+        if: ${{ !inputs.windows_rehearsal }}
         env:
           TARGET: ${{ matrix.target }}
         run: python desktop/release_manifest.py prepare --target "$TARGET" --tag "$RELEASE_TAG" --commit "$BUILD_COMMIT" --directory desktop/release
+
+      - name: Prepare Windows rehearsal identity
+        if: ${{ inputs.windows_rehearsal }}
+        run: python desktop/release_manifest.py prepare-rehearsal --target windows-x86_64 --commit "$BUILD_COMMIT" --directory desktop/release
 
       - name: Attest final artifact provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

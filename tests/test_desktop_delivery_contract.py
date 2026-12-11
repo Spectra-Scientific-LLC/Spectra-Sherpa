@@ -149,12 +149,19 @@ def test_uninstall_removes_runtime_cache_but_keeps_user_data_unless_asked():
     assert "MB_DEFBUTTON2" in source and "if not UninstallSilent() then" in source
 
 
-def test_operator_pause_blocks_tag_and_manual_desktop_candidates():
+def test_operator_pause_preserves_release_pause_with_explicit_windows_rehearsal():
     from pathlib import Path
 
     import yaml
 
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load((root / ".github/workflows/desktop-release.yml").read_text())
-    assert workflow["jobs"]["ubuntu"]["if"] == "${{ vars.DESKTOP_RELEASE_PAUSED != 'true' }}"
+    assert (
+        workflow["jobs"]["ubuntu"]["if"] == "${{ vars.DESKTOP_RELEASE_PAUSED != 'true' && !inputs.windows_rehearsal }}"
+    )
     assert workflow["jobs"]["build"]["needs"] == "ubuntu"
+    condition = workflow["jobs"]["build"]["if"]
+    assert "github.event_name == 'workflow_dispatch' && inputs.windows_rehearsal" in condition
+    assert "startsWith(github.ref, 'refs/heads/')" in condition
+    assert "needs.ubuntu.result == 'success'" in condition
+    assert "github.event_name == 'push'" in workflow["jobs"]["upload"]["if"]

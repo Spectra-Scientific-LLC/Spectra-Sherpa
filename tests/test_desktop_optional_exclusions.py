@@ -49,7 +49,12 @@ def test_only_approved_optional_clients_are_included() -> None:
     exclusions = _load("optional_exclusions")
 
     assert exclusions.OPTIONAL_DISTRIBUTION_MODULES["spectrochempy"] == "spectrochempy"
-    assert exclusions.BUNDLED_OPTIONAL_DISTRIBUTION_MODULES == {"hitran-api": "hapi", "hitran-api2": "hapi2"}
+    assert exclusions.BUNDLED_OPTIONAL_DISTRIBUTION_MODULES == {
+        "hitran-api": "hapi",
+        "hitran-api2": "hapi2",
+        "mcp": "mcp",
+    }
+    assert "mcp" not in exclusions.EXCLUDED_MODULES
     assert "hapi2" not in exclusions.EXCLUDED_MODULES
     assert "hapi" not in exclusions.EXCLUDED_MODULES
     assert "spectrochempy" in exclusions.EXCLUDED_MODULES
