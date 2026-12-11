@@ -213,6 +213,40 @@ describe("IntegrationsTab", () => {
     }
   });
 
+  it("keeps context off when a local user first enables chat", async () => {
+    Object.assign(mocks.appConfig.value, { mode: "local", desktop: true });
+    mocks.apiGet.mockResolvedValueOnce({ data: null });
+    mocks.apiPut.mockResolvedValueOnce({});
+    const wrapper = mount(IntegrationsTab);
+    try {
+      await flushPromises();
+      await wrapper.findAll<HTMLInputElement>('input[type="checkbox"]')[0].setValue(true);
+      await flushPromises();
+      expect(mocks.apiPut).toHaveBeenCalledWith("/egress/defaults",
+        expect.objectContaining({ allow_llm_chat: true, allow_llm_context: false }), expect.anything());
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it.each([true, false])("uses the current Pro account capability (%s) over the deployment default", async (allowed) => {
+    Object.assign(mocks.appConfig.value, { siteProfile: "pro" });
+    mocks.isFeatureEnabled.mockReturnValue(!allowed);
+    const resolve = vi.fn().mockResolvedValue(allowed);
+    serverModulePrivacySections.value = [{
+      contributorId: "auth", component: defineComponent({ template: "<div />" }), canShareContext: resolve,
+    }];
+    const wrapper = mount(IntegrationsTab);
+    try {
+      await flushPromises();
+      expect(resolve).toHaveBeenCalledOnce();
+      expect(wrapper.findAll<HTMLInputElement>('input[type="checkbox"]')[1].element.disabled).toBe(!allowed);
+    } finally {
+      wrapper.unmount();
+      serverModulePrivacySections.value = [];
+    }
+  });
+
   it("does not activate the extension using a failed context-sharing save", async () => {
     const section = defineComponent({
       props: { contextSharingEnabled: Boolean },
