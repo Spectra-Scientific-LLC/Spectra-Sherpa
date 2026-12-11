@@ -1,0 +1,140 @@
+"""selection.band_area, selection.weighted_band_summary and data.metadata_features."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import spectra_sherpa.app.services.dag.nodes  # noqa: F401
+import spectra_sherpa.sdk.data as sd
+from spectra_sherpa.app.lib.axes import SpectralAxis
+from spectra_sherpa.app.services.dag.nodes.data.derived_features import (
+    _band_area_parameters,
+    _metadata_parameters,
+    band_area,
+    metadata_features,
+    weighted_band_summary,
+)
+from spectra_sherpa.sdk.runtime import execute_operation
+
+AXIS = np.arange(700.0, 761.0, 1.0)
+
+
+def _spectra(rows, axis=AXIS, units="cm-1", y=None):
+    feature_axis = SpectralAxis(values=axis, units=units, title="Raman shift", source_set_index=1)
+    rows = np.asarray(rows, dtype=float)
+    return sd.from_array(
+        rows,
+        feature_axis=feature_axis,
+        samples=[f"s{i}" for i in range(rows.shape[0])],
+        y=y,
+        y_name="c" if y is not None else None,
+    )
+
+
+def test_band_area_matches_trapezoid_and_linear_baseline_removes_a_sloped_background():
+    peak = np.exp(-((AXIS - 732.0) ** 2) / 18.0)
+    background = 0.02 * (AXIS - 700.0) + 1.0
+    dataset = _spectra([peak + background, 2 * peak + background])
+    raw = band_area(dataset, windows=[[715, 750]], baseline="none")
+    inside = (AXIS >= 715) & (AXIS <= 750)
+    np.testing.assert_allclose(
+        raw.X[:, 0], np.trapz((np.vstack([peak, 2 * peak]) + background)[:, inside], AXIS[inside])
+    )
+    corrected = band_area(dataset, windows=[[715, 750]], baseline="linear")
+    # The linear background is removed exactly; the tiny peak tails at the window edges remain.
+    expected_peak = np.trapz(peak[inside], AXIS[inside])
+    np.testing.assert_allclose(corrected.X[:, 0], [expected_peak, 2 * expected_peak], rtol=2e-3)
+    assert corrected.feature_axis.labels == ["area 715-750 cm-1"]
+    assert corrected.data_role == "X_features"
+
+
+def test_band_area_handles_decreasing_axes_and_several_windows():
+    rows = np.vstack([np.ones_like(AXIS), AXIS])
+    forward = band_area(_spectra(rows), windows=[[710, 720], [730, 760]])
+    reverse = band_area(_spectra(rows[:, ::-1], axis=AXIS[::-1]), windows=[[710, 720], [730, 760]])
+    np.testing.assert_allclose(forward.X, reverse.X)
+    np.testing.assert_allclose(forward.X[0], [10.0, 30.0])
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"windows": []},
+        {"windows": [[750, 715]]},
+        {"windows": [[715, 750, 1]]},
+        {"windows": [[715, 750]], "baseline": "cubic"},
+        {"windows": [[True, 750]]},
+        {"windows": [[715, 750]], "extra": 1},
+    ],
+)
+def test_band_area_parameter_refusals(parameters):
+    with pytest.raises(ValueError):
+        _band_area_parameters(parameters)
+
+
+def test_band_area_refuses_windows_outside_the_axis():
+    with pytest.raises(ValueError, match="outside the measured axis"):
+        band_area(_spectra([np.ones_like(AXIS)]), windows=[[690, 720]])
+
+
+def test_band_area_runs_as_a_dag_node_and_keeps_the_target():
+    dataset = _spectra(np.vstack([np.ones_like(AXIS), 3 * np.ones_like(AXIS)]), y=np.array([1.0, 3.0]))
+    output = execute_operation(
+        "selection.band_area", parameters={"windows": [[715, 750]], "baseline": "none"}, inputs={"default": dataset}
+    ).output()
+    np.testing.assert_allclose(output.X[:, 0], [35.0, 105.0])
+    np.testing.assert_allclose(np.asarray(output.target).ravel(), [1.0, 3.0])
+
+
+def test_weighted_band_summary_computes_weighted_r_t_and_absorptivity():
+    axis = np.arange(400.0, 1701.0, 10.0)
+    reflectance = _spectra([np.full_like(axis, 0.3), np.where(axis < 700, 0.1, 0.5)], axis=axis, units="nm")
+    transmittance = _spectra([np.full_like(axis, 0.2), np.full_like(axis, 0.1)], axis=axis, units="nm")
+    weights = _spectra([np.where(axis < 700, 2.0, 1.0)], axis=axis, units="nm")
+    out = weighted_band_summary(reflectance, weights, transmittance, windows=[[400, 700], [700, 1700]])
+    assert out.feature_axis.labels[:3] == ["reflectivity 400-700", "transmissivity 400-700", "absorptivity 400-700"]
+    np.testing.assert_allclose(out.X[0], [0.3, 0.2, 0.5, 0.3, 0.2, 0.5])
+    np.testing.assert_allclose(out.X[1, 3:], [0.5, 0.1, 0.4], atol=1e-3)
+
+
+def test_weighted_band_summary_refuses_negative_or_uncovering_weights():
+    axis = np.arange(400.0, 1001.0, 10.0)
+    reflectance = _spectra([np.full_like(axis, 0.3)], axis=axis, units="nm")
+    with pytest.raises(ValueError, match="non-negative"):
+        weighted_band_summary(reflectance, _spectra([-np.ones_like(axis)], axis=axis, units="nm"), windows=[[400, 700]])
+    short = np.arange(400.0, 601.0, 10.0)
+    with pytest.raises(ValueError, match="do not cover"):
+        weighted_band_summary(
+            reflectance, _spectra([np.ones_like(short)], axis=short, units="nm"), windows=[[400, 700]]
+        )
+
+
+def _with_table(table):
+    dataset = _spectra(np.ones((len(next(iter(table.values()))), AXIS.size)))
+    axis = dataset.sample_axis.model_copy(deep=True)
+    axis.sample_table = table
+    dataset.sample_axis = axis
+    return dataset
+
+
+def test_metadata_features_powers_and_interactions():
+    dataset = _with_table({"time": [1.0, 2.0, 3.0], "temp": [10.0, 20.0, 30.0]})
+    out = metadata_features(dataset, columns=["time", "temp"], degree=2, interactions=True)
+    assert out.feature_axis.labels == ["time", "time^2", "temp", "temp^2", "time×temp"]
+    np.testing.assert_allclose(out.X[:, 1], [1.0, 4.0, 9.0])
+    np.testing.assert_allclose(out.X[:, 4], [10.0, 40.0, 90.0])
+
+
+def test_metadata_features_refusals():
+    dataset = _with_table({"time": [1.0, "x", 3.0], "ok": [1.0, 2.0, float("nan")]})
+    with pytest.raises(ValueError, match="not numeric"):
+        metadata_features(dataset, columns=["time"])
+    with pytest.raises(ValueError, match="finite"):
+        metadata_features(dataset, columns=["ok"])
+    with pytest.raises(ValueError, match="not present"):
+        metadata_features(dataset, columns=["missing"])
+    with pytest.raises(ValueError):
+        _metadata_parameters({"columns": ["a"], "degree": 4, "interactions": False})
+    with pytest.raises(ValueError, match="at least one"):
+        metadata_features(dataset, columns=[])

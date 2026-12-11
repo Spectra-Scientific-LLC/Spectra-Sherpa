@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Express more published chemometric protocols directly as workflows:
+  - **Resample to Even Grid** (`preprocess.resample_grid`) puts spectra on an
+    evenly spaced grid in any axis unit, so derivatives work on instruments
+    with uneven wavelength spacing.
+  - **Band Area** (`selection.band_area`) integrates fixed windows, optionally
+    above a straight baseline between the window edges.
+  - **Calibrate per Group** (`model.group_calibration`) fits one linear, PLS or
+    PCR model per laboratory, instrument or batch and predicts each sample
+    with its own group's model.
+  - **Metadata Covariates** (`data.metadata_features`) turns numeric sample
+    metadata into features, with powers and interactions.
+  - **Weighted Band Summary** (`selection.weighted_band_summary`) gives
+    weighted reflectivity, transmissivity and absorptivity over bands.
+  - **Cross-Validated Calibration Curve** (`diagnostics.calibration_cv`)
+    refits MSC, EMSC and other preprocessing inside every fold, and offers
+    contiguous, venetian-blind, repeated random, leave-one-out and grouped
+    folds with a fixed, minimum or one-standard-error LV choice.
+  - Train/Test Split gains **Stratified by response range**
+    (`stratified_quantile`) for continuous responses.
+
 - Explore recorded material, batch, step, tool and time groups in a native
   selection matrix during ZIP import and on My Dataset. Save selected rows with
   aligned spectra, targets and sample metadata; preserve specimen authority.

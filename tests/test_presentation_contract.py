@@ -205,7 +205,7 @@ def test_model_feature_coordinates_are_bound_to_exact_output_authority() -> None
 
 def test_every_builtin_has_one_closed_presentation_authority() -> None:
     metadata_rows = node_registry.list_nodes()
-    assert len(metadata_rows) == 103
+    assert len(metadata_rows) == 109
     for metadata in metadata_rows:
         contract = metadata.resolved_presentation_contract()
         assert contract.presentations, metadata.node_type
@@ -275,9 +275,9 @@ def test_live_presentation_census_matches_checked_authority() -> None:
     checked = json.loads(_PRESENTATION_CENSUS_PATH.read_text(encoding="utf-8"))
 
     assert live == checked
-    assert checked["aggregates"]["registered_nodes"] == 103
+    assert checked["aggregates"]["registered_nodes"] == 109
     assert checked["aggregates"]["explicit_contracts"] == 13
-    assert checked["aggregates"]["derived_contracts"] == 90
+    assert checked["aggregates"]["derived_contracts"] == 96
     assert all(row["contract"]["presentations"] for row in checked["nodes"])
 
 
