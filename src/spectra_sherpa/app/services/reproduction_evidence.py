@@ -26,6 +26,39 @@ def oland_record() -> tuple[dict[str, Any], dict[str, Any]]:
     )
 
 
+OLAND_SOURCE_LOADERS = frozenset({"data.file_load", "data.collection_load"})
+
+OLAND_ISSUE_MESSAGES = {
+    "settings_mismatch": (
+        "This starter must keep exactly its two published steps (load the data, then a 10-component "
+        "standardized PCA) with the published settings."
+    ),
+    "source_mismatch": (
+        "Select only the bundled Öland dataset (Grassland hyspex species) as the starter's data; "
+        "other files or combined selections are not the published source."
+    ),
+    "population_mismatch": (
+        "The selected data must be the published 104 plots × 317 bands, with no rows or bands removed."
+    ),
+}
+
+
+def oland_issue_message(issue: str) -> str:
+    return OLAND_ISSUE_MESSAGES.get(issue, "Use the bundled Öland data and the published PCA settings.")
+
+
+def capped_reproduction_status(matched: bool, declared: str) -> str:
+    """A run never reports more than its claim declares.
+
+    Matching every published number of a claim that is only partly reproduced
+    (for example, one whose species-distribution analysis remains untested)
+    is reported as "Partly reproduced", not "Reproduced".
+    """
+    if not matched:
+        return "Unverified"
+    return "Reproduced" if declared == "Reproduced" else "Partly reproduced"
+
+
 def oland_claim() -> dict[str, Any]:
     return oland_record()[1]
 
@@ -53,10 +86,11 @@ def _variance_comparison(claim: dict[str, Any], ratios: Any) -> list[dict[str, A
 def oland_graph_issue(definition: dict[str, Any], claim: dict[str, Any]) -> str | None:
     """Admit the fixed descriptive graph and the published PCA settings."""
     nodes = {node["node_id"]: node for node in definition["nodes"]}
-    if {node_id: node["node_type"] for node_id, node in nodes.items()} != {
-        "data_1": "data.file_load",
-        "model_1": "model.pca",
-    }:
+    # My Dataset binds its selection through the collection loader; the exact
+    # bundled member, population and digest are checked by oland_population_issue.
+    if set(nodes) != {"data_1", "model_1"} or nodes["model_1"]["node_type"] != "model.pca":
+        return "settings_mismatch"
+    if nodes["data_1"]["node_type"] not in OLAND_SOURCE_LOADERS:
         return "settings_mismatch"
     edges = [
         (edge["from_node_id"], edge.get("from_output"), edge["to_node_id"], edge.get("to_input"))
@@ -134,7 +168,7 @@ def capture_oland_comparison(
     matched = all(row["within_tolerance"] for row in rows)
     return {
         **report,
-        "status": "Reproduced" if matched else "Unverified",
+        "status": capped_reproduction_status(matched, oland_record()[0]["reproduction_status"]),
         "reason": None if matched else "outside_published_tolerance",
         "components": rows,
     }

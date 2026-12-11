@@ -49,6 +49,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or launched. Analysis Starters and MCP template listing still show only
   starters that can be launched on the site.
 
+### Fixed
+
+- Hosted held-out calibration recognises the specimens of bundled supervised
+  reference datasets. Each dataset's curated specimen columns are recorded in
+  `specimen_identity.json`, bound to the exact bundled file. Hosted
+  preparation uses them in memory only; imported files and local workflows
+  are unchanged. 22 bundles run directly (the hosted
+  Kennard-Stone/DUPLEX/SPXY work limit is raised from 50 M to 500 M so the
+  largest fit). 23 with repeated spectra per specimen ask for a grouped split.
+  6 whose specimen structure is not recorded are refused with that reason.
+- A refused hosted calibration now says why (no specimen identity, repeated
+  specimens needing a grouped split, the specific independence rule, sample or
+  work limits) instead of one generic message.
+- The Öland reproduction starter runs on the bundled Öland dataset chosen in
+  My Dataset, and a refusal names what differs.
+- A reproduction run never reports more than its claim: a full Öland match
+  reads "Partly reproduced", as the claim does, including in MCP results.
+
 ## [0.7.5] - Unreleased
 
 ### Added

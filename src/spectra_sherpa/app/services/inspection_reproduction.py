@@ -69,7 +69,7 @@ class ExpectedReproduction(ClosedModel):
 
 class RetainedReproduction(ClosedModel):
     expected: ExpectedReproduction
-    status: Literal["Reproduced", "Unverified"]
+    status: Literal["Reproduced", "Partly reproduced", "Unverified"]
     reason: ComparisonReason | None
     components: list[ObservedComponent] = Field(max_length=10)
 
@@ -111,9 +111,15 @@ def retained_reproduction(user_id: int, item: OutputEvidence | None) -> Retained
         components = report["components"]
         if not isinstance(components, list) or len(components) > len(expected.components):
             raise ValueError("Unexpected reproduction component count")
+        from spectra_sherpa.app.services.reproduction_evidence import capped_reproduction_status
+
+        # Reports retained before the cap was applied still read at the claim's level.
+        status = report["status"]
+        if status in {"Reproduced", "Partly reproduced"}:
+            status = capped_reproduction_status(True, expected.status)
         result = RetainedReproduction(
             expected=expected,
-            status=report["status"],
+            status=status,
             reason=report["reason"],
             components=[ObservedComponent.model_validate(row) for row in components],
         )
@@ -126,7 +132,7 @@ def retained_reproduction(user_id: int, item: OutputEvidence | None) -> Retained
             != expected.components
         ):
             raise ValueError("Unexpected expected values in retained reproduction evidence")
-        if result.status == "Reproduced" and (
+        if result.status in {"Reproduced", "Partly reproduced"} and (
             result.reason is not None
             or len(result.components) != len(expected.components)
             or not all(row.within_tolerance for row in result.components)

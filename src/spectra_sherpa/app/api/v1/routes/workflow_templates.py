@@ -2983,6 +2983,7 @@ async def _prepare_template_bindings(
             TEMPLATE_ID,
             oland_claim,
             oland_graph_issue,
+            oland_issue_message,
             oland_population_issue,
         )
 
@@ -2994,7 +2995,7 @@ async def _prepare_template_bindings(
             if issue:
                 raise HTTPException(
                     status_code=422,
-                    detail={"code": issue, "message": "Use the bundled Öland data and the published PCA settings."},
+                    detail={"code": issue, "message": oland_issue_message(issue)},
                 )
         await _require_starter_validation(
             nodes_data,
