@@ -447,6 +447,7 @@ def _executed_pls_preprocessing_facts(receipt, kind, result, fact):
         if not isinstance(split, dict) or split.get("method") not in {
             "random",
             "stratified",
+            "stratified_quantile",
             "sequential",
             "group_holdout",
             "kennard_stone",

@@ -635,6 +635,20 @@
                   />
                 </template>
 
+                <!-- Structured JSON value (windows, step lists, control points) -->
+                <template v-else-if="param.param_type === 'json'">
+                  <Textarea
+                    :model-value="jsonText(param.name, localParams[param.name])"
+                    :id="`parameter-${param.name}`"
+                    :data-testid="`json-parameter-${param.name}`"
+                    rows="3"
+                    auto-resize
+                    class="json-parameter"
+                    @update:model-value="updateJson(param.name, $event)"
+                  />
+                  <small v-if="jsonErrors[param.name]" class="param-error">{{ jsonErrors[param.name] }}</small>
+                </template>
+
                 <!-- Text input -->
                 <template v-else>
                   <InputText
@@ -739,6 +753,20 @@
                         :placeholder="param.description"
                         @update:model-value="updateStringList(param.name, $event)"
                       />
+                    </template>
+
+                    <!-- Structured JSON value (windows, step lists, control points) -->
+                    <template v-else-if="param.param_type === 'json'">
+                      <Textarea
+                        :model-value="jsonText(param.name, localParams[param.name])"
+                        :id="`parameter-${param.name}`"
+                        :data-testid="`json-parameter-${param.name}`"
+                        rows="3"
+                        auto-resize
+                        class="json-parameter"
+                        @update:model-value="updateJson(param.name, $event)"
+                      />
+                      <small v-if="jsonErrors[param.name]" class="param-error">{{ jsonErrors[param.name] }}</small>
                     </template>
 
                     <!-- Text input -->
@@ -1537,6 +1565,7 @@ import Accordion from "primevue/accordion";
 import AccordionTab from "primevue/accordiontab";
 import Button from "primevue/button";
 import Checkbox from "primevue/checkbox";
+import Textarea from "primevue/textarea";
 import Dialog from "primevue/dialog";
 import Dropdown from "primevue/dropdown";
 import PeakExecutionDetails from "@/components/common/PeakExecutionDetails.vue";
@@ -3518,6 +3547,38 @@ const updateStringList = (name: string, text: string | undefined) => {
   emitParams();
 };
 
+// json parameters hold structured values. The editor shows them as JSON text,
+// keeps an unparsable draft local, and saves only a parsed value.
+const jsonDrafts = ref<Record<string, string>>({});
+const jsonErrors = ref<Record<string, string>>({});
+
+const jsonText = (name: string, value: unknown): string =>
+  jsonDrafts.value[name] ?? (value === undefined ? "" : JSON.stringify(value));
+
+const updateJson = (name: string, text: string | undefined) => {
+  const source = text ?? "";
+  try {
+    localParams.value[name] = JSON.parse(source);
+  } catch {
+    jsonDrafts.value = { ...jsonDrafts.value, [name]: source };
+    jsonErrors.value = { ...jsonErrors.value, [name]: "Enter valid JSON; the last valid value is kept." };
+    return;
+  }
+  const { [name]: _draft, ...drafts } = jsonDrafts.value;
+  const { [name]: _error, ...errors } = jsonErrors.value;
+  jsonDrafts.value = drafts;
+  jsonErrors.value = errors;
+  emitParams();
+};
+
+watch(
+  () => props.selectedNode?.id,
+  () => {
+    jsonDrafts.value = {};
+    jsonErrors.value = {};
+  },
+);
+
 // A named group holdout is not complete until at least one group is selected.
 // Keep this as a soft hint (yellow) rather than a hard validation error so the
 // user can draft the method choice before naming the groups, and so saving
@@ -5279,6 +5340,12 @@ onUnmounted(() => {
 }
 
 /* Error message below field */
+.json-parameter {
+  width: 100%;
+  font-family: monospace;
+  font-size: 0.8rem;
+}
+
 .param-error {
   display: block;
   color: var(--ss-panel-danger) !important;

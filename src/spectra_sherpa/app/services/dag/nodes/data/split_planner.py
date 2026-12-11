@@ -78,6 +78,7 @@ SPLIT_PLAN_SCHEMA: Final = "spectrasherpa-split-plan/2"
 SPLIT_METHODS: Final = (
     "random",
     "stratified",
+    "stratified_quantile",
     "sequential",
     "group_holdout",
     "kennard_stone",
@@ -85,6 +86,26 @@ SPLIT_METHODS: Final = (
     "spxy",
 )
 DISTANCE_METRICS: Final = ("euclidean", "mahalanobis")
+# A continuous response is stratified by sorting it into this many equal-count
+# (quantile) ranges. The count is part of the named method, so the plan digest
+# binds it without a separate parameter.
+QUANTILE_STRATA: Final = 5
+
+
+def quantile_strata(y: np.ndarray, n_bins: int = QUANTILE_STRATA) -> np.ndarray:
+    """Equal-count range labels for a one-dimensional continuous response.
+
+    Bin edges are the response quantiles at k/n_bins. Tied edges are merged, so
+    a response with few distinct values yields fewer, still non-empty strata.
+    """
+
+    values = np.asarray(y, dtype=np.float64).reshape(-1)
+    if values.size < 2 or not np.all(np.isfinite(values)):
+        raise ValueError("quantile stratification requires at least two finite response values")
+    edges = np.unique(np.quantile(values, np.linspace(0.0, 1.0, n_bins + 1)[1:-1]))
+    return np.searchsorted(edges, values, side="right").astype(np.intp)
+
+
 _SPACE_FILLING_METHODS: Final = frozenset({"kennard_stone", "duplex", "spxy"})
 
 
@@ -444,11 +465,11 @@ def _validate_inputs(
         raise ValueError(
             "spxy uses the published raw-space Euclidean definition; no alternate metric or PCA is admitted"
         )
-    if method in {"random", "stratified", "sequential", "group_holdout"} and (
+    if method in {"random", "stratified", "stratified_quantile", "sequential", "group_holdout"} and (
         distance_metric != "euclidean" or n_components != 0
     ):
         raise ValueError(f"{method} does not admit distance_metric or n_components settings")
-    if method not in {"random", "stratified"} and int(random_seed) != 42:
+    if method not in {"random", "stratified", "stratified_quantile"} and int(random_seed) != 42:
         raise ValueError(f"{method} is deterministic and does not admit a random_seed setting")
     if method == "group_holdout":
         # The scientist names the exact groups that form the test partition, so
@@ -464,7 +485,7 @@ def _validate_inputs(
             raise ValueError("y must be a one- or two-dimensional target array aligned to X samples")
         if np.issubdtype(y_arr.dtype, np.number) and not np.all(np.isfinite(y_arr.astype(np.float64))):
             raise ValueError("numeric y values must be finite")
-    if method in {"stratified", "spxy"} and y_arr is None:
+    if method in {"stratified", "stratified_quantile", "spxy"} and y_arr is None:
         raise ValueError(f"{method} requires explicit or embedded target values")
     # Stratification preserves the proportions of a target's classes, so it is
     # defined only on a categorical response. A continuous response such as a
@@ -478,7 +499,27 @@ def _validate_inputs(
         if type_of_target(observed) in {"continuous", "continuous-multioutput"}:
             raise ValueError(
                 "stratified splitting requires a categorical target; this target is continuous. "
-                "Use random, sequential, or group holdout splitting, or attach a categorical target"
+                "Use stratified by response range (stratified_quantile), random, sequential, or group "
+                "holdout splitting, or attach a categorical target"
+            )
+    if method == "stratified_quantile" and y_arr is not None:
+        observed = y_arr[:, 0] if y_arr.ndim == 2 and y_arr.shape[1] == 1 else y_arr
+        if observed.ndim != 1 or not np.issubdtype(np.asarray(observed).dtype, np.number):
+            raise ValueError("stratified_quantile requires one numeric continuous response")
+        # Say plainly when the response ranges cannot be honoured, before the
+        # splitter raises a class-count error that never names them.
+        strata_sizes = np.bincount(quantile_strata(observed))
+        strata_sizes = strata_sizes[strata_sizes > 0]
+        if int(strata_sizes.min()) < 2:
+            raise ValueError(
+                "stratified_quantile needs at least two samples in every response range; tied response values "
+                "leave a range with one sample. Use random or sequential splitting, or more samples"
+            )
+        if n_test < strata_sizes.size or n_train < strata_sizes.size:
+            raise ValueError(
+                f"stratified_quantile places one sample of each of its {strata_sizes.size} response ranges in both "
+                f"sets, but test_size={test_size} gives {n_train} training and {n_test} test samples. "
+                "Use a larger test_size, more samples, or random splitting"
             )
     if method == "spxy" and y_arr is not None and not np.issubdtype(y_arr.dtype, np.number):
         raise ValueError("spxy requires numeric target values")
@@ -689,6 +730,9 @@ def _group_partition(
         train, test = _indices_for_held_out_groups(groups, held_out)
         return train, test, held_out
 
+    if method == "stratified_quantile" and y is not None:
+        y = quantile_strata(y[:, 0] if y.ndim == 2 else y)
+        method = "stratified"
     assert method == "stratified" and y is not None
     stratification = y[:, 0] if y.ndim == 2 and y.shape[1] == 1 else y
     if stratification.ndim != 1:
@@ -829,6 +873,18 @@ def plan_train_test_split(
             test_size=n_test,
             random_state=int(random_seed),
             stratify=stratification,
+            shuffle=True,
+        )
+        train_indices = np.asarray(train_indices, dtype=np.intp)
+        test_indices = np.asarray(test_indices, dtype=np.intp)
+    elif method == "stratified_quantile":
+        assert y_arr is not None
+        response = y_arr[:, 0] if y_arr.ndim == 2 else y_arr
+        train_indices, test_indices = train_test_split(
+            all_indices,
+            test_size=n_test,
+            random_state=int(random_seed),
+            stratify=quantile_strata(response),
             shuffle=True,
         )
         train_indices = np.asarray(train_indices, dtype=np.intp)
