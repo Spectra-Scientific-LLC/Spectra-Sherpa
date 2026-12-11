@@ -124,7 +124,7 @@
             </div>
             <div class="tp-row-actions">
               <Button
-                v-if="(hasCurrentData || projectDatasetChoiceError) && !isPublicationStarter(tpl)"
+                v-if="(hasCurrentData || projectDatasetChoiceError) && !usesFixedExample(tpl)"
                 :label="currentDataButtonLabel(tpl)"
                 :icon="currentDataButtonIcon(tpl)"
                 icon-pos="right"
@@ -134,7 +134,7 @@
                 @click="onUse(tpl, 'current')"
               />
               <Button
-                v-if="(!hasCurrentData || isPublicationStarter(tpl)) && supportsExample(tpl) && !(isPublicationStarter(tpl) && publicationLaunchBlocker(tpl))"
+                v-if="(!hasCurrentData || usesFixedExample(tpl)) && supportsExample(tpl) && !(isPublicationStarter(tpl) && publicationLaunchBlocker(tpl))"
                 label="Use Bundled Example"
                 :icon="instantiating === tpl.id ? 'pi pi-spin pi-spinner' : 'pi pi-box'"
                 icon-pos="right"
@@ -358,11 +358,14 @@ const groupedTemplates = computed(() => {
 // offered only as the bundled example, never on whatever data the sheet holds.
 const isPublicationStarter = (tpl: TemplateOut): boolean => templatePublication(tpl) !== null;
 
+const usesFixedExample = (tpl: TemplateOut): boolean =>
+  isPublicationStarter(tpl) || (tpl.template_data.nodes ?? []).some(n => n.node_type === "selection.anton_publisher_replay");
+
 const supportsExample = (tpl: TemplateOut): boolean => {
   if (tpl.example_unavailable_reason) return false;
   const nodes = tpl.template_data?.nodes ?? [];
   return nodes.some((n) => {
-    if (n.node_type !== "data.file_load") return false;
+    if (n.node_type !== "data.file_load" && n.node_type !== "selection.anton_publisher_replay") return false;
     return (
       typeof n.example_binding?.source === "string" &&
       typeof n.example_binding.dataset_name === "string"

@@ -34,6 +34,7 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
         "preprocess.derivative",
         "baseline.penalized_ls",
         "selection.variable_select",
+        "selection.anton_publisher_replay",
         "preprocess.clip_range",
         "baseline.rubberband",
         "analysis.peak_finding",
@@ -77,6 +78,7 @@ QUALIFIED_SCIENTIFIC_TEMPLATES = frozenset(
         # server-local bundled example through Pro admission in
         # spectra-server/tests/test_pro_publication_starters.py.
         "oland-grassland-pca",
+        "anton-532-publisher-fold-pls",
         "pub-aw-2019-drosophila-nir",
         "pub-beech-2026-leaf-pca",
         "pub-chen-2025-tobacco-ph",
