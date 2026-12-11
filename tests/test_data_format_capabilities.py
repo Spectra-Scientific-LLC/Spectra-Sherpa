@@ -246,8 +246,8 @@ def test_current_plan_capability_block_matches_live_registry_and_contracts() -> 
 
     nodes = node_registry.list_nodes()
     optional = sorted(item.node_type for item in nodes if item.requires_scp)
-    assert payload["registered_operations"] == len(nodes) == 109
-    assert payload["base_ready_operations"] == len(nodes) - len(optional) == 106
+    assert payload["registered_operations"] == len(nodes) == 110
+    assert payload["base_ready_operations"] == len(nodes) - len(optional) == 107
     assert (
         payload["optional_scp_operations"]
         == optional
