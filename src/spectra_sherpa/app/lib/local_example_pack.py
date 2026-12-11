@@ -242,45 +242,69 @@ def _specimen_identity_manifest() -> dict[str, Any]:
     return document["datasets"]
 
 
-def specimen_identity_columns(example_id: str, file_sha256: str) -> tuple[str, ...] | None:
-    """The curated columns that identify one physical specimen, for these exact bytes only.
+def curated_specimen_columns(file_sha256s: list[str] | tuple[str, ...]) -> tuple[str, ...] | None:
+    """Curated specimen columns for exactly these bundled files, or None.
 
-    None means no specimen identity is established for the file (unlisted,
-    explicitly unestablished, or a different file than the one curated).
+    Every file must belong to the same curated dataset entry with established
+    columns. Unlisted, unestablished or mixed files have no curated identity.
+    This is a lookup only: imports are never rewritten, so local workflows see
+    the bundled bytes unchanged.
     """
-    entry = _specimen_identity_manifest().get(example_id)
-    if not isinstance(entry, dict) or file_sha256 not in entry.get("file_sha256", ()):
+    if not file_sha256s:
         return None
-    columns = entry.get("columns")
+    matches = {
+        example_id
+        for example_id, entry in _specimen_identity_manifest().items()
+        if isinstance(entry, dict) and set(file_sha256s) <= set(entry.get("file_sha256", ()))
+    }
+    if len(matches) != 1:
+        return None
+    columns = _specimen_identity_manifest()[matches.pop()].get("columns")
     return tuple(columns) if isinstance(columns, list) and columns else None
 
 
-def _with_specimen_identity(filename: str, content: bytes, columns: tuple[str, ...]) -> bytes:
-    from tempfile import TemporaryDirectory
+def _is_missing(value: object) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, float) and value != value:  # NaN
+        return True
+    try:
+        import numpy as np
 
-    from spectra_sherpa.app.lib.export_artifact import build_export_artifact
-    from spectra_sherpa.io import ingest
+        if isinstance(value, np.floating) and np.isnan(value):
+            return True
+    except ImportError:  # pragma: no cover - numpy is a runtime dependency
+        pass
+    return not str(value).strip()
 
-    with TemporaryDirectory() as directory:
-        verified = Path(directory) / filename
-        verified.write_bytes(content)
-        (asset,) = ingest(verified).assets
 
-    dataset = asset.dataset
-    axis = dataset.sample_axis
-    table = axis.sample_table if axis is not None else None
-    if table is None or "specimen_id" in table or any(column not in table for column in columns):
-        raise ValueError("Specimen identity requires its curated columns and an unused specimen_id column")
+def _identity_part(value: object) -> str:
+    # 1 and 1.0 name the same specimen whichever way a member was parsed.
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    try:
+        import numpy as np
+
+        if isinstance(value, np.floating) and float(value).is_integer():
+            return str(int(value))
+        if isinstance(value, np.integer):
+            return str(int(value))
+    except ImportError:  # pragma: no cover
+        pass
+    return str(value).strip()
+
+
+def curated_specimen_ids(table: dict[str, Any], columns: tuple[str, ...], n_rows: int) -> list[str]:
+    """Join the curated columns of every row into one specimen identity."""
+    if any(column not in table or len(table[column]) != n_rows for column in columns):
+        raise ValueError("Curated specimen columns are missing from this source")
     identities = []
-    for row in range(dataset.n_samples):
-        parts = [str(table[column][row]).strip() for column in columns]
-        if any(not part or part.lower() in {"nan", "none"} for part in parts):
-            raise ValueError("Curated specimen identity is incomplete for this bundled file")
-        identities.append("|".join(parts))
-    table["specimen_id"] = identities
-    dataset.sample_axis = axis.model_copy(update={"sample_table": table})
-    exported = build_export_artifact(dataset, filename=filename, format="portable_csv")
-    return exported["content"].encode("utf-8")
+    for row in range(n_rows):
+        values = [table[column][row] for column in columns]
+        if any(_is_missing(value) for value in values):
+            raise ValueError("Curated specimen identity is incomplete for this source")
+        identities.append("|".join(_identity_part(value) for value in values))
+    return identities
 
 
 def materialized_example_files(name: str, *, member: int | None = None) -> Iterator[tuple[str, bytes]]:
@@ -297,12 +321,6 @@ def materialized_example_files(name: str, *, member: int | None = None) -> Itera
         if file.publisher_folds is not None:
             filename = filename.removesuffix(".csv") + "-publisher-folds.csv"
             content = _with_publisher_folds(filename, content, file)
-        # Curated specimen identity lets hosted held-out calibration keep each
-        # physical specimen in one partition.
-        columns = specimen_identity_columns(example.id, file.sha256)
-        if columns is not None:
-            filename = filename.removesuffix(".csv") + "-specimens.csv"
-            content = _with_specimen_identity(filename, content, columns)
         yield filename, content
 
 

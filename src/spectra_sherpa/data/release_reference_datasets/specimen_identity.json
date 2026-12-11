@@ -85,7 +85,7 @@
       "columns": [
         "analysis_group"
       ],
-      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number, repeated for re-measured samples. Repeated identities require a grouped split.",
+      "basis": "Not verified against the provider's protocol: 4 of 128 analysis_group values repeat (up to 4 rows each). Rows sharing a value are treated as one specimen, the safe direction if the value is coarser than the physical specimen.",
       "file_sha256": [
         "0d08edf5aa2cb7bb555ba2d3544a83614cce9a4fa6d87de4d1ad752bec7292d0"
       ]
@@ -122,7 +122,7 @@
       "columns": [
         "analysis_group"
       ],
-      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number, repeated for re-measured samples. Repeated identities require a grouped split.",
+      "basis": "Not verified against the provider's protocol: 56 of 56 analysis_group values repeat (up to 10 rows each). Rows sharing a value are treated as one specimen, the safe direction if the value is coarser than the physical specimen.",
       "file_sha256": [
         "524426bf38b61231d6ce92fd5e8cf1910951ccc87ecaa34a4470befd37749411"
       ]
@@ -194,7 +194,7 @@
       "columns": [
         "analysis_group"
       ],
-      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number shared by paired spectra. Repeated identities require a grouped split.",
+      "basis": "Not verified against the provider's protocol: 129 of 130 analysis_group values repeat (up to 2 rows each). Rows sharing a value are treated as one specimen, the safe direction if the value is coarser than the physical specimen.",
       "file_sha256": [
         "c9f86f26cd38a90bb0c70da96bcb71cf78e18ca879d547dadf919b0cde88604a"
       ]
@@ -203,7 +203,7 @@
       "columns": [
         "analysis_group"
       ],
-      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number shared by five spectra. Repeated identities require a grouped split.",
+      "basis": "Not verified against the provider's protocol: 304 of 304 analysis_group values repeat (up to 5 rows each). Rows sharing a value are treated as one specimen, the safe direction if the value is coarser than the physical specimen.",
       "file_sha256": [
         "9898e298de05e7d54c99f0e3e8aaff7bf084a1de851ed1f98438f47c88ddcf41"
       ]
@@ -212,7 +212,7 @@
       "columns": [
         "analysis_group"
       ],
-      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number shared by paired spectra. Repeated identities require a grouped split.",
+      "basis": "Not verified against the provider's protocol: 192 of 192 analysis_group values repeat (up to 2 rows each). Rows sharing a value are treated as one specimen, the safe direction if the value is coarser than the physical specimen.",
       "file_sha256": [
         "c23c428924136919b61e2674264d1266cf7c7f0eca36195ecd787011f8baac2e"
       ]
@@ -230,7 +230,7 @@
       "columns": [
         "analysis_group"
       ],
-      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the provider sample number shared by repeated spectra. Repeated identities require a grouped split.",
+      "basis": "Not verified against the provider's protocol: 48 of 296 analysis_group values repeat (up to 2 rows each). Rows sharing a value are treated as one specimen, the safe direction if the value is coarser than the physical specimen.",
       "file_sha256": [
         "73953a3032adab08515fb4c50c334aecc30e35429328e1a99b6e571a4580c71a"
       ]
@@ -348,7 +348,7 @@
       "columns": [
         "analysis_group"
       ],
-      "basis": "The bundle's analysis_group collects spectra of one physical item, run or batch: the particle number, repeated for re-measured particles. Repeated identities require a grouped split.",
+      "basis": "Not verified against the provider's protocol: 3 of 997 analysis_group values repeat (up to 2 rows each). Rows sharing a value are treated as one specimen, the safe direction if the value is coarser than the physical specimen.",
       "file_sha256": [
         "621d21d3d7dc101fc75dc970d900dc7d41e7e5414cefe0641e12eee5503b5896"
       ]
@@ -443,7 +443,7 @@
       "columns": [
         "source_specimen"
       ],
-      "basis": "source_specimen names the physical turmeric sample; its seven rows are spiking levels of that sample.",
+      "basis": "source_specimen names the turmeric batch. Erasmus et al. (2021) Food Control 121:107714, section 2.2: 10 batches x 7 lead chromate levels, each row the mean of three separately mixed replicates.",
       "file_sha256": [
         "941f0e312e8b35014ffe00d95e213544aeffaace9a051907638ea213fb37fa3e"
       ]
