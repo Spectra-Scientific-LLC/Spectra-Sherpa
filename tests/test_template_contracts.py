@@ -146,7 +146,11 @@ class TestDataRolesNodeBindings:
         errors = []
         for t in all_templates:
             slug = t["slug"]
-            source_ids = {n["node_id"] for n in t["template_data"]["nodes"] if n["node_type"] == "data.file_load"}
+            source_ids = {
+                n["node_id"]
+                for n in t["template_data"]["nodes"]
+                if n["node_type"] in {"data.file_load", "selection.anton_publisher_replay"}
+            }
             for role_name, role in t["template_data"].get("data_roles", {}).items():
                 if role.get("role_type") in ("X_spectra", "Y_reference", "class_labels"):
                     if role["node_binding"] not in source_ids:
