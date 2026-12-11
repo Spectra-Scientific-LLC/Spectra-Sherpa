@@ -10,7 +10,8 @@ async function smoke() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'spectra-electron-smoke-'));
   const application = await electron.launch({
     executablePath: process.env.SPECTRA_DESKTOP_SMOKE_APP || require('electron'),
-    args: process.env.SPECTRA_DESKTOP_SMOKE_APP ? [] : [__dirname], timeout: 60000,
+    args: [...(process.env.SPECTRA_DESKTOP_SMOKE_APP ? [] : [__dirname]),
+      `--user-data-dir=${path.join(profile, 'electron-cache')}`], timeout: 60000,
     env: { ...process.env, DATA_DIR: profile, SPECTRA_DESKTOP_DEV_PROFILE: profile },
   });
   let endpoint;
@@ -50,13 +51,38 @@ async function smoke() {
       ws.onerror = () => { clearTimeout(timer); reject(new Error('Desktop WebSocket refused')); };
     }));
     assert.equal(wsResult, true);
+    // Exercise the real protected session: documentation must download without
+    // external navigation or leaking the local transport credential.
+    const docsPath = path.join(profile, 'documentation.zip');
+    const expectDocumentation = async () => {
+      await application.evaluate(({ BrowserWindow }, destination) => {
+        const session = BrowserWindow.getAllWindows()[0].webContents.session;
+        globalThis.smokeDownload = new Promise(resolve => {
+          const timer = setTimeout(() => resolve('timeout'), 30000);
+          session.once('will-download', (_event, item) => {
+            item.setSavePath(destination);
+            item.once('done', (_event, state) => { clearTimeout(timer); resolve(state); });
+          });
+        });
+      }, docsPath);
+    };
+    await page.getByRole('link', { name: 'Documentation', exact: true }).click();
+    await expectDocumentation();
+    await page.getByRole('link', { name: /Download documentation/ }).click({ timeout: 10000 });
+    assert.equal(await application.evaluate(() => globalThis.smokeDownload), 'completed');
+    assert.equal(fs.readFileSync(docsPath).subarray(0, 4).toString('hex'), '504b0304');
+    await expectDocumentation();
+    const policy = require('./assets/documentation.json');
+    await page.evaluate(url => window.open(url, '_blank'), policy.origin + '/');
+    assert.equal(await application.evaluate(() => globalThis.smokeDownload), 'completed');
+    assert.equal(new URL(page.url()).origin, endpoint);
     assert.deepEqual(errors, []);
     if (process.env.SPECTRA_DESKTOP_SMOKE_SCREENSHOT) {
       await page.screenshot({ path: process.env.SPECTRA_DESKTOP_SMOKE_SCREENSHOT });
     }
     console.log(JSON.stringify({ status: 'passed', runtime: process.platform + '-' + process.arch,
       electron: require('./package.json').devDependencies.electron, title: await page.title(),
-      checks: ['real-frontend', 'sandbox', 'authorized-http', 'unauthorized-http', 'authorized-websocket'] }));
+      checks: ['real-frontend', 'sandbox', 'authorized-http', 'unauthorized-http', 'authorized-websocket', 'offline-documentation-download', 'help-link-download'] }));
   } catch (error) {
     // A native startup refusal is displayed in the window; retain its bounded,
     // protocol-redacted explanation rather than reporting only a URL timeout.

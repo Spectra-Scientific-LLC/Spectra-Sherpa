@@ -160,6 +160,9 @@ jobs:
           python -m pip install .
           python -m pip install -r desktop/requirements.txt
 
+      - name: Build downloadable offline documentation
+        run: python desktop/build_documentation.py
+
       - name: Verify the build environment satisfies the managed runtime attestation
         run: python desktop/verify_runtime_attestation.py --output desktop/runtime-provenance.json
 
@@ -236,6 +239,11 @@ jobs:
       - name: Verify desktop dependency boundary and HITRAN clients
         run: |
           python desktop/verify_optional_exclusions.py desktop/dist/SpectraSherpa
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            desktop/dist/SpectraSherpa/SpectraSherpa.exe --verify-runtime-attestation
+          else
+            desktop/dist/SpectraSherpa/SpectraSherpa --verify-runtime-attestation
+          fi
 
       - name: Package and qualify native application
         run: |

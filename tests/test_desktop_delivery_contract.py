@@ -169,3 +169,14 @@ def test_operator_pause_preserves_release_pause_with_explicit_windows_rehearsal(
     assert "startsWith(github.ref, 'refs/heads/')" in condition
     assert "needs.ubuntu.result == 'success'" in condition
     assert "github.event_name == 'push'" in workflow["jobs"]["upload"]["if"]
+
+
+def test_frozen_scientific_runtime_is_attested_before_signing():
+    steps = next(job["steps"] for job in workflow(PUBLIC)["jobs"].values() if "strategy" in job)
+    check = next(step for step in steps if step.get("name") == "Verify desktop dependency boundary and HITRAN clients")
+    assert "SpectraSherpa.exe --verify-runtime-attestation" in check["run"]
+    assert "SpectraSherpa --verify-runtime-attestation" in check["run"]
+    assert steps.index(check) < next(i for i, step in enumerate(steps) if step.get("name") == "Azure Login (Windows)")
+    names = [step.get("name") for step in steps]
+    assert names.index("Build frontend") < names.index("Build downloadable offline documentation")
+    assert names.index("Build downloadable offline documentation") < names.index("Build initial unsigned bundle")

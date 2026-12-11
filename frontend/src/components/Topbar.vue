@@ -224,7 +224,7 @@ const userMenuItems = computed(() => [
     label: "Documentation",
     icon: "pi pi-book",
     command: () => {
-      window.open("https://docs.spectrascientific.ai", "_blank");
+      router.push("/documentation");
     },
   },
   {

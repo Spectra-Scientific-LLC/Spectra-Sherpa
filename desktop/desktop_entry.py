@@ -90,6 +90,10 @@ if __name__ == "__main__":
             from hitran_runtime_check import check
 
             check(Path(sys.argv[2]))
+        elif sys.argv[1:] == ["--verify-runtime-attestation"]:
+            from verify_runtime_attestation import main as verify_runtime
+
+            raise SystemExit(verify_runtime())
         else:
             main()
     except Exception as e:

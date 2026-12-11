@@ -5,3 +5,8 @@ mcp==2.3.0
 # Keep these pins aligned with desktop/hitran_bundle.py and poetry.lock.
 hitran-api==1.3.0.0
 hitran-api2==0.2.2
+
+# Build-only documentation toolchain; matches the public documentation lane.
+mkdocs<2
+mkdocs-material<9.7
+mkdocs-jupyter

@@ -25,6 +25,12 @@ datas = collect_data_files("spectra_sherpa", excludes=["**/__pycache__/*"])
 # Python modules alone are insufficient for the bundled MCP catalog to start.
 datas += collect_data_files("rfc3987_syntax")
 datas += collect_data_files("lark", includes=["grammars/*.lark"])
+# Scientific admission resolves real installed versions inside the frozen app.
+# Derive the metadata set from the canonical runtime rather than duplicating pins.
+import spectra_sherpa.app.main  # noqa: E402,F401
+from spectra_sherpa.app.services.dag.managed_optimization_profile import managed_optimization_profile  # noqa: E402
+for requirement in managed_optimization_profile().runtime_requirements():
+    datas += copy_metadata(requirement.distribution)
 # Alembic executes ``env.py`` and revision scripts by file path. PyInstaller
 # therefore needs the entire script directory as data rather than only as
 # Python modules reachable from the desktop entry point.

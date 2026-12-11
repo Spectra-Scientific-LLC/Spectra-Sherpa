@@ -130,7 +130,11 @@ async function createWindow() {
       nodeIntegration: false, nodeIntegrationInWorker: false, webviewTag: false,
       webSecurity: true, allowRunningInsecureContent: false, devTools: !app.isPackaged },
   });
-  protectWindow(window, { get endpoint() { return backend?.endpoint; } });
+  const documentationPath = path.join(__dirname, 'assets/documentation.json');
+  let documentation = null;
+  try { documentation = JSON.parse(await fs.readFile(documentationPath, 'utf8')); }
+  catch (error) { if (app.isPackaged || error.code !== 'ENOENT') throw error; }
+  protectWindow(window, { get endpoint() { return backend?.endpoint; } }, documentation);
   configureDownloads(isolated, () => window);
   window.on('close', event => {
     if (!lifecycle.allowClose) { event.preventDefault(); void lifecycle.request('close'); }

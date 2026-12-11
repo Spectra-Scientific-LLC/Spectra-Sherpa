@@ -18,6 +18,9 @@ if [ "$(uname -s)" = "Darwin" ]; then
 fi
 python -m pip install .
 python -m pip install -r desktop/requirements.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+python desktop/build_documentation.py
 pyinstaller --noconfirm --clean --distpath desktop/dist --workpath desktop/build desktop/spectrasherpa.spec
 ```
 
@@ -25,6 +28,20 @@ The bundle is intentionally unsigned. Do not publish it, call it an installer,
 or use it as a release artifact. The signing/notarization and fresh-machine
 acceptance gates are defined in the
 [M1 desktop-delivery section of the managed-optimization execution plan](../../../docs/plan/managed-optimization-execution-plan.md#m1--oss-assistance-and-academic-entry-path).
+
+## Bundled documentation and scientific metadata
+
+Build documentation after the frontend and before freezing the backend. The
+frontend build clears its output directory. `build_documentation.py` packages
+the existing guide, local assets and offline search into a downloadable ZIP,
+and verifies canonical method and node help anchors in the actual HTML.
+Desktop provider links show selectable addresses; browser use retains ordinary
+links. Documentation downloads work through the protected local session.
+
+The frozen backend retains distribution metadata from the canonical scientific
+runtime requirements. The release lane invokes `--verify-runtime-attestation`
+on the frozen executable before signing, so a missing NumPy/SciPy/scikit-learn
+version record cannot first surface when a user starts a managed PLS analysis.
 
 ## Included HITRAN clients
 
