@@ -77,7 +77,8 @@ async def test_oland_workbench_replay(auth_client, test_session, monkeypatch):
             params={"project_id": project["id"]},
         )
     )["value"]
-    assert comparison["status"] == "Reproduced", comparison
+    # Every published share matches, but the claim itself is only partly reproduced.
+    assert comparison["status"] == "Partly reproduced", comparison
     assert len(comparison["components"]) == 10
     assert comparison["population"] == claim["population"]
     for row, expected in zip(comparison["components"], claim["metric"]["components"], strict=True):
@@ -90,3 +91,88 @@ async def test_oland_workbench_replay(auth_client, test_session, monkeypatch):
     report = await request("GET", f"workflows/{workflow['id']}/export/report-data", params={"run_ids": run["run_id"]})
     assert report["runs"][0]["reproduction"] == comparison
     assert any(node["node_type"] == "model.pca" for node in report["runs"][0]["saved_definition"]["nodes"])
+
+
+@pytest.mark.asyncio
+async def test_oland_starter_runs_on_the_my_dataset_selection(auth_client, test_session, monkeypatch):
+    """My Dataset binds its selection through the collection loader (staging finding #22)."""
+    from spectra_sherpa.app.core.template_loader import TemplateLoader
+    from spectra_sherpa.app.db import session as db_session
+    from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+    from spectra_sherpa.app.types import ensure_type_registry_loaded
+
+    ensure_type_registry_loaded()
+    claim = oland_claim()
+    monkeypatch.delenv("SPECTRA_LOCAL_EXAMPLE_PACK", raising=False)
+    monkeypatch.setattr(db_session, "async_session", async_sessionmaker(test_session.bind, expire_on_commit=False))
+    data = next(item for item in TemplateLoader().load_all() if item["slug"] == claim["template"]["id"])
+    test_session.add(WorkflowTemplate(**data))
+    await test_session.commit()
+
+    async def request(method, path, **kwargs):
+        response = await auth_client.request(method, f"/api/v1/{path}", **kwargs)
+        assert response.is_success, response.text
+        return response.json()
+
+    project = await request("POST", "projects", json={"name": "Öland from My Dataset"})
+    experiment = await request(
+        "POST",
+        "experiments",
+        json={"name": "Öland", "metadata": {"source_kind": "builtin_reference"}, "project_id": project["id"]},
+    )
+    imported = await request(
+        "POST",
+        f"experiments/{experiment['id']}/import-reference",
+        json={"datasets": [{"source": "builtin", "name": "prepared-dryad-grassland-hyspex-species-manual"}]},
+    )
+    (oland_file,) = imported["files"]
+    templates = (await request("GET", "workflow-templates", params={"limit": 200}))["templates"]
+    (template,) = [item for item in templates if item["slug"] == claim["template"]["id"]]
+    workflow = await request(
+        "POST",
+        f"workflow-templates/{template['id']}/instantiate",
+        json={
+            "workflow_name": "Öland PCA",
+            "project_id": project["id"],
+            "launch_mode": "user",
+            "data_bindings": {"data_1": {"experiment_id": experiment["id"], "file_ids": [oland_file["id"]]}},
+        },
+    )
+    run = await request("POST", f"workflows/{workflow['id']}/execute", json={})
+    assert run["status"] == "completed", run.get("error")
+    comparison = (
+        await request(
+            "GET",
+            f"runs/{run['run_id']}/outputs/__workflow__/reproduction",
+            params={"project_id": project["id"]},
+        )
+    )["value"]
+    assert comparison["status"] == "Partly reproduced", comparison
+    assert len(comparison["components"]) == 10
+
+
+def test_a_selection_with_more_than_the_oland_member_is_refused_with_a_reason():
+    from spectra_sherpa.app.services.reproduction_evidence import oland_graph_issue, oland_issue_message
+
+    claim = oland_claim()
+    dataset = SherpaDataset(X=np.zeros((104, 317)))
+    dataset.set_extra(
+        "ingestion.authority",
+        {"source_members": [{"sha256": claim["source"]["sha256"]}, {"sha256": "0" * 64}]},
+    )
+    assert oland_population_issue(dataset, claim) == "source_mismatch"
+    assert "Grassland hyspex species" in oland_issue_message("source_mismatch")
+    collection_graph = {
+        "nodes": [
+            {"node_id": "data_1", "node_type": "data.collection_load", "parameters": {}},
+            {
+                "node_id": "model_1",
+                "node_type": "model.pca",
+                "parameters": {"n_components": claim["settings"]["n_components"], "standardized": True},
+            },
+        ],
+        "edges": [{"from_node_id": "data_1", "from_output": "default", "to_node_id": "model_1", "to_input": "default"}],
+    }
+    assert oland_graph_issue(collection_graph, claim) is None
+    collection_graph["nodes"].append({"node_id": "extra", "node_type": "preprocess.normalize", "parameters": {}})
+    assert oland_graph_issue(collection_graph, claim) == "settings_mismatch"

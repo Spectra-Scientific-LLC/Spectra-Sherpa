@@ -2,7 +2,7 @@ export interface ReproductionReport {
   schema_version: 1;
   publication: { doi: string; result_locator: string };
   population: { samples: number; spectral_bands: number };
-  status: "Reproduced" | "Unverified";
+  status: "Reproduced" | "Partly reproduced" | "Unverified";
   reason: string | null;
   components: Array<{
     component: number;
