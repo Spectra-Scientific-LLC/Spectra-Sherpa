@@ -170,13 +170,15 @@ async function savePrivacy() {
       privacyForm.allow_llm_chat = true;
       privacyForm.allow_llm_context = true;
     } else {
-      // An unrelated preference edit must preserve the stored disclosure choice.
-      if (!contextToggleEnabled.value) privacyForm.allow_llm_context = savedPrivacy.allow_llm_context;
+      if (!contextToggleEnabled.value) {
+        privacyForm.allow_llm_context = appConfig.value?.siteProfile === 'pro' && savedPrivacy.allow_llm_context;
+      }
       if (!privacyForm.allow_llm_chat) privacyForm.allow_llm_context = false;
     }
+    const preserveContext = appConfig.value?.siteProfile === 'pro' && privacyForm.allow_llm_chat && !chatCapability.value;
     await api.put('/egress/defaults', {
       allow_llm_chat: isDemoMode.value ? true : privacyForm.allow_llm_chat,
-      allow_llm_context: isDemoMode.value ? true : (contextToggleEnabled.value ? privacyForm.allow_llm_context : undefined),
+      allow_llm_context: preserveContext ? undefined : privacyForm.allow_llm_context,
       allow_nist_queries: privacyForm.allow_nist_queries,
       allow_hitran_queries: privacyForm.allow_hitran_queries,
       allow_export: privacyForm.allow_export,

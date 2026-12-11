@@ -213,6 +213,22 @@ describe("IntegrationsTab", () => {
     }
   });
 
+  it("keeps context off when a local user first enables chat", async () => {
+    Object.assign(mocks.appConfig.value, { mode: "local", desktop: true });
+    mocks.apiGet.mockResolvedValueOnce({ data: null });
+    mocks.apiPut.mockResolvedValueOnce({});
+    const wrapper = mount(IntegrationsTab);
+    try {
+      await flushPromises();
+      await wrapper.findAll<HTMLInputElement>('input[type="checkbox"]')[0].setValue(true);
+      await flushPromises();
+      expect(mocks.apiPut).toHaveBeenCalledWith("/egress/defaults",
+        expect.objectContaining({ allow_llm_chat: true, allow_llm_context: false }), expect.anything());
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it.each([true, false])("uses the current Pro account capability (%s) over the deployment default", async (allowed) => {
     Object.assign(mocks.appConfig.value, { siteProfile: "pro" });
     mocks.isFeatureEnabled.mockReturnValue(!allowed);
