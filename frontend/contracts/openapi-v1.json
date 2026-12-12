@@ -14142,6 +14142,12 @@
             "title": "Allow Export",
             "type": "boolean"
           },
+          "allow_external_mcp": {
+            "default": true,
+            "description": "Allow external MCP clients in local mode",
+            "title": "Allow External Mcp",
+            "type": "boolean"
+          },
           "allow_hitran_queries": {
             "default": false,
             "description": "Allow HITRAN/HAPI queries",
@@ -14213,6 +14219,17 @@
               }
             ],
             "title": "Allow Export"
+          },
+          "allow_external_mcp": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow External Mcp"
           },
           "allow_hitran_queries": {
             "anyOf": [

@@ -213,17 +213,24 @@ describe("IntegrationsTab", () => {
     }
   });
 
-  it("keeps context off when a local user first enables chat", async () => {
+  it("defaults both local AI channels on and keeps BYOK available when external MCP is off", async () => {
     Object.assign(mocks.appConfig.value, { mode: "local", desktop: true });
     mocks.apiGet.mockResolvedValueOnce({ data: null });
     mocks.apiPut.mockResolvedValueOnce({});
-    const wrapper = mount(IntegrationsTab);
+    const wrapper = mount(IntegrationsTab, { global: { stubs: { InspectionSettingsSection: true } } });
     try {
       await flushPromises();
-      await wrapper.findAll<HTMLInputElement>('input[type="checkbox"]')[0].setValue(true);
+      const switches = () => wrapper.findAll<HTMLInputElement>('input[type="checkbox"]');
+      expect(switches()[0].element.checked).toBe(true);
+      expect(switches()[1].element.checked).toBe(true);
+      await switches()[1].setValue(false);
       await flushPromises();
       expect(mocks.apiPut).toHaveBeenCalledWith("/egress/defaults",
-        expect.objectContaining({ allow_llm_chat: true, allow_llm_context: false }), expect.anything());
+        expect.objectContaining({ allow_llm_chat: true, allow_llm_context: true, allow_external_mcp: false }), expect.anything());
+      expect(wrapper.findComponent({ name: "InspectionSettingsSection" }).exists()).toBe(false);
+      await switches()[0].setValue(false);
+      await flushPromises();
+      expect(wrapper.text()).not.toContain("Allow external MCP access");
     } finally {
       wrapper.unmount();
     }
@@ -276,13 +283,14 @@ describe("IntegrationsTab", () => {
     mocks.appConfig.value = { ...mocks.appConfig.value, mode: "local", desktop: true };
     const wrapper = mount(IntegrationsTab, {
       global: {
-        stubs: { InputText: InputTextStub, Button: ButtonStub, Tag: TagStub, Dialog: DialogStub },
+        stubs: { InspectionSettingsSection: true, InputText: InputTextStub, Button: ButtonStub, Tag: TagStub, Dialog: DialogStub },
       },
     });
 
     await flushPromises();
 
     expect(wrapper.text()).not.toContain("SpectraSherpa Cloud");
+    expect(wrapper.findComponent({ name: "InspectionSettingsSection" }).exists()).toBe(true);
     expect(wrapper.text()).toContain("It does not connect to Spectra Scientific services.");
     expect(mocks.apiGet.mock.calls.map(([url]) => url)).toEqual(["/egress/defaults"]);
   });
