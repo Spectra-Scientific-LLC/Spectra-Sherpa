@@ -117,8 +117,8 @@ export const useProjectProvenanceStore = defineStore("projectProvenance", () => 
       await pending.promise;
       if (!pending.ticket.isCurrent() || projectId.value !== id) return;
     }
-    lastFetchedAt = 0;
-    await refresh(id, false);
+    // A summary can still contain the pre-run state in the server cache.
+    await refresh(id, true);
   }
 
   return { projectId, summary, error, loading, refresh, refreshAfterRun };
