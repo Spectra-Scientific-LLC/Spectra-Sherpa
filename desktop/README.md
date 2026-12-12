@@ -48,8 +48,8 @@ version record cannot first surface when a user starts a managed PLS analysis.
 Windows, macOS and Ubuntu installers include **HAPI 1.3.0.0 (MIT)** and
 **HAPI2 0.2.2 (GPLv3)**. No extra pip installation is needed. A personal HITRAN
 API key and explicit network permission are still needed for live acquisition.
-Set the key through Settings → API Keys and enable HITRAN queries under
-Settings → Integrations; the desktop's existing protected credential storage applies. Bundling the client does not enable downloads by default.
+Set the key through Settings Ã¢â€ â€™ API Keys and enable HITRAN queries under
+Settings Ã¢â€ â€™ Integrations; the desktop's existing protected credential storage applies. Bundling the client does not enable downloads by default.
 
 The build downloads hash-pinned upstream **code archives**, verifies their
 Python source against the installed clients, and places their original licenses
@@ -102,6 +102,21 @@ With an explicit port, verify `GET /api/health` returns `{"status":"ok"}`.
 The native smoke workflow automates startup, frontend serving, restart and
 local persistence. Signed clean-machine acceptance additionally verifies the
 scientific import, workflow and export journey.
+
+## OSS payload audit
+
+The common Electron packaging command inspects the staged application before
+release signing on Windows and macOS and before AppImage assembly on Ubuntu.
+It checks the frozen Sherpa modules and launcher against the public source,
+the bundled frontend and guide against the freshly generated files, and the
+Electron archive against the public shell inventory. Private package names
+and hosted relay modules fail the build. Loose files and ZIP members are also
+checked against private-file fingerprints maintained in the monorepo with
+`tools/oss-release/desktop_private_fingerprints.py`. Only hashes are exported. Each successful run writes
+`oss-bundle-audit.json` to the platform's qualification evidence directory.
+Run packaging from a clean, committed checkout with the Python interpreter
+used to freeze the backend. This check covers first-party delivery boundaries;
+third-party license and supply-chain reviews have separate scopes.
 
 ## Release signing qualification
 
@@ -168,8 +183,8 @@ such receipt is implied by the presence of these scripts.
 ## Candidate and release delivery
 
 After the workflow is exported into the public repository, use **Desktop
-Release → Run workflow** selecting the same tag in the workflow ref selector
-and tag input, with an existing exact `spectra-sherpa-v…` tag that
+Release Ã¢â€ â€™ Run workflow** selecting the same tag in the workflow ref selector
+and tag input, with an existing exact `spectra-sherpa-vÃ¢â‚¬Â¦` tag that
 contains these scripts. This builds and retains candidates without publishing a
 Release. The version tag must equal the bundled package version. Builds run
 natively for three targets: Ubuntu 24.04 x86-64 (`ubuntu-x86_64`) first, then

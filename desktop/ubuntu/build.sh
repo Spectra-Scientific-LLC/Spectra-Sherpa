@@ -3,6 +3,7 @@
 set -euo pipefail
 ./scripts/rebuild_static.sh
 python -m pip install . -r desktop/requirements.txt
+python desktop/build_documentation.py
 python desktop/verify_runtime_attestation.py --output desktop/runtime-provenance.json
 npm --prefix desktop/electron ci
 npm --prefix desktop/electron test
