@@ -98,29 +98,29 @@ class TestSyntheticReferences:
         assert "Library_atmospheric-9" in SYNTHETIC_REFERENCE_CATALOG
         dataset = load_synthetic_reference_as_sherpa("Library_atmospheric-9")
 
-        assert dataset.X.shape == (9, 7199)
+        assert dataset.X.shape == (9, 5401)
         assert dataset.sample_axis is not None
         assert "Water" in list(dataset.sample_axis.labels or [])
         assert "Methane" in list(dataset.sample_axis.labels or [])
-        assert dataset.units == "L mol^-1 cm^-1"
+        assert dataset.units == "absorbance"
         assert dataset.domain is not None
-        assert dataset.domain.data_quantity == "Molar absorption coefficient"
+        assert dataset.domain.data_quantity == "Absorbance"
         assert dataset.get_extra("ground_truth.spectra_units") == ["L mol^-1 cm^-1"] * 9
-        assert float(np.nanmax(dataset.X)) == pytest.approx(3053.589386031034)
+        assert float(np.nanmax(dataset.X)) == pytest.approx(0.4472, abs=1e-3)
 
-    def test_mixture_and_library_keep_independent_axis_contracts(self):
+    def test_mixture_and_library_share_one_axis_contract(self):
         mixture = SYNTHETIC_REFERENCE_CATALOG["Synthetic_atmospheric-6"]
         library = SYNTHETIC_REFERENCE_CATALOG["Library_atmospheric-9"]
 
         assert mixture["expected_shape"] == (50, 5401)
         assert mixture["expected_axis_range"] == (600.0, 3300.0)
-        assert library["expected_shape"] == (9, 7199)
-        assert library["expected_axis_range"] == (400.002619, 3999.002619)
+        assert library["expected_shape"] == (9, 5401)
+        assert library["expected_axis_range"] == (600.0, 3300.0)
 
         library_info = get_synthetic_reference_info("Library_atmospheric-9")
-        assert library_info["n_features"] == 7199
-        assert library_info["wavenumber_min"] == pytest.approx(400.002619)
-        assert library_info["wavenumber_max"] == pytest.approx(3999.002619)
+        assert library_info["n_features"] == 5401
+        assert library_info["wavenumber_min"] == pytest.approx(600.0)
+        assert library_info["wavenumber_max"] == pytest.approx(3300.0)
 
     def test_atmospheric_gas_benchmark_loads_with_ground_truth_targets(self):
         dataset = load_synthetic_reference_as_sherpa("Synthetic_atmospheric-6")

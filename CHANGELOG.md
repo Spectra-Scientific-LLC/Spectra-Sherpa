@@ -55,6 +55,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Spectra Scientific Synthetic Benchmark starter runs. Its component
+  library (`Library_atmospheric-9`) held molar absorption coefficients from a
+  different HITRAN binning than the mixtures, so Compare vs. Library refused
+  absorbance against L mol^-1 cm^-1, and the library's methane, carbon
+  monoxide and nitrogen dioxide shapes did not match the mixtures. The library
+  is now pure-component absorbance on the mixture grid, built from the
+  mixtures' own pure spectra at each species' benchmark maximum (1000 ppm for
+  ammonia, ozone and nitric oxide), 10 cm, 293 K and 1 atm, by
+  `scripts/build_atmospheric_benchmark_library.py`. Every mixture is the
+  concentration-weighted sum of library rows plus the recipe's 0.001 AU noise.
 - Hosted held-out calibration recognises the specimens of bundled supervised
   reference datasets. Each dataset's curated specimen columns are recorded in
   `specimen_identity.json`, bound to the exact bundled file. Hosted
