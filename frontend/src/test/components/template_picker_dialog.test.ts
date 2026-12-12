@@ -765,6 +765,7 @@ it("late closed-picker failure cannot overwrite reopened portfolio", async () =>
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(wrapper.text()).toContain("Requires a numeric target");
+    expect(wrapper.text()).toContain("In My Dataset → Targets, select a numeric response");
     expect(wrapper.findAll(".tp-row button").map(button => button.text())).toEqual(["Set target in My Dataset"]);
     expect(wrapper.get(".tp-unavailable-status").text()).toBe("Not Available for Current Dataset");
     expect(mocks.routerPush).not.toHaveBeenCalled();

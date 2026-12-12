@@ -202,6 +202,7 @@ interface TemplateNode {
 }
 
 interface TemplateRole {
+  role_type?: string;
   node_binding?: string;
   required?: boolean;
   binding_mode?: string;
@@ -495,13 +496,41 @@ const currentSelectionDecisionMessage = (tpl: TemplateOut): string | null => {
       : null;
   }
   const reasons = decision.reasons.map((reason) => reason.message).filter(Boolean);
-  return reasons.length ? reasons.join(" ") : "This selection is not structurally ready.";
+  const guidance = new Set<string>();
+  for (const reason of decision.reasons) {
+    if (targetSetupCodes.includes(reason.code)) {
+      const role = Object.values(tpl.template_data.data_roles ?? {}).find(
+        (role) => role.role_type === "Y_reference" || role.role_type === "class_labels",
+      );
+      const type = role?.target_type;
+      const target = reason.code === "continuous_target_missing" || type === "continuous" ? "a numeric response"
+        : reason.code === "categorical_target_missing" || type === "categorical" ? "a class label"
+        : type === "ordinal" ? "an ordered target" : "the response column";
+      guidance.add(`In My Dataset → Targets, select ${target} for ${currentPortfolioName.value || "this selection"}, then reopen Analysis Starters.`);
+    } else {
+      const action = inputGuidance[reason.code];
+      if (action) guidance.add(action);
+    }
+  }
+  return [...reasons, ...guidance].join(" ") || "This selection is not structurally ready.";
+};
+
+// Presentation follows the compatibility decision. These hints never admit a starter.
+const targetSetupCodes = ["continuous_target_missing", "categorical_target_missing", "target_missing"];
+const inputGuidance: Record<string, string> = {
+  data_role_incompatible: "Choose a Data View with the required kind of measurements, or choose a starter compatible with this view.",
+  technique_incompatible: "Select data acquired with the required technique, or choose a starter for the current technique.",
+  ordered_samples_required: "Supply a recorded acquisition or evolution coordinate for these measurements.",
+  additional_data_source_required: "Provide the additional measurements and bind them as a separate workflow input.",
+  separate_target_required: "Bind the reference values as a separate target source aligned to the measurements.",
+  wavelength_axis_required: "Bind the wavelength coordinates for the selected spectral channels.",
+  validation_set_required: "Supply an independent validation dataset and bind it to the validation input.",
+  background_spectrum_required: "Supply the matching background measurement and bind it to the background input.",
+  sample_metadata_required: "Provide the sample metadata matched to the selected measurements.",
 };
 
 const requiresTargetSetup = (tpl: TemplateOut): boolean =>
-  (currentSelectionDecision(tpl)?.reason_codes ?? []).some((code) =>
-    ["continuous_target_missing", "categorical_target_missing", "target_missing"].includes(code),
-  );
+  (currentSelectionDecision(tpl)?.reason_codes ?? []).some((code) => targetSetupCodes.includes(code));
 
 const openDatasetReadiness = async (template?: TemplateOut): Promise<void> => {
   const binding = selectedReceiptBinding() ?? currentPrimaryDataBinding();
