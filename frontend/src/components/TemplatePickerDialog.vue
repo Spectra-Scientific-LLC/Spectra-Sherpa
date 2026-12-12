@@ -42,10 +42,10 @@
         <ul class="tp-list">
           <li v-for="tpl in group.items" :key="tpl.id" class="tp-row" :class="{ 'tp-row-unavailable': compactUnavailable(tpl) }">
             <template v-if="compactUnavailable(tpl)">
-              <div class="tp-unavailable-summary" tabindex="0" :aria-label="`${tpl.name}. Not Available for Current Dataset. ${unavailableReason(tpl)}`">
+              <div class="tp-unavailable-summary">
                 <span class="tp-unavailable-name">{{ tpl.name }}</span>
                 <span class="tp-unavailable-status">Not Available for Current Dataset</span>
-                <span role="tooltip" class="tp-unavailable-tooltip">{{ unavailableReason(tpl) }}</span>
+                <span class="tp-unavailable-reason">{{ unavailableReason(tpl) }}</span>
               </div>
               <Button v-if="requiresTargetSetup(tpl)" label="Set target in My Dataset"
                 class="p-button-sm p-button-text" @click="openDatasetReadiness(tpl)" />
@@ -202,6 +202,7 @@ interface TemplateNode {
 }
 
 interface TemplateRole {
+  role_type?: string;
   node_binding?: string;
   required?: boolean;
   binding_mode?: string;
@@ -495,13 +496,41 @@ const currentSelectionDecisionMessage = (tpl: TemplateOut): string | null => {
       : null;
   }
   const reasons = decision.reasons.map((reason) => reason.message).filter(Boolean);
-  return reasons.length ? reasons.join(" ") : "This selection is not structurally ready.";
+  const guidance = new Set<string>();
+  for (const reason of decision.reasons) {
+    if (targetSetupCodes.includes(reason.code)) {
+      const role = Object.values(tpl.template_data.data_roles ?? {}).find(
+        (role) => role.role_type === "Y_reference" || role.role_type === "class_labels",
+      );
+      const type = role?.target_type;
+      const target = reason.code === "continuous_target_missing" || type === "continuous" ? "a numeric response"
+        : reason.code === "categorical_target_missing" || type === "categorical" ? "a class label"
+        : type === "ordinal" ? "an ordered target" : "the response column";
+      guidance.add(`In My Dataset → Targets, select ${target} for ${currentPortfolioName.value || "this selection"}, then reopen Analysis Starters.`);
+    } else {
+      const action = inputGuidance[reason.code];
+      if (action) guidance.add(action);
+    }
+  }
+  return [...reasons, ...guidance].join(" ") || "This selection is not structurally ready.";
+};
+
+// Presentation follows the compatibility decision. These hints never admit a starter.
+const targetSetupCodes = ["continuous_target_missing", "categorical_target_missing", "target_missing"];
+const inputGuidance: Record<string, string> = {
+  data_role_incompatible: "Choose a Data View with the required kind of measurements, or choose a starter compatible with this view.",
+  technique_incompatible: "Select data acquired with the required technique, or choose a starter for the current technique.",
+  ordered_samples_required: "Supply a recorded acquisition or evolution coordinate for these measurements.",
+  additional_data_source_required: "Provide the additional measurements and bind them as a separate workflow input.",
+  separate_target_required: "Bind the reference values as a separate target source aligned to the measurements.",
+  wavelength_axis_required: "Bind the wavelength coordinates for the selected spectral channels.",
+  validation_set_required: "Supply an independent validation dataset and bind it to the validation input.",
+  background_spectrum_required: "Supply the matching background measurement and bind it to the background input.",
+  sample_metadata_required: "Provide the sample metadata matched to the selected measurements.",
 };
 
 const requiresTargetSetup = (tpl: TemplateOut): boolean =>
-  (currentSelectionDecision(tpl)?.reason_codes ?? []).some((code) =>
-    ["continuous_target_missing", "categorical_target_missing", "target_missing"].includes(code),
-  );
+  (currentSelectionDecision(tpl)?.reason_codes ?? []).some((code) => targetSetupCodes.includes(code));
 
 const openDatasetReadiness = async (template?: TemplateOut): Promise<void> => {
   const binding = selectedReceiptBinding() ?? currentPrimaryDataBinding();
@@ -1015,11 +1044,10 @@ const onUse = async (tpl: TemplateOut, launchMode: "current" | "example") => {
 .tp-block-label { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .tp-block-label input { min-width: 8rem; padding: 4px 6px; border: 1px solid var(--ss-border-strong); border-radius: 4px; }
 .tp-row-unavailable { padding: 8px 0; }
-.tp-unavailable-summary { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; color: var(--ss-text-muted); cursor: help; }
-.tp-unavailable-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tp-unavailable-status { flex: 0 0 auto; font-size: 0.7rem; }
-.tp-unavailable-tooltip { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; padding: 10px; border-radius: 6px; background: var(--ss-panel-inset); color: var(--ss-panel-text); border: 1px solid var(--ss-border-strong); font-size: 0.8125rem; line-height: 1.4; }
-.tp-unavailable-summary:hover .tp-unavailable-tooltip, .tp-unavailable-summary:focus .tp-unavailable-tooltip { display: block; }
+.tp-unavailable-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%; min-width: 0; }
+.tp-unavailable-name { flex: 1; }
+.tp-unavailable-status { font-size: 0.7rem; color: var(--ss-text-muted); }
+.tp-unavailable-reason { flex-basis: 100%; font-size: 0.8125rem; line-height: 1.4; color: var(--ss-text-secondary); }
 
 .tp-status {
   padding: 20px 8px;

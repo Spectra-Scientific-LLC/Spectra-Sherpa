@@ -85,10 +85,19 @@ def independence_violations(
                 "and an independent held-out specimen group. Choose a different scientific target instead.",
                 field,
             )
+        selection = f"The selection contains {n_samples} measurements but only {count} distinct {field} values. "
+        remedy = ""
+        instruments = table.get("instrument")
+        if instruments is not None and len(instruments) == n_samples:
+            names = list(dict.fromkeys(str(value) for value in instruments if value is not None))
+            if 1 < len(names) <= 6:
+                selection += f"Selected instruments: {', '.join(names)}. "
+                remedy = "For a single-instrument calibration, select Use only on one view in My Dataset. "
+        risk = "Splitting individual measurements could put the same specimen in both training and test data. "
         if groups is None:
             return violation(
                 "groups_required",
-                f"Repeated {field} values require an independent grouped supervised split. "
+                selection + risk + remedy + f"Repeated {field} values require an independent grouped supervised split. "
                 "Select a specimen or coarser patient/subject identity under Groups in My Dataset "
                 "and explicitly rebind the workflow source before running. A block-held-out test "
                 "of known specimens answers a different repeatability question.",
@@ -97,7 +106,10 @@ def independence_violations(
         if split_method in ROW_SELECTING_SPLIT_METHODS:
             return violation(
                 "row_selecting_method",
-                f"{split_method} selects individual rows and cannot hold repeated {field} identities "
+                selection
+                + risk
+                + remedy
+                + f"{split_method} selects individual rows and cannot hold repeated {field} identities "
                 "apart. Choose stratified, random, sequential, or group holdout splitting.",
                 field,
             )

@@ -623,7 +623,7 @@ it("late closed-picker failure cannot overwrite reopened portfolio", async () =>
     expect(classification?.text()).not.toContain("Use Bundled Example");
     expect(classification?.text()).not.toContain("Example source: wine (sklearn)");
     expect(regression?.find(".tp-row-description").exists()).toBe(false);
-    expect(regression?.find("[role=tooltip]").text()).toContain("Requires a numeric target");
+    expect(regression?.find(".tp-unavailable-reason").text()).toContain("Requires a numeric target");
     expect(regression?.text()).toContain("Requires a numeric target");
     expect(regression?.text()).not.toContain("Use Current Data");
   });
@@ -765,6 +765,7 @@ it("late closed-picker failure cannot overwrite reopened portfolio", async () =>
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(wrapper.text()).toContain("Requires a numeric target");
+    expect(wrapper.text()).toContain("In My Dataset → Targets, select a numeric response");
     expect(wrapper.findAll(".tp-row button").map(button => button.text())).toEqual(["Set target in My Dataset"]);
     expect(wrapper.get(".tp-unavailable-status").text()).toBe("Not Available for Current Dataset");
     expect(mocks.routerPush).not.toHaveBeenCalled();
@@ -1188,7 +1189,7 @@ it("late closed-picker failure cannot overwrite reopened portfolio", async () =>
 
     expect(wrapper.findAll(".tp-row button").map(button => button.text())).toEqual(["Set target in My Dataset"]);
     expect(wrapper.get(".tp-unavailable-status").text()).toBe("Not Available for Current Dataset");
-    expect(wrapper.get("[role=tooltip]").text()).toContain("Requires a numeric target");
+    expect(wrapper.get(".tp-unavailable-reason").text()).toContain("Requires a numeric target");
     expect(wrapper.find(".tp-row-description").exists()).toBe(false);
     expect(mocks.openTemplateAsSheet).not.toHaveBeenCalled();
   });

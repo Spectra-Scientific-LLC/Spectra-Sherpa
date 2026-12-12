@@ -4,6 +4,7 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import api from "@/api/client";
 import { dispatchSherpaEvent } from "@/lib/sherpaEvents";
+import { withDocumentationContext } from "@/utils/documentationChat";
 import type { ByokView, ConversationSummary, LlmMessage } from "@/types";
 import { useAppConfig } from "@/composables/useAppConfig";
 import { useScopedRequest, type ScopedRequestTicket } from "@/composables/useScopedRequest";
@@ -795,6 +796,7 @@ export const useLlmStore = defineStore("llm", () => {
       return;
     }
 
+    const providerMessage = withDocumentationContext(message);
     loading.value = true;
     const requestId = newIdempotencyKey();
     activeChatRequestId = requestId;
@@ -819,7 +821,7 @@ export const useLlmStore = defineStore("llm", () => {
           headers: getRequestHeaders(authStore.token),
           signal: controller.signal,
           body: JSON.stringify({
-            message,
+            message: providerMessage,
             metadata: workbenchView ? null : metadata || null,
             ...(workbenchView ? { workbench_view: workbenchView } : {}),
             verbose: currentConfig.value?.verbose ?? true,
@@ -928,7 +930,7 @@ export const useLlmStore = defineStore("llm", () => {
       JSON.stringify({
         action: "llm_chat",
         request_id: requestId,
-        message: message,
+        message: providerMessage,
         conversation_id: currentConversationId.value,
         metadata: metadata || null,
       })

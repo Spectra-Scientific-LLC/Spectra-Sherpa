@@ -58,11 +58,16 @@ def validate_dependency_provenance(value: dict) -> None:
             raise ValueError("Scientific and build dependency evidence differ")
 
 
-def prepare(target: str, tag: str, commit: str, output: Path) -> Path:
+def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsal: bool = False) -> Path:
     import spectra_sherpa
 
-    version = identity(tag, commit)
     shell = json.loads((Path(__file__).parent / "electron/package.json").read_text(encoding="utf-8"))
+    if rehearsal:
+        if tag is not None or target != "windows-x86_64" or not re.fullmatch(r"[0-9a-f]{40}", commit):
+            raise ValueError("Windows rehearsal requires an exact commit and no release tag")
+        version = shell["version"]
+    else:
+        version = identity(tag, commit)
     if version != shell["version"]:
         raise ValueError("Tag version differs from native shell version")
     if version != spectra_sherpa.__version__:
@@ -75,8 +80,13 @@ def prepare(target: str, tag: str, commit: str, output: Path) -> Path:
         raise ValueError("Missing native verified artifact")
     provenance_path = Path(
         {
-            "macos-arm64": "desktop/electron/out/SpectraSherpa-darwin-arm64/SpectraSherpa.app/Contents/Resources/backend/_internal/provenance.json",
-            "windows-x86_64": "desktop/electron/out/SpectraSherpa-win32-x64/resources/backend/_internal/provenance.json",
+            "macos-arm64": (
+                "desktop/electron/out/SpectraSherpa-darwin-arm64/SpectraSherpa.app/"
+                "Contents/Resources/backend/_internal/provenance.json"
+            ),
+            "windows-x86_64": (
+                "desktop/electron/out/SpectraSherpa-win32-x64/resources/backend/_internal/provenance.json"
+            ),
             "ubuntu-x86_64": "desktop/electron/out/SpectraSherpa-linux-x64/resources/backend/_internal/provenance.json",
         }[target]
     )
@@ -86,7 +96,8 @@ def prepare(target: str, tag: str, commit: str, output: Path) -> Path:
     dependency_provenance = provenance.get("dependency_provenance")
     validate_dependency_provenance(dependency_provenance)
     output.mkdir(parents=True, exist_ok=True)
-    asset = output / f"SpectraSherpa-{version}-{target}{extension}"
+    suffix = f"-rehearsal-{commit[:12]}" if rehearsal else ""
+    asset = output / f"SpectraSherpa-{version}-{target}{suffix}{extension}"
     shutil.copyfile(path, asset)
     manifest = {
         "schema_version": 2,
@@ -103,6 +114,8 @@ def prepare(target: str, tag: str, commit: str, output: Path) -> Path:
         "size": asset.stat().st_size,
     }
     receipt = output / f"{target}.manifest.json"
+    if rehearsal:
+        manifest["rehearsal_only"] = True
     receipt.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return receipt
 
@@ -154,16 +167,18 @@ def validate(root: Path, tag: str, commit: str) -> list[Path]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prepare", "validate"])
+    parser.add_argument("mode", choices=["prepare", "prepare-rehearsal", "validate"])
     parser.add_argument("--target", choices=TARGETS)
-    parser.add_argument("--tag", required=True)
+    parser.add_argument("--tag")
     parser.add_argument("--commit", required=True)
     parser.add_argument("--directory", type=Path, required=True)
     args = parser.parse_args()
-    if args.mode == "prepare":
+    if args.mode != "prepare-rehearsal" and not args.tag:
+        parser.error("release preparation and validation require --tag")
+    if args.mode in {"prepare", "prepare-rehearsal"}:
         if not args.target:
             parser.error("prepare requires --target")
-        prepare(args.target, args.tag, args.commit, args.directory)
+        prepare(args.target, args.tag, args.commit, args.directory, rehearsal=args.mode == "prepare-rehearsal")
     else:
         for asset in validate(args.directory, args.tag, args.commit):
             print(asset)

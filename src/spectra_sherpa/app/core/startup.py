@@ -576,9 +576,7 @@ async def ensure_egress_defaults() -> None:
                 allow_export = bool(getattr(mutable_defaults, "allow_export", False))
                 allow_nist = bool(getattr(mutable_defaults, "allow_nist_queries", False))
                 allow_hitran = bool(getattr(mutable_defaults, "allow_hitran_queries", False))
-                created_at = getattr(mutable_defaults, "created_at", None)
-                updated_at = getattr(mutable_defaults, "updated_at", None)
-                untouched_row = created_at is not None and updated_at == created_at
+
                 if force_llm_defaults:
                     allow_sync = bool(getattr(mutable_defaults, "allow_spectrasherpa_sync", False))
                     if not allow_llm_chat or not allow_llm_context or not allow_sync:
@@ -591,10 +589,7 @@ async def ensure_egress_defaults() -> None:
                         setattr(mutable_defaults, "allow_nist_queries", True)
                         setattr(mutable_defaults, "allow_hitran_queries", True)
                         normalized_users += 1
-                elif enable_llm_defaults and untouched_row and not allow_llm_chat and not allow_llm_context:
-                    setattr(mutable_defaults, "allow_llm_chat", True)
-                    setattr(mutable_defaults, "allow_llm_context", True)
-                    normalized_users += 1
+
                 elif not allow_llm_chat and allow_llm_context:
                     setattr(mutable_defaults, "allow_llm_context", False)
                     normalized_users += 1

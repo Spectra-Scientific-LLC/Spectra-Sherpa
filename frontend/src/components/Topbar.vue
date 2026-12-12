@@ -50,7 +50,7 @@
     </nav>
 
     <div class="topbar-right">
-      <details class="connection-status">
+      <details class="connection-status" @toggle="onReadinessToggle">
         <summary>{{ connectionLabel }}</summary>
         <div class="connection-details">
       <!-- Basic availability; detailed provenance is shown separately. -->
@@ -101,6 +101,11 @@
           <span class="status-tooltip">{{ computeStatus.tooltip }}</span>
         </div>
       </div>
+      <ExternalMcpLight
+        v-if="readinessOpen && appMode === 'local' && siteProfile !== 'demo' && siteProfile !== 'pro'"
+        v-slot="{ color }" :project-id="projectStore.currentProjectId" :session-revision="authStore.sessionRevision" :online="backendConnected">
+        <span class="status-light" :class="'status-' + color" aria-hidden="true"></span>
+      </ExternalMcpLight>
         </div>
       </details>
       <Button
@@ -172,6 +177,7 @@ import { useAppConfig } from "@/composables/useAppConfig";
 import { useNotifier } from "@/composables/useNotifier";
 import NotificationCenterDrawer from "./NotificationCenterDrawer.vue";
 import AboutDialog from "./AboutDialog.vue";
+import ExternalMcpLight from "./ExternalMcpLight.vue";
 
 const props = defineProps<{
   navCollapsed: boolean;
@@ -197,6 +203,8 @@ const { backendConnected } = useBackendStatus();
 const { appConfig, appMode, siteProfile, hasLLMConfigured, aiPlacement, reloadConfig } = useAppConfig();
 const notificationDrawerVisible = ref(false);
 const aboutVisible = ref(false);
+const readinessOpen = ref(false);
+function onReadinessToggle(event: Event) { readinessOpen.value = (event.currentTarget as HTMLDetailsElement).open; }
 
 // User menu. Managed-auth items (My Profile, Change Password, Sign Out)
 // are contributed at runtime by the server-provided auth module via
@@ -224,7 +232,7 @@ const userMenuItems = computed(() => [
     label: "Documentation",
     icon: "pi pi-book",
     command: () => {
-      window.open("https://docs.spectrascientific.ai", "_blank");
+      router.push("/documentation");
     },
   },
   {

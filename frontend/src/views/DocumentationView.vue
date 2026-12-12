@@ -2,21 +2,26 @@
   <section class="documentation-content">
     <WorkspaceHeader title="Documentation" />
 
-    <div class="doc-tab">
+    <template v-if="topic">
+      <Button label="All documentation topics" icon="pi pi-arrow-left" text class="back-link" @click="topic = null" />
+      <iframe sandbox="allow-same-origin allow-scripts" title="Sherpa documentation article" data-sherpa-documentation :src="DESKTOP_DOCUMENTATION_BASE + topic" />
+    </template>
+    <div v-else class="doc-tab">
       <div v-for="section in sections" :key="section.title" class="doc-group">
         <h3><i :class="section.icon" /> {{ section.title }}</h3>
         <div class="doc-cards">
           <a
             v-for="item in section.items"
             :key="item.path"
-            :href="DOCS_BASE + item.path"
-            target="_blank"
+            :href="(desktop ? DESKTOP_DOCUMENTATION_BASE : DOCS_BASE) + item.path"
+            @click="openTopic($event, item.path)"
+            :target="desktop ? undefined : '_blank'"
             rel="noopener"
             class="doc-card"
           >
             <span class="card-title">{{ item.title }}</span>
             <span class="card-desc">{{ item.desc }}</span>
-            <i class="pi pi-external-link card-icon" />
+            <i :class="['pi card-icon', desktop ? 'pi-chevron-right' : 'pi-external-link']" />
           </a>
         </div>
       </div>
@@ -25,8 +30,21 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from "vue";
+import Button from "primevue/button";
 import WorkspaceHeader from "@/components/workspace/WorkspaceHeader.vue";
-import { DOCS_BASE_URL as DOCS_BASE } from "@/utils/documentation";
+import { DOCS_BASE_URL as DOCS_BASE, DESKTOP_DOCUMENTATION_BASE } from "@/utils/documentation";
+
+const desktop = Boolean(window.spectraDesktop);
+
+const requested = new URLSearchParams(window.location.search).get("topic");
+const topic = ref(desktop && requested && /^\/(?:[\w-]+\/)*(?:#[\w-]+)?$/.test(requested) ? requested : null);
+function openTopic(event: MouseEvent, path: string) {
+  if (desktop) {
+    event.preventDefault();
+    topic.value = path;
+  }
+}
 
 interface DocLink {
   title: string;
@@ -256,6 +274,8 @@ const sections: DocSection[] = [
 </script>
 
 <style scoped>
+.back-link { align-self: flex-start; }
+iframe { flex: 1; width: 100%; min-height: 60vh; border: 0; }
 .documentation-content {
   display: flex;
   flex-direction: column;

@@ -1,21 +1,25 @@
 <template>
   <section class="inspection-settings">
-    <h3>Connect Claude</h3>
-    <p>
-      Let Claude Desktop or Claude Code read this project's analysis through a local, read-only connection.
-      Claude cannot run, change or delete anything in Spectra Sherpa.
-    </p>
+    <details v-if="setupEnabled">
+    <summary>Set up Connection</summary>
+    <fieldset class="client-picker" :disabled="busy">
+      <legend>Choose your app</legend>
+      <label v-for="option in clients" :key="option">
+        <input type="radio" name="inspection-client" :value="option" v-model="client" /> {{ option }}
+      </label>
+    </fieldset>
     <p v-if="!project.currentProjectId">Select a project to connect it.</p>
     <template v-else>
+      <p v-if="client === 'ChatGPT'">Using an installed project plugin? Keep Sherpa running, restart ChatGPT Desktop, start a new local chat, then click <strong>+ → Sherpa Project {{ project.currentProjectId }}</strong>. Ask about your workflow and refresh the Communications Log below.</p>
       <ol class="steps">
         <li>
-          <h4>Install the Claude adapter</h4>
+          <h4>Check the local adapter</h4>
           <p v-if="!setup">Checking this installation…</p>
           <p v-else-if="setup.adapter_installed" class="ready">The adapter is installed in this Spectra Sherpa environment.</p>
           <template v-else>
             <p>Install the optional adapter into the Python environment that runs Spectra Sherpa, then restart Spectra Sherpa:</p>
             <pre data-snippet="install"><code>{{ installCommand }}</code></pre>
-            <button type="button" @click="copy(installCommand, 'Install command')">Copy install command</button>
+            <Button label="Copy install command" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(installCommand, 'Install command')" />
           </template>
         </li>
 
@@ -23,14 +27,14 @@
           <h4>Create a connection for {{ project.currentProject?.name || `project ${project.currentProjectId}` }}</h4>
           <form @submit.prevent="createConnection">
             <fieldset :disabled="busy">
-              <legend>Claude can read</legend>
+              <legend>{{ client }} can read</legend>
               <label v-for="option in accessOptions" :key="option.value">
                 <input v-model="access" type="radio" name="access_level" :value="option.value" />
                 <span><strong>{{ option.label }}</strong> {{ option.detail }}</span>
               </label>
               <p class="hint">Raw spectra and sample identities are never shared. Your privacy settings above still apply.</p>
             </fieldset>
-            <label>Connection name <input v-model="label" maxlength="80" required :disabled="busy" /></label>
+            <label>Connection name <InputText v-model="label" maxlength="80" required :disabled="busy" /></label>
             <label>Expires after
               <select v-model="ttl" :disabled="busy">
                 <option :value="3600">1 hour</option>
@@ -38,75 +42,118 @@
                 <option :value="604800">7 days</option>
               </select>
             </label>
-            <p class="consent">Claude sends what it reads to its AI provider, Anthropic, to answer you.</p>
-            <button type="submit" :disabled="busy || !access || !label.trim()">Agree and create connection</button>
+            <p class="consent">{{ client }} sends what it reads to {{ client === 'Claude' ? 'Anthropic' : 'OpenAI' }} to answer you.</p>
+            <Button :label="directInstall ? 'Agree and install ChatGPT plugin for Project ' + project.currentProjectId : 'Agree and create connection'" icon="pi pi-link" type="submit" :disabled="busy || !access || !label.trim()" />
           </form>
         </li>
 
-        <li>
-          <h4>Add the connection to Claude</h4>
-          <p v-if="!issued">Create a connection to get a configuration you can paste into Claude.</p>
-          <div v-else class="credential" role="status">
+        <li v-if="!directInstall || issued">
+          <h4>Add the connection to {{ client }}</h4>
+          <p v-if="!issued && client === 'Claude'">Create a connection above to generate your configuration.</p>
+          <div v-if="issued && directInstall">
+            <Button :label="`Retry plugin installation for Project ${project.currentProjectId}`" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="retryInstall" />
+          </div>
+          <div v-else-if="issued" class="credential" role="status">
             <dl>
               <dt>Client ID</dt>
               <dd><code>{{ issued.client_id }}</code> names this connection. It is not secret.</dd>
               <dt>Credential</dt>
               <dd>
                 <input :value="issued.credential" aria-label="Credential" readonly autocomplete="off" spellcheck="false" />
-                The password for this connection. It is shown only now; Claude keeps it in its own settings.
+                This password is shown only now. Keep the configuration private.
                 If you lose it, revoke this connection and create a new one.
               </dd>
             </dl>
-            <p>Both are already filled in below. Use the one for your Claude app:</p>
+            <template v-if="client === 'Claude'">
             <h5>Claude Desktop</h5>
             <p>
-              Open Claude Desktop → Settings → Developer → Edit Config, and add this entry to
-              <code>claude_desktop_config.json</code>. If the file already has <code>"mcpServers"</code>, add only the inner
-              <code>"{{ serverName }}"</code> entry to it.
+              Open Settings → Desktop app → Extensions → Manage → Local MCP servers → Edit config.
+              In the folder that opens, open <code>claude_desktop_config.json</code> in a text editor.
+              For an empty or new file, paste the full configuration below and save it with the .json extension.
             </p>
             <pre data-snippet="desktop"><code>{{ desktopConfig }}</code></pre>
-            <button type="button" @click="copy(desktopConfig, 'Claude Desktop configuration')">Copy Claude Desktop configuration</button>
-            <h5>Claude Code</h5>
+            <Button label="Copy Claude Desktop configuration" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(desktopConfig, 'Claude Desktop configuration')" />
+            <details>
+              <summary>Where to paste in an existing file</summary>
+              <p>If your file has an <code>"mcpServers"</code> object, copy the Sherpa entry and paste it inside that object, alongside your other server. Separate entries with a comma. If this project already has an entry, replace just that entry.</p>
+              <Button label="Copy Sherpa entry only" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(serverEntry, 'Sherpa entry')" />
+              <p>This example shows the placement. Keep your actual preferences and existing servers.</p>
+              <pre data-snippet="merge"><code>{{ mergeExample }}</code></pre>
+              <p>If your file has preferences but no <code>"mcpServers"</code>, add the block below inside the outer braces. Place a comma between it and the preceding setting.</p>
+              <Button label="Copy mcpServers block" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(serversProperty, 'mcpServers property')" />
+            </details>
+            <details><summary>Claude Code</summary>
             <p>Run this once in a terminal. It contains the credential, so it is also kept in your shell history.</p>
             <pre data-snippet="code"><code>{{ claudeCodeCommand }}</code></pre>
-            <button type="button" @click="copy(claudeCodeCommand, 'Claude Code command')">Copy Claude Code command</button>
-            <button type="button" class="done" @click="issued = null">Done, hide the credential</button>
+            <Button label="Copy Claude Code command" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(claudeCodeCommand, 'Claude Code command')" />
+            </details>
+            </template>
+            <template v-else>
+              <p>Save this private configuration on this computer. Keep the file in place while the project plugin uses it.</p>
+              <Button label="Save project configuration" icon="pi pi-save" class="p-button-outlined" type="button" @click="downloadText(desktopConfig, serverName + '.json', 'application/json')" />
+            </template>
+            <Button label="Done, hide the credential" icon="pi pi-check" class="done p-button-text" type="button" @click="issued = null" />
           </div>
+          <template v-if="client === 'ChatGPT' && !directInstall">
+            <h5>First-time plugin setup on Windows</h5>
+            <p>If you already connected Claude, you can skip creating a credential and use its existing JSON file. Both apps will then use that connection's permissions, expiry and log label.</p>
+            <p>Use the Windows Sherpa desktop installer, ChatGPT Desktop, Node.js and the Codex CLI with plugin commands. Copy the setup block into ordinary PowerShell. When prompted, enter the full path to your saved project configuration or Claude configuration. This installs a local plugin for this project.</p>
+            <Button label="Copy Windows plugin setup" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(pluginSetup, 'Local plugin setup')" />
+            <details><summary>View PowerShell setup</summary><pre data-snippet="plugin"><code>{{ pluginSetup }}</code></pre></details>
+          </template>
         </li>
 
         <li>
-          <h4>Restart Claude and ask</h4>
-          <p>
+          <h4>Restart {{ client }} and ask</h4>
+          <p v-if="client === 'Claude'">
             Quit and reopen Claude Desktop, or start a new Claude Code session. Spectra Sherpa must be running.
-            Then ask, for example: <q>Using Spectra Sherpa, list the runs in my project and compare their validation errors.</q>
           </p>
+          <p v-else>Keep Sherpa open. Fully quit and reopen ChatGPT Desktop. Start a new local chat, click <strong>+</strong>, then select <strong>Sherpa Project {{ project.currentProjectId }}</strong>.</p>
+          <p>Try “Which regression methods does Sherpa have?” With run access, try “List my saved runs and describe the workflow used for the latest run.” Open Communications Log and refresh to verify the request.</p>
         </li>
       </ol>
 
-      <p v-if="message" role="status">{{ message }}</p>
-      <p v-if="error" role="alert">{{ error }}</p>
-
-      <h4>Connections</h4>
-      <button type="button" :disabled="busy" @click="refresh">Refresh connections and history</button>
+    </template>
+    </details>
+    <details @toggle="onPanelToggle">
+      <summary>Manage connections</summary>
+      <p v-if="!project.currentProjectId">Select a project to manage its connections.</p>
+      <template v-else>
+      <Button label="Refresh connections" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="refresh" />
+      <p v-if="!busy && !connections.length && !error">This project has no connections yet.</p>
       <ul aria-label="Inspection connections">
         <li v-for="connection in connections" :key="connection.client_id">
           {{ connection.client_label }} — {{ accessSummary(connection) }} —
           {{ connection.revoked_at ? 'Revoked' : `Expires ${new Date(connection.expires_at).toLocaleString()}` }}
-          <button v-if="!connection.revoked_at" type="button" :disabled="busy" @click="revoke(connection.client_id)">Revoke {{ connection.client_label }}</button>
+          <Button :label="`Revoke ${connection.client_label}`" icon="pi pi-ban" class="p-button-outlined p-button-danger p-button-sm" v-if="!connection.revoked_at" type="button" :disabled="busy" @click="revoke(connection.client_id)" />
         </li>
       </ul>
-      <h4>Recent requests from Claude</h4>
-      <p>Local history records the operation and outcome, without credentials or response contents. The latest 100 entries are shown.</p>
+    </template>
+    </details>
+    <details @toggle="onPanelToggle">
+      <summary>Communications Log</summary>
+      <p v-if="!project.currentProjectId">Select a project to view its requests.</p>
+      <template v-else>
+      <p>The latest 100 requests for this project show the time, connection, operation and outcome.</p>
+      <Button label="Refresh log" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="refresh" />
+      <p v-if="!busy && !calls.length && !error">No requests recorded for this project yet.</p>
       <ul aria-label="Inspection call history">
-        <li v-for="call in calls" :key="call.id">{{ new Date(call.created_at).toLocaleString() }} — {{ call.operation }}: {{ call.outcome }}</li>
+        <li v-for="call in calls" :key="call.id">{{ new Date(call.created_at).toLocaleString() }} — {{ connections.find(c => c.client_id === call.client_id)?.client_label ?? call.client_id }} — {{ call.operation }}: {{ call.outcome }}</li>
       </ul>
     </template>
+    </details>
+    <p v-if="message" role="status">{{ message }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import api from '@/api/client';
+import Button from 'primevue/button';
+import InputText from 'primevue/inputtext';
+import windowsPluginSetup from './installChatGptPlugin.ps1?raw';
+import { downloadText } from '@/utils/download';
 import { useProjectStore } from '@/stores/project';
 import { useAuthStore } from '@/stores/auth';
 import { useScopedRequest } from '@/composables/useScopedRequest';
@@ -126,6 +173,11 @@ const accessOptions: { value: Access; label: string; detail: string }[] = [
 ];
 
 const project = useProjectStore();
+const props = withDefaults(defineProps<{ setupEnabled?: boolean }>(), { setupEnabled: true });
+const clients = ['Claude', 'ChatGPT'] as const;
+const client = ref<typeof clients[number]>('Claude');
+const directInstall = computed(() => client.value === 'ChatGPT' && !!window.spectraDesktop?.installChatGptProject);
+const pluginSetup = computed(() => windowsPluginSetup.replace('__PROJECT_ID__', String(project.currentProjectId)));
 const auth = useAuthStore();
 const connections = ref<ConnectionInfo[]>([]);
 const calls = ref<components['schemas']['InspectionCallInfo'][]>([]);
@@ -138,10 +190,10 @@ const busy = ref(false);
 const error = ref('');
 const message = ref('');
 const headers = { 'X-Spectra-Workbench': 'inspection' };
-const identity = () => [auth.user?.id, auth.sessionRevision, project.currentProjectId];
+const identity = () => [auth.user?.id, auth.sessionRevision, project.currentProjectId, props.setupEnabled];
 const scope = useScopedRequest(identity, () => {
   connections.value = []; calls.value = []; issued.value = null;
-  access.value = null; label.value = 'Claude'; busy.value = false; error.value = ''; message.value = '';
+  access.value = null; label.value = client.value; busy.value = false; error.value = ''; message.value = '';
 }, { abortOnInvalidate: false });
 
 function shellQuote(value: string): string {
@@ -159,6 +211,24 @@ const desktopConfig = computed(() => {
   const entry = { command: setup.value.command, args: adapterArgs.value, env: { [setup.value.credential_env]: issued.value.credential } };
   return JSON.stringify({ mcpServers: { [serverName.value]: entry } }, null, 2);
 });
+const serverEntry = computed(() => {
+  if (!desktopConfig.value) return '';
+  return JSON.stringify(JSON.parse(desktopConfig.value).mcpServers, null, 2).slice(2, -2).trimStart();
+});
+const serversProperty = computed(() => desktopConfig.value.slice(2, -2).trimStart());
+const mergeExample = computed(() => JSON.stringify({
+  preferences: { theme: 'system' },
+  mcpServers: {
+    'existing-server': { command: 'your-existing-command' },
+    [serverName.value]: { command: 'your Sherpa executable', args: ['your generated arguments'], env: { SPECTRA_INSPECTION_CREDENTIAL: 'your generated credential' } },
+  },
+}, null, 2));
+watch(client, () => {
+  issued.value = null; access.value = null; label.value = client.value; message.value = ''; error.value = '';
+});
+function onPanelToggle(event: Event) {
+  if ((event.currentTarget as HTMLDetailsElement).open && !busy.value) void refresh();
+}
 const claudeCodeCommand = computed(() => {
   if (!issued.value || !setup.value) return '';
   return [
@@ -214,10 +284,32 @@ async function createConnection() {
       issued.value = data; access.value = null;
       const { credential: _credential, ...info } = data;
       connections.value.unshift(info);
+      if (directInstall.value) await installIssued(data);
     }
   } catch {
     if (ticket.isCurrent()) error.value = 'Could not create a connection. Refresh the list before retrying; revoke any connection you did not receive a credential for.';
   } finally { if (ticket.isCurrent()) busy.value = false; }
+}
+
+async function installIssued(data: components['schemas']['CreatedInspectionClient']) {
+  const ticket = scope.capture();
+  try {
+    await window.spectraDesktop!.installChatGptProject!(data.project_id, data.client_id, data.credential);
+    if (ticket.isCurrent()) {
+      issued.value = null;
+      message.value = `Installed Sherpa Project ${data.project_id}. Restart ChatGPT Desktop, start a new local chat and select it with +.`;
+    }
+  } catch (err) {
+    if (ticket.isCurrent()) error.value = err instanceof Error ? err.message : 'Could not install the project plugin. Check that ChatGPT Desktop is installed and retry.';
+  }
+}
+
+async function retryInstall() {
+  if (busy.value || !issued.value) return;
+  const ticket = scope.capture();
+  busy.value = true; error.value = '';
+  try { await installIssued(issued.value); }
+  finally { if (ticket.isCurrent()) busy.value = false; }
 }
 
 async function revoke(clientId: string) {
@@ -249,7 +341,10 @@ watch(identity, () => { void refresh(); }, { immediate: true });
 </script>
 
 <style scoped>
-.inspection-settings { margin-top: 2rem; }
+.inspection-settings { display: grid; gap: 1rem; }
+.inspection-settings > details { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; padding: 1rem; min-width: 0; }
+summary { cursor: pointer; font-weight: 600; }
+.client-picker { display: flex; flex-wrap: wrap; margin-top: 1rem; }
 .steps { display: grid; gap: 1.25rem; padding-left: 1.25rem; }
 .steps h4 { margin: 0 0 0.5rem; }
 form, .credential { display: grid; gap: 0.75rem; margin: 0.5rem 0; }

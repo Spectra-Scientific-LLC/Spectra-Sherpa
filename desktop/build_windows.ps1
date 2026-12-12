@@ -43,9 +43,9 @@ if ($Signed) {
     $ISCC_ARGS += "/DSignToolName=AzureSign"
 }
 
-$ISCC_PATH = if ($env:INNO_ISCC_PATH) { $env:INNO_ISCC_PATH } else { "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+$ISCC_PATH = if ($env:INNO_ISCC_PATH) { $env:INNO_ISCC_PATH } else { "C:\Program Files\Inno Setup 7\ISCC.exe" }
 if (-not (Test-Path $ISCC_PATH)) {
-    throw "ISCC not found at $ISCC_PATH. Please ensure Inno Setup 6 is installed."
+    throw "ISCC not found at $ISCC_PATH. Install Inno Setup 7 or set INNO_ISCC_PATH."
 }
 
 # Construct the full command to log it before executing

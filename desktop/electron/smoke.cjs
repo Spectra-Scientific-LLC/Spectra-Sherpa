@@ -10,7 +10,8 @@ async function smoke() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'spectra-electron-smoke-'));
   const application = await electron.launch({
     executablePath: process.env.SPECTRA_DESKTOP_SMOKE_APP || require('electron'),
-    args: process.env.SPECTRA_DESKTOP_SMOKE_APP ? [] : [__dirname], timeout: 60000,
+    args: [...(process.env.SPECTRA_DESKTOP_SMOKE_APP ? [] : [__dirname]),
+      `--user-data-dir=${path.join(profile, 'electron-cache')}`], timeout: 60000,
     env: { ...process.env, DATA_DIR: profile, SPECTRA_DESKTOP_DEV_PROFILE: profile },
   });
   let endpoint;
@@ -50,13 +51,27 @@ async function smoke() {
       ws.onerror = () => { clearTimeout(timer); reject(new Error('Desktop WebSocket refused')); };
     }));
     assert.equal(wsResult, true);
+    await page.getByRole('link', { name: 'Documentation', exact: true }).click();
+    await page.locator('a[href="/desktop-help/chemometrics/pls/"]').click();
+    const guide = page.frameLocator('iframe[data-sherpa-documentation]');
+    await guide.getByRole('heading', { name: 'PLS Calibration', exact: true }).first().waitFor();
+    const figure = guide.getByAltText('Predicted versus measured values');
+    await figure.scrollIntoViewIfNeeded();
+    await figure.evaluate(image => image.decode());
+    assert(await figure.evaluate(image => image.naturalWidth > 0));
+    await page.getByRole('button', { name: 'All documentation topics' }).click();
+    const policy = require('./assets/documentation.json');
+    await page.evaluate(url => window.open(url, '_blank'), policy.origin + '/chemometrics/pca/');
+    await guide.locator('article h1').waitFor();
+    assert.match(await guide.locator('article h1').innerText(), /PCA/);
+    assert.equal(new URL(page.url()).origin, endpoint);
     assert.deepEqual(errors, []);
     if (process.env.SPECTRA_DESKTOP_SMOKE_SCREENSHOT) {
       await page.screenshot({ path: process.env.SPECTRA_DESKTOP_SMOKE_SCREENSHOT });
     }
     console.log(JSON.stringify({ status: 'passed', runtime: process.platform + '-' + process.arch,
       electron: require('./package.json').devDependencies.electron, title: await page.title(),
-      checks: ['real-frontend', 'sandbox', 'authorized-http', 'unauthorized-http', 'authorized-websocket'] }));
+      checks: ['real-frontend', 'sandbox', 'authorized-http', 'unauthorized-http', 'authorized-websocket', 'offline-documentation-article', 'contextual-help-article'] }));
   } catch (error) {
     // A native startup refusal is displayed in the window; retain its bounded,
     // protocol-redacted explanation rather than reporting only a URL timeout.

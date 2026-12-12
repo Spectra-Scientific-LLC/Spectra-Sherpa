@@ -16,6 +16,7 @@ import errno
 import getpass
 import os
 import socket
+import sys
 import threading
 import time
 import webbrowser
@@ -496,7 +497,9 @@ def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] |
     mcp_parser = subparsers.add_parser("mcp", help="Serve read-only inspection over stdio (requires the mcp extra)")
     mcp_parser.add_argument("--workbench-url", default="http://127.0.0.1:8000")
     mcp_parser.add_argument("--project-id", type=int, required=True)
-    mcp_parser.add_argument("--client-id", required=True)
+    identity = mcp_parser.add_mutually_exclusive_group(required=True)
+    identity.add_argument("--client-id")
+    identity.add_argument("--windows-connection", help="Windows user-protected desktop project connection")
     mcp_parser.add_argument("--credential-env", default="SPECTRA_INSPECTION_CREDENTIAL")
     serve_parser = subparsers.add_parser("serve-model", help="Run a headless prediction server for a deployed workflow")
     serve_parser.add_argument("workflow_id", type=int, help="ID of the workflow to serve")
@@ -659,9 +662,16 @@ def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] |
         from spectra_sherpa.mcp.bridge_client import Connection
 
         try:
-            connection = Connection(
-                args.workbench_url, args.project_id, args.client_id, os.environ.get(args.credential_env, "")
-            )
+            if args.windows_connection:
+                if sys.platform != "win32":
+                    raise ValueError("Windows connection requires Windows")
+                from spectra_sherpa.mcp.windows_connection import load_connection
+
+                connection = load_connection(args.windows_connection, args.project_id)
+            else:
+                connection = Connection(
+                    args.workbench_url, args.project_id, args.client_id, os.environ.get(args.credential_env, "")
+                )
             from spectra_sherpa.mcp.server import serve
 
             asyncio.run(serve(connection))

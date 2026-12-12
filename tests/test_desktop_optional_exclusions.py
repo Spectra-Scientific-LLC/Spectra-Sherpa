@@ -49,7 +49,12 @@ def test_only_approved_optional_clients_are_included() -> None:
     exclusions = _load("optional_exclusions")
 
     assert exclusions.OPTIONAL_DISTRIBUTION_MODULES["spectrochempy"] == "spectrochempy"
-    assert exclusions.BUNDLED_OPTIONAL_DISTRIBUTION_MODULES == {"hitran-api": "hapi", "hitran-api2": "hapi2"}
+    assert exclusions.BUNDLED_OPTIONAL_DISTRIBUTION_MODULES == {
+        "hitran-api": "hapi",
+        "hitran-api2": "hapi2",
+        "mcp": "mcp",
+    }
+    assert "mcp" not in exclusions.EXCLUDED_MODULES
     assert "hapi2" not in exclusions.EXCLUDED_MODULES
     assert "hapi" not in exclusions.EXCLUDED_MODULES
     assert "spectrochempy" in exclusions.EXCLUDED_MODULES
@@ -165,3 +170,13 @@ def test_jedi_stub_path_cannot_hide_runtime_code(tmp_path, filename) -> None:
     (module / "__init__.pyi").write_text("VERSION: str")
     (module / filename).write_bytes(b"runtime code")
     assert verifier.find_violations(tmp_path)
+
+
+def test_html_only_help_topic_named_after_optional_module(tmp_path: Path) -> None:
+    verifier = _load("verify_optional_exclusions")
+    topic = tmp_path / "_internal/spectra_sherpa/static/desktop-help/nodes/spectrochempy"
+    topic.mkdir(parents=True)
+    (topic / "index.html").write_text("<h1>Node reference</h1>")
+    assert verifier.find_violations(tmp_path) == []
+    (topic / "__init__.py").touch()
+    assert verifier.find_violations(tmp_path) == [f"module package present: {topic.relative_to(tmp_path).as_posix()}"]

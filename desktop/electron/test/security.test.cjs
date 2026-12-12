@@ -73,3 +73,23 @@ test('navigation, redirects, webviews and popups refuse external privileges', ()
   assert(refused);
   assert.equal(popup({ url: `${endpoint}/workflow` }).action, 'deny');
 });
+
+
+test('documentation popups open the corresponding bundled article without remote navigation', () => {
+  const { protectWindow } = require('../security.cjs');
+  let popup;
+  const pages = [];
+  const backend = { endpoint };
+  protectWindow({ webContents: { on() {}, setWindowOpenHandler: handler => popup = handler,
+    loadURL: url => pages.push(url) } }, backend,
+    { origin: 'https://docs.example' });
+  for (const url of ['https://docs.example/nodes/pls/#fit', 'https://docs.example/']) {
+    assert.equal(popup({ url }).action, 'deny');
+  }
+  assert.deepEqual(pages, [endpoint + '/documentation?topic=%2Fnodes%2Fpls%2F%23fit', endpoint + '/documentation?topic=%2F']);
+  for (const url of ['https://docs.example.attacker.test', 'https://token@docs.example',
+      'http://docs.example', 'file:///private', 'javascript:alert(1)', 'invalid']) popup({ url });
+  backend.endpoint = null;
+  popup({ url: 'https://docs.example/' });
+  assert.equal(pages.length, 2);
+});

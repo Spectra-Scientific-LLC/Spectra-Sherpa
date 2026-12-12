@@ -67,7 +67,7 @@ async def test_no_arbitrary_registry_or_execution_dispatch(connection, monkeypat
 @pytest.mark.parametrize(
     "arguments",
     [
-        {"limit": 101},
+        {"limit": 201},
         {"limit": True},
         {"offset": -1},
         {"project_id": 5},
@@ -150,10 +150,10 @@ def test_mcp_registry_schemas_and_validation_share_one_argument_model():
     registry = build_inspection_registry()
     [entry] = project_tool_catalog(registry, ["list_node_types"])
     schema = entry["input_schema"]
-    assert schema["properties"]["limit"]["maximum"] == 100
-    assert registry.validate_arguments("list_node_types", {"limit": 100}).model_dump()["limit"] == 100
+    assert schema["properties"]["limit"]["maximum"] == 200
+    assert registry.validate_arguments("list_node_types", {}).limit == 200
     with pytest.raises(ValidationError):
-        registry.validate_arguments("list_node_types", {"limit": 101})
+        registry.validate_arguments("list_node_types", {"limit": 201})
     assert registry.unregister("list_node_types")
     with pytest.raises(ValueError, match="Unknown catalog tool"):
         project_tool_catalog(registry, ["list_node_types"])

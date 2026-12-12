@@ -8,7 +8,7 @@
       </p>
     </div>
     <!-- App Authentication Key — local and explicitly composed products only (not enterprise managed-auth) -->
-    <div v-if="isFeatureEnabled('apiTokenSettings')" class="key-section">
+    <div v-if="appMode !== 'local' && isFeatureEnabled('apiTokenSettings')" class="key-section">
       <div class="section-header">
         <h3>Application access <MethodHelp topic="applicationAccess" label="Configure application access" /></h3>
         <span class="badge required">Required</span>
@@ -901,7 +901,7 @@ const testLlmConnection = async () => {
     }
   } catch (error: any) {
     if (error.response?.status === 401) {
-      llmError.value = "Authentication failed. Please check your App API Key.";
+      llmError.value = "Authentication failed. Check the credentials for this connection.";
     } else {
       llmError.value = `LLM connection failed: ${error.response?.data?.detail || error.message}`;
     }
