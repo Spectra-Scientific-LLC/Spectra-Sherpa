@@ -15,7 +15,7 @@ Desktop users do not need this pip command: the installer includes both clients,
 
 HITRAN live synthesis requires a HITRAN API key and network egress permission.
 
-SpectraSherpa also ships two synthetic FTIR benchmark files, `Synthetic_atmospheric-6.npz` and `Library_atmospheric-9.npz`, whose spectral signatures are derived from HITRAN data. Treat these as HITRAN-derived scientific artifacts: cite HITRAN/HAPI and follow HITRAN terms when using them in reports, validation records, publications, or customer-facing work.
+SpectraSherpa also ships two synthetic FTIR benchmark files, `Synthetic_atmospheric-6.npz` and `Library_atmospheric-9.npz`, whose spectral signatures are derived from HITRAN data. The library holds each species' pure absorbance under the benchmark's own path length, temperature and pressure, built from the mixture file by `scripts/build_atmospheric_benchmark_library.py`, so the two files compare directly. Treat these as HITRAN-derived scientific artifacts: cite HITRAN/HAPI and follow HITRAN terms when using them in reports, validation records, publications, or customer-facing work.
 
 ## Supported Versions
 
