@@ -13,12 +13,17 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const PARENT_EXIT_TIMEOUT_MS = 40000;
 function windowsProcess(pid, operation) {
   assert(Number.isSafeInteger(pid) && pid > 0);
-  // Read/wait on a known owned PID; never signal a discovered Windows process.
-  const action = operation === 'wait' ?
-    'if ($p.WaitForExit(20000)) { exit 0 }; exit 1' :
-    'for ($i=0; $i -lt 40; $i++) { $p.Refresh(); if ($p.CloseMainWindow()) { exit 0 }; Start-Sleep -Milliseconds 500 }; exit 1';
+  // .NET's MainWindowHandle heuristic can miss Electron's owned/hidden
+  // top-level window. Enumerate only this exact child PID and post WM_CLOSE;
+  // graceful exit and backend release remain separately mandatory below.
+  if (operation === 'close') {
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-File', path.join(__dirname, 'windows-close.ps1'), '-OwnedProcessId', String(pid)],
+    { timeout: 25000, stdio: 'pipe', windowsHide: true });
+    return;
+  }
   execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-    `try { $p = [System.Diagnostics.Process]::GetProcessById(${pid}); ${action} } catch [System.ArgumentException] { exit 0 } catch { exit 2 }`],
+    `try { $p = [System.Diagnostics.Process]::GetProcessById(${pid}); if ($p.WaitForExit(20000)) { exit 0 }; exit 1 } catch [System.ArgumentException] { exit 0 } catch { exit 2 }`],
   { timeout: 25000, stdio: 'pipe', windowsHide: true });
 }
 async function backendExited(pid) {
@@ -34,8 +39,8 @@ async function launch(executable, profile) {
   let previousLength = 0;
   try { previousLength = (await fs.readFile(logPath)).length; } catch { /* First launch. */ }
   // This is a GUI acceptance test: Windows must expose the main window so
-  // CloseMainWindow can exercise the real close event. Hide only backend processes.
-  const child = spawn(executable, [], { env: { ...process.env, DATA_DIR: profile }, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: false });
+  // WM_CLOSE can exercise the real close event. Hide only backend processes.
+  const child = spawn(executable, [`--user-data-dir=${path.join(profile, 'electron')}`], { env: { ...process.env, DATA_DIR: profile }, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: false });
   let windowReady = false;
   let output = '';
   let rawOutput = '';
@@ -66,7 +71,7 @@ async function launch(executable, profile) {
       const deadline = setTimeout(() => { forced = true; child.kill('SIGKILL'); }, PARENT_EXIT_TIMEOUT_MS);
       try { await exited; } finally { clearTimeout(deadline); }
       if (forced) console.error(output); // Bounded shell lifecycle receipts; no launch credential.
-      if (closeError) throw new Error(`Native window close request failed (status ${closeError.status ?? 'unknown'})`);
+      if (closeError) { console.error(output); throw new Error(`Native window close request failed (status ${closeError.status ?? 'unknown'})`); }
       assert(!forced, 'Native parent did not stop within its ownership deadline');
       if (graceful) {
         const stopped = output.indexOf('Spectra Sherpa lifecycle: backend-stopped');

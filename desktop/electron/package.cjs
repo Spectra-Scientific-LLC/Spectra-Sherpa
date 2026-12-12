@@ -10,6 +10,10 @@ async function build() {
   const source = path.join(__dirname, '..', 'dist', 'SpectraSherpa');
   const binary = process.platform === 'win32' ? 'SpectraSherpa.exe' : 'SpectraSherpa';
   if (!fs.existsSync(path.join(source, binary))) throw new Error('Build the pipe-enabled frozen backend first');
+  if (!fs.existsSync(path.join(__dirname, 'assets/documentation.json')) ||
+      !fs.existsSync(path.join(source, '_internal/spectra_sherpa/static/desktop-documentation.zip'))) {
+    throw new Error('Build bundled offline documentation before packaging');
+  }
   const staged = path.join(__dirname, 'staged');
   fs.mkdirSync(staged, { recursive: true });
   const backend = path.join(staged, 'backend');
@@ -24,7 +28,7 @@ async function build() {
       appCopyright: 'Copyright © 2026 Spectra Scientific LLC. All rights reserved.',
       win32metadata: { CompanyName: 'Spectra Scientific LLC', FileDescription: 'Spectra Sherpa', ProductName: 'Spectra Sherpa' },
       extraResource: [backend],
-      ignore: [/^\/test($|\/)/, /^\/staged($|\/)/, /^\/out($|\/)/, /^\/package.cjs$/, /^\/smoke.cjs$/, /^\/lifecycle-smoke.cjs$/, /^\/harden.cjs$/, /^\/hardened-smoke.cjs$/, /^\/internal-native.tar.gz$/],
+      ignore: [/^\/test($|\/)/, /^\/staged($|\/)/, /^\/out($|\/)/, /^\/package.cjs$/, /^\/smoke.cjs$/, /^\/lifecycle-smoke.cjs$/, /^\/harden.cjs$/, /^\/hardened-smoke.cjs$/, /^\/windows-close.ps1$/, /^\/internal-native.tar.gz$/],
       executableName: 'SpectraSherpa', prune: true,
     });
     console.log(outputs.join('\n'));

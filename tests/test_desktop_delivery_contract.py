@@ -42,6 +42,9 @@ def test_windows_smoke_waits_for_installation_and_preserves_real_data(path):
     jobs = workflow(path)["jobs"]
     steps = next(job["steps"] for job in jobs.values() if "strategy" in job)
     script = next(step["run"] for step in steps if step.get("name") == "Verify Windows Installer")
+    assert '[System.IO.Path]::GetFullPath("desktop/signing-evidence")' in script
+    assert "$UninstallLog = Join-Path $EvidenceRoot" in script
+    assert '/LOG=`"$UninstallLog`"' in script
     for process in ("Install", "Uninstall"):
         line = next(line for line in script.splitlines() if line.strip().startswith(f"${process} ="))
         assert "Start-Process" in line and "-Wait" in line and "-PassThru" in line
@@ -127,7 +130,8 @@ def test_signing_lane_has_pinned_actions_and_job_scoped_authority():
     assert named["Install Inno Setup"]["run"] == "./desktop/install_inno.ps1"
     source = (PACKAGE / "desktop/install_inno.ps1").read_text()
     assert source.index("Get-FileHash") < source.index("Start-Process")
-    assert "0bcb2a409dea17e305a27a6b09555cabe600e984f88570ab72575cd7e93c95e6" in source
+    assert "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0" in source
+    assert "innosetup-7.1.1-x64.exe" in source
 
 
 def test_pinned_inno_compiler_is_used_instead_of_runner_preinstallation():
@@ -149,12 +153,30 @@ def test_uninstall_removes_runtime_cache_but_keeps_user_data_unless_asked():
     assert "MB_DEFBUTTON2" in source and "if not UninstallSilent() then" in source
 
 
-def test_operator_pause_blocks_tag_and_manual_desktop_candidates():
+def test_operator_pause_preserves_release_pause_with_explicit_windows_rehearsal():
     from pathlib import Path
 
     import yaml
 
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load((root / ".github/workflows/desktop-release.yml").read_text())
-    assert workflow["jobs"]["ubuntu"]["if"] == "${{ vars.DESKTOP_RELEASE_PAUSED != 'true' }}"
+    assert (
+        workflow["jobs"]["ubuntu"]["if"] == "${{ vars.DESKTOP_RELEASE_PAUSED != 'true' && !inputs.windows_rehearsal }}"
+    )
     assert workflow["jobs"]["build"]["needs"] == "ubuntu"
+    condition = workflow["jobs"]["build"]["if"]
+    assert "github.event_name == 'workflow_dispatch' && inputs.windows_rehearsal" in condition
+    assert "startsWith(github.ref, 'refs/heads/')" in condition
+    assert "needs.ubuntu.result == 'success'" in condition
+    assert "github.event_name == 'push'" in workflow["jobs"]["upload"]["if"]
+
+
+def test_frozen_scientific_runtime_is_attested_before_signing():
+    steps = next(job["steps"] for job in workflow(PUBLIC)["jobs"].values() if "strategy" in job)
+    check = next(step for step in steps if step.get("name") == "Verify desktop dependency boundary and HITRAN clients")
+    assert "SpectraSherpa.exe --verify-runtime-attestation" in check["run"]
+    assert "SpectraSherpa --verify-runtime-attestation" in check["run"]
+    assert steps.index(check) < next(i for i, step in enumerate(steps) if step.get("name") == "Azure Login (Windows)")
+    names = [step.get("name") for step in steps]
+    assert names.index("Build frontend") < names.index("Build downloadable offline documentation")
+    assert names.index("Build downloadable offline documentation") < names.index("Build initial unsigned bundle")

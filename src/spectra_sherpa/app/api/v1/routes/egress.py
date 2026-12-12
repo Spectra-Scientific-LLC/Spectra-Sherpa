@@ -125,6 +125,8 @@ async def update_egress_defaults(
         if defaults_update.allow_hitran_queries is not None:
             defaults.allow_hitran_queries = defaults_update.allow_hitran_queries
 
+    if defaults_update.allow_external_mcp is not None:
+        defaults.allow_external_mcp = defaults_update.allow_external_mcp
     await session.commit()
     await session.refresh(defaults)
     return defaults

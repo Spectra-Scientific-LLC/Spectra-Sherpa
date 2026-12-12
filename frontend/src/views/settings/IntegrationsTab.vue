@@ -21,12 +21,20 @@
             <div class="toggle-info">
               <strong>Enable Chat Access</strong>
               <p v-if="chatToggleReason">{{ chatToggleReason }}</p>
+              <p v-else-if="localAI">Allow AI requests through BYO Chat and connected MCP clients, including permitted workflow context.</p>
               <p v-else>Allow Spectra Sherpa to call configured chat services.</p>
             </div>
-            <InputSwitch v-model="privacyForm.allow_llm_chat" :disabled="!chatToggleEnabled || privacySaving" @change="savePrivacy" />
+            <InputSwitch v-model="privacyForm.allow_llm_chat" :disabled="!chatToggleEnabled || privacySaving" @change="saveChatAccess" />
           </div>
 
-          <div class="toggle-row">
+          <div v-if="localAI && privacyForm.allow_llm_chat" class="toggle-row">
+            <div class="toggle-info">
+              <strong>Allow external MCP access</strong>
+              <p>Let connected clients such as Claude Desktop read the project information you authorize.</p>
+            </div>
+            <InputSwitch v-model="privacyForm.allow_external_mcp" :disabled="privacySaving" @change="savePrivacy" />
+          </div>
+          <div v-else-if="!localAI" class="toggle-row">
             <div class="toggle-info">
               <strong>Share Workflow Context with Sherpa</strong>
               <p v-if="contextToggleReason">{{ contextToggleReason }}</p>
@@ -95,7 +103,10 @@
       </div>
     </div>
 
-    <InspectionSettingsSection v-if="appMode === 'local' && !appConfig?.desktop" />
+    <InspectionSettingsSection
+      v-if="localAI && !privacyLoading && !privacyLoadError"
+      :setup-enabled="savedPrivacy.allow_llm_chat && savedPrivacy.allow_external_mcp"
+    />
     <CustomNodesSettingsSection v-if="appMode === 'local' && !appConfig?.desktop && !privacyOnly" />
   </div>
 </template>
@@ -119,12 +130,14 @@ const { isDemoMode } = useDemoMode();
 const privacyLoading = ref(true);
 const privacySaving = ref(false);
 const privacyRequest = new AbortController();
+const localAI = computed(() => appMode.value === 'local' && !isDemoMode.value && appConfig.value?.siteProfile !== 'pro');
 const privacyLoadError = ref('');
 const privacySaveMessage = ref('');
 const privacySaveError = ref('');
 const showSyncOption = ref(false);
 const privacyForm = reactive({
   allow_llm_chat: false,
+  allow_external_mcp: true,
   allow_llm_context: false,
   allow_nist_queries: false,
   allow_hitran_queries: false,
@@ -160,6 +173,11 @@ const contextToggleReason = computed(() => {
 
 let privacySaveTimer: ReturnType<typeof setTimeout> | null = null;
 
+function saveChatAccess() {
+  if (localAI.value) privacyForm.allow_llm_context = privacyForm.allow_llm_chat;
+  return savePrivacy();
+}
+
 async function savePrivacy() {
   if (privacySaving.value) return;
   privacySaving.value = true;
@@ -170,7 +188,7 @@ async function savePrivacy() {
       privacyForm.allow_llm_chat = true;
       privacyForm.allow_llm_context = true;
     } else {
-      if (!contextToggleEnabled.value) {
+      if (!localAI.value && !contextToggleEnabled.value) {
         privacyForm.allow_llm_context = appConfig.value?.siteProfile === 'pro' && savedPrivacy.allow_llm_context;
       }
       if (!privacyForm.allow_llm_chat) privacyForm.allow_llm_context = false;
@@ -179,6 +197,7 @@ async function savePrivacy() {
     await api.put('/egress/defaults', {
       allow_llm_chat: isDemoMode.value ? true : privacyForm.allow_llm_chat,
       allow_llm_context: preserveContext ? undefined : privacyForm.allow_llm_context,
+      allow_external_mcp: localAI.value ? privacyForm.allow_external_mcp : undefined,
       allow_nist_queries: privacyForm.allow_nist_queries,
       allow_hitran_queries: privacyForm.allow_hitran_queries,
       allow_export: privacyForm.allow_export,
@@ -225,13 +244,14 @@ onMounted(async () => {
     ]);
     accountContextAllowed.value = allowed;
     if (privacyRequest.signal.aborted) return;
+    if (localAI.value && !data) {
+      privacyForm.allow_llm_chat = true;
+      privacyForm.allow_llm_context = true;
+    }
     if (data) {
+      privacyForm.allow_external_mcp = data.allow_external_mcp ?? true;
       privacyForm.allow_llm_chat = isDemoMode.value ? true : (data.allow_llm_chat ?? false);
-      privacyForm.allow_llm_context = isDemoMode.value
-        ? true
-        : (appMode.value === 'local' || !(data.allow_llm_chat ?? false)
-            ? false
-            : (data.allow_llm_context ?? false));
+      privacyForm.allow_llm_context = isDemoMode.value || (privacyForm.allow_llm_chat && (data.allow_llm_context ?? false));
       privacyForm.allow_nist_queries = data.allow_nist_queries ?? false;
       privacyForm.allow_hitran_queries = data.allow_hitran_queries ?? false;
       privacyForm.allow_export = data.allow_export ?? false;
