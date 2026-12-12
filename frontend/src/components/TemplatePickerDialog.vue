@@ -42,10 +42,10 @@
         <ul class="tp-list">
           <li v-for="tpl in group.items" :key="tpl.id" class="tp-row" :class="{ 'tp-row-unavailable': compactUnavailable(tpl) }">
             <template v-if="compactUnavailable(tpl)">
-              <div class="tp-unavailable-summary" tabindex="0" :aria-label="`${tpl.name}. Not Available for Current Dataset. ${unavailableReason(tpl)}`">
+              <div class="tp-unavailable-summary">
                 <span class="tp-unavailable-name">{{ tpl.name }}</span>
                 <span class="tp-unavailable-status">Not Available for Current Dataset</span>
-                <span role="tooltip" class="tp-unavailable-tooltip">{{ unavailableReason(tpl) }}</span>
+                <span class="tp-unavailable-reason">{{ unavailableReason(tpl) }}</span>
               </div>
               <Button v-if="requiresTargetSetup(tpl)" label="Set target in My Dataset"
                 class="p-button-sm p-button-text" @click="openDatasetReadiness(tpl)" />
@@ -1015,11 +1015,10 @@ const onUse = async (tpl: TemplateOut, launchMode: "current" | "example") => {
 .tp-block-label { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .tp-block-label input { min-width: 8rem; padding: 4px 6px; border: 1px solid var(--ss-border-strong); border-radius: 4px; }
 .tp-row-unavailable { padding: 8px 0; }
-.tp-unavailable-summary { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; color: var(--ss-text-muted); cursor: help; }
-.tp-unavailable-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tp-unavailable-status { flex: 0 0 auto; font-size: 0.7rem; }
-.tp-unavailable-tooltip { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; padding: 10px; border-radius: 6px; background: var(--ss-panel-inset); color: var(--ss-panel-text); border: 1px solid var(--ss-border-strong); font-size: 0.8125rem; line-height: 1.4; }
-.tp-unavailable-summary:hover .tp-unavailable-tooltip, .tp-unavailable-summary:focus .tp-unavailable-tooltip { display: block; }
+.tp-unavailable-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%; min-width: 0; }
+.tp-unavailable-name { flex: 1; }
+.tp-unavailable-status { font-size: 0.7rem; color: var(--ss-text-muted); }
+.tp-unavailable-reason { flex-basis: 100%; font-size: 0.8125rem; line-height: 1.4; color: var(--ss-text-secondary); }
 
 .tp-status {
   padding: 20px 8px;
