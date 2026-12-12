@@ -1,7 +1,7 @@
 import { attentionSnapshot } from "@/lib/sherpaAttention";
 import { observeQueryFilterEvent, recordScientificQueryOutcome, SCIENTIFIC_QUERY_REFUSAL } from "@/lib/scientificQueryGuidance";
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import api from "@/api/client";
 import { dispatchSherpaEvent } from "@/lib/sherpaEvents";
 import { withDocumentationContext } from "@/utils/documentationChat";
@@ -208,6 +208,14 @@ export const useLlmStore = defineStore("llm", () => {
   );
   const currentConversationId = ref<string | null>(null);
   const workspaceIdentity = () => [authStore.user?.id, authStore.sessionRevision, projectStore.currentProjectId];
+  // One in-memory handle for the current local chat. Never restore it from a saved transcript.
+  let byokContinuation: string | undefined;
+  let byokGeneration = 0;
+  watch(() => [...workspaceIdentity(), currentConversationId.value], () => {
+    if (isServerBacked.value) return;
+    byokContinuation = undefined;
+    byokGeneration++;
+  }, { flush: "sync" });
   const conversationLoads = useScopedRequest(workspaceIdentity);
   const conversationIndex = useScopedRequest(() => [...workspaceIdentity(), currentConversationId.value]);
   const conversationWrites = useScopedRequest(workspaceIdentity, undefined, { abortOnInvalidate: false });
@@ -806,6 +814,9 @@ export const useLlmStore = defineStore("llm", () => {
     if (!isServerBacked.value) {
       const conversationId = currentConversationId.value || createConversationId();
       currentConversationId.value = conversationId;
+      const generation = byokGeneration;
+      const continuation = byokContinuation;
+      byokContinuation = undefined;
       loading.value = true;
       streaming.value = true;
       messages.value.push(createLlmMessage("user", message));
@@ -822,6 +833,9 @@ export const useLlmStore = defineStore("llm", () => {
           signal: controller.signal,
           body: JSON.stringify({
             message: providerMessage,
+            interactive: true,
+            project_id: projectStore.currentProjectId ?? undefined,
+            continuation,
             metadata: workbenchView ? null : metadata || null,
             ...(workbenchView ? { workbench_view: workbenchView } : {}),
             verbose: currentConfig.value?.verbose ?? true,
@@ -875,6 +889,7 @@ export const useLlmStore = defineStore("llm", () => {
                 : "Chat request failed."
             );
           } else if (payload.type === "done") {
+            if (generation === byokGeneration && typeof payload.continuation === "string") byokContinuation = payload.continuation;
             const answer = messages.value[messages.value.length - 1]?.content;
             recordScientificQueryOutcome(answer !== SCIENTIFIC_QUERY_REFUSAL);
             break;

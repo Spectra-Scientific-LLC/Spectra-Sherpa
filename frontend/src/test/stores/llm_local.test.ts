@@ -201,6 +201,20 @@ describe("LLM Store local BYO chat", () => {
     expect(llm.messages).toEqual([]);
   });
 
+  it("uses the previous completion handle only in the current BYOK chat", async () => {
+    const store = useLlmStore();
+    fetchMock.mockImplementation(async () => makeSseResponse(
+      { type: "chunk", text: "Example" }, { type: "done", continuation: "test-handle" },
+    ));
+    await store.sendMessage("Explain calibration");
+    await store.sendMessage("What does that mean?");
+    store.startNewConversation();
+    await store.sendMessage("Explain PCA");
+    const requests = fetchMock.mock.calls.map(call => JSON.parse(call[1].body));
+    expect(requests.map(body => body.continuation)).toEqual([undefined, "test-handle", undefined]);
+    expect(requests.every(body => body.interactive && !body.history)).toBe(true);
+  });
+
   it("derives local config status from the chatAssistant capability", async () => {
     const llm = useLlmStore();
 

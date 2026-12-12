@@ -473,7 +473,7 @@ export interface paths {
         put?: never;
         /**
          * Chat Stream
-         * @description Stream a single-turn chat completion via the BYO endpoint.
+         * @description Stream a local BYOK reply with optional one-turn follow-up context.
          *
          *     Returns 503 when the BYO chat endpoint is not configured — which is
          *     exactly when the ``chatAssistant`` capability is disabled in ``/config``.
@@ -12114,12 +12114,15 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    continuation?: string;
+                    interactive?: boolean;
                     max_paragraphs?: number;
                     max_tokens?: number | null;
                     message: string;
                     metadata?: {
                         [key: string]: unknown;
                     } | null;
+                    project_id?: number;
                     verbose?: boolean;
                     workbench_view?: {
                         /** Dataset Id */

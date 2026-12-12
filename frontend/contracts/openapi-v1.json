@@ -19174,13 +19174,20 @@
     },
     "/api/v1/chat/stream": {
       "post": {
-        "description": "Stream a single-turn chat completion via the BYO endpoint.\n\nReturns 503 when the BYO chat endpoint is not configured — which is\nexactly when the ``chatAssistant`` capability is disabled in ``/config``.\nThe frontend checks the capability flag before showing the chat UI, so\nin practice this only fires on direct API calls when the endpoint is missing.",
+        "description": "Stream a local BYOK reply with optional one-turn follow-up context.\n\nReturns 503 when the BYO chat endpoint is not configured — which is\nexactly when the ``chatAssistant`` capability is disabled in ``/config``.\nThe frontend checks the capability flag before showing the chat UI, so\nin practice this only fires on direct API calls when the endpoint is missing.",
         "operationId": "chat_stream_api_v1_chat_stream_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "properties": {
+                  "continuation": {
+                    "maxLength": 32,
+                    "type": "string"
+                  },
+                  "interactive": {
+                    "type": "boolean"
+                  },
                   "max_paragraphs": {
                     "maximum": 6.0,
                     "minimum": 1.0,
@@ -19205,6 +19212,10 @@
                       "object",
                       "null"
                     ]
+                  },
+                  "project_id": {
+                    "minimum": 1.0,
+                    "type": "integer"
                   },
                   "verbose": {
                     "type": "boolean"
