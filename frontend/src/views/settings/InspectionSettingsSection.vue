@@ -19,7 +19,7 @@
           <template v-else>
             <p>Install the optional adapter into the Python environment that runs Spectra Sherpa, then restart Spectra Sherpa:</p>
             <pre data-snippet="install"><code>{{ installCommand }}</code></pre>
-            <button type="button" @click="copy(installCommand, 'Install command')">Copy install command</button>
+            <Button label="Copy install command" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(installCommand, 'Install command')" />
           </template>
         </li>
 
@@ -34,7 +34,7 @@
               </label>
               <p class="hint">Raw spectra and sample identities are never shared. Your privacy settings above still apply.</p>
             </fieldset>
-            <label>Connection name <input v-model="label" maxlength="80" required :disabled="busy" /></label>
+            <label>Connection name <InputText v-model="label" maxlength="80" required :disabled="busy" /></label>
             <label>Expires after
               <select v-model="ttl" :disabled="busy">
                 <option :value="3600">1 hour</option>
@@ -43,9 +43,7 @@
               </select>
             </label>
             <p class="consent">{{ client }} sends what it reads to {{ client === 'Claude' ? 'Anthropic' : 'OpenAI' }} to answer you.</p>
-            <button type="submit" :disabled="busy || !access || !label.trim()">
-              {{ directInstall ? 'Agree and install ChatGPT plugin for Project ' + project.currentProjectId : 'Agree and create connection' }}
-            </button>
+            <Button :label="directInstall ? 'Agree and install ChatGPT plugin for Project ' + project.currentProjectId : 'Agree and create connection'" icon="pi pi-link" type="submit" :disabled="busy || !access || !label.trim()" />
           </form>
         </li>
 
@@ -53,7 +51,7 @@
           <h4>Add the connection to {{ client }}</h4>
           <p v-if="!issued && client === 'Claude'">Create a connection above to generate your configuration.</p>
           <div v-if="issued && directInstall">
-            <button type="button" :disabled="busy" @click="retryInstall">Retry plugin installation for Project {{ project.currentProjectId }}</button>
+            <Button :label="`Retry plugin installation for Project ${project.currentProjectId}`" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="retryInstall" />
           </div>
           <div v-else-if="issued" class="credential" role="status">
             <dl>
@@ -74,33 +72,33 @@
               For an empty or new file, paste the full configuration below and save it with the .json extension.
             </p>
             <pre data-snippet="desktop"><code>{{ desktopConfig }}</code></pre>
-            <button type="button" @click="copy(desktopConfig, 'Claude Desktop configuration')">Copy Claude Desktop configuration</button>
+            <Button label="Copy Claude Desktop configuration" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(desktopConfig, 'Claude Desktop configuration')" />
             <details>
               <summary>Where to paste in an existing file</summary>
               <p>If your file has an <code>"mcpServers"</code> object, copy the Sherpa entry and paste it inside that object, alongside your other server. Separate entries with a comma. If this project already has an entry, replace just that entry.</p>
-              <button type="button" @click="copy(serverEntry, 'Sherpa entry')">Copy Sherpa entry only</button>
+              <Button label="Copy Sherpa entry only" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(serverEntry, 'Sherpa entry')" />
               <p>This example shows the placement. Keep your actual preferences and existing servers.</p>
               <pre data-snippet="merge"><code>{{ mergeExample }}</code></pre>
               <p>If your file has preferences but no <code>"mcpServers"</code>, add the block below inside the outer braces. Place a comma between it and the preceding setting.</p>
-              <button type="button" @click="copy(serversProperty, 'mcpServers property')">Copy mcpServers block</button>
+              <Button label="Copy mcpServers block" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(serversProperty, 'mcpServers property')" />
             </details>
             <details><summary>Claude Code</summary>
             <p>Run this once in a terminal. It contains the credential, so it is also kept in your shell history.</p>
             <pre data-snippet="code"><code>{{ claudeCodeCommand }}</code></pre>
-            <button type="button" @click="copy(claudeCodeCommand, 'Claude Code command')">Copy Claude Code command</button>
+            <Button label="Copy Claude Code command" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(claudeCodeCommand, 'Claude Code command')" />
             </details>
             </template>
             <template v-else>
               <p>Save this private configuration on this computer. Keep the file in place while the project plugin uses it.</p>
-              <button type="button" @click="downloadText(desktopConfig, serverName + '.json', 'application/json')">Save project configuration</button>
+              <Button label="Save project configuration" icon="pi pi-save" class="p-button-outlined" type="button" @click="downloadText(desktopConfig, serverName + '.json', 'application/json')" />
             </template>
-            <button type="button" class="done" @click="issued = null">Done, hide the credential</button>
+            <Button label="Done, hide the credential" icon="pi pi-check" class="done p-button-text" type="button" @click="issued = null" />
           </div>
           <template v-if="client === 'ChatGPT' && !directInstall">
             <h5>First-time plugin setup on Windows</h5>
             <p>If you already connected Claude, you can skip creating a credential and use its existing JSON file. Both apps will then use that connection's permissions, expiry and log label.</p>
             <p>Use the Windows Sherpa desktop installer, ChatGPT Desktop, Node.js and the Codex CLI with plugin commands. Copy the setup block into ordinary PowerShell. When prompted, enter the full path to your saved project configuration or Claude configuration. This installs a local plugin for this project.</p>
-            <button type="button" @click="copy(pluginSetup, 'Local plugin setup')">Copy Windows plugin setup</button>
+            <Button label="Copy Windows plugin setup" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(pluginSetup, 'Local plugin setup')" />
             <details><summary>View PowerShell setup</summary><pre data-snippet="plugin"><code>{{ pluginSetup }}</code></pre></details>
           </template>
         </li>
@@ -121,13 +119,13 @@
       <summary>Manage connections</summary>
       <p v-if="!project.currentProjectId">Select a project to manage its connections.</p>
       <template v-else>
-      <button type="button" :disabled="busy" @click="refresh">Refresh connections</button>
+      <Button label="Refresh connections" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="refresh" />
       <p v-if="!busy && !connections.length && !error">This project has no connections yet.</p>
       <ul aria-label="Inspection connections">
         <li v-for="connection in connections" :key="connection.client_id">
           {{ connection.client_label }} — {{ accessSummary(connection) }} —
           {{ connection.revoked_at ? 'Revoked' : `Expires ${new Date(connection.expires_at).toLocaleString()}` }}
-          <button v-if="!connection.revoked_at" type="button" :disabled="busy" @click="revoke(connection.client_id)">Revoke {{ connection.client_label }}</button>
+          <Button :label="`Revoke ${connection.client_label}`" icon="pi pi-ban" class="p-button-outlined p-button-danger p-button-sm" v-if="!connection.revoked_at" type="button" :disabled="busy" @click="revoke(connection.client_id)" />
         </li>
       </ul>
     </template>
@@ -137,7 +135,7 @@
       <p v-if="!project.currentProjectId">Select a project to view its requests.</p>
       <template v-else>
       <p>The latest 100 requests for this project show the time, connection, operation and outcome.</p>
-      <button type="button" :disabled="busy" @click="refresh">Refresh log</button>
+      <Button label="Refresh log" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="refresh" />
       <p v-if="!busy && !calls.length && !error">No requests recorded for this project yet.</p>
       <ul aria-label="Inspection call history">
         <li v-for="call in calls" :key="call.id">{{ new Date(call.created_at).toLocaleString() }} — {{ connections.find(c => c.client_id === call.client_id)?.client_label ?? call.client_id }} — {{ call.operation }}: {{ call.outcome }}</li>
@@ -152,6 +150,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import api from '@/api/client';
+import Button from 'primevue/button';
+import InputText from 'primevue/inputtext';
 import windowsPluginSetup from './installChatGptPlugin.ps1?raw';
 import { downloadText } from '@/utils/download';
 import { useProjectStore } from '@/stores/project';
