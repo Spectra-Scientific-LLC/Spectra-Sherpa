@@ -227,7 +227,7 @@ describe("IntegrationsTab", () => {
       await flushPromises();
       expect(mocks.apiPut).toHaveBeenCalledWith("/egress/defaults",
         expect.objectContaining({ allow_llm_chat: true, allow_llm_context: true, allow_external_mcp: false }), expect.anything());
-      expect(wrapper.findComponent({ name: "InspectionSettingsSection" }).exists()).toBe(false);
+      expect(wrapper.getComponent({ name: "InspectionSettingsSection" }).props('setupEnabled')).toBe(false);
       await switches()[0].setValue(false);
       await flushPromises();
       expect(wrapper.text()).not.toContain("Allow external MCP access");

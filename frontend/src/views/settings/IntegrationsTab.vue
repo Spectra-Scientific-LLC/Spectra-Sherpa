@@ -103,7 +103,10 @@
       </div>
     </div>
 
-    <InspectionSettingsSection v-if="localAI && !privacyLoading && !privacyLoadError && savedPrivacy.allow_llm_chat && savedPrivacy.allow_external_mcp" />
+    <InspectionSettingsSection
+      v-if="localAI && !privacyLoading && !privacyLoadError"
+      :setup-enabled="savedPrivacy.allow_llm_chat && savedPrivacy.allow_external_mcp"
+    />
     <CustomNodesSettingsSection v-if="appMode === 'local' && !appConfig?.desktop && !privacyOnly" />
   </div>
 </template>
