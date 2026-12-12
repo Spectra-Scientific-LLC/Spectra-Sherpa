@@ -175,6 +175,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libfuse2t64 libnss3 libatk-bridge2.0-0 libgbm1 libasound2t64 xvfb dbus-x11 gnome-keyring apparmor-utils
       - name: Build and qualify the AppImage
+        env:
+          BUILD_COMMIT: ${{ github.sha }}
         run: bash desktop/ubuntu/build.sh
       - name: Rehearse AppImage install, installed launch and uninstall
         run: |
