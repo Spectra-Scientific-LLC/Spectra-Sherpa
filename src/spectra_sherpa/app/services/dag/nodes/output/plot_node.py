@@ -158,8 +158,8 @@ def _canonical_plot_parameters(raw: dict[str, object]) -> dict[str, object]:
 
 
 def _managed_plot_parameters(parameters: dict[str, object]) -> dict[str, object]:
-    if parameters["plot_type"] not in {"spectra", "scores", "loadings", "explained_variance", "scatter"}:
-        raise ValueError("managed plots admit spectra, scores, loadings, explained variance, or scatter")
+    if parameters["plot_type"] not in {"spectra", "scores", "loadings", "explained_variance", "scatter", "dendrogram"}:
+        raise ValueError("managed plots admit spectra, scores, loadings, explained variance, scatter, or dendrogram")
     if parameters["plot_key"]:
         raise ValueError("managed plots do not admit arbitrary structured plot-key selection")
     return parameters

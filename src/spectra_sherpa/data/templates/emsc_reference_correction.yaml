@@ -38,7 +38,7 @@ template_data:
     node_type: preprocess.emsc
     label: Fit and Apply EMSC
     parameters:
-      reference_method: first
+      reference_method: mean
       poly_order: 2
     position_x: 400
     position_y: 400

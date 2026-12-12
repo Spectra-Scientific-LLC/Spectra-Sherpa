@@ -11,7 +11,7 @@
       <!-- Node header with close button -->
       <div class="inspector-header">
         <div class="node-info">
-          <span class="node-icon">{{ NODE_ICONS[selectedNodeType] || "📦" }}</span>
+          <span class="node-icon">{{ NODE_ICONS[selectedNodeType] || sharedNodeIcon(selectedNodeType) }}</span>
           <div class="node-details">
             <h3>
               {{
@@ -1552,6 +1552,7 @@
 </template>
 
 <script setup lang="ts">
+import { nodeIcon as sharedNodeIcon } from "@/utils/nodeIcons";
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
 import { createCategoryColorMap } from "@/utils/colors";
 import { modelSerializerDisclosure } from "@/utils/modelSerializerDisclosure";
@@ -3664,7 +3665,7 @@ const openToRunTrials = async () => {
     inputConnections: inputConnections.map((conn) => ({
       nodeId: conn.nodeId,
       nodeType: conn.nodeType,
-      icon: NODE_ICONS[conn.nodeType] || "📦",
+      icon: NODE_ICONS[conn.nodeType] || sharedNodeIcon(conn.nodeType),
       label: conn.nodeLabel,
       port: conn.port,
       toPort: conn.toPort,

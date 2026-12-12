@@ -1069,7 +1069,7 @@
               :plot-datasets="datasetProcessChoice === null ? plotDatasetSources : datasetProcessPlots"
               :plot-dataset-count="datasetProcessChoice === null ? plottedExperimentIds.length : datasetProcessPlots.length"
               :plot-file-count="datasetProcessChoice === null ? plottedFileCount : datasetProcessPlots.reduce((n,source)=>n+source.selectedFileCount,0)"
-              :plot-datasets-loading="datasetProcessChoice === null ? plotDatasetsLoading : datasetProcessPreview === null"
+              :plot-datasets-loading="datasetProcessChoice === null ? plotDatasetsLoading || dataStore.fileInfoLoading || dataStore.experimentFilesLoading : datasetProcessPreview === null"
               :plot-datasets-error="datasetProcessChoice === null ? plotDatasetsError : null"
               :active-experiment-id="dataStore.activeExperimentId"
               :active-file-name="
@@ -4682,6 +4682,12 @@ async function onImportSelectedDatasets(): Promise<boolean> {
         // Session storage is an enhancement; the dataset remains durable.
       }
     }
+    // The references are in My Dataset now; untick them before anything else
+    // can interrupt, so a reload never offers to add them again.
+    const unchanged = sources.length === selectedRefDatasets.size && sources.every(key => selectedRefDatasets.has(key));
+    for (const key of sources) selectedRefDatasets.delete(key);
+    if (unchanged) importDatasetName.value = "";
+    persistDataDraftNow();
     await dataStore.selectExperiment(admittedExperimentId);
     if (!request.isCurrent()) return false;
     toast.add({
@@ -4692,10 +4698,6 @@ async function onImportSelectedDatasets(): Promise<boolean> {
         : `Imported ${result.imported} file(s) into "${name}"`,
       life: 3000,
     });
-    if (sources.length === selectedRefDatasets.size && sources.every(key => selectedRefDatasets.has(key))) {
-      selectedRefDatasets.clear();
-      importDatasetName.value = "";
-    }
     await refreshProjectContext();
     if (!request.isCurrent()) return false;
     activeTab.value = TAB_MY_DATASET;
