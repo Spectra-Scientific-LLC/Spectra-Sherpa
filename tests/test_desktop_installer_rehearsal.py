@@ -60,9 +60,9 @@ def test_rehearsal_cannot_sign_attest_or_publish():
 
 def test_rehearsal_covers_apple_silicon_ubuntu_and_supported_pythons():
     jobs = _workflow()["jobs"]
-    assert jobs["macos-installer"]["runs-on"] == "macos-14"
+    assert jobs["macos-installer"]["runs-on"] == "macos-26"
     assert jobs["linux-installer"]["runs-on"] == "ubuntu-24.04"
-    assert jobs["macos-wheel-profiles"]["runs-on"] == "macos-14"
+    assert jobs["macos-wheel-profiles"]["runs-on"] == "macos-26"
     constraint = tomllib.loads((PACKAGE / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["poetry"][
         "dependencies"
     ]["python"]

@@ -13,8 +13,8 @@ it automatically.
 
 | Job | Runner | What passes |
 | :--- | :--- | :--- |
-| `macos-wheel-profiles` | `macos-14` (Apple Silicon), Python 3.11 and 3.12 | The same wheel, built once on Ubuntu, installs into eight fresh virtual environments: `default`, `mcp`, `scp`, `hitran`, `nist`, `postgres`, `hitran,nist`, `scp,hitran,nist`. Each one proves Workbench/SDK imports, the managed runtime attestation, optional-distribution boundaries and the CLI. |
-| `macos-installer` | `macos-14` (Apple Silicon) | Frozen backend, packaged and fused Electron app, then `desktop/installer_rehearsal.py macos`. The script builds an unsigned drag-install DMG, installs it into `~/Applications`, checks the bundle identifier, version and arm64 slice, and runs the hardened crash/recovery/close smoke on the installed copy. It then removes the app. |
+| `macos-wheel-profiles` | `macos-26` (Apple Silicon), Python 3.11 and 3.12 | The same wheel, built once on Ubuntu, installs into eight fresh virtual environments: `default`, `mcp`, `scp`, `hitran`, `nist`, `postgres`, `hitran,nist`, `scp,hitran,nist`. Each one proves Workbench/SDK imports, the managed runtime attestation, optional-distribution boundaries and the CLI. |
+| `macos-installer` | `macos-26` (Apple Silicon) | Frozen backend, packaged and fused Electron app, then `desktop/installer_rehearsal.py macos`. The script builds an unsigned drag-install DMG, installs it into `~/Applications`, checks the bundle identifier, version and arm64 slice, and runs the hardened crash/recovery/close smoke on the installed copy. It then removes the app. |
 | `linux-installer` | `ubuntu-24.04` (x86_64) | `desktop/ubuntu/build.sh` (the release lane's AppImage build and qualification), then `desktop/installer_rehearsal.py linux`. The script installs into `~/Applications` with a `~/.local/share/applications/spectrasherpa.desktop` entry. It installs the AppImage's own `--print-sandbox-policy` AppArmor grant and runs the hardened smoke on the installed copy. It then removes the image, entry and policy. |
 
 Ubuntu wheel profiles are not repeated here. `oss-publish.yml` already gates
