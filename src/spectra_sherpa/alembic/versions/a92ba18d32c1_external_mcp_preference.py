@@ -10,9 +10,10 @@ depends_on = None
 
 
 def upgrade():
-    if "allow_external_mcp" not in {
-        col["name"] for col in sa.inspect(op.get_bind()).get_columns("user_egress_defaults")
-    }:
+    inspector = sa.inspect(op.get_bind())
+    if not inspector.has_table("user_egress_defaults"):
+        return
+    if "allow_external_mcp" not in {col["name"] for col in inspector.get_columns("user_egress_defaults")}:
         op.add_column(
             "user_egress_defaults",
             sa.Column("allow_external_mcp", sa.Boolean(), nullable=False, server_default=sa.true()),
@@ -20,4 +21,8 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_column("user_egress_defaults", "allow_external_mcp")
+    inspector = sa.inspect(op.get_bind())
+    if inspector.has_table("user_egress_defaults") and "allow_external_mcp" in {
+        col["name"] for col in inspector.get_columns("user_egress_defaults")
+    }:
+        op.drop_column("user_egress_defaults", "allow_external_mcp")

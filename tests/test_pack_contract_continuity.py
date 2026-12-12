@@ -71,7 +71,7 @@ CHANGED = {
     "output.export": "451603cec4b2eb60ec7a2bf7b2a4b2b1a2899e33516c00fc924f671e683d8fae",
     # Retained Training-set CV tables and plots change output presentation only.
     "output.data_table": "44353fadf9a41eb8dbc37da56e606812f3eb15ffe2accffa845cd41e3cdfae6e",
-    "output.plot": "361b5d166c2c54212d2388520167451f7a42114cd56d439370b0bfd37c5971f0",
+    "output.plot": "11fba9cd99089286b3afdc50ceeb9480631c1a14c02c7c7af26e446e5e5100a7",
     "preprocess.clip_floor": "0923a1774db6f5854c54841742684f3f69cb346c6ca30f8eebbdfc143453417d",
     "preprocess.clip_range": "07f9b5b8ee9a0b3992138e6dc86986cfbb7a6b91ed0f8653b5f174f563e8bd38",
     "preprocess.cosmic_ray": "0d06637cca6092a38af01ae56247cd210312d5419aecf18856a24082cd6010a9",

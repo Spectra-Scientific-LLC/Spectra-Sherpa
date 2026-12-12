@@ -34,7 +34,11 @@ def test_preview_and_starter_use_execution_rule(target_type, group):
     if expected:
         with pytest.raises(HTTPException) as refused:
             _require_independent_classification_group(dataset, binding, {"identity_fields": []})
-        assert refused.value.detail == expected[0].message
+        if expected[0].code in {"groups_required", "row_selecting_method"}:
+            assert "8 measurements but only 4 distinct specimen_id values" in refused.value.detail
+            assert refused.value.detail.endswith(expected[0].message)
+        else:
+            assert refused.value.detail == expected[0].message
     else:
         _require_independent_classification_group(dataset, binding, {"identity_fields": []})
 
