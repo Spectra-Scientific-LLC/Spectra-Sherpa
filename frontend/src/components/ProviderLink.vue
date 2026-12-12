@@ -1,13 +1,13 @@
 <template>
   <label v-if="desktop && url" class="provider-address">
     <span>{{ label }}</span>
-    <input :value="url" :aria-label="`${label} address`" readonly @focus="selectAddress" />
+    <input :value="url" :aria-label="`${accessibleLabel ?? label} address`" readonly @focus="selectAddress" />
   </label>
-  <a v-else-if="url" :href="url" target="_blank" rel="noopener noreferrer">{{ label }}</a>
+  <a v-else-if="url" :href="url" :aria-label="accessibleLabel ? `${accessibleLabel} (opens in a new tab)` : undefined" target="_blank" rel="noopener noreferrer">{{ label }}</a>
 </template>
 
 <script setup lang="ts">
-withDefaults(defineProps<{ url?: string | null; label?: string }>(), { label: "Provider page" });
+withDefaults(defineProps<{ url?: string | null; label?: string; accessibleLabel?: string }>(), { label: "Provider page" });
 const desktop = Boolean(window.spectraDesktop);
 function selectAddress(event: FocusEvent) {
   (event.target as HTMLInputElement).select();

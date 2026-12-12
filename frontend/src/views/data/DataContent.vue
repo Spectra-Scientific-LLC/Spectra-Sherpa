@@ -351,7 +351,7 @@
                     </div>
                   </div>
                   <div class="registered-reference-card__actions">
-                    <ProviderLink :url="ds.provider_page" />
+                    <ProviderLink :url="ds.provider_page" :accessible-label="`${ds.label}: provider page`" />
                     <ProviderLink v-if="ds.accept === '.rod'" :url="ds.download_url" label="Download original file" />
                     <Button
                       label="Import downloaded file"
@@ -391,7 +391,7 @@
                     </div>
                   </div>
                   <div class="registered-reference-card__actions">
-                    <ProviderLink :url="ds.provider_page" />
+                    <ProviderLink :url="ds.provider_page" :accessible-label="`${ds.label}: provider page`" />
                     <ProviderLink v-if="ds.download_url" :url="ds.download_url" label="Download original file" />
                     <ProviderLink v-else-if="ds.download_page" :url="ds.download_page" label="Source file list" />
                     <ProviderLink :url="ds.paper_url" :label="`Paper · ${ds.paper_status}`" />

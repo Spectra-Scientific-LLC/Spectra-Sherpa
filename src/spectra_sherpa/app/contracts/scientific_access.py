@@ -177,7 +177,6 @@ QUALIFIED_SCIENTIFIC_TEMPLATES = frozenset(
         "raman_processing",
         "representative_calibration",
         "simca_classification",
-        "synthetic_ftir_benchmark",
         "variable_selection_comparison",
         "variable_selection_pls",
         "vip_assisted_pls",
