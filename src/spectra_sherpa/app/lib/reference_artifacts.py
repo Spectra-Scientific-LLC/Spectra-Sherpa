@@ -482,6 +482,36 @@ def builtin_dataset_catalog(path: Path = BUILTIN_DATASET_PROFILES_PATH) -> list[
     return result
 
 
+def prepared_dataset_profiles() -> list[dict[str, Any]]:
+    """Project the currently installed example pack into New Analysis."""
+    from spectra_sherpa.app.lib.local_example_pack import prepared_examples
+
+    prepared = []
+    for example in prepared_examples():
+        card = example.catalog_card()
+        profile = normalize_analysis_profile(
+            {
+                "primary_role": "X_spectra",
+                "modality": "spectra",
+                "technique": example.technique,
+                "target_type": example.target_type,
+                "target_fields": example.target_fields,
+                "identity_fields": [],
+                "group_fields": [],
+                "ordered_samples": False,
+            }
+        )
+        prepared.append(
+            {
+                **card,
+                "dataset_id": f"builtin:{example.id}",
+                "availability": "distributed_reference",
+                "analysis_profile": profile,
+            }
+        )
+    return prepared
+
+
 def model_neutral_dataset_catalog(*, site_profile: str | None = None) -> list[dict[str, Any]]:
     """Return all governed dataset profiles without coupling any one to a model."""
 

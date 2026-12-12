@@ -198,7 +198,7 @@
               <dl>
                 <div>
                   <dt>Name</dt>
-                  <dd>{{ matrix.target.target_name || "Label" }}</dd>
+                  <dd>{{ portfolioFieldLabel(matrix.target.target_name) || "Label" }}</dd>
                 </div>
                 <div>
                   <dt>Type</dt>
@@ -376,6 +376,7 @@
 </template>
 
 <script setup lang="ts">
+import { portfolioFieldLabel } from "@/utils/dataPortfolio";
 import { useScopedRequest } from "@/composables/useScopedRequest";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";

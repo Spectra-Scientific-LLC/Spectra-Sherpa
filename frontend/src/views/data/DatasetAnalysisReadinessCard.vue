@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { portfolioFieldLabel } from "@/utils/dataPortfolio";
 import { computed, ref } from "vue";
 import Button from "primevue/button";
 import Dropdown from "primevue/dropdown";
@@ -105,7 +106,7 @@ const targetValue = computed(() => {
   const profile = props.readiness.profile;
   if (!profile) return "Needs metadata review";
   if (!profile.target_type) return "None";
-  return `${profile.target_type} · ${profile.target_fields.join(", ")}`;
+  return `${profile.target_type} · ${profile.target_fields.map(portfolioFieldLabel).join(", ")}`;
 });
 
 const groupValue = computed(() => props.readiness.profile?.group_fields.join(", ") || "None");

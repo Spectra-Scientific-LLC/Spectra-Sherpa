@@ -112,3 +112,24 @@ async def test_staging_import_requests_one_exact_grant_per_view(auth_client, sta
     finally:
         set_trial_reference_grant_provider(None)
         set_demo_policy_provider(lambda: DemoPolicy())
+
+
+@pytest.mark.anyio
+async def test_reference_target_is_retained_with_its_own_experiment(auth_client):
+    project = (await auth_client.post("/api/v1/projects", json={"name": "Target persistence"})).json()
+    saved = []
+    for name, target in [
+        ("prepared-sugar-mixtures-low-snr", "Nominal glucose"),
+        ("prepared-dryad-walnut-moisture-nir-manual", "Moisture"),
+    ]:
+        created = await auth_client.post("/api/v1/experiments", json={"name": name, "project_id": project["id"]})
+        url = f"/api/v1/experiments/{created.json()['id']}"
+        imported = await auth_client.post(
+            url + "/import-reference", json={"datasets": [{"source": "builtin", "name": name}]}
+        )
+        assert imported.status_code == 201, imported.text
+        saved.append((url, target))
+    for url, target in saved:
+        response = await auth_client.get(url)
+        selection = response.json()["metadata"]["analysis_selection"]
+        assert (selection["selected_target"], selection["target_type"]) == (target, "continuous")

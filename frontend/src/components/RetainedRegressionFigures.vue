@@ -6,6 +6,10 @@
       <div><dt>Test RMSE ÷ RMSECV</dt><dd>{{ target.heldOutReference.ratio.toFixed(2) }}×</dd></div>
       <div><dt>Outside ±2 × RMSECV</dt><dd>{{ target.heldOutReference.outside }} / {{ target.rows.length }}</dd></div>
     </dl>
+    <p v-if="target.meanBaseline" class="held-out-baseline">
+      Held-out mean-reference baseline RMSE: {{ target.meanBaseline.rmse.toPrecision(4) }} {{ target.unit }}.
+      <strong v-if="target.meanBaseline.atOrBelowBaseline">The model did not improve on the constant held-out mean.</strong>
+    </p>
     <div class="figure-grid">
       <figure aria-label="Predicted versus reference">
         <figcaption>Predicted versus reference</figcaption>
@@ -74,8 +78,14 @@ const targets = computed(() => {
       && (props.role === "cross_validation" || (unit ?? null) === response.unit))
       ?.rows.find(row => row.components === curve.selectedComponents)?.rmsecv;
     const band = typeof rmsecv === "number" && rmsecv > 0 && Number.isFinite(2 * rmsecv) ? 2 * rmsecv : null;
+    // The retained ledger may be a preview. Only compare the complete evaluation population.
+    const mean = rows.reduce((sum, row) => sum + row.reference / rows.length, 0);
+    const baseline = Math.sqrt(rows.reduce((sum, row) => sum + (row.reference - mean) ** 2 / rows.length, 0));
+    const meanBaseline = props.role === "held_out_test" && statistics?.n === rows.length &&
+      rows.length > 1 && statistics.rmse != null && Number.isFinite(baseline)
+      ? { rmse: baseline, atOrBelowBaseline: statistics.rmse >= baseline } : null;
     return {
-      name, rows, plot,
+      name, rows, plot, meanBaseline, unit,
       curvePlot: props.curvePlots?.find(item => item.target === name)?.plot,
       heldOutReference: props.role === "held_out_test" && band != null && statistics?.rmse != null
         ? { ratio: statistics.rmse / (band / 2), outside: rows.filter(row => Math.abs(row.residual) > band).length }

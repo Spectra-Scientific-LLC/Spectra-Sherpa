@@ -201,6 +201,11 @@ vi.mock("@/stores/experiment", () => ({
   }),
 }));
 
+const refreshAfterRun = vi.hoisted(() => vi.fn());
+vi.mock("@/stores/projectProvenance", () => ({
+  useProjectProvenanceStore: () => ({ refreshAfterRun }),
+}));
+
 vi.mock("@/stores/project", () => ({
   useProjectStore: () => projectStore,
 }));
@@ -364,6 +369,17 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     } finally {
       removeContextualActions("test-refusal");
     }
+  });
+
+  it("refreshes project availability when a run returns", async () => {
+    workbookStore.activeIndex = 0;
+    const wrapper = await mountBuilder();
+    await flushPromises();
+    workflowStore.executeWorkflow.mockResolvedValueOnce({ status: "completed" });
+    await wrapper.findAll("button").find(button => button.text() === "Run")!.trigger("click");
+    await flushPromises();
+    expect(refreshAfterRun).toHaveBeenCalledWith(projectStore.currentProjectId);
+    wrapper.unmount();
   });
 
   it("notifies a preflight refusal once, without a second Execution Failed toast", async () => {

@@ -14,8 +14,8 @@ from spectra_sherpa.app.lib.dataset_compatibility import (
     build_compatibility_matrix,
     build_dataset_analysis_readiness,
     evaluate_template_compatibility,
-    is_publication_template,
     normalize_analysis_profile,
+    requires_study_source,
 )
 from spectra_sherpa.app.lib.reference_artifacts import (
     builtin_dataset_catalog,
@@ -150,7 +150,8 @@ def test_runtime_readiness_names_every_available_analysis_and_splits_missing_inp
 
     assert readiness["scope"] == "structural"
     # Publication starters run only on their own bundled data and are never suggested.
-    expected_count = len([t for t in TemplateLoader().load_all() if not is_publication_template(t)])
+    expected_count = len([t for t in TemplateLoader().load_all() if not requires_study_source(t)])
+    assert "b7_b10_ward_partial_replication" not in {item["template_slug"] for item in readiness["decisions"]}
     assert not any(item["template_slug"].startswith("pub-") for item in readiness["decisions"])
     assert readiness["template_count"] == expected_count
     assert sum(readiness["counts"].values()) == expected_count
@@ -208,7 +209,7 @@ def test_one_malformed_template_is_isolated_from_other_readiness_decisions() -> 
     assert readiness["status"] == "partial"
     assert readiness["counts"]["unavailable"] == 1
     assert readiness["diagnostics"][0]["code"] == "template_contract_invalid"
-    assert len(readiness["decisions"]) == len([t for t in rest if not is_publication_template(t)])
+    assert len(readiness["decisions"]) == len([t for t in rest if not requires_study_source(t)])
 
 
 def test_same_generic_categorical_profile_enables_classification_and_pca() -> None:
@@ -324,7 +325,7 @@ def test_efa_execution_refuses_arbitrary_sample_order_before_loading_optional_ru
 
 def test_registered_projection_template_matrix_is_total() -> None:
     # Publication starters run only on their own bundled study dataset and are not matrix choices.
-    templates = [item for item in TemplateLoader().load_all() if not item["template_data"].get("publication")]
+    templates = [item for item in TemplateLoader().load_all() if not requires_study_source(item)]
     datasets = [
         {
             "dataset_id": f"{item['source']}:{item['name']}",
@@ -363,7 +364,7 @@ def test_registered_projection_template_matrix_is_total() -> None:
         "registered:public-nir-shootout-validation1-assay-v1",
         "registered:public-nir-shootout-validation2-assay-v1",
     ]
-    assert len(templates) == 35
+    assert len(templates) == 34  # The nine-lot Ward replay requires its study input.
     registered_ids = {
         f"registered:{projection.projection_id}" for projection in load_reference_artifact_registry().projections
     }
@@ -375,9 +376,9 @@ def test_registered_projection_template_matrix_is_total() -> None:
     assert len(matrix) == len(expected_pairs)
     legacy_cells = [item for item in matrix if item["dataset_id"] in legacy_dataset_ids]
     assert Counter(item["status"] for item in legacy_cells) == {
-        "compatible": 346,
+        "compatible": 327,
         "needs_input": 254,
-        "incompatible": 206,
+        "incompatible": 199,
         "pending": 104,
     }
     assert not any(item["template_slug"] == "oland-grassland-pca" for item in matrix)

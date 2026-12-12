@@ -39,6 +39,13 @@
       <div v-if="detail.prediction_context" role="note" aria-label="Prediction scope">
         <p v-for="line in predictionScopeLines(detail.prediction_context)" :key="line">{{ line }}</p>
       </div>
+      <table v-if="publisherFoldResults.length" aria-label="Publisher-fold replay results">
+        <caption>Pooled out-of-fold R²</caption>
+        <thead><tr><th>Target</th><th>Published</th><th>Sherpa</th></tr></thead>
+        <tbody><tr v-for="row in publisherFoldResults" :key="row.target">
+          <th scope="row">{{ row.target }}</th><td>{{ row.published }}</td><td>{{ row.sherpa.toFixed(4) }}</td>
+        </tr></tbody>
+      </table>
       <ModelSummaryCard
 :summary="modelSummary" compact display="context" :titled="!actionsInMenu"
         :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
@@ -122,12 +129,12 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
             <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(view)" />
             <div class="application-trust__scroll">
               <table>
-                <thead><tr><th>Applied dataset position</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th>Evidence note</th><th>Advisor</th></tr></thead>
+                <thead><tr><th>Applied dataset position</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th v-if="viewsWithRowNotes.has(view.artifactUid)">Evidence note</th><th>Advisor</th></tr></thead>
                 <tbody>
                   <tr v-for="row in view.rows.slice(0, 200)" :key="row.sampleIndex">
                     <td>{{ row.sampleIndex + 1 }}</td><td>{{ formatPrediction(row.prediction) }}</td>
                     <td>{{ trustLabel(row.status) }}</td><td>{{ row.t2 ?? '—' }}</td><td>{{ row.q ?? '—' }}</td>
-                    <td>{{ row.reason || 'Global screening is not proof of prediction correctness.' }}</td>
+                    <td v-if="viewsWithRowNotes.has(view.artifactUid)">{{ row.reason || '—' }}</td>
                     <td><Button label="Ask Sherpa" class="p-button-text p-button-sm" :disabled="!applicationAdvisorAvailable" @click="askApplicationAdvisor(view, row.sampleIndex)" /></td>
                   </tr>
                 </tbody>
@@ -583,6 +590,9 @@ function downloadSamplePredictions() {
     `${detail.value?.run.name || 'run'}-${table.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`);
 }
 const applicationTrust = computed(() => applicationOutputs.value.map(applicationTrustView).filter((value): value is ApplicationTrustView => value !== null));
+const viewsWithRowNotes = computed(() => new Set(applicationTrust.value
+  .filter(view => view.rows.slice(0, 200).some(row => row.reason))
+  .map(view => view.artifactUid)));
 function applicationMetadata(artifactUid: string): Record<string, unknown> | null {
   const output = applicationOutputs.value.find(item =>
     item && typeof item === 'object' && !Array.isArray(item)
@@ -622,6 +632,13 @@ const rawOpen = ref<Record<string, boolean>>({});
 const outputMessages = ref<string[]>([]);
 const modelSummary = shallowRef<ModelSummary | null>(null);
 const retainedSummaryRecords = shallowRef<Array<{ source: SummarySource; value: unknown }>>([]);
+const publisherFoldResults = computed(() => {
+  const replay = retainedSummaryRecords.value.find(record => record.source.kind === 'publisher_fold_replay')?.value;
+  if (!replay || typeof replay !== 'object' || !('metrics' in replay) || !Array.isArray(replay.metrics)) return [];
+  return replay.metrics.flatMap(row => typeof row?.target === 'string' && Number.isFinite(row.sherpa_r2)
+    && (typeof row.published_r2 === 'number' || typeof row.published_r2 === 'string')
+    ? [{ target: row.target as string, published: String(row.published_r2), sherpa: row.sherpa_r2 as number }] : []);
+});
 const summaryError = ref('');
 const populationDownloadError = ref('');
 const populationInspection = ref<{ nodeId: string; loading: boolean; value?: unknown; error?: string } | null>(null);
@@ -1205,7 +1222,7 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       if (!request.isCurrent()) return;
     }
     modelSummary.value = summary;
-    retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection"].includes(record.source.kind));
+    retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection", "publisher_fold_replay"].includes(record.source.kind));
     // The model record restores only the count; the curve's RMSEC/RMSECV, Q², CV design and
     // selection rule are still missing, so the limitation stays, stated precisely.
     if (curveMissing) {

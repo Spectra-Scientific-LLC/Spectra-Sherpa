@@ -74,7 +74,7 @@ def _headline(value, field):
 
 def test_publication_templates_cover_both_outcomes():
     statuses = {item["template_data"]["publication"]["status"] for item in PUBLICATION_TEMPLATES}
-    assert statuses == {"reproduced", "not_reproduced"}
+    assert statuses == {"reproduced", "partly_reproduced", "not_reproduced"}
     for item in PUBLICATION_TEMPLATES:
         assert item["template_data"]["status"] == "ready", item["slug"]
 
@@ -99,7 +99,7 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
 
     templates = (await request("GET", "workflow-templates", params={"limit": 200}))["templates"]
     (template,) = [item for item in templates if item["slug"] == template_data["slug"]]
-    assert template["template_data"]["publication"]["status"] in {"reproduced", "not_reproduced"}
+    assert template["template_data"]["publication"]["status"] in {"reproduced", "partly_reproduced", "not_reproduced"}
     project = await request("POST", "projects", json={"name": template_data["name"]})
     workflow = await request(
         "POST",

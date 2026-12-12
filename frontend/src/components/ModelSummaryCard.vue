@@ -25,12 +25,15 @@ v-for="line in (display === 'context' ? headline : [])" :key="line.target" class
             <strong>{{ item.r2 }}</strong>
           </span>
           <span v-if="item.bias != null" class="model-summary__tile">
-            <span class="model-summary__name">{{ item.role === 'cross_validation' ? 'Bias (CV)' : 'Bias (test)' }}</span>
+            <span class="model-summary__name">{{ item.role === 'cross_validation' ? 'Bias (CV, predicted − reference)' : 'Bias (test, predicted − reference)' }}</span>
             <strong>{{ item.bias }} <small v-if="line.unit">{{ line.unit }}</small></strong>
           </span>
         </template>
       </p>
     </header>
+    <p v-for="row in belowBaseline" :key="row.target" class="model-summary__baseline">
+      {{ row.target }} · The model did not improve on predicting the held-out mean (test R² {{ formatScientificMetric('r2', row.r2) }}).
+    </p>
     <p v-if="showMethod && summary.preprocessing.length" class="model-summary__pretreatment">
       <span class="model-summary__label">Method</span>
       {{ summary.preprocessing.join(" → ") }}
@@ -73,6 +76,11 @@ v-for="line in (display === 'context' ? headline : [])" :key="line.target" class
 
       </p>
       <p v-else class="model-summary__caution" role="note">Cross-validation unavailable: {{ summary.componentSelection.cvReason }}</p>
+      <details v-if="summary.componentSelection.foldAssignments?.length">
+        <summary>Retained fold assignments</summary>
+        <p>Fold number for each calibration row, in fit order</p>
+        <p>{{ summary.componentSelection.foldAssignments.join(", ") }}</p>
+      </details>
       <p v-if="!summary.componentSelection.selectedInCurve" class="model-summary__caution" role="note">The effective LV is not plotted in this bounded curve.</p>
       <div v-for="{ response, plot, rmsecDecimals, rmsecvDecimals } in componentResponses" :key="response.name" class="model-summary__component-response">
         <h5>{{ response.name }}<template v-if="response.unit"> ({{ response.unit }})</template></h5>
@@ -256,6 +264,9 @@ const byRole = <T extends { role: SummaryRole }>(items: T[]): T[] =>
   SUMMARY_ROLES.flatMap((role) => items.filter((item) => item.role === role).slice(0, 1));
 
 const GENERIC_RESPONSE = /^(Target \d+|Response( \d+)?|y)$/i;
+const belowBaseline = computed(() => (props.summary?.regression ?? []).filter(
+  row => row.role === "held_out_test" && (row.n ?? 0) > 1 && row.r2 != null && Number.isFinite(row.r2) && row.r2 <= 0,
+));
 const regressionTables = computed(() => {
   const rows = props.summary?.regression ?? [];
   const targets = [...new Set(rows.map((row) => row.target))];

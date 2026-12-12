@@ -346,6 +346,21 @@ describe("SimplifiedDashboard publication starters", () => {
     );
   });
 
+  it.each([
+    ["  Öland field study  ", "Öland field study"],
+    ["  ", "Klaverdijk 2025 Yeast"],
+  ])("uses the entered project name or falls back to the publication starter name", async (input, expected) => {
+    const { wrapper, projectStore } = await mountDashboard();
+    const { useWorkbookStore } = await import("@/stores/workbook");
+    const workbook = useWorkbookStore();
+    vi.spyOn(workbook, "loadSheets").mockResolvedValue(undefined as never);
+    vi.spyOn(workbook, "openTemplateAsSheet").mockResolvedValue(undefined as never);
+    wrapper.findComponent("#new-analysis-project-name").vm.$emit("update:modelValue", input);
+    wrapper.findComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
+    await flushPromises();
+    expect(projectStore.createProject).toHaveBeenCalledWith(expect.objectContaining({ name: expected }));
+  });
+
   it("archives the new project when the publication starter cannot be opened", async () => {
     const { useWorkbookStore } = await import("@/stores/workbook");
     const { wrapper, projectStore } = await mountDashboard();
