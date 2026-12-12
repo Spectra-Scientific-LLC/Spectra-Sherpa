@@ -33,10 +33,10 @@ acceptance gates are defined in the
 
 Build documentation after the frontend and before freezing the backend. The
 frontend build clears its output directory. `build_documentation.py` packages
-the existing guide, local assets and offline search into a downloadable ZIP,
+the existing guide, local assets and search into the installed application,
 and verifies canonical method and node help anchors in the actual HTML.
 Desktop provider links show selectable addresses; browser use retains ordinary
-links. Documentation downloads work through the protected local session.
+links. Topic cards and contextual help open the installed articles inside Sherpa.
 
 The frozen backend retains distribution metadata from the canonical scientific
 runtime requirements. The release lane invokes `--verify-runtime-attestation`

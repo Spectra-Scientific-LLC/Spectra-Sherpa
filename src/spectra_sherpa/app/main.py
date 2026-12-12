@@ -441,6 +441,10 @@ def _mount_frontend(app: FastAPI) -> None:
         logger.debug("No static/index.html found — frontend not mounted (Docker/cloud mode)")
         return
 
+    help_dir = static_dir / "desktop-help"
+    if help_dir.is_dir():
+        app.mount("/desktop-help", StaticFiles(directory=str(help_dir), html=True), name="desktop-help")
+
     assets_dir = static_dir / "assets"
     if assets_dir.is_dir():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")

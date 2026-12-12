@@ -51,30 +51,19 @@ async function smoke() {
       ws.onerror = () => { clearTimeout(timer); reject(new Error('Desktop WebSocket refused')); };
     }));
     assert.equal(wsResult, true);
-    // Exercise the real protected session: documentation must download without
-    // external navigation or leaking the local transport credential.
-    const docsPath = path.join(profile, 'documentation.zip');
-    const expectDocumentation = async () => {
-      await application.evaluate(({ BrowserWindow }, destination) => {
-        const session = BrowserWindow.getAllWindows()[0].webContents.session;
-        globalThis.smokeDownload = new Promise(resolve => {
-          const timer = setTimeout(() => resolve('timeout'), 30000);
-          session.once('will-download', (_event, item) => {
-            item.setSavePath(destination);
-            item.once('done', (_event, state) => { clearTimeout(timer); resolve(state); });
-          });
-        });
-      }, docsPath);
-    };
     await page.getByRole('link', { name: 'Documentation', exact: true }).click();
-    await expectDocumentation();
-    await page.getByRole('link', { name: /Download documentation/ }).click({ timeout: 10000 });
-    assert.equal(await application.evaluate(() => globalThis.smokeDownload), 'completed');
-    assert.equal(fs.readFileSync(docsPath).subarray(0, 4).toString('hex'), '504b0304');
-    await expectDocumentation();
+    await page.locator('a[href="/desktop-help/chemometrics/pls/"]').click();
+    const guide = page.frameLocator('iframe[data-sherpa-documentation]');
+    await guide.getByRole('heading', { name: 'PLS Calibration', exact: true }).first().waitFor();
+    const figure = guide.getByAltText('Predicted versus measured values');
+    await figure.scrollIntoViewIfNeeded();
+    await figure.evaluate(image => image.decode());
+    assert(await figure.evaluate(image => image.naturalWidth > 0));
+    await page.getByRole('button', { name: 'All documentation topics' }).click();
     const policy = require('./assets/documentation.json');
-    await page.evaluate(url => window.open(url, '_blank'), policy.origin + '/');
-    assert.equal(await application.evaluate(() => globalThis.smokeDownload), 'completed');
+    await page.evaluate(url => window.open(url, '_blank'), policy.origin + '/chemometrics/pca/');
+    await guide.locator('article h1').waitFor();
+    assert.match(await guide.locator('article h1').innerText(), /PCA/);
     assert.equal(new URL(page.url()).origin, endpoint);
     assert.deepEqual(errors, []);
     if (process.env.SPECTRA_DESKTOP_SMOKE_SCREENSHOT) {
@@ -82,7 +71,7 @@ async function smoke() {
     }
     console.log(JSON.stringify({ status: 'passed', runtime: process.platform + '-' + process.arch,
       electron: require('./package.json').devDependencies.electron, title: await page.title(),
-      checks: ['real-frontend', 'sandbox', 'authorized-http', 'unauthorized-http', 'authorized-websocket', 'offline-documentation-download', 'help-link-download'] }));
+      checks: ['real-frontend', 'sandbox', 'authorized-http', 'unauthorized-http', 'authorized-websocket', 'offline-documentation-article', 'contextual-help-article'] }));
   } catch (error) {
     // A native startup refusal is displayed in the window; retain its bounded,
     // protocol-redacted explanation rather than reporting only a URL timeout.

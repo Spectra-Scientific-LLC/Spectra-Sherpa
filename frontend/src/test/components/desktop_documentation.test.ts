@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import DocumentationView from "@/views/DocumentationView.vue";
 import ProviderLink from "@/components/ProviderLink.vue";
-import { DESKTOP_DOCUMENTATION_DOWNLOAD } from "@/utils/documentation";
+import { DESKTOP_DOCUMENTATION_BASE } from "@/utils/documentation";
 
 afterEach(() => { delete window.spectraDesktop; });
 describe("desktop reference access", () => {
@@ -22,12 +22,14 @@ describe("desktop reference access", () => {
     expect(page.get("a").attributes("href")).toBe("https://provider.example/corn");
     expect(page.get("a").attributes("rel")).toContain("noopener");
   });
-  it("downloads bundled documentation in the desktop and preserves web topic cards", () => {
+  it("reads installed topics inside Sherpa and preserves web topic cards", async () => {
     window.spectraDesktop = { chooseWatchFolder: vi.fn() };
-    const desktop = mount(DocumentationView);
-    expect(desktop.get("a[download]").attributes("href")).toBe(DESKTOP_DOCUMENTATION_DOWNLOAD);
-    expect(desktop.text()).toContain("index.html");
-    expect(desktop.find("a[target='_blank']").exists()).toBe(false);
+    const desktop = mount(DocumentationView, { global: { stubs: { Button: true } } });
+    const href = DESKTOP_DOCUMENTATION_BASE + "/chemometrics/pls/";
+    await desktop.get(`a[href="${href}"]`).trigger("click");
+    expect(desktop.get("iframe").attributes("src")).toBe(href);
+    await desktop.get("button-stub").trigger("click");
+    expect(desktop.find("iframe").exists()).toBe(false);
     delete window.spectraDesktop;
     const browser = mount(DocumentationView);
     expect(browser.find("a[download]").exists()).toBe(false);

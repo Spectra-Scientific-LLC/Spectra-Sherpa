@@ -75,21 +75,21 @@ test('navigation, redirects, webviews and popups refuse external privileges', ()
 });
 
 
-test('documentation popups download only the bundled archive without remote navigation', () => {
+test('documentation popups open the corresponding bundled article without remote navigation', () => {
   const { protectWindow } = require('../security.cjs');
   let popup;
-  const downloads = [];
+  const pages = [];
   const backend = { endpoint };
   protectWindow({ webContents: { on() {}, setWindowOpenHandler: handler => popup = handler,
-    downloadURL: url => downloads.push(url) } }, backend,
-    { origin: 'https://docs.example', download_path: '/desktop-documentation.zip' });
+    loadURL: url => pages.push(url) } }, backend,
+    { origin: 'https://docs.example' });
   for (const url of ['https://docs.example/nodes/pls/#fit', 'https://docs.example/']) {
     assert.equal(popup({ url }).action, 'deny');
   }
-  assert.deepEqual(downloads, [endpoint + '/desktop-documentation.zip', endpoint + '/desktop-documentation.zip']);
+  assert.deepEqual(pages, [endpoint + '/documentation?topic=%2Fnodes%2Fpls%2F%23fit', endpoint + '/documentation?topic=%2F']);
   for (const url of ['https://docs.example.attacker.test', 'https://token@docs.example',
       'http://docs.example', 'file:///private', 'javascript:alert(1)', 'invalid']) popup({ url });
   backend.endpoint = null;
   popup({ url: 'https://docs.example/' });
-  assert.equal(downloads.length, 2);
+  assert.equal(pages.length, 2);
 });

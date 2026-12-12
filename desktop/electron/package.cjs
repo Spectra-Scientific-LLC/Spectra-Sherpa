@@ -11,7 +11,7 @@ async function build() {
   const binary = process.platform === 'win32' ? 'SpectraSherpa.exe' : 'SpectraSherpa';
   if (!fs.existsSync(path.join(source, binary))) throw new Error('Build the pipe-enabled frozen backend first');
   if (!fs.existsSync(path.join(__dirname, 'assets/documentation.json')) ||
-      !fs.existsSync(path.join(source, '_internal/spectra_sherpa/static/desktop-documentation.zip'))) {
+      !fs.existsSync(path.join(source, '_internal/spectra_sherpa/static/desktop-help/search/search_index.json'))) {
     throw new Error('Build bundled offline documentation before packaging');
   }
   const staged = path.join(__dirname, 'staged');
