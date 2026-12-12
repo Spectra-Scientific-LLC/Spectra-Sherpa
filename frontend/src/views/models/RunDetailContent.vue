@@ -129,12 +129,12 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
             <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(view)" />
             <div class="application-trust__scroll">
               <table>
-                <thead><tr><th>Applied dataset position</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th>Evidence note</th><th>Advisor</th></tr></thead>
+                <thead><tr><th>Applied dataset position</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th v-if="viewsWithRowNotes.has(view.artifactUid)">Evidence note</th><th>Advisor</th></tr></thead>
                 <tbody>
                   <tr v-for="row in view.rows.slice(0, 200)" :key="row.sampleIndex">
                     <td>{{ row.sampleIndex + 1 }}</td><td>{{ formatPrediction(row.prediction) }}</td>
                     <td>{{ trustLabel(row.status) }}</td><td>{{ row.t2 ?? '—' }}</td><td>{{ row.q ?? '—' }}</td>
-                    <td>{{ row.reason || 'Global screening is not proof of prediction correctness.' }}</td>
+                    <td v-if="viewsWithRowNotes.has(view.artifactUid)">{{ row.reason || '—' }}</td>
                     <td><Button label="Ask Sherpa" class="p-button-text p-button-sm" :disabled="!applicationAdvisorAvailable" @click="askApplicationAdvisor(view, row.sampleIndex)" /></td>
                   </tr>
                 </tbody>
@@ -590,6 +590,9 @@ function downloadSamplePredictions() {
     `${detail.value?.run.name || 'run'}-${table.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`);
 }
 const applicationTrust = computed(() => applicationOutputs.value.map(applicationTrustView).filter((value): value is ApplicationTrustView => value !== null));
+const viewsWithRowNotes = computed(() => new Set(applicationTrust.value
+  .filter(view => view.rows.slice(0, 200).some(row => row.reason))
+  .map(view => view.artifactUid)));
 function applicationMetadata(artifactUid: string): Record<string, unknown> | null {
   const output = applicationOutputs.value.find(item =>
     item && typeof item === 'object' && !Array.isArray(item)

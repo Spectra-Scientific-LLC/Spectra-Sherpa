@@ -110,5 +110,16 @@ export const useProjectProvenanceStore = defineStore("projectProvenance", () => 
     }
   }
 
-  return { projectId, summary, error, loading, refresh };
+  async function refreshAfterRun(id: number | null): Promise<void> {
+    if (id == null || projectId.value !== id) return;
+    const pending = inFlight;
+    if (pending) {
+      await pending.promise;
+      if (!pending.ticket.isCurrent() || projectId.value !== id) return;
+    }
+    lastFetchedAt = 0;
+    await refresh(id, false);
+  }
+
+  return { projectId, summary, error, loading, refresh, refreshAfterRun };
 });

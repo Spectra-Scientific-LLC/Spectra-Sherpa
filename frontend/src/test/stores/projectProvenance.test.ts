@@ -30,6 +30,17 @@ describe("Project provenance refresh", () => {
     vi.clearAllMocks();
   });
 
+  it("reads fresh availability after execution even when the summary cache is warm", async () => {
+    const store = useProjectProvenanceStore();
+    vi.mocked(api.get).mockResolvedValue({ data: { project_name: "Öland" } });
+    await store.refresh(7, false);
+    await store.refreshAfterRun(8);
+    expect(api.get).toHaveBeenCalledTimes(1);
+    await store.refreshAfterRun(7);
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(api.get).toHaveBeenLastCalledWith("/projects/7/provenance", expect.objectContaining({ params: { summary: true } }));
+  });
+
   it("shares simultaneous full checks for one project", async () => {
     let complete!: (value: { data: unknown }) => void;
     vi.mocked(api.get).mockReturnValueOnce(new Promise((resolve) => { complete = resolve; }));

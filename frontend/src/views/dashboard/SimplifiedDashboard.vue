@@ -728,7 +728,7 @@ async function startPublicationTemplate(template: WorkflowTemplate): Promise<voi
     if (!destination) return;
     const project = await projectStore.createProject({
       ...destination,
-      name: template.name,
+      name: newProjectName.value.trim() || template.name,
       description: template.description || null,
       technique: null,
       sample_type: null,
