@@ -12,12 +12,51 @@ import io
 import json
 import os
 import re
+import socket
+import tempfile
 import threading
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, TextIO
 
 PROTOCOL_VERSION = 1
 MAX_FRAME_BYTES = 4096
 AUTH_HEADER = b"x-spectra-desktop-token"
+
+
+def bind_workbench_socket(profile: Path) -> tuple[socket.socket, int | None]:
+    try:
+        previous = int((profile / ".workbench-port").read_text(encoding="ascii"))
+        if not 1024 <= previous <= 65535:
+            previous = None
+    except (OSError, ValueError):
+        previous = None
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if os.name == "nt":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("127.0.0.1", previous or 0))
+        except OSError:
+            if previous is None:
+                raise
+            sock.bind(("127.0.0.1", 0))
+        return sock, previous
+    except BaseException:
+        sock.close()
+        raise
+
+
+def remember_port(profile: Path, port: int) -> None:
+    with tempfile.NamedTemporaryFile(dir=profile, delete=False) as out:
+        out.write(str(port).encode("ascii"))
+    try:
+        os.replace(out.name, profile / ".workbench-port")
+    finally:
+        Path(out.name).unlink(missing_ok=True)
 
 
 class DesktopProtocolError(ValueError):
@@ -265,6 +304,7 @@ class DesktopSession:
                 await super().startup(sockets=sockets)
                 if self.started and not self.should_exit:
                     actual = self.servers[0].sockets[0].getsockname()
+                    remember_port(profile, actual[1])
                     session.emit("ready", endpoint=f"http://127.0.0.1:{actual[1]}", version=__version__)
 
         # The CLI still owns configuration and canonical application construction.
@@ -285,7 +325,12 @@ class DesktopSession:
                 self.finish()
                 raise SystemExit(1)
         try:
-            server.run()
+            profile = Path(os.environ["DATA_DIR"])
+            sock, previous = bind_workbench_socket(profile)
+            with closing(sock):
+                protected.app.state.workbench_previous_port = previous
+                protected.app.state.workbench_started_at = datetime.now(timezone.utc)
+                server.run(sockets=[sock])
         except (Exception, SystemExit):
             self.fail("startup_failed", "Backend could not start or bind its loopback endpoint; inspect the local log.")
             raise

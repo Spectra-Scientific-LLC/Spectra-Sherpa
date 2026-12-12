@@ -10,7 +10,7 @@
     </fieldset>
     <p v-if="!project.currentProjectId">Select a project to connect it.</p>
     <template v-else>
-      <p v-if="client === 'ChatGPT'">Using an installed project plugin? Keep Sherpa running, restart ChatGPT Desktop, start a new local chat, then click <strong>+ → Sherpa Project {{ project.currentProjectId }}</strong>. Ask about your workflow and refresh the Communications Log below.</p>
+      <p v-if="client === 'ChatGPT'">Using an installed project plugin? Keep Sherpa running, restart ChatGPT Desktop, start a new local chat, then click <strong>+ → Sherpa Project {{ project.currentProjectId }}</strong>. Ask about your workflow and open Communications Log below.</p>
       <ol class="steps">
         <li>
           <h4>Check the local adapter</h4>
@@ -109,46 +109,50 @@
             Quit and reopen Claude Desktop, or start a new Claude Code session. Spectra Sherpa must be running.
           </p>
           <p v-else>Keep Sherpa open. Fully quit and reopen ChatGPT Desktop. Start a new local chat, click <strong>+</strong>, then select <strong>Sherpa Project {{ project.currentProjectId }}</strong>.</p>
-          <p>Try “Which regression methods does Sherpa have?” With run access, try “List my saved runs and describe the workflow used for the latest run.” Open Communications Log and refresh to verify the request.</p>
+          <p>Try “Which regression methods does Sherpa have?” With run access, try “List my saved runs and describe the workflow used for the latest run.” Open Communications Log and click Apply filters to verify the request.</p>
         </li>
       </ol>
 
     </template>
     </details>
-    <details @toggle="onPanelToggle">
-      <summary>Manage connections</summary>
-      <p v-if="!project.currentProjectId">Select a project to manage its connections.</p>
-      <template v-else>
-      <Button label="Refresh connections" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="refresh" />
-      <p v-if="!busy && !connections.length && !error">This project has no connections yet.</p>
-      <ul aria-label="Inspection connections">
-        <li v-for="connection in connections" :key="connection.client_id">
-          {{ connection.client_label }} — {{ accessSummary(connection) }} —
-          {{ connection.revoked_at ? 'Revoked' : `Expires ${new Date(connection.expires_at).toLocaleString()}` }}
-          <Button :label="`Revoke ${connection.client_label}`" icon="pi pi-ban" class="p-button-outlined p-button-danger p-button-sm" v-if="!connection.revoked_at" type="button" :disabled="busy" @click="revoke(connection.client_id)" />
-        </li>
-      </ul>
-    </template>
+    <details open @toggle="onPanelToggle">
+      <summary>MCP Connections</summary>
+      <p v-if="setup">All projects use the same local address <code>{{ setup.workbench_url }}</code>.</p>
+      <p v-if="portChanged" role="alert">The previous port {{ setup?.previous_port }} was unavailable. Repair clients that still use it.</p>
+      <article v-for="item in directory" :key="item.id">
+        <h4>{{ item.name }} · Project {{ item.id }}</h4>
+        <p v-if="!item.connections.length">No MCP connections.</p>
+        <ul v-else><li v-for="connection in item.connections" :key="connection.client_id">
+          <strong>{{ connection.client_label }}</strong> · {{ status(connection) }} · {{ accessSummary(connection) }}<br>
+          Client <code>{{ connection.client_id }}</code> · Expires {{ localTime(connection.expires_at) }}
+          · Last successful request {{ localTime(connection.last_success) }}
+          <Button v-if="!connection.revoked_at" :label="'Revoke ' + connection.client_label" icon="pi pi-ban"
+            class="p-button-outlined p-button-danger p-button-sm" :disabled="busy" @click="revoke(item.id, connection.client_id)" />
+        </li></ul>
+      </article>
+      <details v-if="setup" :open="portChanged">
+        <summary>Repair a Claude or ChatGPT connection</summary>
+        <p><strong>Claude Desktop</strong> — Settings → Desktop app → Extensions → Manage → Local MCP servers → Edit config.
+          Open claude_desktop_config.json. In the affected project's entry, replace the address after
+          <code>--workbench-url</code> with <code>{{ setup.workbench_url }}</code>. Save, fully quit Claude and reopen it.</p>
+        <p><strong>ChatGPT Desktop</strong> — If Sherpa installed the plugin, select the affected project in Sherpa,
+          open Set up Connection, choose ChatGPT and install its replacement connection. Revoke the old connection after testing.
+          If you installed using a saved Claude-style JSON file, update the address after <code>--workbench-url</code>
+          in the original file. Fully quit ChatGPT, reopen it, start a new local chat and select
+          the Sherpa project with <strong>+</strong>.</p>
+        <Button label="Copy current address" icon="pi pi-copy" class="p-button-outlined" @click="copy(setup.workbench_url, 'Current address')" />
+        <p>Ask the client about this project, then open Communications Log to verify a successful request.</p>
+      </details>
     </details>
-    <details @toggle="onPanelToggle">
-      <summary>Communications Log</summary>
-      <p v-if="!project.currentProjectId">Select a project to view its requests.</p>
-      <template v-else>
-      <p>The latest 100 requests for this project show the time, connection, operation and outcome.</p>
-      <Button label="Refresh log" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="refresh" />
-      <p v-if="!busy && !calls.length && !error">No requests recorded for this project yet.</p>
-      <ul aria-label="Inspection call history">
-        <li v-for="call in calls" :key="call.id">{{ new Date(call.created_at).toLocaleString() }} — {{ connections.find(c => c.client_id === call.client_id)?.client_label ?? call.client_id }} — {{ call.operation }}: {{ call.outcome }}</li>
-      </ul>
-    </template>
-    </details>
+    <InspectionLog :key="String(auth.user?.id) + ':' + auth.sessionRevision" :directory="directory" />
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import InspectionLog from './InspectionLog.vue';
 import api from '@/api/client';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
@@ -179,8 +183,16 @@ const client = ref<typeof clients[number]>('Claude');
 const directInstall = computed(() => client.value === 'ChatGPT' && !!window.spectraDesktop?.installChatGptProject);
 const pluginSetup = computed(() => windowsPluginSetup.replace('__PROJECT_ID__', String(project.currentProjectId)));
 const auth = useAuthStore();
-const connections = ref<ConnectionInfo[]>([]);
-const calls = ref<components['schemas']['InspectionCallInfo'][]>([]);
+const directory = ref<components['schemas']['ProjectConnections'][]>([]);
+const portChanged = computed(() => !!setup.value?.previous_port && String(setup.value.previous_port) !== new URL(setup.value.workbench_url).port);
+const localTime = (value: string | null) => value ? new Date(value).toLocaleString() : 'never';
+function status(c: components['schemas']['ProjectConnection']) {
+  if (c.revoked_at) return 'Revoked';
+  if (Date.parse(c.expires_at) <= Date.now()) return 'Expired';
+  if (!props.setupEnabled) return 'External access disabled';
+  if (!setup.value?.adapter_installed) return 'Adapter unavailable';
+  return c.last_success && setup.value.started_at && Date.parse(c.last_success) >= Date.parse(setup.value.started_at) ? 'Verified this session' : 'Awaiting verification';
+}
 const issued = ref<components['schemas']['CreatedInspectionClient'] | null>(null);
 const setup = ref<components['schemas']['InspectionSetup'] | null>(null);
 const label = ref('Claude');
@@ -192,7 +204,7 @@ const message = ref('');
 const headers = { 'X-Spectra-Workbench': 'inspection' };
 const identity = () => [auth.user?.id, auth.sessionRevision, project.currentProjectId, props.setupEnabled];
 const scope = useScopedRequest(identity, () => {
-  connections.value = []; calls.value = []; issued.value = null;
+  directory.value = []; issued.value = null;
   access.value = null; label.value = client.value; busy.value = false; error.value = ''; message.value = '';
 }, { abortOnInvalidate: false });
 
@@ -254,21 +266,14 @@ async function loadSetup() {
 }
 
 async function refresh() {
-  if (project.currentProjectId === null) return;
-  const ticket = scope.begin();
-  const projectId = project.currentProjectId;
-  busy.value = true; error.value = '';
+  const ticket = scope.capture();
   try {
-    const [clients, history] = await Promise.all([
-      api.get<ConnectionInfo[]>(`/projects/${projectId}/inspection-clients`, { headers }),
-      api.get<components['schemas']['InspectionCallInfo'][]>(`/projects/${projectId}/inspection-calls`, { headers }),
-    ]);
-    if (ticket.isCurrent()) { connections.value = clients.data; calls.value = history.data; }
+    const { data } = await api.get<components['schemas']['ProjectConnections'][]>('/inspection-projects', { headers });
+    if (ticket.isCurrent()) directory.value = data;
   } catch {
     if (ticket.isCurrent()) error.value = 'Could not load connections.';
-  } finally { if (ticket.isCurrent()) busy.value = false; }
+  }
 }
-
 async function createConnection() {
   if (busy.value || !access.value || project.currentProjectId === null) return;
   const ticket = scope.begin();
@@ -282,8 +287,7 @@ async function createConnection() {
     const { data } = await api.post<components['schemas']['CreatedInspectionClient']>(`/projects/${projectId}/inspection-clients`, body, { headers });
     if (ticket.isCurrent()) {
       issued.value = data; access.value = null;
-      const { credential: _credential, ...info } = data;
-      connections.value.unshift(info);
+      void refresh();
       if (directInstall.value) await installIssued(data);
     }
   } catch {
@@ -312,10 +316,9 @@ async function retryInstall() {
   finally { if (ticket.isCurrent()) busy.value = false; }
 }
 
-async function revoke(clientId: string) {
-  if (busy.value || project.currentProjectId === null) return;
+async function revoke(projectId: number, clientId: string) {
+  if (busy.value) return;
   const ticket = scope.begin();
-  const projectId = project.currentProjectId;
   busy.value = true; error.value = '';
   try {
     await api.delete(`/projects/${projectId}/inspection-clients/${clientId}`, { headers });
@@ -336,6 +339,9 @@ async function copy(text: string, what: string) {
   } catch { if (ticket.isCurrent()) error.value = 'Could not copy. Select the text and copy it manually.'; }
 }
 
+let timer: ReturnType<typeof setInterval>;
+onMounted(() => { timer = setInterval(() => { if (!document.hidden && !busy.value) void refresh(); }, 15000); });
+onUnmounted(() => clearInterval(timer));
 void loadSetup();
 watch(identity, () => { void refresh(); }, { immediate: true });
 </script>

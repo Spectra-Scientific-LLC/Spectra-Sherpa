@@ -55,11 +55,30 @@ describe('Local AI connection setup and history', () => {
   });
   it('shows independent collapsed sections and keeps log access when setup is disabled', async () => {
     const wrapper = mountSettings();
-    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['Set up Connection', 'Manage connections', 'Communications Log']);
-    expect(wrapper.findAll('section > details[open]')).toHaveLength(0);
+    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['Set up Connection', 'MCP Connections', 'Communications Log']);
+    expect(wrapper.findAll('section > details[open]')).toHaveLength(1);
     await wrapper.setProps({ setupEnabled: false });
-    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['Manage connections', 'Communications Log']);
-    expect(wrapper.get('section > details').text()).toContain('Refresh connections');
+    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['MCP Connections', 'Communications Log']);
+    expect(wrapper.get('section > details').text()).toContain('MCP Connections');
+    wrapper.unmount();
+  });
+  it('shows projects without grants and queries the database for a selected period and operation', async () => {
+    mocks.get.mockImplementation((url: string) => Promise.resolve({ data: url === '/inspection-setup'
+      ? { ...setup, previous_port: 5678 } : url === '/inspection-projects'
+        ? [{ id: 2, name: 'Corn M5', connections: [] }] : [] }));
+    const wrapper = mountSettings();
+    await flushPromises();
+    expect(wrapper.text()).toContain('Corn M5 · Project 2');
+    expect(wrapper.text()).toContain('previous port 5678 was unavailable');
+    const log = wrapper.get('details.log');
+    await log.get('select').setValue('2');
+    await log.get('input[placeholder="e.g. list_node_types"]').setValue('list_node_types');
+    await log.get('form').trigger('submit');
+    await flushPromises();
+    expect(mocks.get).toHaveBeenCalledWith('/inspection-log', expect.objectContaining({
+      params: expect.objectContaining({ project_id: 2, operation: 'list_node_types', since: expect.any(String) }),
+    }));
+    expect(log.text()).toContain('No recorded requests match');
     wrapper.unmount();
   });
   it('offers project-specific ChatGPT setup and the verified new-chat path', async () => {
@@ -80,7 +99,7 @@ describe('Local AI connection setup and history', () => {
   it('requires one explicit access choice and clears the secret on project switch', async () => {
     const wrapper = mountSettings();
     await flushPromises();
-    expect(wrapper.findAll('input[type=checkbox]')).toHaveLength(0);
+    expect(wrapper.findAll('form input[type=checkbox]')).toHaveLength(0);
     expect(wrapper.findAll('input[name=access_level]:checked')).toHaveLength(0);
     expect(wrapper.get('button[type=submit]').attributes('disabled')).toBeDefined();
     await issue(wrapper);

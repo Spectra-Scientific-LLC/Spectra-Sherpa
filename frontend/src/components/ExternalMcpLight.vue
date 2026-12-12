@@ -39,7 +39,7 @@ watch(() => [props.projectId, props.sessionRevision, props.online], (_, __, clea
       const active = grants.data.filter(g => !g.revoked_at && Date.parse(g.expires_at) > Date.now());
       if (!active.length) { show('yellow', 'Set up a project connection'); return; }
       const last = history.data.find(call => active.some(g => g.client_id === call.client_id));
-      if (!last) { show('blue', 'Ready for first request'); return; }
+      if (!last || (setup.data.started_at && Date.parse(last.created_at) < Date.parse(setup.data.started_at))) { show('blue', 'Ready for first request'); return; }
       const time = new Date(last.created_at).toLocaleString();
       show(last.outcome === 'success' ? 'green' : 'yellow', `Last request: ${last.outcome} · ${time}`);
     } catch {

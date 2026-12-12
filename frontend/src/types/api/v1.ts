@@ -1882,6 +1882,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspection-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspection Log */
+        get: operations["inspection_log_api_v1_inspection_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspection-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspection Projects */
+        get: operations["inspection_projects_api_v1_inspection_projects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspection-setup": {
         parameters: {
             query?: never;
@@ -6888,6 +6922,10 @@ export interface components {
             command: string;
             /** Credential Env */
             credential_env: string;
+            /** Previous Port */
+            previous_port?: number | null;
+            /** Started At */
+            started_at?: string | null;
             /** Workbench Url */
             workbench_url: string;
         };
@@ -7857,6 +7895,61 @@ export interface components {
             x: number;
             /** Y */
             y: number;
+        };
+        /** ProjectCall */
+        ProjectCall: {
+            /** Client Id */
+            client_id: string;
+            /** Client Label */
+            client_label: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Operation */
+            operation: string;
+            /** Outcome */
+            outcome: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Response Bytes */
+            response_bytes: number;
+        };
+        /** ProjectConnection */
+        ProjectConnection: {
+            /** Client Id */
+            client_id: string;
+            /** Client Label */
+            client_label: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Last Success */
+            last_success: string | null;
+            /** Project Id */
+            project_id: number;
+            /** Project Summaries */
+            project_summaries: boolean;
+            /** Retained Results */
+            retained_results: boolean;
+            /** Revoked At */
+            revoked_at: string | null;
+        };
+        /** ProjectConnections */
+        ProjectConnections: {
+            /** Connections */
+            connections: components["schemas"]["ProjectConnection"][];
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** ProjectCreate */
         ProjectCreate: {
@@ -15071,6 +15164,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    inspection_log_api_v1_inspection_log_get: {
+        parameters: {
+            query?: {
+                project_id?: number | null;
+                client_id?: string | null;
+                operation?: string | null;
+                outcome?: string | null;
+                since?: string | null;
+                until?: string | null;
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCall"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspection_projects_api_v1_inspection_projects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectConnections"][];
                 };
             };
         };

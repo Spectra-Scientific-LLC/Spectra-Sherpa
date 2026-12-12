@@ -57,6 +57,14 @@ async def test_issue_once_read_revoke_and_call_history(endpoint):
     history = await client.get(f"/projects/{project}/inspection-calls", headers=CONTROL)
     assert history.status_code == 200 and history.json()[0]["outcome"] == "success"
     assert secret not in history.text and "items" not in history.text
+    directory = (await client.get("/inspection-projects", headers=CONTROL)).json()
+    grant = next(p for p in directory if p["id"] == project)["connections"][0]
+    assert grant["last_success"] and grant["client_id"] == info["client_id"]
+    log = await client.get("/inspection-log", params={"project_id": project, "outcome": "success"}, headers=CONTROL)
+    assert log.status_code == 200 and log.json()[0]["operation"] == "list_node_types"
+    assert secret not in log.text
+    for filters in ({"operation": "missing"}, {"before": log.json()[0]["id"]}, {"since": "2099-01-01T00:00:00Z"}):
+        assert (await client.get("/inspection-log", params=filters, headers=CONTROL)).json() == []
     revoked = await client.delete(f"{path}/{info['client_id']}", headers=CONTROL)
     assert revoked.status_code == 204
     assert (await client.post(call_path, headers=headers, json=body)).status_code == 403
@@ -146,6 +154,8 @@ async def test_setup_describes_this_installation_without_credentials(endpoint, m
         "args": ["-m", "spectra_sherpa", "mcp"],
         "credential_env": "SPECTRA_INSPECTION_CREDENTIAL",
         "adapter_installed": False,
+        "previous_port": None,
+        "started_at": None,
     }
     async with AsyncClient(
         transport=ASGITransport(app=client._transport.app, client=("127.0.0.1", 1234)),

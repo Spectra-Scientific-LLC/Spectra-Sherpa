@@ -36,6 +36,8 @@ async function smoke() {
     await page.getByRole('region', { name: 'Your Project', exact: true }).waitFor();
     mark('folder bridge and export');
     const oldEndpoint = new URL(page.url()).origin;
+    const lock = path.join(profile, '.spectrasherpa-desktop.lock');
+    const oldPid = await fs.readFile(lock, 'utf8');
     // Exercise the real context-isolated bridge; substitute only the OS chooser.
     await application.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
@@ -101,7 +103,12 @@ async function smoke() {
     await page.getByRole('region', { name: 'Your Project', exact: true }).waitFor();
     assert.equal(await application.evaluate(() => global.lifecyclePrompts.length), 2,
       'Accepted restart must pass through the renderer unsaved-edit decision');
-    await assert.rejects(fetch(`${oldEndpoint}/api/health`, { signal: AbortSignal.timeout(3000) }));
+    assert.notEqual(await fs.readFile(lock, 'utf8'), oldPid);
+    const setup = await page.evaluate(async () => (await fetch('/api/v1/inspection-setup', {
+      headers: { 'X-Spectra-Workbench': 'inspection' },
+    })).json());
+    assert.equal(setup.previous_port, Number(new URL(oldEndpoint).port));
+    assert.equal(setup.workbench_url, new URL(page.url()).origin);
   } catch (error) {
     failed = true;
     console.error(`Lifecycle smoke failed during ${phase}:`, error);
