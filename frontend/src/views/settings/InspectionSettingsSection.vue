@@ -43,14 +43,19 @@
               </select>
             </label>
             <p class="consent">{{ client }} sends what it reads to {{ client === 'Claude' ? 'Anthropic' : 'OpenAI' }} to answer you.</p>
-            <button type="submit" :disabled="busy || !access || !label.trim()">Agree and create connection</button>
+            <button type="submit" :disabled="busy || !access || !label.trim()">
+              {{ directInstall ? 'Agree and install ChatGPT plugin for Project ' + project.currentProjectId : 'Agree and create connection' }}
+            </button>
           </form>
         </li>
 
-        <li>
+        <li v-if="!directInstall || issued">
           <h4>Add the connection to {{ client }}</h4>
           <p v-if="!issued && client === 'Claude'">Create a connection above to generate your configuration.</p>
-          <div v-if="issued" class="credential" role="status">
+          <div v-if="issued && directInstall">
+            <button type="button" :disabled="busy" @click="retryInstall">Retry plugin installation for Project {{ project.currentProjectId }}</button>
+          </div>
+          <div v-else-if="issued" class="credential" role="status">
             <dl>
               <dt>Client ID</dt>
               <dd><code>{{ issued.client_id }}</code> names this connection. It is not secret.</dd>
@@ -91,7 +96,7 @@
             </template>
             <button type="button" class="done" @click="issued = null">Done, hide the credential</button>
           </div>
-          <template v-if="client === 'ChatGPT'">
+          <template v-if="client === 'ChatGPT' && !directInstall">
             <h5>First-time plugin setup on Windows</h5>
             <p>If you already connected Claude, you can skip creating a credential and use its existing JSON file. Both apps will then use that connection's permissions, expiry and log label.</p>
             <p>Use the Windows Sherpa desktop installer, ChatGPT Desktop, Node.js and the Codex CLI with plugin commands. Copy the setup block into ordinary PowerShell. When prompted, enter the full path to your saved project configuration or Claude configuration. This installs a local plugin for this project.</p>
@@ -110,8 +115,14 @@
         </li>
       </ol>
 
-      <h4>Connections</h4>
+    </template>
+    </details>
+    <details @toggle="onPanelToggle">
+      <summary>Manage connections</summary>
+      <p v-if="!project.currentProjectId">Select a project to manage its connections.</p>
+      <template v-else>
       <button type="button" :disabled="busy" @click="refresh">Refresh connections</button>
+      <p v-if="!busy && !connections.length && !error">This project has no connections yet.</p>
       <ul aria-label="Inspection connections">
         <li v-for="connection in connections" :key="connection.client_id">
           {{ connection.client_label }} — {{ accessSummary(connection) }} —
@@ -121,7 +132,7 @@
       </ul>
     </template>
     </details>
-    <details @toggle="onLogToggle">
+    <details @toggle="onPanelToggle">
       <summary>Communications Log</summary>
       <p v-if="!project.currentProjectId">Select a project to view its requests.</p>
       <template v-else>
@@ -165,6 +176,7 @@ const project = useProjectStore();
 const props = withDefaults(defineProps<{ setupEnabled?: boolean }>(), { setupEnabled: true });
 const clients = ['Claude', 'ChatGPT'] as const;
 const client = ref<typeof clients[number]>('Claude');
+const directInstall = computed(() => client.value === 'ChatGPT' && !!window.spectraDesktop?.installChatGptProject);
 const pluginSetup = computed(() => windowsPluginSetup.replace('__PROJECT_ID__', String(project.currentProjectId)));
 const auth = useAuthStore();
 const connections = ref<ConnectionInfo[]>([]);
@@ -214,7 +226,7 @@ const mergeExample = computed(() => JSON.stringify({
 watch(client, () => {
   issued.value = null; access.value = null; label.value = client.value; message.value = ''; error.value = '';
 });
-function onLogToggle(event: Event) {
+function onPanelToggle(event: Event) {
   if ((event.currentTarget as HTMLDetailsElement).open && !busy.value) void refresh();
 }
 const claudeCodeCommand = computed(() => {
@@ -272,10 +284,32 @@ async function createConnection() {
       issued.value = data; access.value = null;
       const { credential: _credential, ...info } = data;
       connections.value.unshift(info);
+      if (directInstall.value) await installIssued(data);
     }
   } catch {
     if (ticket.isCurrent()) error.value = 'Could not create a connection. Refresh the list before retrying; revoke any connection you did not receive a credential for.';
   } finally { if (ticket.isCurrent()) busy.value = false; }
+}
+
+async function installIssued(data: components['schemas']['CreatedInspectionClient']) {
+  const ticket = scope.capture();
+  try {
+    await window.spectraDesktop!.installChatGptProject!(data.project_id, data.client_id, data.credential);
+    if (ticket.isCurrent()) {
+      issued.value = null;
+      message.value = `Installed Sherpa Project ${data.project_id}. Restart ChatGPT Desktop, start a new local chat and select it with +.`;
+    }
+  } catch (err) {
+    if (ticket.isCurrent()) error.value = err instanceof Error ? err.message : 'Could not install the project plugin. Check that ChatGPT Desktop is installed and retry.';
+  }
+}
+
+async function retryInstall() {
+  if (busy.value || !issued.value) return;
+  const ticket = scope.capture();
+  busy.value = true; error.value = '';
+  try { await installIssued(issued.value); }
+  finally { if (ticket.isCurrent()) busy.value = false; }
 }
 
 async function revoke(clientId: string) {

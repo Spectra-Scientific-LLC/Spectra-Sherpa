@@ -26,12 +26,35 @@ async function issue(wrapper: ReturnType<typeof mount>, access = 'results') {
 }
 
 describe('Local AI connection setup and history', () => {
+  it('installs the current project directly and retries without minting another grant', async () => {
+    mocks.project.currentProjectId = 2;
+    mocks.post.mockResolvedValue({ data: { ...connection, project_id: 2 } });
+    const install = vi.fn().mockRejectedValueOnce(new Error('Update ChatGPT Desktop')).mockResolvedValueOnce(undefined);
+    window.spectraDesktop = { chooseWatchFolder: vi.fn(), installChatGptProject: install };
+    const wrapper = mount(InspectionSettingsSection);
+    try {
+      await flushPromises();
+      await wrapper.get('input[value=ChatGPT]').setValue(true);
+      expect(wrapper.get('button[type=submit]').text()).toContain('install ChatGPT plugin for Project 2');
+      expect(wrapper.find('pre[data-snippet=plugin]').exists()).toBe(false);
+      await issue(wrapper);
+      await flushPromises();
+      expect(install).toHaveBeenCalledWith(2, connection.client_id, connection.credential);
+      expect(wrapper.text()).toContain('Update ChatGPT Desktop');
+      expect(wrapper.find('input[readonly]').exists()).toBe(false);
+      await wrapper.findAll('button').find(b => b.text().includes('Retry plugin installation'))!.trigger('click');
+      await flushPromises();
+      expect(mocks.post).toHaveBeenCalledTimes(1);
+      expect(wrapper.text()).toContain('Installed Sherpa Project 2');
+    } finally { wrapper.unmount(); delete window.spectraDesktop; }
+  });
   it('shows independent collapsed sections and keeps log access when setup is disabled', async () => {
     const wrapper = mount(InspectionSettingsSection);
-    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['Set up Connection', 'Communications Log']);
+    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['Set up Connection', 'Manage connections', 'Communications Log']);
     expect(wrapper.findAll('section > details[open]')).toHaveLength(0);
     await wrapper.setProps({ setupEnabled: false });
-    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['Communications Log']);
+    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['Manage connections', 'Communications Log']);
+    expect(wrapper.get('section > details').text()).toContain('Refresh connections');
     wrapper.unmount();
   });
   it('offers project-specific ChatGPT setup and the verified new-chat path', async () => {

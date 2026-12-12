@@ -8,10 +8,12 @@ Open **Settings → Integrations → Set up Connection** and select **Claude** o
 **ChatGPT**. Keep Sherpa open while the desktop client reads the selected project.
 For ChatGPT Desktop on Windows, an existing project plugin can reuse your Claude
 connection. Restart ChatGPT, open a new local chat, click **+**, and select
-**Sherpa Project** followed by your project number. First-time users can copy
-the Windows plugin setup from the ChatGPT instructions. It requires Node.js and
-the Codex CLI with plugin commands. Supply the path to your Claude configuration
-or save a dedicated connection configuration from Sherpa.
+**Sherpa Project** followed by your project number. In OSS Sherpa Desktop on
+Windows, first-time users select an access level and expiry, then click
+**Agree and install ChatGPT plugin for Project …**. Sherpa uses the installed
+ChatGPT desktop CLI and its own bundled adapter. The credential is protected
+for your Windows user. If setup fails, use **Retry plugin installation** after
+addressing the message. The local browser Workbench retains manual setup.
 
 ## 1. Install the Claude adapter
 
@@ -94,7 +96,8 @@ component. Claude reads the saved report through the same connection.
 
 ## Stopping access
 
-Select **Revoke** next to the connection. Access stops immediately, even after a
+Open **Manage connections**. Select **Refresh connections** to see the project's grants,
+then **Revoke** next to the connection you want to stop. Access stops immediately, even after a
 restart. Then remove the entry from Claude's configuration. The connection also
 stops when it expires; to continue, create a new connection and replace the
 entry.

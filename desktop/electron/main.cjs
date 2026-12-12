@@ -7,7 +7,8 @@ const { randomUUID } = require('node:crypto');
 const { Backend } = require('./backend.cjs');
 const { installSessionBoundary, protectWindow } = require('./security.cjs');
 const { Lifecycle, readActivity, stopOwnedBackend, prepareWindowClose } = require('./lifecycle.cjs');
-const { installFolderPicker, configureDownloads, saveDiagnostics } = require('./native-actions.cjs');
+const { admitNativeSender, installFolderPicker, configureDownloads, saveDiagnostics } = require('./native-actions.cjs');
+const { registerChatGptInstaller } = require('./chatgpt-plugin.cjs');
 const { loadCredentialKey } = require('./credential.cjs');
 const { claimProfile, eraseProfile } = require('./profile-erase.cjs');
 
@@ -182,6 +183,10 @@ if (!app.requestSingleInstanceLock()) {
       quit: () => { quitting = true; if (tray) tray.destroy(); app.quit(); },
     });
     installFolderPicker(ipcMain, dialog, () => window, () => backend?.endpoint);
+    if (process.platform === 'win32' && app.isPackaged) {
+      registerChatGptInstaller({ ipcMain, getWindow: () => window, getEndpoint: () => backend?.endpoint,
+        admit: admitNativeSender, root: path.join(app.getPath('userData'), 'project-plugins'), executable: launchCommand()[0] });
+    }
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: 'Application', submenu: [
         { label: 'About Spectra Sherpa', click: async () => {
