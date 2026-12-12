@@ -58,7 +58,7 @@ def _windows_pipe(incoming: TextIO):
 
 
 class DesktopAccess:
-    """Authenticate every HTTP/WS request, including static UI and health."""
+    """Authorize desktop requests and the separately credentialed read-only bridge."""
 
     def __init__(self, app: Any, secret: str, on_failure: Any = None):
         self.app = app
@@ -90,10 +90,24 @@ class DesktopAccess:
         port = scope.get("server", (None, None))[1]
         authority = f"127.0.0.1:{port}".encode("ascii")
         tokens = headers.get(AUTH_HEADER, [])
+        # This one read-only route validates its own project-bound, expiring
+        # credential. External clients never receive Electron's session token.
+        # No browser, control route, WebSocket or other API gains access.
+        inspection = (
+            kind == "http"
+            and scope.get("method") == "POST"
+            and re.fullmatch(
+                r"/api/v1/inspection/[1-9][0-9]*/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/call",
+                scope.get("path", ""),
+            )
+            is not None
+            and b"origin" not in headers
+            and len(headers.get(b"authorization", [])) == 1
+            and re.fullmatch(rb"Bearer ssmcp_[A-Za-z0-9_-]{43}", headers[b"authorization"][0]) is not None
+        )
         admitted = (
             self.active
-            and len(tokens) == 1
-            and hmac.compare_digest(tokens[0], self.secret)
+            and (inspection or (len(tokens) == 1 and hmac.compare_digest(tokens[0], self.secret)))
             and headers.get(b"host") == [authority]
             and headers.get(b"origin", [b"http://" + authority]) == [b"http://" + authority]
         )

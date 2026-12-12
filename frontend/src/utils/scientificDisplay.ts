@@ -198,7 +198,7 @@ export function scientificErrorMetricLabel(key: string, context: unknown, label 
   const known = units.length > 0 && units.every(unit => typeof unit === "string" && unit.trim()
     && !/unknown|unavailable|not recorded|units not declared/i.test(unit.trim()));
   const unique = [...new Set(units.map(unit => typeof unit === "string" ? unit.trim() : unit))];
-  return `${label} (${known && unique.length === 1 ? unique[0] : "units not declared"})`;
+  return `${label} (${known && unique.length === 1 ? unique[0] : "units not recorded"})`;
 }
 
 /** Roles must be declared by the result; fold settings and model names are not evidence. */

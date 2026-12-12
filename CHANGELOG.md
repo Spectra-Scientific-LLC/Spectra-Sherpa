@@ -43,6 +43,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   listed there as pending qualification with the reason, and cannot be opened
   or launched. Analysis Starters and MCP template listing still show only
   starters that can be launched on the site.
+- Pro now qualifies the same runnable starters as Demo: 58 of the 61 ready
+  starters, including all 30 publication starters. The in-memory nodes they
+  use are admitted for managed projects. The three starters that need
+  `output.export` (full-data egress) stay pending qualification on Pro.
+- The EMSC Reference Correction starter takes the mean of its explicit
+  reference input. With the single reference spectrum it expects, the result
+  is identical, and managed projects accept it.
+- Clearer reference dataset names (instrument, technique and SNR spelled out)
+  and plain-language descriptions in place of internal review wording.
 
 ### Fixed
 
@@ -61,6 +70,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   My Dataset, and a refusal names what differs.
 - A reproduction run never reports more than its claim: a full Öland match
   reads "Partly reproduced", as the claim does, including in MCP results.
+- The guided PLS calibration refuses data with several spectra per specimen
+  when it is started, not after the development run, and says to use
+  Cross-Validated Calibration Curve with group folds instead. It no longer
+  points to a grouped split it cannot run.
+- Runs of Cross-Validated Calibration Curve show their selected latent
+  variables, RMSECV, Q² and fold design in the run Summary.
+- Component choice reads as one sentence ("5-fold cross-validation.") and
+  missing units read "units not recorded" everywhere.
+- My Dataset shows its loading state while a dataset loads, and the Data
+  Story no longer waits indefinitely when the tab is in the background.
+- An example dataset added to My Dataset is unticked at once, so a reload does
+  not offer to add it again.
+- Publisher split bookkeeping columns (`source_partition`, `provider_phase`)
+  are no longer offered as analysis targets.
+- Every node in the workflow builder shows its category icon instead of a
+  placeholder, and the top bar keeps the project name readable at mid widths.
 
 ## [0.7.6] - Unreleased
 

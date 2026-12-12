@@ -49,6 +49,7 @@ class UserEgressDefaultsBase(BaseModel):
     allow_spectrasherpa_sync: bool = Field(default=False, description="Allow syncing data to SpectraSherpa cloud")
     allow_llm_chat: bool = Field(default=False, description="Allow AI chat features to call an LLM")
     allow_llm_context: bool = Field(default=False, description="Allow sending data as context to LLM providers")
+    allow_external_mcp: bool = Field(default=True, description="Allow external MCP clients in local mode")
     allow_export: bool = Field(default=False, description="Allow exporting data to files")
     allow_nist_queries: bool = Field(default=False, description="Allow NIST WebBook queries")
     allow_hitran_queries: bool = Field(default=False, description="Allow HITRAN/HAPI queries")
@@ -66,6 +67,7 @@ class UserEgressDefaultsUpdate(BaseModel):
     allow_spectrasherpa_sync: Optional[bool] = None
     allow_llm_chat: Optional[bool] = None
     allow_llm_context: Optional[bool] = None
+    allow_external_mcp: Optional[bool] = None
     allow_export: Optional[bool] = None
     allow_nist_queries: Optional[bool] = None
     allow_hitran_queries: Optional[bool] = None

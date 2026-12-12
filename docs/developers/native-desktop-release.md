@@ -685,3 +685,28 @@ Report: **step ID, tag, public SHA, workflow/run URL, OS, expected result, obser
 result, error text and evidence path**. Redact credentials and private scientific
 inputs. This makes each deviation actionable without treating an incomplete
 signed release as ready.
+# Windows MCP candidates (December 2026)
+
+The Windows installer includes the read-only MCP adapter. Connect Claude uses
+the bundled backend's `mcp` command; the adapter attaches to the running
+Workbench without opening its database or acquiring its profile lock.
+Its project-bound credential admits only the inspection call endpoint. The
+Electron session token is never placed in Claude's configuration.
+
+The public `desktop-release.yml` supports a manual `windows_rehearsal=true`
+dispatch on a reviewed branch, leaving `tag` empty. It builds Windows only,
+uses the `desktop-release` signing environment, and retains signed Actions
+artifacts with an exact source commit and a `rehearsal_only` manifest.
+It creates no tag or GitHub Release. The ordinary release path still requires
+its complete target set and explicit release identity. The general desktop
+release pause remains effective for ordinary releases and other platforms.
+
+Before dispatch, configure Azure federation for
+`repo:Spectra-Scientific-LLC/Spectra-Sherpa:environment:desktop-release` and
+restrict that GitHub environment to the reviewed candidate branch and approved
+release tags. Do not put Azure client secrets in the source tree.
+
+The lane verifies the frozen adapter before signing and after installation.
+Those checks use a synthetic transport fixture. Actual Claude Desktop acceptance
+must separately record tool discovery, retained-run reads, project isolation,
+request history, and refusal after revocation using the installed candidate.

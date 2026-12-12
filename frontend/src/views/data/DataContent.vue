@@ -222,13 +222,11 @@
                     <small v-if="ds.provider_page && ds.description && previewRefKey === dsKey(ds)" class="ref-ds-meta">
                       {{ ds.description }}
                     </small>
-                    <a v-if="ds.provider_page" :href="ds.provider_page" target="_blank"
-                      rel="noopener noreferrer" @click.stop
-                      :aria-label="`${ds.label}: original source (opens in a new tab)`">Original source</a>
+                    <ProviderLink :url="ds.provider_page" label="Original source" @click.stop />
                     <small v-if="previewRefKey === dsKey(ds) && (ds.license_url || ds.paper_status)" class="ref-ds-meta">
-                      <a v-if="ds.license_url" :href="ds.license_url" target="_blank" rel="noopener noreferrer" @click.stop>{{ ds.license_id }}</a>
+                      <ProviderLink :url="ds.license_url" :label="ds.license_id ?? 'License'" @click.stop />
                       <span v-if="ds.license_url && ds.paper_status"> · </span>
-                      <a v-if="ds.paper_url" :href="ds.paper_url" target="_blank" rel="noopener noreferrer" @click.stop>Paper · {{ ds.paper_status }}</a>
+                      <ProviderLink v-if="ds.paper_url" :url="ds.paper_url" :label="`Paper · ${ds.paper_status}`" @click.stop />
                       <span v-else-if="ds.paper_status">{{ ds.paper_status }}</span>
                     </small>
                     <small v-if="previewRefKey === dsKey(ds) && ds.source_version" class="ref-ds-meta" :title="ds.source_version">
@@ -353,20 +351,8 @@
                     </div>
                   </div>
                   <div class="registered-reference-card__actions">
-                    <a
-                      v-if="ds.provider_page"
-                      :href="ds.provider_page"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      :aria-label="`${ds.label}: provider page (opens in a new tab)`"
-                      >Provider page</a
-                    >
-                    <a
-                      v-if="ds.accept === '.rod' && ds.download_url"
-                      :href="ds.download_url"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >Download original file</a>
+                    <ProviderLink :url="ds.provider_page" :accessible-label="`${ds.label}: provider page`" />
+                    <ProviderLink v-if="ds.accept === '.rod'" :url="ds.download_url" label="Download original file" />
                     <Button
                       label="Import downloaded file"
                       icon="pi pi-file-import"
@@ -380,7 +366,7 @@
                     <summary>{{ requiredProviderFiles[ds.name].length }} required source files</summary>
                     <ul>
                       <li v-for="[filename, url] in requiredProviderFiles[ds.name]" :key="filename">
-                        <a :href="url" target="_blank" rel="noopener noreferrer">{{ filename }}</a>
+                        <ProviderLink :url="url" :label="filename" />
                       </li>
                     </ul>
                   </details>
@@ -405,17 +391,11 @@
                     </div>
                   </div>
                   <div class="registered-reference-card__actions">
-                    <a
-                      :href="ds.provider_page ?? undefined" target="_blank" rel="noopener noreferrer"
-                      :aria-label="`${ds.label}: provider page (opens in a new tab)`">Provider page</a>
-                    <a
-                      v-if="ds.download_url" :href="ds.download_url" target="_blank" rel="noopener noreferrer"
-                      :aria-label="`${ds.label}: download original file (opens in a new tab)`">Download original file</a>
-                    <a
-                      v-else-if="ds.download_page" :href="ds.download_page" target="_blank" rel="noopener noreferrer"
-                      :aria-label="`${ds.label}: source file list (opens in a new tab)`">Source file list</a>
-                    <a v-if="ds.paper_url" :href="ds.paper_url" target="_blank" rel="noopener noreferrer">Paper · {{ ds.paper_status }}</a>
-                    <a v-if="ds.companion_paper_url" :href="ds.companion_paper_url" target="_blank" rel="noopener noreferrer">Companion study</a>
+                    <ProviderLink :url="ds.provider_page" :accessible-label="`${ds.label}: provider page`" />
+                    <ProviderLink v-if="ds.download_url" :url="ds.download_url" label="Download original file" />
+                    <ProviderLink v-else-if="ds.download_page" :url="ds.download_page" label="Source file list" />
+                    <ProviderLink :url="ds.paper_url" :label="`Paper · ${ds.paper_status}`" />
+                    <ProviderLink :url="ds.companion_paper_url" label="Companion study" />
                   </div>
                 </article>
                 <input
@@ -1069,7 +1049,7 @@
               :plot-datasets="datasetProcessChoice === null ? plotDatasetSources : datasetProcessPlots"
               :plot-dataset-count="datasetProcessChoice === null ? plottedExperimentIds.length : datasetProcessPlots.length"
               :plot-file-count="datasetProcessChoice === null ? plottedFileCount : datasetProcessPlots.reduce((n,source)=>n+source.selectedFileCount,0)"
-              :plot-datasets-loading="datasetProcessChoice === null ? plotDatasetsLoading : datasetProcessPreview === null"
+              :plot-datasets-loading="datasetProcessChoice === null ? plotDatasetsLoading || dataStore.fileInfoLoading || dataStore.experimentFilesLoading : datasetProcessPreview === null"
               :plot-datasets-error="datasetProcessChoice === null ? plotDatasetsError : null"
               :active-experiment-id="dataStore.activeExperimentId"
               :active-file-name="
@@ -1669,6 +1649,7 @@
 </template>
 
 <script setup lang="ts">
+import ProviderLink from "@/components/ProviderLink.vue";
 import ProcessSelectionPanel from "./ProcessSelectionPanel.vue";
 import { fetchTemplateCatalog } from "@/composables/useTemplateProvenanceFilter";
 import type { ProcessChoice, ProcessSource } from "@/utils/processSelection";
@@ -4682,6 +4663,12 @@ async function onImportSelectedDatasets(): Promise<boolean> {
         // Session storage is an enhancement; the dataset remains durable.
       }
     }
+    // The references are in My Dataset now; untick them before anything else
+    // can interrupt, so a reload never offers to add them again.
+    const unchanged = sources.length === selectedRefDatasets.size && sources.every(key => selectedRefDatasets.has(key));
+    for (const key of sources) selectedRefDatasets.delete(key);
+    if (unchanged) importDatasetName.value = "";
+    persistDataDraftNow();
     await dataStore.selectExperiment(admittedExperimentId);
     if (!request.isCurrent()) return false;
     toast.add({
@@ -4692,10 +4679,6 @@ async function onImportSelectedDatasets(): Promise<boolean> {
         : `Imported ${result.imported} file(s) into "${name}"`,
       life: 3000,
     });
-    if (sources.length === selectedRefDatasets.size && sources.every(key => selectedRefDatasets.has(key))) {
-      selectedRefDatasets.clear();
-      importDatasetName.value = "";
-    }
     await refreshProjectContext();
     if (!request.isCurrent()) return false;
     activeTab.value = TAB_MY_DATASET;

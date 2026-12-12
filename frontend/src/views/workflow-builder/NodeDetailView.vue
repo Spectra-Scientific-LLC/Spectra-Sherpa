@@ -147,6 +147,7 @@
 </template>
 
 <script setup lang="ts">
+import { nodeIcon as sharedNodeIcon } from "@/utils/nodeIcons";
 import PeakExecutionDetails from "@/components/common/PeakExecutionDetails.vue";
 /* eslint-disable @typescript-eslint/no-explicit-any -- node outputs and plot payloads vary widely across node families in this inspection view. */
 import { ref, computed, watch, onMounted, provide, nextTick, useId } from "vue";
@@ -286,7 +287,7 @@ const nodeId = computed(() => String(props.initialNodeData?.id ?? route.params.n
 const nodeType = computed(() => nodeData.value?.type || "Unknown");
 const nodeTypeKey = computed(() => nodeType.value);
 const nodeLabel = computed(() => nodeData.value?.label || `Node ${nodeId.value}`);
-const nodeIcon = computed(() => NODE_ICONS[nodeType.value] || "📦");
+const nodeIcon = computed(() => NODE_ICONS[nodeType.value] || sharedNodeIcon(nodeType.value));
 const nodeMetadata = computed(() => workflowStore.getNodeMetadata(nodeType.value));
 const rawNodeOutput = computed<NodeOutput | null>(() => {
   const output = (nodeData.value?.output as NodeOutput | null | undefined) ?? null;

@@ -94,11 +94,11 @@ files. Desktop launches retain their ephemeral-port behavior.
 
 ## Application access
 
-When **Settings → API Keys** shows an App API Key field, its value must match
-the backend's `APP_API_KEY`. Use the key configured by your launcher or
-administrator; do not change it merely to match a placeholder. The browser
-stores this key locally and sends it to your Sherpa backend, not to a chat
-provider. Managed sign-in deployments do not use this local-key setup.
+The local desktop launcher handles application access. To use BYO Chat, configure
+your model provider under **Settings → API Keys**. To connect an external MCP
+client, create a project connection under **Settings → Integrations**.
+**Enable Chat Access** controls both channels. Turn off **Allow external MCP access**
+to use BYO Chat alone. Both switches default to on for new local users.
 
 ## Add Optional Extras Only If Needed
 

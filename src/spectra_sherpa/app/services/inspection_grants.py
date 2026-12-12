@@ -18,6 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from spectra_sherpa.app.contracts.actors import CurrentActor
 from spectra_sherpa.app.contracts.project_access import project_access_allowed
+from spectra_sherpa.app.core.mode_policy import is_local
+from spectra_sherpa.app.models.data_egress import UserEgressDefaults
 from spectra_sherpa.app.models.inspection_grant import InspectionGrant
 from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.models.user import User
@@ -65,6 +67,19 @@ async def _require_live_access(session: AsyncSession, actor_id: int, project_id:
         raise InspectionAccessDenied("Inspection access denied")
 
 
+async def _require_external_mcp(session: AsyncSession, actor_id: int) -> None:
+    if is_local():
+        prefs = (
+            await session.execute(
+                select(UserEgressDefaults.allow_llm_chat, UserEgressDefaults.allow_external_mcp).where(
+                    UserEgressDefaults.user_id == actor_id
+                )
+            )
+        ).one_or_none()
+        if prefs is not None and not all(prefs):
+            raise InspectionAccessDenied("External MCP access is disabled")
+
+
 async def issue_inspection_credential(
     session: AsyncSession,
     actor: CurrentActor,
@@ -94,6 +109,7 @@ async def issue_inspection_credential(
     if not actor.is_active:
         raise InspectionAccessDenied("Inspection access denied")
     await _require_live_access(session, actor.id, project_id)
+    await _require_external_mcp(session, actor.id)
     now = datetime.now(timezone.utc)
     token = _TOKEN_PREFIX + secrets.token_urlsafe(32)
     grant = InspectionGrant(
@@ -138,6 +154,7 @@ async def authenticate_inspection_client(
     ):
         raise InspectionAccessDenied("Inspection access denied")
     await _require_live_access(session, grant.user_id, grant.project_id)
+    await _require_external_mcp(session, grant.user_id)
     return InspectionIdentity(
         grant.id,
         grant.user_id,

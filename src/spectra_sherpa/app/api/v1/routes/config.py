@@ -22,7 +22,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
-from spectra_sherpa.app.api.deps import api_key_header, get_current_user, get_session, get_user_from_credentials
+from spectra_sherpa.app.api.deps import (
+    api_key_header,
+    get_current_user,
+    get_session,
+    get_user_from_credentials,
+    require_local_chat_access,
+)
 from spectra_sherpa.app.contracts.capabilities import CHAT_ASSISTANT
 from spectra_sherpa.app.contracts.llm_catalog import provider_route_catalog_dicts
 from spectra_sherpa.app.core.config import app_config
@@ -612,7 +618,7 @@ async def get_byo_chat_config(http_request: Request):
     }
 
 
-@router.post("/byo-chat-config/test")
+@router.post("/byo-chat-config/test", dependencies=[Depends(require_local_chat_access)])
 async def test_byo_chat_config(
     request: ByoChatConfigRequest,
     http_request: Request,

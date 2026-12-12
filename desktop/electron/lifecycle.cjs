@@ -56,6 +56,36 @@ async function stopOwnedBackend(getBackend, getStartup) {
   // Re-read ownership after that task settles; never erase a live profile.
   await getBackend()?.stop();
 }
+// Electron can resolve loadURL before a pending beforeunload decision.
+// Only the actual destination load authorizes stopping the owned backend.
+function prepareWindowClose(window, destination, isCancelled, timeout = 30000) {
+  return new Promise((resolve, reject) => {
+    const contents = window.webContents;
+    let settled = false;
+    const finish = (accepted, error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      contents.removeListener('did-finish-load', loaded);
+      contents.removeListener('will-prevent-unload', prevented);
+      contents.removeListener('destroyed', destroyed);
+      if (error) reject(error); else resolve(accepted);
+    };
+    const loaded = () => {
+      if (contents.getURL() === destination) finish(!isCancelled());
+    };
+    // The native prompt listener runs first and records the user's decision.
+    const prevented = () => { if (isCancelled()) finish(false); };
+    const destroyed = () => finish(false, new Error('Window closed before navigation completed'));
+    const timer = setTimeout(() => finish(false, new Error('Close preparation timed out')), timeout);
+    contents.on('did-finish-load', loaded);
+    contents.on('will-prevent-unload', prevented);
+    contents.once('destroyed', destroyed);
+    Promise.resolve().then(() => window.loadURL(destination)).catch(error => {
+      if (isCancelled()) finish(false); else finish(false, error);
+    });
+  });
+}
 class Lifecycle {
   constructor(actions) {
     this.actions = actions; this.busy = false; this.intent = null;
@@ -98,8 +128,11 @@ class Lifecycle {
       this.allowClose = false;
       this.actions.trace?.('shutdown-failed');
       await this.actions.failed(error);
-    } finally { this.intent = null; this.busy = false; }
+    } finally {
+      this.intent = null; this.busy = false;
+      this.actions.trace?.('request-finished');
+    }
   }
   cancelUnload() { this.actions.trace?.('unload-cancelled'); this.allowClose = false; this.intent = null; }
 }
-module.exports = { Lifecycle, readActivity, closeQuestion, stopOwnedBackend };
+module.exports = { Lifecycle, readActivity, closeQuestion, stopOwnedBackend, prepareWindowClose };

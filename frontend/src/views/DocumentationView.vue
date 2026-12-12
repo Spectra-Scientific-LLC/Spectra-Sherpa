@@ -2,7 +2,16 @@
   <section class="documentation-content">
     <WorkspaceHeader title="Documentation" />
 
-    <div class="doc-tab">
+    <div v-if="desktop" class="doc-tab">
+      <h2>Documentation for this version</h2>
+      <p>Save the documentation ZIP, extract it, then open index.html in your browser.
+        The guide and search work offline. Provider websites and other external references still need internet access.</p>
+      <a :href="DESKTOP_DOCUMENTATION_DOWNLOAD" download="Spectra-Sherpa-Documentation.zip" class="doc-card">
+        <span class="card-title">Download documentation</span>
+        <i class="pi pi-download card-icon" />
+      </a>
+    </div>
+    <div v-else class="doc-tab">
       <div v-for="section in sections" :key="section.title" class="doc-group">
         <h3><i :class="section.icon" /> {{ section.title }}</h3>
         <div class="doc-cards">
@@ -26,7 +35,9 @@
 
 <script setup lang="ts">
 import WorkspaceHeader from "@/components/workspace/WorkspaceHeader.vue";
-import { DOCS_BASE_URL as DOCS_BASE } from "@/utils/documentation";
+import { DOCS_BASE_URL as DOCS_BASE, DESKTOP_DOCUMENTATION_DOWNLOAD } from "@/utils/documentation";
+
+const desktop = Boolean(window.spectraDesktop);
 
 interface DocLink {
   title: string;

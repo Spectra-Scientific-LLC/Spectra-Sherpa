@@ -1,13 +1,23 @@
-# Connect Claude to a Local Project
+# Connect Claude or ChatGPT to a Local Project
 
 Claude Desktop and Claude Code can read a local Spectra Sherpa project through a
 read-only connection. Claude can list your runs, compare validation errors and
 explain diagnostics. It cannot run, change or delete anything.
 
-The whole procedure is on **Settings → Integrations → Connect Claude** in the
-local browser Workbench. The page fills in every value for you.
+Open **Settings → Integrations → Set up Connection** and select **Claude** or
+**ChatGPT**. Keep Sherpa open while the desktop client reads the selected project.
+For ChatGPT Desktop on Windows, an existing project plugin can reuse your Claude
+connection. Restart ChatGPT, open a new local chat, click **+**, and select
+**Sherpa Project** followed by your project number. First-time users can copy
+the Windows plugin setup from the ChatGPT instructions. It requires Node.js and
+the Codex CLI with plugin commands. Supply the path to your Claude configuration
+or save a dedicated connection configuration from Sherpa.
 
 ## 1. Install the Claude adapter
+
+The Windows installer includes the adapter. Its generated Claude configuration
+starts the bundled backend with `mcp`; no separate Python installation is needed.
+Keep Spectra Sherpa running while Claude uses the connection.
 
 The page says whether the optional adapter is installed. If it is not, copy the
 install command it shows. The command uses the exact Python that runs Spectra
@@ -45,9 +55,12 @@ You do not need to copy either one separately. Both are already filled into the
 configuration for your Claude app:
 
 - **Claude Desktop:**
-  1. Open Settings → Developer → Edit Config.
+  1. Open Settings → Desktop app → Extensions → Manage → Local MCP servers →
+     Edit config. Open the JSON file in the folder that appears.
   2. Add the copied `mcpServers` entry to `claude_desktop_config.json`. If the
-     file already has `"mcpServers"`, add only the inner entry.
+     file already has `"mcpServers"`, use **Copy Sherpa entry only** and insert it
+     alongside the existing servers. **Where to paste in an existing file**
+     illustrates the placement and explains how to preserve other settings.
 - **Claude Code:** run the copied `claude mcp add …` command once in a terminal.
   It contains the credential, so your shell history keeps a copy.
 
@@ -66,8 +79,9 @@ Then ask, for example:
 > Using Spectra Sherpa, list the runs in my project and compare their validation
 > errors.
 
-**Recent requests from Claude**, on the same page, records each request and its
-outcome. It never shows credentials or response contents.
+Expand **Communications Log** on the same page and click **Refresh log** after
+asking your question. Match the time, connection label, operation and outcome.
+Clients using the same credential appear under the same connection label.
 
 ## Review a published comparison
 

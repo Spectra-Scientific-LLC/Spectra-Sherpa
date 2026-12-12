@@ -224,7 +224,7 @@ const userMenuItems = computed(() => [
     label: "Documentation",
     icon: "pi pi-book",
     command: () => {
-      window.open("https://docs.spectrascientific.ai", "_blank");
+      router.push("/documentation");
     },
   },
   {
@@ -731,6 +731,26 @@ const onProjectChange = async () => {
 }
 
 /* Keep project identity and switching available at narrow widths. */
+/* Between the phone layout and a wide desktop, keep the project name readable
+   beside the stage list instead of letting the stages crowd it out. */
+@media (min-width: 541px) and (max-width: 1100px) {
+  .topbar-left {
+    min-width: 9rem;
+  }
+
+  .topbar-center {
+    flex-wrap: nowrap;
+    flex-shrink: 1;
+    overflow: hidden;
+    gap: .2rem .5rem;
+  }
+
+  .workflow-stage {
+    font-size: .72rem;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 768px) {
   .topbar {
     padding: 8px 12px;
