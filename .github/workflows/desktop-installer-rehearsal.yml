@@ -1,0 +1,197 @@
+name: Desktop installer rehearsal (macOS and Linux)
+
+# Unsigned installation rehearsal: the macOS/Linux counterpart of the Windows
+# silent install/uninstall check in desktop-release.yml. It never signs,
+# notarizes, tags, attests or publishes, and needs no environment or secret.
+# Run it by manual dispatch, or by pushing a `desktop-rehearsal/**` branch.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'desktop-rehearsal/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-installer-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wheel:
+    name: Build one public wheel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Build frontend and wheel
+        run: |
+          ./scripts/rebuild_static.sh
+          python -m pip install build
+          python -m build --wheel --outdir wheel-artifacts
+          cp poetry.lock wheel-artifacts/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rehearsal-wheel
+          path: wheel-artifacts/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Ubuntu wheel profiles are already gated on Python 3.11 and 3.12 before
+  # every publish; this adds the macOS rows only.
+  macos-wheel-profiles:
+    name: Wheel profiles (macOS arm64, Python ${{ matrix.python }})
+    needs: wheel
+    runs-on: macos-14
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-wheel
+          path: wheel-artifacts
+      - name: Qualify the eight public install profiles
+        run: |
+          python scripts/qualify_public_install_profiles.py \
+            --wheel wheel-artifacts/spectra_sherpa-*.whl \
+            --lockfile wheel-artifacts/poetry.lock \
+            --output install-profile-report.json \
+            --source-revision "$GITHUB_SHA"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: install-profiles-macos-arm64-py${{ matrix.python }}
+          path: install-profile-report.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  macos-installer:
+    name: macOS arm64 unsigned DMG install/uninstall
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11.9'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'frontend/package-lock.json'
+      - name: Build frontend
+        run: ./scripts/rebuild_static.sh
+      # Same isolation as desktop-release.yml: never link Homebrew OpenSSL
+      # dynamically next to Python's bundled libssl.
+      - name: Configure isolated macOS cryptography linkage
+        run: |
+          echo "OPENSSL_STATIC=1" >> "$GITHUB_ENV"
+          echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+          echo "PIP_NO_CACHE_DIR=1" >> "$GITHUB_ENV"
+      - name: Install bundle build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install . -r desktop/requirements.txt
+          python desktop/verify_runtime_attestation.py --output desktop/runtime-provenance.json
+      - name: Build pipe-enabled frozen backend
+        env:
+          SPECTRA_DESKTOP_NATIVE_BACKEND: '1'
+          MPLCONFIGDIR: ${{ runner.temp }}/spectra-mplconfig
+          PYINSTALLER_CONFIG_DIR: ${{ runner.temp }}/spectra-pyinstaller-config
+        run: |
+          mkdir -p "$MPLCONFIGDIR" "$PYINSTALLER_CONFIG_DIR"
+          pyinstaller --noconfirm --clean --distpath desktop/dist --workpath desktop/build desktop/spectrasherpa.spec
+          python desktop/verify_optional_exclusions.py desktop/dist/SpectraSherpa
+          python desktop/verify_native_backend.py desktop/dist/SpectraSherpa/SpectraSherpa
+      - name: Package and harden the native application
+        run: |
+          npm ci --prefix desktop/electron
+          node --test desktop/electron/test/*.test.cjs
+          npm --prefix desktop/electron run package
+          APP="$PWD/desktop/electron/out/SpectraSherpa-darwin-arm64/SpectraSherpa.app"
+          node desktop/electron/harden.cjs "$APP"
+          node desktop/electron/harden.cjs "$APP" --verify
+      - name: Rehearse DMG install, installed launch and uninstall
+        run: |
+          python desktop/installer_rehearsal.py macos \
+            --app desktop/electron/out/SpectraSherpa-darwin-arm64/SpectraSherpa.app \
+            --dmg desktop/dist/SpectraSherpa-macos-arm64-unsigned.dmg \
+            --receipt desktop/installer-evidence/macos-arm64.json \
+            --work-dir "$RUNNER_TEMP/installer-rehearsal" \
+            --source-revision "$GITHUB_SHA"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: installer-rehearsal-macos-arm64
+          path: desktop/installer-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Retain the unsigned DMG (internal rehearsal, not a release)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: internal-unsigned-macos-arm64-dmg
+          path: desktop/dist/SpectraSherpa-macos-arm64-unsigned.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+  linux-installer:
+    name: Ubuntu x86_64 AppImage install/uninstall
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11.9'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+      - name: Install Ubuntu desktop prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse2t64 libnss3 libatk-bridge2.0-0 libgbm1 libasound2t64 xvfb dbus-x11 gnome-keyring apparmor-utils
+      - name: Build and qualify the AppImage
+        run: bash desktop/ubuntu/build.sh
+      - name: Rehearse AppImage install, installed launch and uninstall
+        run: |
+          dbus-run-session -- xvfb-run -a bash -euo pipefail -c '
+            printf "\n" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            python desktop/installer_rehearsal.py linux \
+              --appimage desktop/dist/SpectraSherpa.AppImage \
+              --install-sandbox-policy \
+              --receipt desktop/installer-evidence/linux-x86_64.json \
+              --work-dir "$RUNNER_TEMP/installer-rehearsal" \
+              --source-revision "$GITHUB_SHA"'
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: installer-rehearsal-linux-x86_64
+          path: |
+            desktop/installer-evidence/
+            desktop/ubuntu-evidence/
+          if-no-files-found: warn
+          retention-days: 14

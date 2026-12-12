@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Rehearse unsigned macOS DMG and Linux AppImage installation; never publishes.
+
+This is the macOS/Linux counterpart of the Windows silent install/uninstall
+qualification in ``desktop-release.yml``. It installs one already hardened
+native candidate per user, verifies the installed identity, launches the
+installed copy through ``hardened-smoke.cjs``, uninstalls it, and proves that
+both the default profile and the smoke's workflow data are byte-identical
+afterwards. Nothing is signed, notarized, tagged, attested or uploaded here;
+the receipt states that explicitly.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import platform
+import plistlib
+import shutil
+import subprocess
+import tempfile
+import uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SCHEMA_VERSION = "spectra-desktop-installer-rehearsal/1"
+BUNDLE_ID = "ai.spectrascientific.sherpa"
+SENTINEL_NAME = "installer-preservation.txt"
+APPARMOR_POLICY = Path("/etc/apparmor.d/spectrasherpa-appimage")
+DESKTOP_ENTRY_NAME = "spectrasherpa.desktop"
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def tree_digest(root: Path) -> dict[str, str]:
+    """Map every regular file below ``root`` to its SHA-256 (symlinks are not followed)."""
+    return {
+        path.relative_to(root).as_posix(): sha256(path)
+        for path in sorted(root.rglob("*"))
+        if path.is_file() and not path.is_symlink()
+    }
+
+
+def run(*command: str, **kwargs) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(command, check=True, text=True, capture_output=True, **kwargs)
+
+
+def plant_sentinel(default_profile: Path) -> tuple[Path, str]:
+    default_profile.mkdir(parents=True, exist_ok=True)
+    sentinel = default_profile / SENTINEL_NAME
+    if sentinel.exists():
+        raise RuntimeError(f"Refusing to overwrite an existing preservation sentinel: {sentinel}")
+    value = str(uuid.uuid4())
+    sentinel.write_text(value + "\n", encoding="utf-8")
+    return sentinel, value
+
+
+def remove_installed(paths: list[Path], roots: list[Path]) -> None:
+    """Delete only what this installer created, never anything outside its install roots."""
+    resolved_roots = [root.resolve() for root in roots]
+    for path in paths:
+        parent = path.parent.resolve()
+        if not any(parent == root or root in parent.parents for root in resolved_roots):
+            raise RuntimeError(f"Refusing to uninstall outside the install roots: {path}")
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        elif path.exists() or path.is_symlink():
+            path.unlink()
+
+
+def hardened_smoke(executable: Path, data_dir: Path) -> None:
+    """Crash, recover and gracefully close the installed copy on a new disposable profile."""
+    if data_dir.exists():
+        raise RuntimeError("The smoke profile must be a new path")
+    subprocess.run(
+        ["node", str(HERE / "electron/hardened-smoke.cjs"), str(executable), str(data_dir)],
+        check=True,
+    )
+
+
+# --- macOS -------------------------------------------------------------------
+
+
+def build_unsigned_dmg(app: Path, dmg: Path) -> None:
+    """Same image layout as the signed lane in sign_macos.py, without signing."""
+    if not (app / "Contents/MacOS/SpectraSherpa").is_file():
+        raise RuntimeError("Missing native application bundle")
+    with tempfile.TemporaryDirectory(prefix="spectra-dmg-") as temp:
+        staging = Path(temp) / "image"
+        staging.mkdir()
+        shutil.copytree(app, staging / app.name, symlinks=True)
+        (staging / "Applications").symlink_to("/Applications", target_is_directory=True)
+        dmg.parent.mkdir(parents=True, exist_ok=True)
+        run(
+            "hdiutil",
+            "create",
+            "-volname",
+            "SpectraSherpa",
+            "-srcfolder",
+            str(staging),
+            "-ov",
+            "-format",
+            "UDZO",
+            str(dmg),
+        )
+
+
+def install_from_dmg(dmg: Path, install_root: Path) -> Path:
+    """Drag-install equivalent: copy the app out of the mounted image, then eject it."""
+    target = install_root / "SpectraSherpa.app"
+    if target.exists():
+        raise RuntimeError(f"Refusing to replace an existing installation: {target}")
+    install_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="spectra-dmg-mount-") as mount:
+        run("hdiutil", "attach", str(dmg), "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mount)
+        try:
+            source = Path(mount) / "SpectraSherpa.app"
+            if not source.is_dir() or not (Path(mount) / "Applications").is_symlink():
+                raise RuntimeError("DMG does not contain the expected drag-install layout")
+            run("ditto", str(source), str(target))
+        finally:
+            run("hdiutil", "detach", mount)
+    return target
+
+
+def macos_identity(app: Path, expected_version: str) -> dict[str, object]:
+    with (app / "Contents/Info.plist").open("rb") as stream:
+        info = plistlib.load(stream)
+    executable = app / "Contents/MacOS" / info.get("CFBundleExecutable", "")
+    identity = {
+        "bundle_identifier": info.get("CFBundleIdentifier"),
+        "version": info.get("CFBundleShortVersionString"),
+        "executable": executable.name,
+        "architectures": run("lipo", "-archs", str(executable)).stdout.split(),
+    }
+    if identity["bundle_identifier"] != BUNDLE_ID or identity["version"] != expected_version:
+        raise RuntimeError(f"Installed app identity mismatch: {identity}")
+    if not executable.is_file() or "arm64" not in identity["architectures"]:
+        raise RuntimeError(f"Installed app is not an Apple Silicon executable: {identity}")
+    return identity
+
+
+# --- Linux -------------------------------------------------------------------
+
+
+def desktop_entry(executable: Path) -> str:
+    return (
+        "[Desktop Entry]\nType=Application\nName=Spectra Sherpa\n"
+        f'TryExec={executable}\nExec="{executable}" %U\n'
+        "Icon=spectrasherpa\nCategories=Science;Education;\nTerminal=false\n"
+    )
+
+
+def install_appimage(appimage: Path, install_root: Path, applications: Path) -> tuple[Path, Path]:
+    """Per-user AppImage install: executable image plus a desktop menu entry."""
+    target = install_root / "SpectraSherpa.AppImage"
+    entry = applications / DESKTOP_ENTRY_NAME
+    for path in (target, entry):
+        if path.exists():
+            raise RuntimeError(f"Refusing to replace an existing installation: {path}")
+    install_root.mkdir(parents=True, exist_ok=True)
+    applications.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(appimage, target)
+    target.chmod(0o755)
+    entry.write_text(desktop_entry(target), encoding="utf-8")
+    return target, entry
+
+
+def install_sandbox_policy(installed: Path) -> str:
+    """The documented user step: the AppImage prints its own user-namespace grant."""
+    policy = run(str(installed), "--print-sandbox-policy").stdout
+    if f'"{installed}"' not in policy or "userns," not in policy:
+        raise RuntimeError("AppImage printed an unexpected sandbox policy")
+    run("sudo", "install", "-m", "644", "/dev/stdin", str(APPARMOR_POLICY), input=policy)
+    run("sudo", "apparmor_parser", "-r", str(APPARMOR_POLICY))
+    return policy
+
+
+def remove_sandbox_policy() -> None:
+    run("sudo", "apparmor_parser", "-R", str(APPARMOR_POLICY))
+    run("sudo", "rm", "-f", str(APPARMOR_POLICY))
+
+
+# --- Rehearsal ----------------------------------------------------------------
+
+
+def rehearse(options: argparse.Namespace) -> dict[str, object]:
+    home = options.home.resolve()
+    default_profile = home / ".spectra_sherpa"
+    install_root = (options.install_root or home / "Applications").resolve()
+    version = json.loads((HERE / "electron/package.json").read_text(encoding="utf-8"))["version"]
+    receipt: dict[str, object] = {
+        "schema_version": SCHEMA_VERSION,
+        "source_revision": options.source_revision,
+        "platform": {"system": platform.system(), "machine": platform.machine(), "release": platform.release()},
+        "signed": False,
+        "notarized": False,
+        "published": False,
+    }
+    created_profile = not default_profile.exists()
+    sentinel, sentinel_value = plant_sentinel(default_profile)
+    roots = [install_root]
+    sandbox_policy = False
+    try:
+        if options.target == "macos":
+            artifact = options.dmg.resolve()
+            build_unsigned_dmg(options.app.resolve(), artifact)
+            app = install_from_dmg(artifact, install_root)
+            receipt["identity"] = macos_identity(app, version)
+            executable = app / "Contents/MacOS/SpectraSherpa"
+            installed = [app]
+            receipt["installer"] = "unsigned UDZO DMG, drag-install to per-user Applications"
+        else:
+            artifact = options.appimage.resolve()
+            applications = home / ".local/share/applications"
+            roots.append(applications)
+            executable, entry = install_appimage(artifact, install_root, applications)
+            installed = [executable, entry]
+            receipt["identity"] = {"desktop_entry": DESKTOP_ENTRY_NAME, "version": version}
+            receipt["installer"] = "per-user AppImage with desktop entry"
+            if options.install_sandbox_policy:
+                install_sandbox_policy(executable)
+                sandbox_policy = True
+            receipt["sandbox_policy_installed"] = sandbox_policy
+        receipt["artifact"] = {"name": artifact.name, "bytes": artifact.stat().st_size, "sha256": sha256(artifact)}
+
+        smoke_data = options.work_dir.resolve() / "installed-profile"
+        hardened_smoke(executable, smoke_data)
+        receipt["installed_smoke"] = "passed"
+        before = tree_digest(smoke_data)
+        if not before:
+            raise RuntimeError("The installed smoke created no persisted data")
+
+        remove_installed(installed, roots)
+        if sandbox_policy:
+            remove_sandbox_policy()
+        if any(path.exists() for path in installed):
+            raise RuntimeError("Uninstall left the application installed")
+        if tree_digest(smoke_data) != before:
+            raise RuntimeError("Uninstall changed persisted workflow data")
+        if sentinel.read_text(encoding="utf-8").strip() != sentinel_value:
+            raise RuntimeError("Uninstall removed or modified the default profile")
+        receipt.update(
+            {
+                "application_removed": True,
+                "default_profile_preserved": True,
+                "workflow_data_preserved": True,
+                "workflow_data_files": len(before),
+            }
+        )
+        return receipt
+    finally:
+        sentinel.unlink(missing_ok=True)
+        if created_profile and default_profile.is_dir() and not any(default_profile.iterdir()):
+            default_profile.rmdir()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="target", required=True)
+    for name in ("macos", "linux"):
+        command = sub.add_parser(name)
+        command.add_argument("--receipt", type=Path, required=True)
+        command.add_argument("--source-revision", required=True)
+        command.add_argument("--work-dir", type=Path, required=True, help="New directory for the smoke profile")
+        command.add_argument("--home", type=Path, default=Path.home())
+        command.add_argument("--install-root", type=Path)
+        if name == "macos":
+            command.add_argument("--app", type=Path, required=True, help="Hardened SpectraSherpa.app")
+            command.add_argument("--dmg", type=Path, required=True, help="Where to write the unsigned DMG")
+        else:
+            command.add_argument("--appimage", type=Path, required=True)
+            command.add_argument(
+                "--install-sandbox-policy",
+                action="store_true",
+                help="Install the AppImage's printed AppArmor userns grant with sudo (CI runners)",
+            )
+    options = parser.parse_args(argv)
+    expected = {"macos": ("Darwin", "arm64"), "linux": ("Linux", "x86_64")}[options.target]
+    if (platform.system(), platform.machine()) != expected:
+        parser.error(f"{options.target} rehearsal runs on {expected[0]} {expected[1]} only")
+    options.work_dir.mkdir(parents=True, exist_ok=False)
+    receipt = rehearse(options)
+    options.receipt.parent.mkdir(parents=True, exist_ok=True)
+    options.receipt.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(json.dumps(receipt, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
