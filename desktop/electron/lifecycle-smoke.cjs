@@ -33,7 +33,7 @@ async function smoke() {
     mark('initial window');
     let page = await application.firstWindow();
     await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+/, { timeout: 180000 });
-    await page.getByRole('region', { name: 'Your Project', exact: true }).waitFor();
+    await page.locator('.simplified-dashboard').waitFor();
     mark('folder bridge and export');
     const oldEndpoint = new URL(page.url()).origin;
     const lock = path.join(profile, '.spectrasherpa-desktop.lock');
@@ -100,7 +100,7 @@ async function smoke() {
     page = await nextWindow;
     mark('restarted window');
     await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+/, { timeout: 180000 });
-    await page.getByRole('region', { name: 'Your Project', exact: true }).waitFor();
+    await page.locator('.simplified-dashboard').waitFor();
     assert.equal(await application.evaluate(() => global.lifecyclePrompts.length), 2,
       'Accepted restart must pass through the renderer unsaved-edit decision');
     assert.notEqual(await fs.readFile(lock, 'utf8'), oldPid);

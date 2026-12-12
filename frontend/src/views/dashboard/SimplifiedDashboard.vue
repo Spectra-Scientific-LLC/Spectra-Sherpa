@@ -32,7 +32,7 @@
           @overview="onStarterOverview"
         />
       </TabPanel>
-      <TabPanel header="Your Project">
+      <TabPanel header="My Project">
         <!-- Primary surface: pick the right project from the user's set.
          Clicking the already-active card jumps into /project; clicking
          an inactive card selects it. One click pattern, two outcomes. -->
@@ -903,7 +903,7 @@ function absoluteTimestamp(dateStr: string): string {
 
 .projects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
   gap: 1rem;
 }
 
@@ -978,12 +978,11 @@ function absoluteTimestamp(dateStr: string): string {
 }
 
 .title-stack .project-open {
-  min-width: 0;
+  max-width: 100%;
   font-size: 1rem;
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Quieter "Active" tag — the stripe carries most of the signal. */
