@@ -19,11 +19,11 @@ describe("scientific display helpers", () => {
   it("keeps undeclared Corn/Shootout error units honest without qualifying dimensionless scores", () => {
     const evidence = { target_units: [null], x_units: "nm", value_units: "absorbance", rmse: 0.2, r2: 0.9 };
     const before = JSON.stringify(evidence);
-    expect(scientificErrorMetricLabel("rmse", evidence)).toBe("RMSE (units not declared)");
+    expect(scientificErrorMetricLabel("rmse", evidence)).toBe("RMSE (units not recorded)");
     expect(scientificErrorMetricLabel("r2", evidence)).not.toContain("units");
     expect(scientificErrorMetricLabel("mae", { target_units: ["%"] })).toBe("MAE (%)");
-    expect(scientificErrorMetricLabel("bias", { target_units: ["%", null] })).toContain("units not declared");
-    expect(scientificErrorMetricLabel("rmse", { target_units: null, metadata: { target_units: "%" } })).toBe("RMSE (units not declared)");
+    expect(scientificErrorMetricLabel("bias", { target_units: ["%", null] })).toContain("units not recorded");
+    expect(scientificErrorMetricLabel("rmse", { target_units: null, metadata: { target_units: "%" } })).toBe("RMSE (units not recorded)");
     expect(scientificErrorMetricLabel("rmse", { target_units: "dimensionless" })).toBe("RMSE (dimensionless)");
     expect(JSON.stringify(evidence)).toBe(before);
   });
@@ -36,7 +36,7 @@ describe("scientific display helpers", () => {
     const wrapper = mount(SavedValue, { props: { scientific: true, value: {
       rmse: 0.1234, r2: 0.9, target_units: [null], metadata: { role: "held_out_test" },
     } } });
-    expect(wrapper.text()).toContain("RMSE (units not declared)");
+    expect(wrapper.text()).toContain("RMSE (units not recorded)");
     expect(wrapper.text()).toContain("Protocol: Held-out test");
     expect(wrapper.findAll("dt").find(item => item.text().startsWith("R²"))?.text()).not.toContain("units");
   });
@@ -47,7 +47,7 @@ describe("scientific display helpers", () => {
     const details = wrapper.find('dd details');
     (details.element as HTMLDetailsElement).open = true;
     await details.trigger('toggle');
-    expect(wrapper.text()).toContain(`RMSE (${override ? "units not declared" : "wt %"})`);
+    expect(wrapper.text()).toContain(`RMSE (${override ? "units not recorded" : "wt %"})`);
     expect(wrapper.text()).toContain(`Protocol: ${override ? "Cross-validation (CV)" : "Held-out test"}`);
     expect(scientificMetricContext(value)).toEqual({ target_units: ["wt %"], role: "held_out_test" });
   });
