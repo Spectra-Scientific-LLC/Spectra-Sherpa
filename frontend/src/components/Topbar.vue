@@ -25,19 +25,20 @@
           @change="onProjectChange"
         >
           <template #value="slotProps">
-            <span v-if="slotProps.value" class="project-value" :title="getProjectName(slotProps.value)">
-              {{ getProjectName(slotProps.value) }}
+            <span v-if="slotProps.value" class="project-value" :title="`Project ${slotProps.value} · ${getProjectName(slotProps.value)}`">
+              Project {{ slotProps.value }} · {{ getProjectName(slotProps.value) }}
             </span>
             <span v-else class="project-placeholder">No Project</span>
           </template>
           <template #option="slotProps">
             <div class="project-option">
-              <span class="project-option-name">{{ slotProps.option.name }}</span>
+              <span class="project-option-name">Project {{ slotProps.option.id }} · {{ slotProps.option.name }}</span>
               <span class="project-option-date">{{ slotProps.option.modified }}</span>
             </div>
           </template>
         </Dropdown>
       </div>
+      <span v-else-if="projectStore.currentProjectId != null" class="project-value">Project {{ projectStore.currentProjectId }}</span>
     </div>
 
     <nav v-if="projectStore.currentProjectId != null" class="topbar-center" aria-label="Workflow progress">
@@ -100,12 +101,12 @@
         >
           <span class="status-tooltip">{{ computeStatus.tooltip }}</span>
         </div>
+        <ExternalMcpLight
+          v-if="readinessOpen && appMode === 'local' && siteProfile !== 'demo' && siteProfile !== 'pro'"
+          v-slot="{ tooltip }" :project-id="projectStore.currentProjectId" :session-revision="authStore.sessionRevision" :online="backendConnected">
+          <span class="status-tooltip">{{ tooltip }}</span>
+        </ExternalMcpLight>
       </div>
-      <ExternalMcpLight
-        v-if="readinessOpen && appMode === 'local' && siteProfile !== 'demo' && siteProfile !== 'pro'"
-        v-slot="{ color }" :project-id="projectStore.currentProjectId" :session-revision="authStore.sessionRevision" :online="backendConnected">
-        <span class="status-light" :class="'status-' + color" aria-hidden="true"></span>
-      </ExternalMcpLight>
         </div>
       </details>
       <Button

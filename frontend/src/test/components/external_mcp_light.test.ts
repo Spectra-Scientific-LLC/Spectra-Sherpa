@@ -22,9 +22,11 @@ describe('external MCP readiness', () => {
     });
     const wrapper = mount(ExternalMcpLight, { props: { projectId:2, sessionRevision:1, online:true } });
     await flushPromises();
-    expect(wrapper.text()).toContain(expected);
+    expect(wrapper.attributes('title')).toContain(expected);
+    expect(wrapper.attributes('aria-label')).toBe(wrapper.attributes('title'));
+    expect(wrapper.text()).toBe('');
     await wrapper.setProps({ projectId: null });
-    expect(wrapper.text()).toContain('Select a project');
+    expect(wrapper.attributes('title')).toContain('Select a project');
     wrapper.unmount();
   });
 });

@@ -1,12 +1,11 @@
 <template>
-  <span class="mcp-readiness" role="status" :title="detail" :aria-label="'External MCP: ' + detail">
-    <slot :color="color" />
-    External MCP · {{ detail }}
+  <span class="status-light" :class="'status-' + color" role="img" tabindex="0" :aria-label="tooltip" :title="tooltip">
+    <slot :tooltip="tooltip" />
   </span>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import api from '@/api/client';
 import type { components } from '@/types/api/v1';
 
@@ -14,6 +13,7 @@ type Schemas = components['schemas'];
 const props = defineProps<{ projectId: number | null; sessionRevision: number; online: boolean }>();
 const detail = ref('Checking');
 const color = ref('gray');
+const tooltip = computed(() => `External MCP · ${detail.value}`);
 function show(state: string, text: string) { color.value = state; detail.value = text; }
 
 watch(() => [props.projectId, props.sessionRevision, props.online], (_, __, cleanup) => {
@@ -57,7 +57,3 @@ watch(() => [props.projectId, props.sessionRevision, props.online], (_, __, clea
   });
 }, { immediate: true });
 </script>
-
-<style scoped>
-.mcp-readiness { display: flex; align-items: center; gap: .5rem; font-size: .85rem; }
-</style>

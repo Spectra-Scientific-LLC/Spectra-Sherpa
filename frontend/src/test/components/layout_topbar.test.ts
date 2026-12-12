@@ -236,6 +236,7 @@ const SidebarStub = defineComponent({
   template: '<div data-test="sidebar-stub" />',
 });
 
+vi.mock("@/components/Sidebar.vue", () => ({ default: { name: "Sidebar" } }));
 vi.mock("primevue/sidebar", () => ({
   default: defineComponent({
     name: "NavDrawer",
@@ -653,11 +654,12 @@ describe("Topbar action hover labels", () => {
     // selected display.  This is the single source of project-context truth
     // in the topbar — a previously duplicated standalone <span> next to the
     // folder icon was removed because it showed the same name twice.
-    expect(wrapper.get(".project-value").text()).toBe("Demo Project");
+    expect(wrapper.get(".project-value").text()).toBe("Project 1 · Demo Project");
   });
 
   it("updates the chat toggle label when the chat panel is open", () => {
     const wrapper = mountTopbar(false);
+    expect(wrapper.get(".project-value").text()).toBe("Project 1");
 
     expect(wrapper.get('[aria-label="Toggle chat panel"]').attributes("title")).toBe(
       "Collapse chat panel",
