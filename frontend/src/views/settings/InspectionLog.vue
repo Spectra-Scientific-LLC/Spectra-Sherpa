@@ -15,8 +15,12 @@
       <Button label="Apply filters" type="submit" icon="pi pi-filter" class="p-button-outlined" />
     </form>
     <details><summary>Displayed fields</summary>
-      <label v-for="(title, key) in fields" :key="key"><input type="checkbox" v-model="columns" :value="key"
-        :disabled="columns.length === 1 && columns[0] === key" /> {{ title }}</label>
+      <label v-for="(title, key) in fields" :key="key"><input
+        v-model="columns"
+        type="checkbox"
+        :value="key"
+        :disabled="columns.length === 1 && columns[0] === key"
+      > {{ title }}</label>
     </details>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">Loading requests…</p>

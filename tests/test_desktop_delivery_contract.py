@@ -161,11 +161,14 @@ def test_operator_pause_preserves_release_pause_with_explicit_platform_rehearsal
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load((root / ".github/workflows/desktop-release.yml").read_text())
     assert (
-        workflow["jobs"]["ubuntu"]["if"] == "${{ vars.DESKTOP_RELEASE_PAUSED != 'true' && !inputs.windows_rehearsal && !inputs.macos_rehearsal }}"
+        workflow["jobs"]["ubuntu"]["if"]
+        == "${{ vars.DESKTOP_RELEASE_PAUSED != 'true' && !inputs.windows_rehearsal && !inputs.macos_rehearsal }}"
     )
     assert workflow["jobs"]["build"]["needs"] == "ubuntu"
     condition = workflow["jobs"]["build"]["if"]
-    assert "github.event_name == 'workflow_dispatch' && (inputs.windows_rehearsal || inputs.macos_rehearsal)" in condition
+    assert (
+        "github.event_name == 'workflow_dispatch' && (inputs.windows_rehearsal || inputs.macos_rehearsal)" in condition
+    )
     assert "startsWith(github.ref, 'refs/heads/')" in condition
     assert "needs.ubuntu.result == 'success'" in condition
     assert "github.event_name == 'push'" in workflow["jobs"]["upload"]["if"]
