@@ -56,7 +56,10 @@ async function build() {
       platform: process.platform, arch: process.arch,
       appBundleId: 'ai.spectrascientific.sherpa', appVersion: require('./package.json').version,
       electronVersion: require('./package.json').devDependencies.electron,
+      // The Spectra Scientific / Spectra Sherpa logo on every platform; without an
+      // icon, macOS shows Electron's own. Linux takes the logo from the AppImage.
       ...(process.platform === 'win32' ? { icon: path.join(__dirname, 'assets/logo.ico') } : {}),
+      ...(process.platform === 'darwin' ? { icon: path.join(__dirname, 'assets/logo.icns') } : {}),
       appCopyright: 'Copyright © 2026 Spectra Scientific LLC. All rights reserved.',
       win32metadata: { CompanyName: 'Spectra Scientific LLC', FileDescription: 'Spectra Sherpa', ProductName: 'Spectra Sherpa' },
       extraResource: [backend],

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The macOS app now carries the Spectra Scientific / Spectra Sherpa logo as its icon instead of Electron's default. `desktop/create_macos_icon.py` rebuilds it from `frontend/public/logo.png`.
 - Explore recorded material, batch, step, tool and time groups in a native
   selection matrix during ZIP import and on My Dataset. Save selected rows with
   aligned spectra, targets and sample metadata; preserve specimen authority.

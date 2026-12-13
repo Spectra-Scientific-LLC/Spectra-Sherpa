@@ -207,3 +207,21 @@ def test_release_retains_attested_inventory_in_bundled_provenance():
     text = (PACKAGE / ".github/workflows/desktop-release.yml").read_text()
     assert "verify_runtime_attestation.py --output desktop/runtime-provenance.json" in text
     assert '"dependency_provenance": json.loads(Path("desktop/runtime-provenance.json").read_text' in text
+
+
+def test_backend_copy_keeps_relative_symlinks():
+    # cpSync rewrites relative links to absolute build-machine paths unless
+    # verbatimSymlinks is set; codesign then rejects Python.framework.
+    text = (PACKAGE / "desktop/electron/package.cjs").read_text()
+    assert "verbatimSymlinks: true" in text
+    # The packager copies extraResource again and rewrites links into the
+    # staged folder; each packaged output must be relativized before cleanup.
+    assert "for (const output of outputs) relativizeBackendLinks(output, backend);" in text
+    assert text.index("relativizeBackendLinks(output, backend)") < text.index("fs.rmSync(staged")
+
+
+def test_macos_app_uses_the_spectra_logo_icon():
+    text = (PACKAGE / "desktop/electron/package.cjs").read_text()
+    assert "process.platform === 'darwin' ? { icon: path.join(__dirname, 'assets/logo.icns') }" in text
+    icon = PACKAGE / "desktop/electron/assets/logo.icns"
+    assert icon.read_bytes()[:4] == b"icns"
