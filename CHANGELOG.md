@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `desktop-installer-rehearsal.yml` installs, launches and uninstalls the unsigned macOS DMG and the Ubuntu AppImage, checks bundle symlinks and the macOS icon, and measures the eight wheel profiles on macOS. A signed and notarized macOS install runs on `desktop-rehearsal/signed/**` branches after environment approval. It never tags or publishes.
 - Rehearse the signed and notarized macOS installer from a branch with `macos_rehearsal=true`, without a tag or release. The macOS release build now runs on `macos-26`.
 - On Windows, the ChatGPT project plugin installer runs only the Codex CLI inside the Microsoft Store package. It no longer falls back to a `codex.exe` found on `PATH`.
 - The macOS app now carries the Spectra Scientific / Spectra Sherpa logo as its icon instead of Electron's default. `desktop/create_macos_icon.py` rebuilds it from `frontend/public/logo.png`.

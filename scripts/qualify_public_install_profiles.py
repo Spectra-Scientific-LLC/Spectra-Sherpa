@@ -14,6 +14,8 @@ import argparse
 import hashlib
 import json
 import os
+import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -156,7 +158,7 @@ def _qualify_profile(*, bootstrap_python: Path, wheel: Path, profile: str, root:
         )
     _run(str(executable), "-m", "spectra_sherpa.cli", "--help")
     site_packages = Path(payload["site_packages"])
-    return {
+    result = {
         "distribution_count": len(distributions),
         "environment_bytes": _environment_size(site_packages),
         "expected_optional_distributions": sorted(expected),
@@ -167,6 +169,19 @@ def _qualify_profile(*, bootstrap_python: Path, wheel: Path, profile: str, root:
         "renderer": payload["renderer"],
         "runtime_attestation": payload["runtime_attestation"],
         "installer_runtime": payload["installer_runtime"],
+    }
+    # Measure first, then release the environment: eight retained environments
+    # need roughly 6 GB, which small runners and laptops may not have.
+    shutil.rmtree(environment)
+    return result
+
+
+def _platform() -> dict[str, str]:
+    """Record where the receipt was executed; receipts are not portable across platforms."""
+    return {
+        "machine": platform.machine(),
+        "release": platform.release(),
+        "system": platform.system(),
     }
 
 
@@ -199,6 +214,7 @@ def main() -> int:
         }
     report = {
         "profiles": profiles,
+        "platform": _platform(),
         "poetry_lock_sha256": _sha256(lockfile),
         "schema_version": "spectra-public-install-qualification/1",
         "source_revision": args.source_revision,
