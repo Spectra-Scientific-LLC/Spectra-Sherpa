@@ -61,7 +61,7 @@ class OpenAICompatibleProvider:
                     "content": f"The user is currently viewing the workflow: {workflow_context['workflow_name']}.",
                 }
             )
-        messages.append({"role": "user", "content": request.message})
+        messages.extend(request.user_messages())
         return messages
 
     async def stream(self, config: ChatEndpointConfig, request: ChatRequest, request_url: str) -> AsyncIterator[str]:

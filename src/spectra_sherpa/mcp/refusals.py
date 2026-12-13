@@ -40,7 +40,7 @@ REFUSALS: dict[str, tuple[str, str]] = {
     ),
     "access_denied": (
         "This connection was revoked, expired or does not match the project.",
-        "Create a new connection in the Workbench under Settings, Integrations.",
+        "In Settings, Integrations, renew expired access or create a new connection if revoked.",
     ),
     "busy": ("The Workbench is busy with other inspection requests.", "Retry shortly."),
     "timeout": ("The Workbench did not finish the read in time.", "Retry, or request a smaller page."),
@@ -61,7 +61,7 @@ REFUSALS: dict[str, tuple[str, str]] = {
     ),
     "unavailable": (
         "The SpectraSherpa Workbench could not be reached.",
-        "Start the Workbench on this machine and check the connection settings.",
+        "Open Sherpa Desktop on this computer and retry. After an adapter upgrade, restart the client once.",
     ),
 }
 

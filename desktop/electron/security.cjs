@@ -36,13 +36,13 @@ function protectWindow(window, backend, documentation = null) {
   window.webContents.on('will-redirect', restrict);
   window.webContents.on('will-attach-webview', event => event.preventDefault());
   window.webContents.setWindowOpenHandler(({ url }) => {
-    // Documentation is a bundled download, never privileged remote navigation.
+    // Open canonical help inside the workbench.
     // The origin is generated from the frontend's shared help authority.
     try {
       const destination = new URL(url);
       if (documentation && backend.endpoint && !destination.username && !destination.password &&
           destination.origin === documentation.origin && destination.protocol === 'https:') {
-        window.webContents.downloadURL(backend.endpoint + documentation.download_path);
+        void window.webContents.loadURL(backend.endpoint + '/documentation?topic=' + encodeURIComponent(destination.pathname + destination.hash));
       }
     } catch { /* Malformed/foreign destinations remain refused. */ }
     return { action: 'deny' };
