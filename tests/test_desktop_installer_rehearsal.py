@@ -76,6 +76,17 @@ def test_rehearsal_covers_apple_silicon_ubuntu_and_supported_pythons():
     assert "installer_rehearsal.py linux" in linux and "--install-sandbox-policy" in linux
 
 
+def test_signed_release_builds_macos_on_a_current_apple_silicon_runner():
+    # GitHub retired macos-14; a retired label fails the signed macOS build
+    # before any step runs. The release and the rehearsal share one runner.
+    release = PACKAGE / ".github/workflows/desktop-release.yml"
+    build = yaml.safe_load(release.read_text(encoding="utf-8"))["jobs"]["build"]
+    targets = {row["target"]: row["os"] for row in build["strategy"]["matrix"]["include"]}
+    assert targets["macos-arm64"] == _workflow()["jobs"]["macos-installer"]["runs-on"]
+    for path in (PACKAGE / ".github/workflows").glob("*.yml"):
+        assert not re.search(r"\bmacos-1[0-4]\b", path.read_text(encoding="utf-8")), path.name
+
+
 def test_uninstall_refuses_paths_outside_install_roots(tmp_path):
     root = tmp_path / "Applications"
     root.mkdir()

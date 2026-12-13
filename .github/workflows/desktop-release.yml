@@ -96,7 +96,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-26
             target: macos-arm64
           - os: windows-2022
             target: windows-x86_64
