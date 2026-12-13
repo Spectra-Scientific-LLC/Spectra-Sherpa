@@ -21,8 +21,13 @@ from tests.test_publication_templates import (
 ROOT = os.environ.get("SHERPA_REPLAY_ROOT")
 REOPEN = os.environ.get("SHERPA_REOPEN") == "1"
 pytestmark = pytest.mark.skipif(not ROOT, reason="Opt-in disk-backed publication replay")
+SHOOTOUT = tuple(
+    f"tablet_{method}_{n}"
+    for n in (2, 4)
+    for method in ("raw", "msc", "snv", "d1", "d2", "d2snv", "bandraw", "bandmsc")
+) + ("tablet_screen_2", "tablet_bandmsc2_2", "tablet_literature_2")
 BENCHMARKS = (
-    ("corn", "diesel", "stock", "derivative", "msc", "diesel_hl", "corn_pds")
+    ("corn", "diesel", "stock", "derivative", "msc", "diesel_hl", "corn_pds", *SHOOTOUT)
     if os.getenv("SHERPA_BENCHMARK_ARCHIVES")
     else ()
 )

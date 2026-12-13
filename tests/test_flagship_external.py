@@ -114,7 +114,25 @@ def cohorts(case, directory):
         ]
         assert paired_specimen_ids(left) == paired_specimen_ids(right)
         np.testing.assert_array_equal(left.target, right.target)
-        parts[role] = left
+        parts[role] = right if case == "tablet_bandmsc2_2" else left
+    if case == "tablet_screen_2":
+        # Sensitivity only. Miller Fig. 2, |Y residual| > 10 or Q > 2e-5.
+        # The publication does not identify its final exclusions. Never filter the test set.
+        excluded = {19, 122, 125, 126, 127, 150}
+        train = parts["cal"]
+        assert train.n_samples == 155
+        parts["cal"] = train[[i for i in range(155) if i + 1 not in excluded], :]
+        assert parts["cal"].n_samples == 149
+    if case == "tablet_literature_2":
+        # Secondary population sensitivity. Analytical Sciences 36 (2020), doi:10.2116/analsci.19P283.
+        # Score the complete test set alongside the reduced population.
+        train, test = parts["cal"], parts["test"]
+        assert (train.n_samples, test.n_samples) == (155, 460)
+        excluded_train = {19, 122, 126, 127}
+        excluded_test = {11, 145, 267, 294, 295, 313, 341, 342, 343}
+        parts["cal"] = train[[i for i in range(155) if i + 1 not in excluded_train], :]
+        parts["subset"] = test[[i for i in range(460) if i + 1 not in excluded_test], :]
+        assert (parts["cal"].n_samples, parts["subset"].n_samples) == (151, 451)
     return parts.pop("cal"), parts
 
 
@@ -140,14 +158,35 @@ def graph(case, roles):
     def edge(a, b, out="default", port="default"):
         edges.append(dict(from_node_id=a, to_node_id=b, from_output=out, to_input=port))
 
+    components = 2 if case in ("yeast", "msc") else None
+    method = case
+    if case.startswith("tablet_"):
+        _, method, count = case.split("_")
+        components = int(count)
+    band = method in {"bandraw", "bandmsc", "screen", "bandmsc2", "literature"}
+
     def preprocess(key):
         src = add(key, "data.file_load")
-        if case == "msc":
+        if band:
+            clip = add(key + "_clip", "preprocess.clip_range", minimum=1100.0, maximum=1650.0, exclude_range=False)
+            edge(src, clip)
+            src = clip
+        if method in {"msc", "bandmsc", "screen", "bandmsc2", "literature"}:
             dst = add(key + "_msc", "preprocess.msc", reference_method="mean")
             edge(src, dst)
             if key != "train":
-                edge("train", dst, port="reference")
+                edge("train_clip" if band else "train", dst, port="reference")
             return dst
+        if method in {"d1", "d2", "d2snv"}:
+            derivative = add(
+                key + "_der", "preprocess.derivative", method="savitzky_golay", size=15, order=2, deriv=method[1]
+            )
+            edge(src, derivative)
+            src = derivative
+        if method in {"snv", "d2snv"}:
+            norm = add(key + "_norm", "preprocess.normalize", method="snv")
+            edge(src, norm)
+            return norm
         if case == "derivative":
             dst = add(key + "_sg", "preprocess.derivative", method="savitzky_golay", size=15, order=2, deriv="1")
             edge(src, dst)
@@ -163,9 +202,7 @@ def graph(case, roles):
         return src
 
     fit = preprocess("train")
-    model = add(
-        "model", "model.fitted_pls", **(dict(n_components=2, scale=False) if case in ("yeast", "msc") else STOCK)
-    )
+    model = add("model", "model.fitted_pls", **(dict(n_components=components, scale=False) if components else STOCK))
     edge(fit, model)
     for role in roles:
         data = preprocess(role)
