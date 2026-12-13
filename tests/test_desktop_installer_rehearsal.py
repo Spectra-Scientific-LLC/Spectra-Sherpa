@@ -486,3 +486,19 @@ def test_uninstall_failure_still_restores_the_sandbox_policy(tmp_path, monkeypat
         assert not policy.exists()
     else:
         assert policy.read_bytes() == existing
+
+
+def test_every_macos_rehearsal_job_builds_the_offline_guide_before_packaging():
+    # package.cjs refuses to package without assets/documentation.json and the
+    # guide ZIP; the Ubuntu job gets them from desktop/ubuntu/build.sh.
+    jobs = _workflow()["jobs"]
+    for name in ("macos-installer", "macos-signed-installer"):
+        steps = [step.get("run", "") for step in jobs[name]["steps"]]
+        built = next(i for i, run in enumerate(steps) if "python desktop/build_documentation.py" in run)
+        packaged = next(
+            i
+            for i, run in enumerate(steps)
+            if "npm --prefix desktop/electron run package" in run or "node package.cjs" in run or "run package" in run
+        )
+        assert built < packaged, name
+    assert "python desktop/build_documentation.py" in (PACKAGE / "desktop/ubuntu/build.sh").read_text()
