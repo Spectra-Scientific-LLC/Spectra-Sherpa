@@ -42,16 +42,26 @@ async function installProjectPlugin({ root, executable, codex, projectId, protec
   await writeFile(connection, protectedConnection);
 }
 
-async function findDesktopCLI() {
-  const ps = path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const query = "$p=Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1; if ($p) { Join-Path $p.InstallLocation 'app\\resources\\codex.exe' }";
-  try {
-    const { stdout } = await run(ps, ['-NoProfile', '-NonInteractive', '-Command', query], options);
-    const cli = stdout.trim();
-    if (path.isAbsolute(cli)) { await fs.access(cli); return cli; }
-  } catch { /* Try an explicitly installed CLI when the desktop package is unavailable. */ }
-  const { stdout } = await run(path.join(process.env.SystemRoot, 'System32', 'where.exe'), ['codex.exe'], { ...options, cwd: process.env.SystemRoot });
-  return stdout.trim().split(/\r?\n/)[0];
+// Only the Microsoft Store package's own CLI is trusted. WindowsApps is writable
+// only by the system, unlike folders on the user's PATH, so a codex.exe planted
+// earlier on PATH is never executed with the project credential.
+function trustedCodexPath(installLocation, programFiles) {
+  if (typeof installLocation !== 'string' || typeof programFiles !== 'string') return null;
+  const location = path.win32.normalize(installLocation.trim());
+  const root = path.win32.join(programFiles, 'WindowsApps') + '\\';
+  if (!path.win32.isAbsolute(location) || !location.toLowerCase().startsWith(root.toLowerCase())) return null;
+  if (location.split('\\').includes('..')) return null;
+  return path.win32.join(location, 'app', 'resources', 'codex.exe');
+}
+
+async function findDesktopCLI({ runner = run, env = process.env, access = fs.access } = {}) {
+  const ps = path.win32.join(env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const query = '$p=Get-AppxPackage -Name OpenAI.Codex | Select-Object -First 1; if ($p) { $p.InstallLocation }';
+  const { stdout } = await runner(ps, ['-NoProfile', '-NonInteractive', '-Command', query], options);
+  const cli = trustedCodexPath(stdout, env.ProgramW6432 || env.ProgramFiles);
+  if (!cli) throw Error('ChatGPT Desktop from the Microsoft Store is required.');
+  await access(cli);
+  return cli;
 }
 
 function registerChatGptInstaller({ ipcMain, getWindow, getEndpoint, admit, root, executable }) {
@@ -87,4 +97,4 @@ function protectForAdapter(connection) {
     child.stdin.end(JSON.stringify(connection));
   });
 }
-module.exports = { registerChatGptInstaller, installProjectPlugin, protectForAdapter, findDesktopCLI };
+module.exports = { registerChatGptInstaller, installProjectPlugin, protectForAdapter, findDesktopCLI, trustedCodexPath };
