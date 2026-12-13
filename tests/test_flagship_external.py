@@ -76,7 +76,7 @@ def yeast():
 def cohorts(case, directory):
     if case == "yeast":
         return yeast()
-    if case == "corn":
+    if case in ("corn", "corn_pds"):
         instruments = [
             source(directory, "corn.mat_.zip", f"corn-{name}-moisture", "Moisture") for name in ("m5", "mp5", "mp6")
         ]
@@ -86,12 +86,26 @@ def cohorts(case, directory):
             np.testing.assert_array_equal(instruments[0].target, d.target)
         tests = {key: d[60:, :] for key, d in zip(("M5", "MP5", "MP6"), instruments)}
         assert all(paired_specimen_ids(t) == paired_specimen_ids(tests["M5"]) for t in tests.values())
+        if case == "corn_pds":
+            del tests["M5"]
         return train, tests
-    if case == "diesel":
+    if case in ("diesel", "diesel_hl"):
         low, other, high = [
             source(directory, "d4052gatest.zip", f"diesel-{prefix}d4052", "D4052 density")
             for prefix in ("", "low-level-b-", "high-level-")
         ]
+        if case == "diesel_hl":
+            from spectra_sherpa.app.lib.collection_assembly import CollectionMember, assemble_collection
+            from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+
+            members = []
+            for name, part in [("hl.csv", high), ("a.csv", low)]:
+                content = build_export_artifact(part, filename=name, format="portable_csv")["content"].encode()
+                members.append(CollectionMember(part, name, len(content), hashlib.sha256(content).hexdigest()))
+            combined = assemble_collection(members, title="D4052 HL + A")
+            assert combined.n_samples == 142 and other.n_samples == 121
+            np.testing.assert_array_equal(combined.target, np.concatenate([high.target, low.target]))
+            return combined, {"low_b": other}
         return low, {"low_b": other, "high": high}
     parts = {}
     for role in ("cal", "validation", "test"):
@@ -102,6 +116,17 @@ def cohorts(case, directory):
         np.testing.assert_array_equal(left.target, right.target)
         parts[role] = left
     return parts.pop("cal"), parts
+
+
+def transfer_standards(directory, train, populations):
+    standards = {}
+    for role, test in populations.items():
+        secondary = source(directory, "corn.mat_.zip", f"corn-{role.lower()}-moisture", "Moisture")[:60, :]
+        admit_paired_spectra(train, secondary, require_common_axis=True)
+        assert set(paired_specimen_ids(secondary)).isdisjoint(paired_specimen_ids(test))
+        np.testing.assert_array_equal(train.target, secondary.target)
+        standards[role + "_standards"] = secondary
+    return standards
 
 
 def graph(case, roles):
@@ -117,6 +142,12 @@ def graph(case, roles):
 
     def preprocess(key):
         src = add(key, "data.file_load")
+        if case == "msc":
+            dst = add(key + "_msc", "preprocess.msc", reference_method="mean")
+            edge(src, dst)
+            if key != "train":
+                edge("train", dst, port="reference")
+            return dst
         if case == "derivative":
             dst = add(key + "_sg", "preprocess.derivative", method="savitzky_golay", size=15, order=2, deriv="1")
             edge(src, dst)
@@ -132,10 +163,21 @@ def graph(case, roles):
         return src
 
     fit = preprocess("train")
-    model = add("model", "model.fitted_pls", **(dict(n_components=2, scale=False) if case == "yeast" else STOCK))
+    model = add(
+        "model", "model.fitted_pls", **(dict(n_components=2, scale=False) if case in ("yeast", "msc") else STOCK)
+    )
     edge(fit, model)
     for role in roles:
         data = preprocess(role)
+        if case == "corn_pds":
+            secondary = add(role + "_standards", "data.file_load")
+            transfer = add(role + "_pds", "transfer.pds", half_window=5, n_components=1)
+            edge("train", transfer, port="X_primary")
+            edge(secondary, transfer, port="X_secondary")
+            apply = add(role + "_corrected", "transfer.apply_fitted")
+            edge(data, apply)
+            edge(transfer, apply, "fitted_state", "fitted_state")
+            data = apply
         pred = add(role + "_predict", "model.predict_regression")
         edge(data, pred)
         edge(model, pred, "fitted_state", "fitted_state")

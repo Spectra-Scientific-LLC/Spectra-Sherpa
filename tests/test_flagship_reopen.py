@@ -21,7 +21,11 @@ from tests.test_publication_templates import (
 ROOT = os.environ.get("SHERPA_REPLAY_ROOT")
 REOPEN = os.environ.get("SHERPA_REOPEN") == "1"
 pytestmark = pytest.mark.skipif(not ROOT, reason="Opt-in disk-backed publication replay")
-BENCHMARKS = ("corn", "diesel", "stock", "derivative") if os.getenv("SHERPA_BENCHMARK_ARCHIVES") else ()
+BENCHMARKS = (
+    ("corn", "diesel", "stock", "derivative", "msc", "diesel_hl", "corn_pds")
+    if os.getenv("SHERPA_BENCHMARK_ARCHIVES")
+    else ()
+)
 CASES = [
     "erasmus",
     *BENCHMARKS,
@@ -91,9 +95,10 @@ async def test_reopen(case, test_session, auth_client, monkeypatch, test_user, t
     if case in BENCHMARKS:
         from spectra_sherpa.app.lib.export_artifact import build_export_artifact
         from spectra_sherpa.app.models.experiment import Experiment
-        from tests.test_flagship_external import cohorts, graph
+        from tests.test_flagship_external import cohorts, graph, transfer_standards
 
         train, populations = cohorts(case, tmp_path)
+        standards = transfer_standards(tmp_path, train, populations) if case == "corn_pds" else {}
         spec = graph(case, populations)
         spec.update(name=case, category="calibration", description="Verified provider cohorts")
         roles = {}
@@ -122,7 +127,7 @@ async def test_reopen(case, test_session, auth_client, monkeypatch, test_user, t
         project = await api("POST", "projects", json={"name": case})
         if case in BENCHMARKS:
             bindings = {}
-            for name, d in {"train": train, **populations}.items():
+            for name, d in {"train": train, **standards, **populations}.items():
                 exp = Experiment(name=name, user_id=test_user.id, project_id=project["id"], metadata_path="{}")
                 test_session.add(exp)
                 await test_session.commit()
