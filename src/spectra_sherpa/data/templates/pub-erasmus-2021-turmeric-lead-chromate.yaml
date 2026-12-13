@@ -1,7 +1,7 @@
 schema_version: 1
 name: Erasmus 2021 · Lead chromate in turmeric (FT-Raman PLSR)
 slug: pub-erasmus-2021-turmeric-lead-chromate
-description: 'Re-run the whole-range PLSR: 1750–200 cm⁻¹, linear baseline, normalization, mean-centring, 2 factors,
+description: 'Reconstruct whole-range PLSR: 1750–200 cm⁻¹, endpoint baseline, SNV, mean-centring, 2 factors,
   leave-one-out validation.'
 category: calibration
 is_active: true
@@ -21,18 +21,26 @@ template_data:
       target_type: continuous
     position_x: 175
     position_y: 50
+  - node_id: clip_1
+    node_type: preprocess.clip_range
+    label: Raman fingerprint
+    parameters:
+      minimum: 200.0
+      maximum: 1750.0
+      exclude_range: false
+    position_x: 175
+    position_y: 250
+  - node_id: baseline_1
+    node_type: baseline.endpoint
+    label: Straight line through endpoints
+    parameters: {}
+    position_x: 175
+    position_y: 450
   - node_id: cv_1
     node_type: diagnostics.calibration_cv
     label: Cross-Validated Calibration Curve
     parameters:
       preprocessing:
-      - node_type: preprocess.clip_range
-        parameters:
-          minimum: 200.0
-          maximum: 1750.0
-          exclude_range: false
-      - node_type: baseline.rubberband
-        parameters: {}
       - node_type: preprocess.normalize
         parameters:
           method: snv
@@ -41,9 +49,17 @@ template_data:
       selection_rule: fixed
       n_components: 2
     position_x: 175
-    position_y: 250
+    position_y: 650
   edges:
   - from_node_id: data_1
+    to_node_id: clip_1
+    from_output: default
+    to_input: default
+  - from_node_id: clip_1
+    to_node_id: baseline_1
+    from_output: default
+    to_input: default
+  - from_node_id: baseline_1
     to_node_id: cv_1
     from_output: default
     to_input: default
@@ -68,16 +84,19 @@ template_data:
     name: prepared-turmeric-lead-chromate
   publication:
     dataset_id: prepared-turmeric-lead-chromate
-    status: reproduced
+    status: partly_reproduced
     citation: Erasmus et al. (2021) Food Control 121:107714
     doi: 10.1016/j.foodcont.2020.107714
-    protocol: 70 samples (0–10 % w/w); 1750–200 cm⁻¹; linear baseline; SNV normalization (the paper does not name
-      the type); mean-centred PLS, 2 factors.
-    result: Leave-one-out R² and RMSE agree with the published model within 2 %.
+    protocol: 70 samples, 1750–200 cm⁻¹, two-factor PLS. Sherpa assumes endpoint anchors, SNV and leave-one-out validation.
+    result: The paper reports RMSE 0.993% w/w and R² 0.913. The evaluation role is unconfirmed.
+    reason: The endpoints and normalization are assumptions. The published scores may use a different evaluation.
     comparisons:
-    - metric: R²
-      paper: '0.913'
-      sherpa: '0.911'
-    - metric: RMSE (% w/w)
-      paper: '0.993'
-      sherpa: '1.008'
+    - metric: Components
+      paper: "2"
+      sherpa: "2"
+    - metric: Error (% w/w)
+      paper: RMSE 0.993
+      sherpa: RMSECV 1.022
+    - metric: Explained variation
+      paper: R² 0.913
+      sherpa: Q² 0.909

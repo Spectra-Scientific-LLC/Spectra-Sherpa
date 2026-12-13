@@ -22,6 +22,7 @@ from . import (  # noqa: F401
     cosmic_ray_node,
     derivative_node,
     emsc_node,
+    endpoint_baseline_node,
     msc_node,
     normalize_node,
     osc_node,

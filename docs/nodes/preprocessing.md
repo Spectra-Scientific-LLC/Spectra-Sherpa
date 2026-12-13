@@ -7,6 +7,13 @@ Preprocessing nodes transform spectra before modeling.
 
 Most preprocessing nodes accept a `SpectralDataset` port and return a transformed `SpectralDataset` port. At runtime, those ports carry `SherpaDataset` objects with spectral axes and processing history, so reports and exported workflows can show what happened before modeling.
 
+## Endpoint baseline
+
+`baseline.endpoint` subtracts a straight line through the first and last measured points of each
+spectrum, interpolated in spectral coordinates. Select the interval with Clip Range first. Peaks
+at either endpoint tilt the line. Compare the corrected spectrum against the original before
+interpreting the result. Rubberband instead follows the lower convex envelope.
+
 ## Baseline, Smoothing, and Derivatives
 
 - [`baseline.penalized_ls`](preprocessing.md#registry-reference): Correct smooth fluorescence, scattering, or instrument baseline while preserving peaks. Larger `lam` makes a smoother baseline.
@@ -174,7 +181,7 @@ rejected.
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/preprocessing.md", "node_types": ["baseline.penalized_ls", "baseline.rubberband", "preprocess.apply_fitted_emsc", "preprocess.apply_fitted_msc", "preprocess.apply_fitted_osc", "preprocess.apply_fitted_scale", "preprocess.clip_floor", "preprocess.clip_range", "preprocess.cosmic_ray", "preprocess.derivative", "preprocess.emsc", "preprocess.msc", "preprocess.normalize", "preprocess.osc", "preprocess.resample_grid", "preprocess.scale", "preprocess.shared_reference_scale", "preprocess.smooth", "preprocess.wavenumber_align", "time_series.moving_window", "time_series.trend_removal", "transfer.apply_fitted", "transfer.ds", "transfer.pds", "transfer.sws"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/preprocessing.md", "node_types": ["baseline.endpoint", "baseline.penalized_ls", "baseline.rubberband", "preprocess.apply_fitted_emsc", "preprocess.apply_fitted_msc", "preprocess.apply_fitted_osc", "preprocess.apply_fitted_scale", "preprocess.clip_floor", "preprocess.clip_range", "preprocess.cosmic_ray", "preprocess.derivative", "preprocess.emsc", "preprocess.msc", "preprocess.normalize", "preprocess.osc", "preprocess.resample_grid", "preprocess.scale", "preprocess.shared_reference_scale", "preprocess.smooth", "preprocess.wavenumber_align", "time_series.moving_window", "time_series.trend_removal", "transfer.apply_fitted", "transfer.ds", "transfer.pds", "transfer.sws"]} -->
 
 ## Registry reference
 
@@ -185,6 +192,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 
 | Node | Operation |
 | --- | --- |
+| Baseline (Endpoints) | <code>baseline.endpoint</code> |
 | Baseline (Penalized LS) | <code>baseline.penalized_ls</code> |
 | Baseline (Rubberband) | <code>baseline.rubberband</code> |
 | Apply Reference EMSC (Imported) | <code>preprocess.apply_fitted_emsc</code> |
@@ -210,6 +218,19 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Direct Standardization | <code>transfer.ds</code> |
 | Piecewise Direct Standardization | <code>transfer.pds</code> |
 | Single-Wavelength Standardization | <code>transfer.sws</code> |
+
+### Baseline (Endpoints) (`baseline.endpoint`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+No parameters.
 
 ### Baseline (Penalized LS) (`baseline.penalized_ls`)
 
