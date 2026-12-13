@@ -33,9 +33,11 @@ async function smoke() {
     mark('initial window');
     let page = await application.firstWindow();
     await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+/, { timeout: 180000 });
-    await page.getByRole('region', { name: 'Your Project', exact: true }).waitFor();
+    await page.locator('.simplified-dashboard').waitFor();
     mark('folder bridge and export');
     const oldEndpoint = new URL(page.url()).origin;
+    const lock = path.join(profile, '.spectrasherpa-desktop.lock');
+    const oldPid = await fs.readFile(lock, 'utf8');
     // Exercise the real context-isolated bridge; substitute only the OS chooser.
     await application.evaluate(({ dialog }, selected) => {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
@@ -46,7 +48,8 @@ async function smoke() {
       };
     }, profile);
     assert.equal(await page.evaluate(() => window.spectraDesktop.chooseWatchFolder()), profile);
-    assert.deepEqual(await page.evaluate(() => Object.keys(window.spectraDesktop)), ['chooseWatchFolder']);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.spectraDesktop)),
+      process.platform === 'win32' ? ['chooseWatchFolder', 'installChatGptProject'] : ['chooseWatchFolder']);
     const exported = path.join(profile, 'native-export.csv');
     await application.evaluate(({ BrowserWindow }, destination) => {
       BrowserWindow.getAllWindows()[0].webContents.session.once('will-download', (_event, item) => {
@@ -97,10 +100,15 @@ async function smoke() {
     page = await nextWindow;
     mark('restarted window');
     await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+/, { timeout: 180000 });
-    await page.getByRole('region', { name: 'Your Project', exact: true }).waitFor();
+    await page.locator('.simplified-dashboard').waitFor();
     assert.equal(await application.evaluate(() => global.lifecyclePrompts.length), 2,
       'Accepted restart must pass through the renderer unsaved-edit decision');
-    await assert.rejects(fetch(`${oldEndpoint}/api/health`, { signal: AbortSignal.timeout(3000) }));
+    assert.notEqual(await fs.readFile(lock, 'utf8'), oldPid);
+    const setup = await page.evaluate(async () => (await fetch('/api/v1/inspection-setup', {
+      headers: { 'X-Spectra-Workbench': 'inspection' },
+    })).json());
+    assert.equal(setup.previous_port, Number(new URL(oldEndpoint).port));
+    assert.equal(setup.workbench_url, new URL(page.url()).origin);
   } catch (error) {
     failed = true;
     console.error(`Lifecycle smoke failed during ${phase}:`, error);

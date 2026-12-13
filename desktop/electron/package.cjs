@@ -45,7 +45,7 @@ async function build() {
   const binary = process.platform === 'win32' ? 'SpectraSherpa.exe' : 'SpectraSherpa';
   if (!fs.existsSync(path.join(source, binary))) throw new Error('Build the pipe-enabled frozen backend first');
   if (!fs.existsSync(path.join(__dirname, 'assets/documentation.json')) ||
-      !fs.existsSync(path.join(source, '_internal/spectra_sherpa/static/desktop-documentation.zip'))) {
+      !fs.existsSync(path.join(source, '_internal/spectra_sherpa/static/desktop-help/search/search_index.json'))) {
     throw new Error('Build bundled offline documentation before packaging');
   }
   const staged = path.join(__dirname, 'staged');
@@ -67,10 +67,21 @@ async function build() {
       appCopyright: 'Copyright © 2026 Spectra Scientific LLC. All rights reserved.',
       win32metadata: { CompanyName: 'Spectra Scientific LLC', FileDescription: 'Spectra Sherpa', ProductName: 'Spectra Sherpa' },
       extraResource: [backend],
-      ignore: [/^\/test($|\/)/, /^\/staged($|\/)/, /^\/out($|\/)/, /^\/package.cjs$/, /^\/smoke.cjs$/, /^\/lifecycle-smoke.cjs$/, /^\/harden.cjs$/, /^\/hardened-smoke.cjs$/, /^\/windows-close.ps1$/, /^\/internal-native.tar.gz$/],
+      ignore: [/^\/test($|\/)/, /^\/staged($|\/)/, /^\/out($|\/)/, /^\/package.cjs$/, /^\/smoke.cjs$/, /^\/lifecycle-smoke.cjs$/, /^\/harden.cjs$/, /^\/hardened-smoke.cjs$/, /^\/windows-close.ps1$/, /^\/internal-native.tar.gz$/,
+        // The macOS icon is a build input for the bundle, not a shell file.
+        /^\/assets\/logo\.icns$/],
       executableName: 'SpectraSherpa', prune: true,
     });
     for (const output of outputs) relativizeBackendLinks(output, backend);
+    // Audit the bundle after its links are relative again.
+    const resources = process.platform === 'darwin'
+      ? path.join(outputs[0], 'SpectraSherpa.app', 'Contents', 'Resources')
+      : path.join(outputs[0], 'resources');
+    const evidence = process.platform === 'linux' ? 'ubuntu-evidence' : 'signing-evidence';
+    require('node:child_process').execFileSync('python', [
+      path.join(__dirname, '../audit_oss_bundle.py'), resources,
+      path.join(__dirname, '..', evidence, 'oss-bundle-audit.json'),
+    ], { stdio: 'inherit' });
     console.log(outputs.join('\n'));
   } finally { fs.rmSync(staged, { recursive: true, force: true }); }
 }

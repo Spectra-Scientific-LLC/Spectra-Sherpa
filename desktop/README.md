@@ -33,10 +33,10 @@ acceptance gates are defined in the
 
 Build documentation after the frontend and before freezing the backend. The
 frontend build clears its output directory. `build_documentation.py` packages
-the existing guide, local assets and offline search into a downloadable ZIP,
+the existing guide, local assets and search into the installed application,
 and verifies canonical method and node help anchors in the actual HTML.
 Desktop provider links show selectable addresses; browser use retains ordinary
-links. Documentation downloads work through the protected local session.
+links. Topic cards and contextual help open the installed articles inside Sherpa.
 
 The frozen backend retains distribution metadata from the canonical scientific
 runtime requirements. The release lane invokes `--verify-runtime-attestation`
@@ -102,6 +102,21 @@ With an explicit port, verify `GET /api/health` returns `{"status":"ok"}`.
 The native smoke workflow automates startup, frontend serving, restart and
 local persistence. Signed clean-machine acceptance additionally verifies the
 scientific import, workflow and export journey.
+
+## OSS payload audit
+
+The common Electron packaging command inspects the staged application before
+release signing on Windows and macOS and before AppImage assembly on Ubuntu.
+It checks the frozen Sherpa modules and launcher against the public source,
+the bundled frontend and guide against the freshly generated files, and the
+Electron archive against the public shell inventory. Private package names
+and hosted relay modules fail the build. Loose files and ZIP members are also
+checked against private-file fingerprints maintained in the monorepo with
+`tools/oss-release/desktop_private_fingerprints.py`. Only hashes are exported. Each successful run writes
+`oss-bundle-audit.json` to the platform's qualification evidence directory.
+Run packaging from a clean, committed checkout with the Python interpreter
+used to freeze the backend. This check covers first-party delivery boundaries;
+third-party license and supply-chain reviews have separate scopes.
 
 ## Release signing qualification
 

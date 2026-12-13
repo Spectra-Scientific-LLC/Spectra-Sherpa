@@ -30,6 +30,9 @@ BUNDLED_OPTIONAL_DISTRIBUTION_MODULES: dict[str, str] = {
 # runtime refuses these routes (``app.core.desktop_policy``) and the bundle
 # does not carry the code that could reach a hosted service.
 HOSTED_SERVICE_MODULES: tuple[str, ...] = (
+    "spectrasherpa_server",
+    "spectra_server",
+    "spectra_ops",
     "spectra_hybrid",
     "spectra_hybrid_contracts",
     "spectra_sherpa.app.api.v1.routes.hybrid",
