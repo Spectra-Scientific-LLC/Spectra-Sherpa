@@ -371,9 +371,13 @@ def test_bundle_links_must_be_relative_and_stay_inside(tmp_path):
         rehearsal.portable_symlinks(app)
 
 
-def test_packager_keeps_the_backend_links_verbatim():
+def test_packager_keeps_the_backend_links_relative():
     source = (PACKAGE / "desktop/electron/package.cjs").read_text(encoding="utf-8")
     copy = re.search(r"fs\.cpSync\(source, backend, \{([^}]*)\}\)", source)
     assert copy and "verbatimSymlinks: true" in copy.group(1)
+    # The packager's extraResource copy makes them absolute again; they must be
+    # restored before the staged folder they point into is deleted.
+    restore = source.index("for (const output of outputs) relativizeBackendLinks(output, backend);")
+    assert restore < source.index("fs.rmSync(staged")
     steps = _workflow()["jobs"]["linux-installer"]["steps"]
     assert any("check-symlinks desktop/electron/out/SpectraSherpa-linux-x64" in step.get("run", "") for step in steps)

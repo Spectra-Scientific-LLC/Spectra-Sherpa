@@ -1,6 +1,40 @@
 'use strict';
 const path = require('node:path');
 const fs = require('node:fs');
+// The packager's extraResource copy turns the backend's relative symlinks into
+// absolute links into the staged folder, which is deleted below. Point each one
+// back at its sibling inside the packaged app, and refuse any link that leaves it.
+function relativizeBackendLinks(output, staged) {
+  const roots = fs.readdirSync(output).filter(name => name.endsWith('.app'))
+    .map(app => path.join(output, app, 'Contents', 'Resources', 'backend'));
+  roots.push(path.join(output, 'resources', 'backend'));
+  const stagedReal = fs.realpathSync(staged);
+  let rewritten = 0;
+  for (const root of roots.filter(dir => fs.existsSync(dir))) {
+    const walk = dir => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const file = path.join(dir, entry.name);
+        if (entry.isSymbolicLink()) {
+          let target = fs.readlinkSync(file);
+          if (path.isAbsolute(target)) {
+            const inside = [staged, stagedReal].map(base => path.relative(base, target))
+              .find(rel => rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+            if (inside === undefined) throw new Error(`Backend link leaves the bundle: ${file} -> ${target}`);
+            target = path.relative(path.dirname(file), path.join(root, inside));
+            fs.unlinkSync(file);
+            fs.symlinkSync(target, file);
+            rewritten += 1;
+          }
+          const resolved = path.resolve(path.dirname(file), target);
+          if (path.relative(root, resolved).startsWith('..')) throw new Error(`Backend link leaves the bundle: ${file} -> ${target}`);
+        } else if (entry.isDirectory()) walk(file);
+      }
+    };
+    walk(root);
+  }
+  console.log(`Relative backend links restored: ${rewritten}`);
+}
+
 async function build() {
   const { packager } = await import('@electron/packager');
   if (!((process.platform === 'darwin' && process.arch === 'arm64') ||
@@ -29,6 +63,7 @@ async function build() {
       ignore: [/^\/test($|\/)/, /^\/staged($|\/)/, /^\/out($|\/)/, /^\/package.cjs$/, /^\/smoke.cjs$/, /^\/lifecycle-smoke.cjs$/, /^\/harden.cjs$/, /^\/hardened-smoke.cjs$/, /^\/internal-native.tar.gz$/],
       executableName: 'SpectraSherpa', prune: true,
     });
+    for (const output of outputs) relativizeBackendLinks(output, backend);
     console.log(outputs.join('\n'));
   } finally { fs.rmSync(staged, { recursive: true, force: true }); }
 }
