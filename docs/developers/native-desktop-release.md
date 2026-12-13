@@ -701,6 +701,13 @@ It creates no tag or GitHub Release. The ordinary release path still requires
 its complete target set and explicit release identity. The general desktop
 release pause remains effective for ordinary releases and other platforms.
 
+`macos_rehearsal=true` is the macOS counterpart. It builds `macos-arm64` only
+on the `macos-26` runner, codesigns and notarizes the disk image with the Apple
+secrets available to the `desktop-release` environment, verifies the mounted
+app, and retains a `rehearsal_only` artifact. Choose one platform per dispatch;
+a rehearsal with a `tag` is refused. The environment's branch policy must admit
+the rehearsal branch, or the job cannot read the signing secrets.
+
 Before dispatch, configure Azure federation for
 `repo:Spectra-Scientific-LLC/Spectra-Sherpa:environment:desktop-release` and
 restrict that GitHub environment to the reviewed candidate branch and approved

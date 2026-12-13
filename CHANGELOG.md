@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Rehearse the signed and notarized macOS installer from a branch with `macos_rehearsal=true`, without a tag or release. The macOS release build now runs on `macos-26`.
+- The macOS app now carries the Spectra Scientific / Spectra Sherpa logo as its icon instead of Electron's default. `desktop/create_macos_icon.py` rebuilds it from `frontend/public/logo.png`.
 - Express more published chemometric protocols directly as workflows:
   - **Resample to Even Grid** (`preprocess.resample_grid`) puts spectra on an
     evenly spaced grid in any axis unit, so derivatives work on instruments
