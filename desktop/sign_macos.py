@@ -59,6 +59,12 @@ def signing_targets(app: Path) -> list[Path]:
     return sorted(targets, key=lambda p: (-len(p.parts), str(p)))
 
 
+def keychain_search_list() -> list[str]:
+    """Return the user keychain search list so it can be restored exactly."""
+    listed = run("security", "list-keychains", "-d", "user")
+    return [line.strip().strip('"') for line in listed.splitlines() if line.strip()]
+
+
 def notarize(path: Path, keychain: Path, receipt: Path) -> None:
     raw = run(
         "xcrun",
@@ -155,10 +161,14 @@ def main() -> None:
         password = secrets.token_urlsafe(32)
         certificate.write_bytes(base64.b64decode(os.environ["APPLE_CERTIFICATE_P12_BASE64"], validate=True))
         certificate.chmod(0o600)
+        searched = keychain_search_list()
         try:
             run("security", "create-keychain", "-p", password, str(keychain))
             run("security", "set-keychain-settings", "-lut", "3600", str(keychain))
             run("security", "unlock-keychain", "-p", password, str(keychain))
+            # codesign resolves the identity through the user search list even
+            # with --keychain; without this it reports "no identity found".
+            run("security", "list-keychains", "-d", "user", "-s", str(keychain), *searched)
             run(
                 "security",
                 "import",
@@ -245,8 +255,9 @@ def main() -> None:
             run("codesign", "--verify", "--strict", str(dmg))
             run("spctl", "--assess", "--type", "open", "--context", "context:primary-signature", str(dmg))
         finally:
-            # The private key is never added to the user's search list. Always
-            # delete its temporary keychain, including failed notarizations.
+            # Restore the original search list, then always delete the temporary
+            # keychain, including after failed signing or notarization.
+            run("security", "list-keychains", "-d", "user", "-s", *searched)
             if keychain.exists():
                 run("security", "delete-keychain", str(keychain))
 

@@ -109,3 +109,34 @@ def test_team_api_key_is_private_and_removed_after_credential_import(monkeypatch
     else:
         signing.store_notary_credentials(tmp_path, tmp_path / "keychain")
     assert not (tmp_path / "notary-key.p8").exists()
+
+
+def test_codesign_refusal_names_target_without_credentials(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        signing.subprocess,
+        "run",
+        lambda *a, **kw: SimpleNamespace(returncode=1, stderr="ABCDEF: no identity found"),
+    )
+    with pytest.raises(RuntimeError):
+        signing.run("codesign", "--sign", "ABCDEF", "--keychain", "/tmp/k", "/tmp/App.app/lib.so")
+    err = capsys.readouterr().err
+    assert "/tmp/App.app/lib.so" in err and "no identity found" in err
+
+
+def test_keychain_search_list_round_trips(monkeypatch):
+    listed = '    "/Users/runner/Library/Keychains/login.keychain-db"\n    "/Library/Keychains/System.keychain"\n'
+    monkeypatch.setattr(signing, "run", lambda *args: listed)
+    assert signing.keychain_search_list() == [
+        "/Users/runner/Library/Keychains/login.keychain-db",
+        "/Library/Keychains/System.keychain",
+    ]
+
+
+def test_temporary_keychain_is_searched_while_signing_and_removed_after():
+    source = (Path(signing.__file__)).read_text()
+    added = source.index('"list-keychains", "-d", "user", "-s", str(keychain), *searched')
+    assert source.index('"unlock-keychain"') < added < source.index("for target in [*signing_targets(app), app]")
+    restored = source.index('"list-keychains", "-d", "user", "-s", *searched)')
+    assert source.index("finally:", added) < restored < source.index('"delete-keychain"')
