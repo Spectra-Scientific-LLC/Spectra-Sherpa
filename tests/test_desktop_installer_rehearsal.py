@@ -502,3 +502,19 @@ def test_every_macos_rehearsal_job_builds_the_offline_guide_before_packaging():
         )
         assert built < packaged, name
     assert "python desktop/build_documentation.py" in (PACKAGE / "desktop/ubuntu/build.sh").read_text()
+
+
+def test_every_macos_rehearsal_job_bundles_provenance_before_packaging():
+    # audit_oss_bundle.py, run by package.cjs, reads backend/_internal/provenance.json.
+    jobs = _workflow()["jobs"]
+    for name in ("macos-installer", "macos-signed-installer"):
+        steps = jobs[name]["steps"]
+        runs = [step.get("run", "") for step in steps]
+        written = next(
+            i
+            for i, run in enumerate(runs)
+            if "desktop/ubuntu/provenance.py" in run or "_internal/provenance.json" in run
+        )
+        packaged = next(i for i, run in enumerate(runs) if "run package" in run)
+        assert written < packaged, name
+        assert steps[written].get("env", {}).get("BUILD_COMMIT") == "${{ github.sha }}", name

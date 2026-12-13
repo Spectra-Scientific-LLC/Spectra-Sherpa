@@ -128,11 +128,15 @@ jobs:
           SPECTRA_DESKTOP_NATIVE_BACKEND: '1'
           MPLCONFIGDIR: ${{ runner.temp }}/spectra-mplconfig
           PYINSTALLER_CONFIG_DIR: ${{ runner.temp }}/spectra-pyinstaller-config
+          BUILD_COMMIT: ${{ github.sha }}
         run: |
           mkdir -p "$MPLCONFIGDIR" "$PYINSTALLER_CONFIG_DIR"
           pyinstaller --noconfirm --clean --distpath desktop/dist --workpath desktop/build desktop/spectrasherpa.spec
           python desktop/verify_optional_exclusions.py desktop/dist/SpectraSherpa
           python desktop/verify_native_backend.py desktop/dist/SpectraSherpa/SpectraSherpa
+          # The OSS bundle audit in package.cjs reads the bundled provenance;
+          # write the same unsigned provenance the Ubuntu build writes.
+          python desktop/ubuntu/provenance.py
       - name: Package and harden the native application
         run: |
           npm ci --prefix desktop/electron
