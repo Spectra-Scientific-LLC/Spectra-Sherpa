@@ -124,12 +124,12 @@ families remain demand-gated, and Thermo Paradigm/OMNICxi containers (`.srsx`,
 
 ## Optional SpectroChemPy Algorithms
 
-> **Installation target.** These guides describe v0.6.4. Commands below install
+> **Installation target.** These guides describe v0.7.8. Commands below install
 > the latest *published* package. For source qualification, install the exact
 > reviewed checkout with the required extras using
 > [Local onboarding](../onboarding/local-30-minutes.md).
 
-After 0.6 publication, install with:
+Install with:
 
 ```bash
 pip install "spectra-sherpa[scp]"

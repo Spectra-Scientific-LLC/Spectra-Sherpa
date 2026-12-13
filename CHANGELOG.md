@@ -52,6 +52,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is identical, and managed projects accept it.
 - Clearer reference dataset names (instrument, technique and SNR spelled out)
   and plain-language descriptions in place of internal review wording.
+- The documentation is reorganized into Get started, User guide, Methods,
+  Templates, Reference, Releases and Developers, each with an overview page.
+  New pages cover upgrading from 0.6 to 0.7, the 0.7.8 release, and every
+  `spectra-sherpa` command, option and environment variable. Every page is
+  now reachable from the navigation.
+- The code execution boundary describes opt-in custom nodes, and Current
+  capabilities describes 0.7.8.
+
+### Removed
+
+- The UVSpectra10 OES reference dataset is withdrawn from the reference
+  catalog and from the PCA, preprocessing and OES monitoring starters. A saved
+  reference to `oes:uvspectra10` fails with the existing unknown-dataset error.
+  Eigenvector `metal_etch_oes` remains the bundled OES example.
 
 ### Fixed
 

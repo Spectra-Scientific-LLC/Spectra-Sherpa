@@ -247,7 +247,7 @@ The default installation includes the Workbench, canonical native DAG, Python
 API, and supported Plotly renderer. Jupyter remains owned by your notebook
 environment; SpectraSherpa does not install or manage it.
 
-> **Installation target.** These guides describe v0.6.4. Commands below install
+> **Installation target.** These guides describe v0.7.8. Commands below install
 > the latest *published* package. For source qualification, install the exact
 > reviewed checkout with the required extras using
 > [Local onboarding](../onboarding/local-30-minutes.md).

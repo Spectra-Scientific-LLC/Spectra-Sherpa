@@ -26,7 +26,7 @@ Check **About This Mac** for Apple Silicon. This is not a universal binary.
 Windows x64 and Apple Silicon macOS are native build targets; the Ubuntu
 candidate has separate acceptance requirements below. If matching installers
 are absent, use the [Python installation](../onboarding/local-30-minutes.md).
-No v0.6.4 installer availability is implied.
+No v0.7.8 installer availability is implied.
 Consult the selected release's clean-machine acceptance notes for supported OS
 versions. CI build hosts alone do not establish desktop compatibility.
 

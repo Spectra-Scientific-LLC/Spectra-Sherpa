@@ -38,7 +38,7 @@ This boundary is important for users and builders:
 
 - Local OSS users get the spectroscopy workbench, workflow engine, node library, local projects, local model artifacts, exports, and optional BYOK chat support.
 - Hosted services supply their own accounts, policy and managed assistance. Their availability is not an OSS capability.
-- Developers contribute scientific operations through source review as built-in canonical nodes. The installed OSS application does not discover or execute runtime plugins.
+- Developers contribute scientific operations through source review as built-in canonical nodes. Scientists can add their own operations as [custom nodes](../developers/custom-nodes.md), which load in local Workbench only after they are turned on; the application does not otherwise discover or execute runtime plugins.
 
 ## Example: One Analysis Moving Through the System
 

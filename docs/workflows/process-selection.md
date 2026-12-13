@@ -1,5 +1,11 @@
 # Explore process groups
 
+!!! abstract "Summary"
+    When imported samples record more than one processing step or tool, the
+    **Process selection** matrix lets you include or omit spectra by material,
+    batch, step, tool or time, and save only the selected rows with their
+    aligned spectra, targets and metadata.
+
 After importing a ZIP or opening My Dataset, **Process selection** appears when
 complete typed sample metadata records more than one processing step or tool.
 Click matrix groups to include or omit their spectra. Filter material, batch,

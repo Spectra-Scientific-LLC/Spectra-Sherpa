@@ -4,124 +4,169 @@ repo_url: https://github.com/Spectra-Scientific-LLC/Spectra-Sherpa
 repo_name: Spectra-Scientific-LLC/Spectra-Sherpa
 edit_uri: edit/main/docs/
 nav:
-  - 1. Introduction:
-      - What SpectraSherpa Is: index.md
-      - 1.1. Local OSS and Hosted Boundaries: introduction/cloud-vs-local.md
-      - 1.2. Current Capabilities: introduction/capabilities.md
-      - 1.3. Supported File Types: introduction/file-types.md
-      - 1.4. License: introduction/license.md
-  - 2. Getting Started:
-      - 2.1. Choose Your Path: onboarding/choose-your-path.md
-      - 2.2. Start from a Goal: onboarding/starter.md
-      - 2.3. Local Onboarding: onboarding/local-30-minutes.md
-      - 2.4. Import Your First Dataset: onboarding/import-first-dataset.md
-      - 2.5. Your First Calibration: onboarding/first-calibration.md
-      - 2.6. Scientific Assistance: onboarding/scientific-assistance.md
-      - 2.7. Canonical Workflows from Python: onboarding/python-canonical-workflows.md
-      - 2.8. Migrate to 0.6: onboarding/migrate-to-0.6.md
-      - 2.9. Connect Claude or ChatGPT: onboarding/connect-claude.md
-  - 3. Working with Data:
-      - 3.1. Build a Workflow on the Canvas: workflows/build-a-workflow.md
-      - Import a Measurement Step: workflows/import-measurements.md
-      - Explore Process Groups: workflows/process-selection.md
-      - 3.2. Data Import: workflows/data-import.md
-      - RamanBench pilot: workflows/ramanbench-pilot.md
-      - 3.3. Datasets and Providers: workflows/datasets-and-providers.md
-      - 3.4. Projects, Datasets, and Runs: workflows/projects-datasets-runs.md
-      - 3.5. Preprocessing Spectra: workflows/preprocessing.md
-      - 3.6. Reports and Exports: workflows/reports-exports.md
-      - 3.7. Compare Calibration Workflows: workflows/optimize-saved-result.md
-      - 3.8. Reference Libraries and Synthesis: workflows/references-synthesis.md
-      - 3.9. Multi-well Experiments: workflows/multi-well.md
-  - 4. Chemometrics Guide:
-      - Overview: chemometrics/index.md
-      - 4.1. Quick Reference: chemometrics/quick-reference.md
-      - 4.2. PCA and Exploratory Analysis: chemometrics/pca.md
-      - 4.3. PLS Calibration: chemometrics/pls.md
-      - 4.4. Classification: chemometrics/classification.md
-      - 4.5. SIMCA QC: chemometrics/simca.md
-      - 4.6. MCR-ALS and Curve Resolution: chemometrics/mcr-als.md
-      - 4.7. Peak Finding and Library Comparison: chemometrics/peaks-library.md
-      - 4.8. Designing Validation: chemometrics/validation-design.md
-      - 4.9. Validation and Model Application: chemometrics/validation-application.md
-      - 4.10. Compare Results and Review a Model: chemometrics/comparison-and-promotion.md
-  - 5. Workflow Templates:
-      - Templates: workflow-templates/index.md
-      - 5.1. PCA Starter: workflow-templates/pca.md
-      - 5.2. PLS Calibration Starter: workflow-templates/pls-calibration.md
-      - 5.3. Classification Starters: workflow-templates/classification.md
-      - 5.4. MCR-ALS Starter: workflow-templates/mcr-als.md
-      - 5.5. Peak ID and Library Comparison: workflow-templates/peaks-library.md
-      - 5.6. Published Studies Re-run in Sherpa: workflow-templates/publications.md
-  - 6. Node Library:
-      - Overview: nodes/index.md
-      - 6.1. Data Nodes: nodes/data.md
-      - 6.2. Preprocessing Nodes: nodes/preprocessing.md
-      - 6.3. Exploratory Nodes: nodes/exploratory.md
-      - 6.4. Regression Nodes: nodes/regression.md
-      - 6.5. Classification Nodes: nodes/classification.md
-      - 6.6. Selection and Validation Nodes: nodes/selection-validation.md
-      - 6.7. Output Nodes: nodes/output.md
-      - 6.8. Optional SpectroChemPy Nodes: nodes/spectrochempy.md
-  - 7. Concepts:
-      - 7.1. Glossary: concepts/glossary.md
-  - 8. Releases:
-      - 8.1. SpectraSherpa 0.6.4: releases/0.6.4.md
-      - 8.2. SpectraSherpa 0.6.3: releases/0.6.3.md
-      - 8.3. SpectraSherpa 0.6.2: releases/0.6.2.md
-      - 8.4. SpectraSherpa 0.6.1: releases/0.6.1.md
-      - 8.5. SpectraSherpa 0.6.0: releases/0.6.0.md
-  - 9. Support:
-      - 9.1. Desktop Downloads and Installation: support/local_install.md
-      - 9.2. Privacy Statement: support/privacy.md
-      - "9.3. Privacy Summary: Windows": support/privacy-windows.md
-  - 10. Architecture:
-      - System Overview: architecture/index.md
-      - 10.1. Module Map: architecture/module-map.md
-      - 10.2. Code Execution Boundary: architecture/code-execution-boundary.md
-      - 10.3. SherpaDataset Foundation: architecture/sherpa-dataset.md
-      - 10.4. Workflow Execution: architecture/workflows.md
-      - 10.5. Model Artifacts: architecture/model-artifacts.md
-      - 10.6. Export Design: architecture/export.md
-  - 11. Developers:
-      - 11.1. Developer Setup: developers/setup.md
-      - 11.2. Generated Contracts and References: developers/generated-contracts.md
-      - 11.3. Scoped Workspace State: developers/scoped-workspace-state.md
-      - 11.4. Contributing: developers/contributing.md
-      - 11.5. Scientific Result Surface Contract: developers/scientific-result-surface-contract.md
-      - 11.6. Analytical Qualification: developers/analytical-qualification.md
-      - 11.7. Instrument QC: developers/instrument-qc.md
-      - 11.8. PLS Applicability Screening: developers/pls-applicability-screening.md
-      - 11.9. Prediction Uncertainty: developers/prediction-uncertainty.md
-      - 11.10. Scientific Query Admission: developers/scientific-query-admission.md
-      - 11.11. Adding a Scientific Node: developers/adding-a-node.md
-      - 11.12. Custom Nodes: developers/custom-nodes.md
-      - 11.13. LLM Provider Extension: developers/llm-provider.md
-      - 11.14. SDK Validation Contract: developers/sdk-validation.md
-      - 11.15. Portable Workflow Contract: developers/sdk-workflow.md
-      - 11.16. Executable Workflow Capsules: developers/workflow-capsule.md
-      - 11.17. Public Reproducibility Benchmark: developers/public-benchmark.md
-      - 11.18. Protected Benchmark Governance: developers/protected-benchmark-governance.md
-      - 11.19. Testing and Release Hygiene: developers/testing-release.md
-      - 11.20. Windows Portability: developers/windows-portability.md
-      - 11.21. Windows and macOS Signing Runbook: developers/native-desktop-release.md
-      - 11.22. Ubuntu desktop release: developers/ubuntu-desktop-release.md
-  - 12. Attributions:
-      - Scientific and Software Attributions: attributions/index.md
-      - 12.1. Scientific Python: attributions/scientific-python.md
-      - 12.2. SpectroChemPy: attributions/spectrochempy.md
-      - 12.3. Eigenvector Research: attributions/eigenvector.md
-      - 12.4. NIST: attributions/nist.md
-      - 12.5. HITRAN and HAPI: attributions/hitran.md
-      - 12.6. Bruker OPUS: attributions/brukeropus.md
-      - 12.7. Native OMNIC: attributions/native-omnic.md
-      - 12.8. Native SPC: attributions/native-spc.md
-      - 12.9. Native WDF: attributions/native-wdf.md
-      - 12.10. Open Specy: attributions/open-specy.md
-      - 12.11. OPUSReader2: attributions/opusreader2.md
-  - 13. Scientific References:
-      - Reference Index: scientific-references/index.md
-      - Preprocessing and Validation: scientific-references/preprocessing-validation.md
+  - Home: index.md
+  - Get started:
+      - onboarding/index.md
+      - Choose your path: onboarding/choose-your-path.md
+      - Install:
+          - Install and first run: onboarding/local-30-minutes.md
+          - Desktop app: support/local_install.md
+      - First analysis:
+          - Start from a goal: onboarding/starter.md
+          - Import your first dataset: onboarding/import-first-dataset.md
+          - Build a workflow on the canvas: workflows/build-a-workflow.md
+          - Your first calibration: onboarding/first-calibration.md
+      - Python and notebooks: onboarding/python-canonical-workflows.md
+      - Upgrade:
+          - Upgrade from 0.6 to 0.7: onboarding/upgrade-to-0.7.md
+          - Migrate to 0.6: onboarding/migrate-to-0.6.md
+  - User guide:
+      - workflows/index.md
+      - Projects, datasets and runs: workflows/projects-datasets-runs.md
+      - Data:
+          - Data import: workflows/data-import.md
+          - Import a measurement step: workflows/import-measurements.md
+          - Explore process groups: workflows/process-selection.md
+          - Datasets and providers: workflows/datasets-and-providers.md
+          - Reference libraries and synthesis: workflows/references-synthesis.md
+          - Multi-well experiments: workflows/multi-well.md
+          - RamanBench pilot: workflows/ramanbench-pilot.md
+      - Analyze:
+          - Preprocessing spectra: workflows/preprocessing.md
+          - Compare calibration workflows: workflows/optimize-saved-result.md
+      - Share:
+          - Reports and exports: workflows/reports-exports.md
+      - AI assistance:
+          - Scientific assistance: onboarding/scientific-assistance.md
+          - Connect Claude or ChatGPT (MCP): onboarding/connect-claude.md
+      - Privacy:
+          - Privacy statement: support/privacy.md
+          - "Privacy summary: Windows": support/privacy-windows.md
+  - Methods:
+      - chemometrics/index.md
+      - Quick reference: chemometrics/quick-reference.md
+      - Explore:
+          - PCA and exploratory analysis: chemometrics/pca.md
+          - Peak finding and library comparison: chemometrics/peaks-library.md
+          - MCR-ALS and curve resolution: chemometrics/mcr-als.md
+      - Predict and classify:
+          - PLS calibration: chemometrics/pls.md
+          - Classification: chemometrics/classification.md
+          - SIMCA QC: chemometrics/simca.md
+      - Validate and decide:
+          - Designing validation: chemometrics/validation-design.md
+          - Validation and model application: chemometrics/validation-application.md
+          - Compare results and review a model: chemometrics/comparison-and-promotion.md
+  - Templates:
+      - workflow-templates/index.md
+      - PCA starter: workflow-templates/pca.md
+      - PLS calibration starter: workflow-templates/pls-calibration.md
+      - Classification starters: workflow-templates/classification.md
+      - MCR-ALS starter: workflow-templates/mcr-als.md
+      - Peak ID and library comparison: workflow-templates/peaks-library.md
+      - Published studies re-run: workflow-templates/publications.md
+  - Reference:
+      - reference/index.md
+      - Product:
+          - Current capabilities: introduction/capabilities.md
+          - Supported file types: introduction/file-types.md
+          - Local OSS and hosted boundaries: introduction/cloud-vs-local.md
+          - License: introduction/license.md
+      - Command line and environment: reference/cli.md
+      - Node library:
+          - nodes/index.md
+          - Data nodes: nodes/data.md
+          - Preprocessing nodes: nodes/preprocessing.md
+          - Exploratory nodes: nodes/exploratory.md
+          - Regression nodes: nodes/regression.md
+          - Classification nodes: nodes/classification.md
+          - Selection and validation nodes: nodes/selection-validation.md
+          - Output nodes: nodes/output.md
+          - Optional SpectroChemPy nodes: nodes/spectrochempy.md
+      - Glossary: concepts/glossary.md
+      - Scientific references:
+          - scientific-references/index.md
+          - Preprocessing and validation: scientific-references/preprocessing-validation.md
+      - Attributions:
+          - attributions/index.md
+          - Scientific Python: attributions/scientific-python.md
+          - SpectroChemPy: attributions/spectrochempy.md
+          - Eigenvector Research: attributions/eigenvector.md
+          - NIST: attributions/nist.md
+          - HITRAN and HAPI: attributions/hitran.md
+          - Bruker OPUS: attributions/brukeropus.md
+          - Native OMNIC: attributions/native-omnic.md
+          - Native SPC: attributions/native-spc.md
+          - Native WDF: attributions/native-wdf.md
+          - Open Specy: attributions/open-specy.md
+          - OPUSReader2: attributions/opusreader2.md
+  - Releases:
+      - releases/index.md
+      - SpectraSherpa 0.7.8: releases/0.7.8.md
+      - SpectraSherpa 0.6.4: releases/0.6.4.md
+      - SpectraSherpa 0.6.3: releases/0.6.3.md
+      - SpectraSherpa 0.6.2: releases/0.6.2.md
+      - SpectraSherpa 0.6.1: releases/0.6.1.md
+      - SpectraSherpa 0.6.0: releases/0.6.0.md
+  - Developers:
+      - developers/index.md
+      - Start:
+          - Developer setup: developers/setup.md
+          - Contributing: developers/contributing.md
+          - Where truth lives: AUTHORITIES.md
+          - Repository governance: developers/repository-governance.md
+      - Architecture:
+          - System overview: architecture/index.md
+          - Module map: architecture/module-map.md
+          - Code execution boundary: architecture/code-execution-boundary.md
+          - SherpaDataset foundation: architecture/sherpa-dataset.md
+          - Workflow execution: architecture/workflows.md
+          - Model artifacts: architecture/model-artifacts.md
+          - Export design: architecture/export.md
+          - Pack identity and inspection: architecture/pack-identity.md
+          - Trusted pack startup: architecture/pack-startup.md
+          - Retained pack evidence: architecture/retained-pack-evidence.md
+      - Extend:
+          - Custom nodes: developers/custom-nodes.md
+          - Adding a scientific node: developers/adding-a-node.md
+          - Portable workflow contract: developers/sdk-workflow.md
+          - Executable workflow capsules: developers/workflow-capsule.md
+          - LLM provider extension: developers/llm-provider.md
+          - Tool contracts: developers/tool-contracts.md
+          - Generated contracts and references: developers/generated-contracts.md
+      - Scientific contracts:
+          - Scientific result surface contract: developers/scientific-result-surface-contract.md
+          - SDK validation contract: developers/sdk-validation.md
+          - Analytical qualification: developers/analytical-qualification.md
+          - Instrument QC: developers/instrument-qc.md
+          - PLS applicability screening: developers/pls-applicability-screening.md
+          - Prediction uncertainty: developers/prediction-uncertainty.md
+          - Scientific query admission: developers/scientific-query-admission.md
+          - Saved execution admission: developers/saved-execution-admission.md
+          - Scoped workspace state: developers/scoped-workspace-state.md
+          - Model application source-identity review: developers/model-load-apply-source-binding-review.md
+          - Pack retention compatibility: developers/pack-retention-compatibility.md
+      - Benchmarks and acceptance:
+          - Public reference datasets: developers/public-benchmark.md
+          - Protected benchmark governance: developers/protected-benchmark-governance.md
+          - Scientific browser acceptance: developers/scientific-browser-acceptance.md
+      - Interface:
+          - Workspace presentation contract: developers/gui-workspace-design.md
+          - Interface and plot themes: developers/theme-authority.md
+          - Theme migration qualification: developers/theme-qualification.md
+      - Release engineering:
+          - Testing and release hygiene: developers/testing-release.md
+          - Release preparation: developers/release-preparation.md
+          - Windows portability: developers/windows-portability.md
+          - Windows and macOS signing runbook: developers/native-desktop-release.md
+          - Ubuntu desktop release: developers/ubuntu-desktop-release.md
+          - Picomatch audit disposition: developers/picomatch-audit-disposition.md
+          - Desktop evidence:
+              - Candidate: evidence/native-desktop-candidate.md
+              - Lifecycle: evidence/native-desktop-lifecycle.md
+              - Release automation: evidence/native-desktop-release.md
+              - Security: evidence/native-desktop-security.md
+              - Signing: evidence/native-desktop-signing.md
 theme:
   name: material
   logo: assets/ss-logo.png
@@ -140,6 +185,8 @@ theme:
         icon: material/brightness-7
         name: Switch to dark mode
   features:
+    - navigation.tabs
+    - navigation.sections
     - navigation.indexes
     - navigation.top
     - search.highlight
@@ -148,6 +195,8 @@ theme:
     - navigation.footer
     - toc.follow
     - content.code.copy
+    - content.tabs.link
+    - search.share
 extra_css:
   - styles/site.css
 plugins:
@@ -155,10 +204,14 @@ plugins:
   - mkdocs-jupyter
 markdown_extensions:
   - admonition
+  - toc:
+      permalink: true
   - footnotes
   - attr_list
   - md_in_html
   - pymdownx.details
+  - pymdownx.tabbed:
+      alternate_style: true
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid

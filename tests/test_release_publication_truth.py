@@ -30,7 +30,7 @@ def test_current_source_and_published_install_are_distinct():
     index = (PACKAGE_ROOT / "docs/index.md").read_text(encoding="utf-8")
     local = (PACKAGE_ROOT / "docs/onboarding/local-30-minutes.md").read_text(encoding="utf-8")
     migration = (PACKAGE_ROOT / "docs/onboarding/migrate-to-0.6.md").read_text(encoding="utf-8")
-    assert "v0.7.0" in index
+    assert "v0.7.8" in index
     assert "source version alone does not" in index.lower()
     assert "establish availability" in index.lower() and "https://pypi.org/" in index
     assert "Desktop packaging remains paused" in index

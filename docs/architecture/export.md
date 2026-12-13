@@ -146,7 +146,7 @@ full project from Project or Workflow, then import its `.sherpa` archive into
 local OSS. Included models retain their frozen state and exact producing
 workflow. Registered-reference data that cannot be redistributed must be supplied
 separately using the recorded size and SHA-256 bindings. The project archive and
-campaign Model package remain separate supported handoffs at 0.6.4.
+campaign Model package remain separate supported handoffs.
 
 In local OSS, an eligible imported model can be used in Deploy without a formal
 Pro promotion decision. Unsigned project imports carry an **Imported package ·

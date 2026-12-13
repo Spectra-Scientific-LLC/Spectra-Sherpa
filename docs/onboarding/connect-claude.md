@@ -1,5 +1,11 @@
 # Connect Claude or ChatGPT to a Local Project
 
+!!! abstract "Summary"
+    Let Claude Desktop, Claude Code or ChatGPT read one local project through a
+    read-only MCP connection: install the `mcp` extra, create a connection in
+    **Settings → Integrations**, paste the generated configuration, restart and
+    ask. The AI can list and compare runs but cannot run, change or delete anything.
+
 Claude Desktop and Claude Code can read a local Spectra Sherpa project through a
 read-only connection. Claude can list your runs, compare validation errors and
 explain diagnostics. It cannot run, change or delete anything.
