@@ -40,6 +40,10 @@ class BridgeUnavailable(ValueError):
     """Fixed public error, never the server response or credential-bearing URL."""
 
 
+class DesktopRestarting(BridgeUnavailable):
+    """A known desktop endpoint is absent or refused the TCP connection."""
+
+
 @dataclass(frozen=True)
 class Connection:
     base_url: str
@@ -97,6 +101,8 @@ async def inspect(connection: Connection, operation: str, arguments: dict[str, A
 
             try:
                 origin, tls = destination(connection.desktop_profile)
+            except FileNotFoundError as exc:
+                raise DesktopRestarting(refusal_text("unavailable")) from exc
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 raise BridgeUnavailable(refusal_text("unavailable")) from exc
             url = origin + urlsplit(url).path
@@ -118,6 +124,13 @@ async def inspect(connection: Connection, operation: str, arguments: dict[str, A
                     if len(body) + len(chunk) > MAX_RESPONSE_BYTES:
                         raise BridgeUnavailable(refusal_text("response_limit"))
                     body.extend(chunk)
+    except httpx.ConnectError as exc:
+        cause = exc.__cause__
+        while cause is not None:
+            if connection.desktop_profile is not None and isinstance(cause, ConnectionRefusedError):
+                raise DesktopRestarting(refusal_text("unavailable")) from exc
+            cause = cause.__cause__ or cause.__context__
+        raise BridgeUnavailable(refusal_text("unavailable")) from exc
     except (httpx.HTTPError, TimeoutError) as exc:
         raise BridgeUnavailable(refusal_text("unavailable")) from exc
     try:

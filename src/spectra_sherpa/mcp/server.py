@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
-from spectra_sherpa.mcp.bridge_client import BridgeUnavailable, Connection, inspect
+from spectra_sherpa.mcp.bridge_client import BridgeUnavailable, Connection, DesktopRestarting, inspect
 
 
 def create_server(connection: Connection):
@@ -19,15 +20,40 @@ def create_server(connection: Connection):
     # provider ToolContext; the shared catalog keeps them out of that registry.
     tools = [tool for _, tool in read_catalog()]
 
+    listed_once = False
+
     async def list_tools(context, params):
-        # Client handshake names carry no authority. Revalidate the Workbench
-        # connection before advertising this session's available operation.
-        await inspect(connection, "list_node_types", {"limit": 1})
+        nonlocal listed_once
+        try:
+            await inspect(connection, "list_node_types", {"limit": 1})
+            listed_once = True
+        except DesktopRestarting:
+            # Preserve only the public tool descriptions of an established session.
+            # Calls always reauthenticate with the current Workbench.
+            if not listed_once:
+                raise
+        except BridgeUnavailable:
+            listed_once = False
+            raise
         return types.ListToolsResult(tools=tools)
 
     async def call_tool(context, params):
         try:
-            result = await inspect(connection, params.name, params.arguments or {})
+            try:
+                result = await inspect(connection, params.name, params.arguments or {})
+            except DesktopRestarting:
+                if not listed_once:
+                    raise
+                # A short grace period for the desktop to publish its new endpoint.
+                # Only retry failures that occurred before sending the request.
+                for attempt in range(4):
+                    await asyncio.sleep(0.5)
+                    try:
+                        result = await inspect(connection, params.name, params.arguments or {})
+                        break
+                    except DesktopRestarting:
+                        if attempt == 3:
+                            raise
             return types.CallToolResult(
                 content=[types.TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
                 structuredContent=result,

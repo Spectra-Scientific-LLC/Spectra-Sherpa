@@ -50,7 +50,7 @@ async def verify(executable: Path, prefix: tuple[str, ...] = ()) -> dict:
             self.end_headers()
             self.wfile.write(payload)
 
-    from spectra_sherpa.mcp.desktop_discovery import publish, server_identity
+    from spectra_sherpa.mcp.desktop_discovery import DISCOVERY_FILE, publish, server_identity
 
     directory = tempfile.TemporaryDirectory()
     profile = Path(directory.name)
@@ -92,6 +92,16 @@ async def verify(executable: Path, prefix: tuple[str, ...] = ()) -> dict:
                 next_thread = threading.Thread(target=next_server.serve_forever, daemon=True)
                 next_thread.start()
                 try:
+                    count = len(calls)
+                    (profile / DISCOVERY_FILE).unlink()
+                    during_restart = await session.list_tools()
+                    assert during_restart.tools == listed.tools
+                    offline = await session.call_tool("list_node_types", {"limit": 1})
+                    assert offline.is_error and len(calls) == count
+                    pending = asyncio.create_task(session.call_tool("list_node_types", {"limit": 1}))
+                    await asyncio.sleep(0.3)
+                    publish(profile, next_server.server_port, next_certificate)
+                    assert not (await pending).is_error and len(calls) == count + 1
                     count = len(calls)
                     publish(profile, next_server.server_port, certificate)
                     refused = await session.call_tool("list_node_types", {"limit": 1})
