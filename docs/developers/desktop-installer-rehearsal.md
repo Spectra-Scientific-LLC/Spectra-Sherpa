@@ -2,8 +2,9 @@
 
 `.github/workflows/desktop-installer-rehearsal.yml` qualifies installing Spectra
 Sherpa on macOS and Linux. It is the counterpart of the Windows silent
-install/uninstall check in `desktop-release.yml`. It never signs, notarizes,
-tags, attests or publishes, and it uses no protected environment or secret.
+install/uninstall check in `desktop-release.yml`. It never tags, attests,
+releases or publishes. Every job is unsigned and uses no protected environment
+or secret, except the opt-in signed macOS job described below.
 
 Run it from **Actions → Desktop installer rehearsal → Run workflow**, or push a
 branch named `desktop-rehearsal/<topic>`. Pull requests and `main` never start
@@ -16,6 +17,8 @@ it automatically.
 | `macos-wheel-profiles` | `macos-26` (Apple Silicon), Python 3.11 and 3.12 | The same wheel, built once on Ubuntu, installs into eight fresh virtual environments: `default`, `mcp`, `scp`, `hitran`, `nist`, `postgres`, `hitran,nist`, `scp,hitran,nist`. Each one proves Workbench/SDK imports, the managed runtime attestation, optional-distribution boundaries and the CLI. |
 | `macos-installer` | `macos-26` (Apple Silicon) | Frozen backend, packaged and fused Electron app, then `desktop/installer_rehearsal.py macos`. The script builds an unsigned drag-install DMG, installs it into `~/Applications`, checks the bundle identifier, version and arm64 slice, and runs the hardened crash/recovery/close smoke on the installed copy. It then removes the app. |
 | `linux-installer` | `ubuntu-24.04` (x86_64) | `desktop/ubuntu/build.sh` (the release lane's AppImage build and qualification), then `desktop/installer_rehearsal.py linux`. The script installs into `~/Applications` with a `~/.local/share/applications/spectrasherpa.desktop` entry. It installs the AppImage's own `--print-sandbox-policy` AppArmor grant and runs the hardened smoke on the installed copy. It then removes the image, entry and policy. |
+
+| `macos-signed-installer` (opt-in) | `macos-26` (Apple Silicon) | Runs only when dispatched with **sign_macos**, or on a `desktop-rehearsal/signed/<topic>` branch, and only after a reviewer approves the `desktop-release` environment. It builds the same app with release provenance, then `desktop/sign_macos.py --native-shell` signs it with the Developer ID certificate and hardened runtime, notarizes and staples both the app and the DMG, and `verify_signing_evidence.py` requires both notarization receipts to be `Accepted`. `installer_rehearsal.py macos --expect-team` then refuses the DMG unless its signature, stapled ticket and Gatekeeper verdict check out. It installs the DMG and requires the installed copy to carry the expected team, a Developer ID Application authority, the hardened runtime, a stapled ticket and the Gatekeeper source `Notarized Developer ID`. It then launches, uninstalls and checks preservation as above. The job uploads evidence only; the signed DMG never leaves the runner. |
 
 Ubuntu wheel profiles are not repeated here. `oss-publish.yml` already gates
 them on Python 3.11 and 3.12 before every publish.
@@ -45,9 +48,11 @@ To uninstall, remove the image, the desktop entry and the policy
 
 ## What it does not cover
 
-- Signing, notarization, Gatekeeper/quarantine first launch and stapled
-  tickets. These stay in the signed `desktop-release.yml` lane and the manual
-  acceptance in [native-desktop-release.md](native-desktop-release.md).
+- Linux signing. The AppImage is not signed.
+- The interactive Gatekeeper first-launch dialog for a downloaded (quarantined)
+  copy. The signed job checks the Gatekeeper verdict with `spctl`, but a human
+  still has to open a browser-downloaded DMG once; see the manual acceptance
+  in [native-desktop-release.md](native-desktop-release.md).
 - macOS on Intel. The native shell supports Apple Silicon only, so neither the
   desktop app nor the wheel rows run on Intel.
 - Linux `.deb`/`.rpm` packages, ARM64 Linux and distributions other than

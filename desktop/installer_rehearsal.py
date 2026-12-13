@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rehearse unsigned macOS DMG and Linux AppImage installation; never publishes.
+"""Rehearse macOS DMG and Linux AppImage installation; never publishes.
 
 This is the macOS/Linux counterpart of the Windows silent install/uninstall
 qualification in ``desktop-release.yml``. It installs one already hardened
@@ -8,6 +8,11 @@ installed copy through ``hardened-smoke.cjs``, uninstalls it, and proves that
 both the default profile and the smoke's workflow data are byte-identical
 afterwards. Nothing is signed, notarized, tagged, attested or uploaded here;
 the receipt states that explicitly.
+
+With ``--expect-team`` the macOS rehearsal instead installs a DMG that
+``sign_macos.py`` already signed, notarized and stapled. Before launch it
+proves the Developer ID team, the hardened runtime, the stapled tickets and
+the Gatekeeper verdict on the image and on the installed app.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ import hashlib
 import json
 import platform
 import plistlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -147,6 +153,39 @@ def macos_identity(app: Path, expected_version: str) -> dict[str, object]:
     return identity
 
 
+def verify_signed_dmg(dmg: Path) -> None:
+    """The outer image must carry its own signature and stapled ticket."""
+    run("codesign", "--verify", "--strict", str(dmg))
+    run("xcrun", "stapler", "validate", str(dmg))
+    run("spctl", "--assess", "--type", "open", "--context", "context:primary-signature", str(dmg))
+
+
+def signed_identity(app: Path, team: str) -> dict[str, object]:
+    """Prove the installed copy is Developer ID signed, hardened, stapled and notarized."""
+    run("codesign", "--verify", "--deep", "--strict", str(app))
+    display = run("codesign", "--display", "--verbose=4", str(app))
+    details = display.stdout + display.stderr
+    authorities = re.findall(r"^Authority=(.+)$", details, re.MULTILINE)
+    team_identifier = re.search(r"^TeamIdentifier=(\S+)$", details, re.MULTILINE)
+    if not team_identifier or team_identifier.group(1) != team:
+        raise RuntimeError("Installed app is not signed by the expected Apple team")
+    if not authorities or not re.fullmatch(rf"Developer ID Application: .+ \({team}\)", authorities[0]):
+        raise RuntimeError("Installed app is not signed with a Developer ID Application certificate")
+    if not re.search(r"flags=0x[0-9a-f]+\([^)]*\bruntime\b", details):
+        raise RuntimeError("Installed app does not enable the hardened runtime")
+    run("xcrun", "stapler", "validate", str(app))
+    assessment = run("spctl", "--assess", "--type", "execute", "--verbose=2", str(app))
+    if "source=Notarized Developer ID" not in assessment.stdout + assessment.stderr:
+        raise RuntimeError("Gatekeeper does not accept the installed app as notarized Developer ID")
+    return {
+        "team_identifier": team,
+        "authority": authorities[0],
+        "hardened_runtime": True,
+        "stapled": True,
+        "gatekeeper": "Notarized Developer ID",
+    }
+
+
 # --- Linux -------------------------------------------------------------------
 
 
@@ -211,12 +250,21 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
     try:
         if options.target == "macos":
             artifact = options.dmg.resolve()
-            build_unsigned_dmg(options.app.resolve(), artifact)
+            team = getattr(options, "expect_team", None)
+            if team:
+                verify_signed_dmg(artifact)
+            else:
+                build_unsigned_dmg(options.app.resolve(), artifact)
             app = install_from_dmg(artifact, install_root)
             receipt["identity"] = macos_identity(app, version)
             executable = app / "Contents/MacOS/SpectraSherpa"
             installed = [app]
-            receipt["installer"] = "unsigned UDZO DMG, drag-install to per-user Applications"
+            if team:
+                receipt["signature"] = signed_identity(app, team)
+                receipt["signed"] = receipt["notarized"] = True
+                receipt["installer"] = "Developer ID signed, notarized and stapled UDZO DMG, drag-install"
+            else:
+                receipt["installer"] = "unsigned UDZO DMG, drag-install to per-user Applications"
         else:
             artifact = options.appimage.resolve()
             applications = home / ".local/share/applications"
@@ -273,8 +321,14 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--home", type=Path, default=Path.home())
         command.add_argument("--install-root", type=Path)
         if name == "macos":
-            command.add_argument("--app", type=Path, required=True, help="Hardened SpectraSherpa.app")
-            command.add_argument("--dmg", type=Path, required=True, help="Where to write the unsigned DMG")
+            command.add_argument("--app", type=Path, help="Hardened SpectraSherpa.app (unsigned rehearsal)")
+            command.add_argument(
+                "--dmg", type=Path, required=True, help="Unsigned: where to write the DMG; signed: the notarized DMG"
+            )
+            command.add_argument(
+                "--expect-team",
+                help="Install an already signed, notarized DMG and require this 10-character Apple team",
+            )
         else:
             command.add_argument("--appimage", type=Path, required=True)
             command.add_argument(
@@ -283,6 +337,13 @@ def main(argv: list[str] | None = None) -> int:
                 help="Install the AppImage's printed AppArmor userns grant with sudo (CI runners)",
             )
     options = parser.parse_args(argv)
+    if options.target == "macos":
+        if options.expect_team is not None and not re.fullmatch(r"[A-Z0-9]{10}", options.expect_team):
+            parser.error("--expect-team must be a 10-character Apple team identifier")
+        if options.expect_team is None and options.app is None:
+            parser.error("the unsigned rehearsal needs --app")
+        if options.expect_team is not None and not options.dmg.is_file():
+            parser.error("the signed rehearsal needs an existing notarized --dmg")
     expected = {"macos": ("Darwin", "arm64"), "linux": ("Linux", "x86_64")}[options.target]
     if (platform.system(), platform.machine()) != expected:
         parser.error(f"{options.target} rehearsal runs on {expected[0]} {expected[1]} only")
