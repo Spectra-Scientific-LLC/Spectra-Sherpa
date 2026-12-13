@@ -41,6 +41,38 @@ def test_windows_rehearsal_has_no_release_tag_and_is_not_publishable(tmp_path, m
         release.validate(output, "spectra-sherpa-v" + shell["version"], SHA)
     with pytest.raises(ValueError, match="no release tag"):
         release.prepare("windows-x86_64", TAG, SHA, output, rehearsal=True)
+    with pytest.raises(ValueError, match="no release tag"):
+        release.prepare("ubuntu-x86_64", None, SHA, output, rehearsal=True)
+
+
+def test_macos_rehearsal_has_no_release_tag_and_is_not_publishable(tmp_path, monkeypatch):
+    import spectra_sherpa
+
+    shell = json.loads((PACKAGE / "desktop/electron/package.json").read_text())
+    monkeypatch.setattr(spectra_sherpa, "__version__", shell["version"])
+    monkeypatch.setattr(release.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(release.platform, "machine", lambda: "arm64")
+    monkeypatch.chdir(tmp_path)
+    installer = tmp_path / release.TARGETS["macos-arm64"][2]
+    installer.parent.mkdir(parents=True)
+    installer.write_bytes(b"synthetic disk image fixture")
+    provenance = tmp_path / (
+        "desktop/electron/out/SpectraSherpa-darwin-arm64/SpectraSherpa.app/"
+        "Contents/Resources/backend/_internal/provenance.json"
+    )
+    provenance.parent.mkdir(parents=True)
+    provenance.write_text(
+        json.dumps({"build_commit": SHA, "version": shell["version"], "dependency_provenance": dependency_fixture()})
+    )
+    output = tmp_path / "candidate"
+    receipt = release.prepare("macos-arm64", None, SHA, output, rehearsal=True)
+    record = json.loads(receipt.read_text())
+    assert record["tag"] is None and record["rehearsal_only"] is True
+    assert record["asset"].endswith(f"-rehearsal-{SHA[:12]}.dmg")
+    with pytest.raises(ValueError, match="Incomplete"):
+        release.validate(output, "spectra-sherpa-v" + shell["version"], SHA)
+    with pytest.raises(ValueError, match="no release tag"):
+        release.prepare("macos-arm64", TAG, SHA, output, rehearsal=True)
 
 
 def dependency_fixture():
@@ -131,10 +163,14 @@ def test_release_lane_uses_complete_native_matrix_and_stages_draft_until_accepta
     text = (PACKAGE / ".github/workflows/desktop-release.yml").read_text()
     workflow = yaml.load(text, Loader=yaml.BaseLoader)
     matrix = workflow["jobs"]["build"]["strategy"]["matrix"]["include"]
-    targets = {row["target"] for row in json.loads(matrix.split(" || '", 1)[1].split("'", 1)[0])}
-    assert targets | {"ubuntu-x86_64"} == set(release.TARGETS)
-    rehearsal = json.loads(matrix.split(" && '", 1)[1].split("'", 1)[0])
-    assert rehearsal == [{"os": "windows-2022", "target": "windows-x86_64"}]
+    arrays = [json.loads(part.split("'", 1)[0]) for part in matrix.split("'[")[1:] for part in ["[" + part]]
+    windows_rehearsal, macos_rehearsal, complete = arrays
+    assert {row["target"] for row in complete} | {"ubuntu-x86_64"} == set(release.TARGETS)
+    assert windows_rehearsal == [{"os": "windows-2022", "target": "windows-x86_64"}]
+    assert macos_rehearsal == [{"os": "macos-26", "target": "macos-arm64"}]
+    assert {"os": "macos-26", "target": "macos-arm64"} in complete
+    assert "macos-14" not in text
+    assert "inputs.windows_rehearsal && '[" in matrix and "inputs.macos_rehearsal && '[" in matrix
     assert "--clobber" not in text
     assert 'if [ "$SOURCE_COMMIT" != "$GITHUB_SHA" ]' in text
     assert text.index("release_manifest.py validate") < text.index('gh release create "$TAG" --draft')

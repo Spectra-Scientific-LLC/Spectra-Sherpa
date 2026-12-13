@@ -16,6 +16,7 @@ TARGETS = {
     "macos-arm64": ("Darwin", "arm64", "desktop/dist/SpectraSherpa.dmg", ".dmg"),
     "windows-x86_64": ("Windows", "AMD64", "desktop/Output/SpectraSherpa_Setup.exe", ".exe"),
 }
+REHEARSAL_TARGETS = frozenset({"windows-x86_64", "macos-arm64"})
 
 
 def digest(path: Path) -> str:
@@ -63,8 +64,8 @@ def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsa
 
     shell = json.loads((Path(__file__).parent / "electron/package.json").read_text(encoding="utf-8"))
     if rehearsal:
-        if tag is not None or target != "windows-x86_64" or not re.fullmatch(r"[0-9a-f]{40}", commit):
-            raise ValueError("Windows rehearsal requires an exact commit and no release tag")
+        if tag is not None or target not in REHEARSAL_TARGETS or not re.fullmatch(r"[0-9a-f]{40}", commit):
+            raise ValueError("A signed platform rehearsal requires a Windows or macOS target, an exact commit and no release tag")
         version = shell["version"]
     else:
         version = identity(tag, commit)
