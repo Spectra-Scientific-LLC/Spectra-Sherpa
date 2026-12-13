@@ -161,6 +161,7 @@ def test_diesel_is_one_package_with_all_three_source_cohorts() -> None:
     ]
     assert [table["n_rows"] for table in package["annotation_tables"]] == [20, 122, 121]
     assert {field["name"] for table in package["annotation_tables"] for field in table["fields"]} == {"D4052 density"}
+    assert {field["units"] for table in package["annotation_tables"] for field in table["fields"]} == {"g/mL"}
     assert package["relations"] == [
         {
             "relation_id": "diesel-provider-sets",

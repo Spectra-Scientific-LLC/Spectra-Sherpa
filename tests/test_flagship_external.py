@@ -1,0 +1,223 @@
+"""Opt-in application checks. Freeze all arms before scoring, then reopen in a fresh process."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+from zipfile import ZipFile
+
+import numpy as np
+import pytest
+
+from spectra_sherpa.app.lib.reference_materialization import materialize_reference_member
+from spectra_sherpa.app.lib.sample_identity import sample_ids
+from spectra_sherpa.app.services.dag.nodes.data.split_planner import bind_split_target
+from spectra_sherpa.app.services.dag.nodes.transfer._core import admit_paired_spectra, paired_specimen_ids
+from spectra_sherpa.app.services.run_output_retention import OutputEvidence, read_output, retain_output
+from tests.test_accessible_template_execution_matrix import _executor
+
+ROOT = os.environ.get("SHERPA_REPLAY_ROOT")
+ARCHIVES = os.environ.get("SHERPA_BENCHMARK_ARCHIVES")
+DATA = Path(__file__).resolve().parents[1] / "src/spectra_sherpa/data"
+REGISTRY = json.loads((DATA / "reference_artifacts_v2.json").read_text())
+STOCK = dict(
+    component_fit_mode="one_standard_error", component_cv_folds=5, component_curve_max=10, n_components=3, scale=False
+)
+
+
+def source(directory, filename, key, target):
+    (projection,) = [p for p in REGISTRY["projections"] if p["projection_id"] == f"public-{key}-v1"]
+    (artifact,) = [a for a in REGISTRY["artifacts"] if a["artifact_id"] == projection["artifact_id"]]
+    archive = Path(ARCHIVES) / filename
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == artifact["sha256"]
+    (member,) = artifact["members"]
+    with ZipFile(archive) as z:
+        data = z.read(member["path"])
+    assert hashlib.sha256(data).hexdigest() == member["sha256"]
+    path = directory / Path(member["path"]).name
+    path.write_bytes(data)
+    d = materialize_reference_member(path, projection["projection_id"]).dataset
+    d.target_context = d.target_context.model_copy(update={"selected_target": target})
+    d.target, d.target_context = bind_split_target(d, None)
+    return d
+
+
+def yeast():
+    import spectra_sherpa.sdk.data as sd
+
+    bundle = DATA / "release_reference_datasets"
+    (fixture,) = [
+        entry
+        for entry in json.loads((bundle / "examples.json").read_text())["examples"]
+        if entry["id"] == "prepared-yeast-bioreactor-fermentation"
+    ]
+    (file,) = fixture["files"]
+    assert hashlib.sha256((bundle / file["name"]).read_bytes()).hexdigest() == file["sha256"]
+    raw = sd.read(bundle / file["name"], y="Ethanol")
+    table = raw.sample_axis.sample_table
+    batches = np.array(table["analysis_group"])
+    train = np.isin(batches, ["B1", "B2", "B3"])
+    b4 = batches == "B4"
+    assert train.sum() == 38 and b4.sum() == 13
+    assert np.array_equal(train, np.array(table["source_partition"]) == "train")
+    assert np.array_equal(b4, np.array(table["source_partition"]) == "val")
+    assert np.all(raw.sample_axis.include_mask[train]) and not raw.sample_axis.include_mask[b4].any()
+    # Separate prediction-only projection of the publisher validation rows, never the fit input.
+    application = raw[b4, :]
+    assert set(application.sample_axis.exclusion_reasons) == {"Original validation reserved"}
+    application.sample_axis = application.sample_axis.model_copy(
+        update={"include_mask": np.ones(13, dtype=bool), "exclusion_reasons": None}
+    )
+    assert application.sample_axis.include_mask.all()
+    assert not raw.sample_axis.include_mask[b4].any()
+    return raw[train, :], {"B4": application}
+
+
+def cohorts(case, directory):
+    if case == "yeast":
+        return yeast()
+    if case == "corn":
+        instruments = [
+            source(directory, "corn.mat_.zip", f"corn-{name}-moisture", "Moisture") for name in ("m5", "mp5", "mp6")
+        ]
+        train = instruments[0][:60, :]
+        for d in instruments[1:]:
+            admit_paired_spectra(instruments[0], d, require_common_axis=True)
+            np.testing.assert_array_equal(instruments[0].target, d.target)
+        tests = {key: d[60:, :] for key, d in zip(("M5", "MP5", "MP6"), instruments)}
+        assert all(paired_specimen_ids(t) == paired_specimen_ids(tests["M5"]) for t in tests.values())
+        return train, tests
+    if case == "diesel":
+        low, other, high = [
+            source(directory, "d4052gatest.zip", f"diesel-{prefix}d4052", "D4052 density")
+            for prefix in ("", "low-level-b-", "high-level-")
+        ]
+        return low, {"low_b": other, "high": high}
+    parts = {}
+    for role in ("cal", "validation", "test"):
+        left, right = [
+            source(directory, "nir_shootout_2002.mat_.zip", f"nir-shootout-{role}{i}-assay", "Assay") for i in [1, 2]
+        ]
+        assert paired_specimen_ids(left) == paired_specimen_ids(right)
+        np.testing.assert_array_equal(left.target, right.target)
+        parts[role] = left
+    return parts.pop("cal"), parts
+
+
+def graph(case, roles):
+    nodes = []
+    edges = []
+
+    def add(name, typ, **params):
+        nodes.append(dict(node_id=name, node_type=typ, parameters=params))
+        return name
+
+    def edge(a, b, out="default", port="default"):
+        edges.append(dict(from_node_id=a, to_node_id=b, from_output=out, to_input=port))
+
+    def preprocess(key):
+        src = add(key, "data.file_load")
+        if case == "derivative":
+            dst = add(key + "_sg", "preprocess.derivative", method="savitzky_golay", size=15, order=2, deriv="1")
+            edge(src, dst)
+            return dst
+        if case == "yeast":
+            clip = add(key + "_clip", "preprocess.clip_range", minimum=450.0, maximum=1800.0, exclude_range=False)
+            dst = add(key + "_emsc", "preprocess.emsc", reference_method="mean", poly_order=2)
+            edge(src, clip)
+            edge(clip, dst)
+            if key != "train":
+                edge("train_clip", dst, port="reference")
+            return dst
+        return src
+
+    fit = preprocess("train")
+    model = add("model", "model.fitted_pls", **(dict(n_components=2, scale=False) if case == "yeast" else STOCK))
+    edge(fit, model)
+    for role in roles:
+        data = preprocess(role)
+        pred = add(role + "_predict", "model.predict_regression")
+        edge(data, pred)
+        edge(model, pred, "fitted_state", "fitted_state")
+        score = add(role + "_score", "diagnostics.labeled_regression_evaluator")
+        edge(pred, score)
+        edge(role, score, "target", "y_true")
+        edge(role, score, port="sample_context")
+    return {"slug": case, "template_data": {"nodes": nodes, "edges": edges}}
+
+
+@pytest.mark.skipif(not ROOT, reason="Opt-in external role checks")
+@pytest.mark.parametrize("case", ["yeast", "corn", "diesel", "stock", "derivative"])
+@pytest.mark.asyncio
+async def test_application(case, tmp_path):
+    from spectra_sherpa.app.core.config import settings
+
+    root = Path(ROOT).resolve() / ("application-" + case)
+    previous = settings.data_dir
+    object.__setattr__(settings, "data_dir", root)
+    try:
+        index = root / "results.json"
+        if os.environ.get("SHERPA_REOPEN") == "1":
+            record = read_output(1, OutputEvidence.model_validate_json(index.read_text()))
+        else:
+            root.mkdir(parents=True, exist_ok=False)
+            train, tests = cohorts(case, tmp_path)
+            config = graph(case, tests)
+            executor = _executor(config, root)
+            for key, d in {"train": train, **tests}.items():
+                executor.inject_result(key, {"default": d, "target": d.target})
+            out = await executor.execute()
+            record = {"fit_ids": sample_ids(train), "graph": config, "scores": {}}
+            for key, d in tests.items():
+                np.testing.assert_array_equal(train.feature_axis.values, d.feature_axis.values)
+                assert train.feature_axis.units == d.feature_axis.units
+                if case == "corn":
+                    assert set(paired_specimen_ids(train)).isdisjoint(paired_specimen_ids(d))
+                metrics = out[key + "_score"]["default"]
+                record["scores"][key] = dict(
+                    ids=sample_ids(d),
+                    observed=np.ravel(d.target).tolist(),
+                    predicted=np.ravel(out[key + "_predict"]["default"]).tolist(),
+                    **{k: metrics[k] for k in ("rmse", "bias", "r2", "n_samples")},
+                )
+            evidence = retain_output(1, record)
+            assert evidence.state == "exact"
+            index.write_text(evidence.model_dump_json())
+        for key, row in record["scores"].items():
+            obs = np.array(row["observed"])
+            error = np.array(row["predicted"]) - obs
+            assert len(set(row["ids"])) == row["n_samples"] == len(obs)
+            assert set(record["fit_ids"]).isdisjoint(row["ids"])
+            np.testing.assert_allclose(
+                [row["rmse"], row["bias"], row["r2"]],
+                [np.sqrt(np.mean(error**2)), error.mean(), 1 - np.mean(error**2) / obs.var()],
+                rtol=0,
+                atol=1e-9,
+            )
+            print(case, key, len(obs), row["rmse"], row["bias"], row["r2"])
+    finally:
+        object.__setattr__(settings, "data_dir", previous)
+
+
+@pytest.mark.skipif(not ROOT or os.environ.get("SHERPA_REOPEN") != "1", reason="Reads previously scored arms")
+def test_paired_shootout():
+    from spectra_sherpa.app.core.config import settings
+
+    previous = settings.data_dir
+    records = []
+    try:
+        for arm in ("stock", "derivative"):
+            root = Path(ROOT).resolve() / ("application-" + arm)
+            object.__setattr__(settings, "data_dir", root)
+            evidence = OutputEvidence.model_validate_json((root / "results.json").read_text())
+            records.append(read_output(1, evidence))
+    finally:
+        object.__setattr__(settings, "data_dir", previous)
+    a, b = records
+    assert a["fit_ids"] == b["fit_ids"] and len(set(a["fit_ids"])) == 155
+    for key, count in [("test", 460), ("validation", 40)]:
+        left, right = a["scores"][key], b["scores"][key]
+        assert left["ids"] == right["ids"] and len(left["ids"]) == count
+        assert left["observed"] == right["observed"]
+        print(key, {name: right[name] - left[name] for name in ("rmse", "bias", "r2")})
+    assert set(a["scores"]["validation"]["ids"]).isdisjoint(a["scores"]["test"]["ids"])

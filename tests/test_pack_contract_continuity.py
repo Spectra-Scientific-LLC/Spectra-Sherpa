@@ -97,6 +97,7 @@ NEW_NODE_TYPES = {
     "data.metadata_features",
     "diagnostics.calibration_cv",
     "model.group_calibration",
+    "diagnostics.group_normalized_rmsep",
     "preprocess.resample_grid",
     "selection.band_area",
     "selection.weighted_band_summary",

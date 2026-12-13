@@ -163,7 +163,11 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
             assert response.is_success, response.text
             values[port] = response.json()["value"]
         percent, count = _normalized_rmsep(dataset_id, values["default"], values["group_models"])
-        assert count == points
+        scored = await request(
+            "GET", f"runs/{run['run_id']}/outputs/eval_1/default", params={"project_id": project["id"]}
+        )
+        assert scored["value"]["normalized_rmsep_percent"] == pytest.approx(percent, abs=1e-9)
+        assert len(scored["value"]["cells"]) == count == points
         assert abs(percent - target_percent) <= 0.1
     dump = os.environ.get("PUBLICATION_TEMPLATE_DUMP")
     if dump:

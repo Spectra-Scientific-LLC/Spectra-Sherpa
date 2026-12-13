@@ -58,6 +58,22 @@ template_data:
       n_components: 2
     position_x: 175
     position_y: 650
+  - node_id: train_emsc
+    node_type: preprocess.emsc
+    label: EMSC on calibration batches
+    parameters:
+      reference_method: mean
+      poly_order: 2
+    position_x: 555
+    position_y: 650
+  - node_id: calibration_fit
+    node_type: model.fitted_pls
+    label: Calibration fit
+    parameters:
+      n_components: 2
+      scale: false
+    position_x: 555
+    position_y: 1050
   edges:
   - from_node_id: data_1
     to_node_id: clip_1
@@ -69,6 +85,14 @@ template_data:
     to_input: default
   - from_node_id: batches_1
     to_node_id: cv_1
+    from_output: default
+    to_input: default
+  - from_node_id: batches_1
+    to_node_id: train_emsc
+    from_output: default
+    to_input: default
+  - from_node_id: train_emsc
+    to_node_id: calibration_fit
     from_output: default
     to_input: default
   data_roles:
@@ -92,13 +116,14 @@ template_data:
     name: prepared-yeast-bioreactor-fermentation
   publication:
     dataset_id: prepared-yeast-bioreactor-fermentation
-    status: reproduced
+    status: partly_reproduced
+    reason: B4 is excluded from the default calibration input.
     citation: Klaverdijk, Ottens & Klijn (2025) Analytical and Bioanalytical Chemistry 417:1873–1884
     doi: 10.1007/s00216-025-05768-5
     protocol: Fingerprint 450–1800 cm⁻¹; EMSC (quadratic, mean reference); mean-centred PLS, 2 LV; three calibration
       batches (38 samples), Venetian-blind 7-fold cross-validation; one unseen batch (13 samples) for prediction.
-    result: With EMSC refitted inside every fold, cross-validated error is within 5 % of the paper; the calibration
-      error and the unseen-batch error match exactly when the unseen batch is supplied.
+    result: With EMSC refitted inside every fold, cross-validated error is within 5 % of the paper; B4 requires a separate
+      prediction input.
     comparisons:
     - metric: Ethanol RMSECV (venetian 7)
       paper: 4.34 mM

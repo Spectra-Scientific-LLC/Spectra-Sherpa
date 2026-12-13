@@ -50,6 +50,21 @@ template_data:
       n_components: 2
     position_x: 175
     position_y: 650
+  - node_id: snv_fit
+    node_type: preprocess.normalize
+    label: SNV
+    parameters:
+      method: snv
+    position_x: 555
+    position_y: 650
+  - node_id: calibration_fit
+    node_type: model.fitted_pls
+    label: Calibration fit
+    parameters:
+      n_components: 2
+      scale: false
+    position_x: 555
+    position_y: 1050
   edges:
   - from_node_id: data_1
     to_node_id: clip_1
@@ -61,6 +76,14 @@ template_data:
     to_input: default
   - from_node_id: baseline_1
     to_node_id: cv_1
+    from_output: default
+    to_input: default
+  - from_node_id: baseline_1
+    to_node_id: snv_fit
+    from_output: default
+    to_input: default
+  - from_node_id: snv_fit
+    to_node_id: calibration_fit
     from_output: default
     to_input: default
   data_roles:
@@ -88,15 +111,15 @@ template_data:
     citation: Erasmus et al. (2021) Food Control 121:107714
     doi: 10.1016/j.foodcont.2020.107714
     protocol: 70 samples, 1750–200 cm⁻¹, two-factor PLS. Sherpa assumes endpoint anchors, SNV and leave-one-out validation.
-    result: The paper reports RMSE 0.993% w/w and R² 0.913. The evaluation role is unconfirmed.
-    reason: The endpoints and normalization are assumptions. The published scores may use a different evaluation.
+    result: Figure S2a shows two series. The article cites the red series. Fit and leave-one-out predictions are saved separately.
+    reason: Endpoint anchors and SNV are assumptions. The caption does not specify the validation split or R² formula.
     comparisons:
     - metric: Components
       paper: "2"
       sherpa: "2"
     - metric: Error (% w/w)
-      paper: RMSE 0.993
+      paper: RMSE 0.9937248 (red)
       sherpa: RMSECV 1.022
     - metric: Explained variation
-      paper: R² 0.913
+      paper: R² 0.9136636 (red)
       sherpa: Q² 0.909
