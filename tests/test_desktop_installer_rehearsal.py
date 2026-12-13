@@ -76,6 +76,8 @@ def test_only_the_gated_job_can_reach_signing_secrets():
         "startsWith(github.ref, 'refs/heads/desktop-rehearsal/signed/') }}"
     )
     assert signed["environment"] == "desktop-release"
+    # Two notarization waits (app, then DMG) must fit after the ~45 minute build.
+    assert int(signed["timeout-minutes"]) >= 2 * 120 + 45
     assert signed["runs-on"] == "macos-26"
     steps = signed["steps"]
     commands = "\n".join(step.get("run", "") for step in steps)

@@ -65,8 +65,9 @@ def keychain_search_list() -> list[str]:
     return [line.strip().strip('"') for line in listed.splitlines() if line.strip()]
 
 
-# A team's first submissions, and large apps, can take Apple well over 20 minutes.
-NOTARY_WAIT = "45m"
+# A team's first submissions, and large apps, can take Apple over an hour.
+# Two waits (app, then DMG) must fit inside the signed job's timeout.
+NOTARY_WAIT = "2h"
 
 
 def notary(*args: str, keychain: Path) -> tuple[str, ...]:

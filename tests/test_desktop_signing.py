@@ -174,3 +174,12 @@ def test_temporary_keychain_is_searched_while_signing_and_removed_after():
     assert source.index('"unlock-keychain"') < added < source.index("for target in [*signing_targets(app), app]")
     restored = source.index('"list-keychains", "-d", "user", "-s", *searched)')
     assert source.index("finally:", added) < restored < source.index('"delete-keychain"')
+
+
+def test_notarization_waits_fit_inside_the_signed_release_job():
+    import yaml
+
+    assert signing.NOTARY_WAIT == "2h"
+    root = Path(signing.__file__).resolve().parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/desktop-release.yml").read_text())
+    assert workflow["jobs"]["build"]["timeout-minutes"] >= 2 * 120 + 45

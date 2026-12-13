@@ -91,7 +91,8 @@ jobs:
     name: Build ${{ matrix.os }} signed release
     runs-on: ${{ matrix.os }}
     environment: desktop-release
-    timeout-minutes: 90
+    # Signing plus two Apple notarization waits of up to 2 hours each.
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
