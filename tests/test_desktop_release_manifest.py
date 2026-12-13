@@ -281,3 +281,7 @@ def test_backend_copy_keeps_relative_symlinks():
     # verbatimSymlinks is set; codesign then rejects Python.framework.
     text = (PACKAGE / "desktop/electron/package.cjs").read_text()
     assert "verbatimSymlinks: true" in text
+    # The packager copies extraResource again and rewrites links into the
+    # staged folder; each packaged output must be relativized before cleanup.
+    assert "for (const output of outputs) relativizeBackendLinks(output, backend);" in text
+    assert text.index("relativizeBackendLinks(output, backend)") < text.index("fs.rmSync(staged")
