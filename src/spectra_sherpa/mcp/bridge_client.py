@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import ssl
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -44,6 +46,8 @@ class Connection:
     project_id: int
     client_id: str
     credential: str = field(repr=False)
+
+    desktop_profile: Path | None = None
 
     def __post_init__(self) -> None:
         parsed = urlsplit(self.base_url)
@@ -86,14 +90,24 @@ async def inspect(connection: Connection, operation: str, arguments: dict[str, A
     if len(payload) > MAX_REQUEST_BYTES:
         raise BridgeUnavailable(refusal_text("request_limit"))
     try:
+        url = connection.call_url
+        tls: bool | ssl.SSLContext = True
+        if connection.desktop_profile is not None:
+            from spectra_sherpa.mcp.desktop_discovery import destination
+
+            try:
+                origin, tls = destination(connection.desktop_profile)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise BridgeUnavailable(refusal_text("unavailable")) from exc
+            url = origin + urlsplit(url).path
         # Never send the credential to an environment proxy or follow redirects.
         async with (
             asyncio.timeout(30),
-            httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=25) as client,
+            httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=25, verify=tls) as client,
         ):
             async with client.stream(
                 "POST",
-                connection.call_url,
+                url,
                 content=payload,
                 headers={"Authorization": f"Bearer {connection.credential}", "Content-Type": "application/json"},
             ) as response:

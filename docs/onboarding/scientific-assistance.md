@@ -21,6 +21,13 @@ Runs page and open **Compare**. Sherpa shows the sources and retained facts abov
 the explanation from your configured model. Diagnostics and evidence search are
 available through the local MCP connector.
 
+In the Windows desktop app, existing Claude and ChatGPT project connections
+discover Sherpa when they make a request. After updating the installer, restart
+the client once to load the updated adapter. Keep Sherpa open while using it.
+If access expires, open **Settings → Integrations → MCP Connections**, choose
+the duration and click **Renew access** beside the connection. This renews its
+existing permissions from now. A revoked connection requires a new setup.
+
 Each contextual request sends the current question and the permitted facts for
 that view. Provider data-handling terms apply. **Verbose Responses** explains terms
 in plain language and suggests a practical next check when useful. Turn it off

@@ -81,6 +81,19 @@ describe('Local AI connection setup and history', () => {
     expect(log.text()).toContain('No recorded requests match');
     wrapper.unmount();
   });
+  it('renews the selected grant for the chosen period with one click', async () => {
+    mocks.get.mockImplementation((url: string) => Promise.resolve({ data: url === '/inspection-setup' ? setup :
+      url === '/inspection-projects' ? [{ id: 1, name: 'Corn', connections: [connection] }] : [] }));
+    const wrapper = mountSettings();
+    await flushPromises();
+    await wrapper.findAll('label').find(l => l.text().startsWith('Renew access for'))!.get('select').setValue('604800');
+    await wrapper.get('button[aria-label="Renew access for Claude"]').trigger('click');
+    await flushPromises();
+    expect(mocks.post).toHaveBeenCalledWith('/projects/1/inspection-clients/client-a/renew',
+      { ttl_seconds: 604800 }, expect.anything());
+    expect(wrapper.text()).toContain('Claude access renewed');
+    wrapper.unmount();
+  });
   it('offers project-specific ChatGPT setup and the verified new-chat path', async () => {
     const wrapper = mountSettings();
     await flushPromises();

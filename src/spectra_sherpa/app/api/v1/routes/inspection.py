@@ -26,6 +26,7 @@ from spectra_sherpa.app.services.inspection_grants import (
     MAX_TTL_SECONDS,
     InspectionAccessDenied,
     issue_inspection_credential,
+    renew_inspection_credential,
     revoke_inspection_credential,
 )
 
@@ -223,6 +224,30 @@ async def list_clients(
         )
     ).all()
     return [_info(row) for row in rows]
+
+
+class RenewInspectionClient(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    ttl_seconds: int = Field(ge=1, le=MAX_TTL_SECONDS)
+
+
+@router.post("/projects/{project_id}/inspection-clients/{client_id}/renew", response_model=InspectionClientInfo)
+async def renew_client(
+    project_id: int,
+    client_id: str,
+    body: RenewInspectionClient,
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    _workbench_control(request)
+    try:
+        grant = await renew_inspection_credential(session, user, project_id, client_id, body.ttl_seconds)
+    except InspectionAccessDenied as exc:
+        raise HTTPException(403, "Connection cannot be renewed") from exc
+    info = _info(grant)
+    await session.commit()
+    return info
 
 
 @router.delete("/projects/{project_id}/inspection-clients/{client_id}", status_code=204)

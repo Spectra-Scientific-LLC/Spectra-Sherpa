@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import json
 import secrets
+import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -49,7 +50,14 @@ async def verify(executable: Path, prefix: tuple[str, ...] = ()) -> dict:
             self.end_headers()
             self.wfile.write(payload)
 
+    from spectra_sherpa.mcp.desktop_discovery import publish, server_identity
+
+    directory = tempfile.TemporaryDirectory()
+    profile = Path(directory.name)
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    tls, certificate = server_identity(profile)
+    server.socket = tls.wrap_socket(server.socket, server_side=True)
+    publish(profile, server.server_port, certificate)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     params = StdioServerParameters(
@@ -57,8 +65,10 @@ async def verify(executable: Path, prefix: tuple[str, ...] = ()) -> dict:
         args=[
             *prefix,
             "mcp",
+            "--desktop-profile",
+            str(profile),
             "--workbench-url",
-            f"http://127.0.0.1:{server.server_port}",
+            "http://127.0.0.1:1",
             "--project-id",
             "1",
             "--client-id",
@@ -76,16 +86,36 @@ async def verify(executable: Path, prefix: tuple[str, ...] = ()) -> dict:
                 assert not result.is_error
                 assert result.structured_content == {"items": [], "next_offset": None}
                 assert calls.count("list_node_types") >= 2
+                next_server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+                next_tls, next_certificate = server_identity(profile)
+                next_server.socket = next_tls.wrap_socket(next_server.socket, server_side=True)
+                next_thread = threading.Thread(target=next_server.serve_forever, daemon=True)
+                next_thread.start()
+                try:
+                    count = len(calls)
+                    publish(profile, next_server.server_port, certificate)
+                    refused = await session.call_tool("list_node_types", {"limit": 1})
+                    assert refused.is_error and len(calls) == count
+                    publish(profile, next_server.server_port, next_certificate)
+                    recovered = await session.call_tool("list_node_types", {"limit": 1})
+                    assert not recovered.is_error and len(calls) == count + 1
+                finally:
+                    next_server.shutdown()
+                    next_server.server_close()
+                    next_thread.join(timeout=5)
                 return {
                     "scope": "frozen_adapter_synthetic_transport",
                     "passed": True,
                     "tool_count": len(listed.tools),
                     "electron_token_disclosed": False,
+                    "rediscovered_endpoint": True,
+                    "untrusted_listener_refused": True,
                 }
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+        directory.cleanup()
 
 
 if __name__ == "__main__":

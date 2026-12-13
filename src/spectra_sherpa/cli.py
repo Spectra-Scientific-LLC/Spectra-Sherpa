@@ -495,6 +495,7 @@ def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] |
     measurements_parser.add_argument("--annotation", action="append", default=[], help="Metadata column to retain")
     measurements_parser.add_argument("--output", required=True, help="New portable dataset JSON path")
     mcp_parser = subparsers.add_parser("mcp", help="Serve read-only inspection over stdio (requires the mcp extra)")
+    mcp_parser.add_argument("--desktop-profile", help="Discover the running desktop MCP endpoint in this profile")
     mcp_parser.add_argument("--workbench-url", default="http://127.0.0.1:8000")
     mcp_parser.add_argument("--project-id", type=int, required=True)
     identity = mcp_parser.add_mutually_exclusive_group(required=True)
@@ -672,6 +673,12 @@ def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] |
                 connection = Connection(
                     args.workbench_url, args.project_id, args.client_id, os.environ.get(args.credential_env, "")
                 )
+            if args.desktop_profile or getattr(sys, "frozen", False):
+                from dataclasses import replace
+                from pathlib import Path as ProfilePath
+
+                profile = args.desktop_profile or os.environ.get("DATA_DIR") or ProfilePath.home() / ".spectra_sherpa"
+                connection = replace(connection, desktop_profile=ProfilePath(profile))
             from spectra_sherpa.mcp.server import serve
 
             asyncio.run(serve(connection))

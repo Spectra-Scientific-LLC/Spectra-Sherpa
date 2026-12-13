@@ -118,7 +118,11 @@
     <details open @toggle="onPanelToggle">
       <summary>MCP Connections</summary>
       <p v-if="setup">All projects use the same local address <code>{{ setup.workbench_url }}</code>.</p>
-      <p v-if="portChanged" role="alert">The previous port {{ setup?.previous_port }} was unavailable. Repair clients that still use it.</p>
+      <p v-if="portChanged" role="alert">The previous port {{ setup?.previous_port }} was unavailable. The desktop adapter discovers the new address automatically.</p>
+      <label v-if="setupEnabled && directory.some(p => p.connections.some(c => !c.revoked_at))">Renew access for
+        <select v-model="renewSeconds" :disabled="busy"><option :value="3600">1 hour from now</option>
+          <option :value="86400">1 day from now</option><option :value="604800">7 days from now</option></select>
+      </label>
       <article v-for="item in directory" :key="item.id">
         <h4>{{ item.name }} · Project {{ item.id }}</h4>
         <p v-if="!item.connections.length">No MCP connections.</p>
@@ -126,21 +130,18 @@
           <strong>{{ connection.client_label }}</strong> · {{ status(connection) }} · {{ accessSummary(connection) }}<br>
           Client <code>{{ connection.client_id }}</code> · Expires {{ localTime(connection.expires_at) }}
           · Last successful request {{ localTime(connection.last_success) }}
+          <Button v-if="setupEnabled && !connection.revoked_at" label="Renew access" :aria-label="'Renew access for ' + connection.client_label"
+            icon="pi pi-clock" class="p-button-outlined p-button-sm" :disabled="busy" @click="renew(item.id, connection.client_id)" />
           <Button v-if="!connection.revoked_at" :label="'Revoke ' + connection.client_label" icon="pi pi-ban"
             class="p-button-outlined p-button-danger p-button-sm" :disabled="busy" @click="revoke(item.id, connection.client_id)" />
         </li></ul>
       </article>
       <details v-if="setup" :open="portChanged">
         <summary>Repair a Claude or ChatGPT connection</summary>
-        <p><strong>Claude Desktop</strong> — Settings → Desktop app → Extensions → Manage → Local MCP servers → Edit config.
-          Open claude_desktop_config.json. In the affected project's entry, replace the address after
-          <code>--workbench-url</code> with <code>{{ setup.workbench_url }}</code>. Save, fully quit Claude and reopen it.</p>
-        <p><strong>ChatGPT Desktop</strong> — If Sherpa installed the plugin, select the affected project in Sherpa,
-          open Set up Connection, choose ChatGPT and install its replacement connection. Revoke the old connection after testing.
-          If you installed using a saved Claude-style JSON file, update the address after <code>--workbench-url</code>
-          in the original file. Fully quit ChatGPT, reopen it, start a new local chat and select
-          the Sherpa project with <strong>+</strong>.</p>
-        <Button label="Copy current address" icon="pi pi-copy" class="p-button-outlined" @click="copy(setup.workbench_url, 'Current address')" />
+        <p v-if="setup.started_at">Keep Sherpa Desktop running. Claude and ChatGPT use the installed adapter to find
+          Sherpa on each request. For an expired connection, choose a duration and click Renew access above.
+          After upgrading the adapter, fully quit and reopen the client once. In ChatGPT, open a local chat and select the project with +.</p>
+        <p v-else>Use the displayed Workbench address for this browser-based installation. Renew access above when a connection expires.</p>
         <p>Ask the client about this project, then open Communications Log to verify a successful request.</p>
       </details>
     </details>
@@ -197,6 +198,7 @@ const issued = ref<components['schemas']['CreatedInspectionClient'] | null>(null
 const setup = ref<components['schemas']['InspectionSetup'] | null>(null);
 const label = ref('Claude');
 const ttl = ref(86400);
+const renewSeconds = ref(86400);
 const access = ref<Access | null>(null);
 const busy = ref(false);
 const error = ref('');
@@ -314,6 +316,22 @@ async function retryInstall() {
   busy.value = true; error.value = '';
   try { await installIssued(issued.value); }
   finally { if (ticket.isCurrent()) busy.value = false; }
+}
+
+async function renew(projectId: number, clientId: string) {
+  if (busy.value) return;
+  const ticket = scope.begin();
+  busy.value = true; error.value = ''; message.value = '';
+  try {
+    const { data } = await api.post<ConnectionInfo>(`/projects/${projectId}/inspection-clients/${clientId}/renew`,
+      { ttl_seconds: renewSeconds.value }, { headers });
+    if (ticket.isCurrent()) {
+      message.value = `${data.client_label} access renewed until ${localTime(data.expires_at)}.`;
+      await refresh();
+    }
+  } catch {
+    if (ticket.isCurrent()) error.value = 'Could not renew access. Check that external MCP is enabled and the connection is active or expired.';
+  } finally { if (ticket.isCurrent()) busy.value = false; }
 }
 
 async function revoke(projectId: number, clientId: string) {

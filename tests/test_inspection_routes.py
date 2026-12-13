@@ -65,8 +65,22 @@ async def test_issue_once_read_revoke_and_call_history(endpoint):
     assert secret not in log.text
     for filters in ({"operation": "missing"}, {"before": log.json()[0]["id"]}, {"since": "2099-01-01T00:00:00Z"}):
         assert (await client.get("/inspection-log", params=filters, headers=CONTROL)).json() == []
+    from datetime import datetime, timedelta, timezone
+
+    async with client._transport.app.dependency_overrides[routes.inspection_sessions]()() as db:
+        grant = await db.get(routes.InspectionGrant, info["client_id"])
+        grant.expires_at = datetime.now(timezone.utc) - timedelta(hours=1)
+        await db.commit()
+    assert (await client.post(call_path, headers=headers, json=body)).status_code == 403
+    renew = f"{path}/{info['client_id']}/renew"
+    assert (await client.post(renew, headers=headers, json={"ttl_seconds": 3600})).status_code == 403
+    renewed = await client.post(renew, headers=CONTROL, json={"ttl_seconds": 3600})
+    assert renewed.status_code == 200 and renewed.json()["client_id"] == info["client_id"]
+    assert "credential" not in renewed.json() and not renewed.json()["retained_results"]
+    assert (await client.post(call_path, headers=headers, json=body)).status_code == 200
     revoked = await client.delete(f"{path}/{info['client_id']}", headers=CONTROL)
     assert revoked.status_code == 204
+    assert (await client.post(renew, headers=CONTROL, json={"ttl_seconds": 3600})).status_code == 403
     assert (await client.post(call_path, headers=headers, json=body)).status_code == 403
 
 

@@ -11129,6 +11129,22 @@
         "title": "ReferenceValueDeclaration",
         "type": "object"
       },
+      "RenewInspectionClient": {
+        "additionalProperties": false,
+        "properties": {
+          "ttl_seconds": {
+            "maximum": 2592000.0,
+            "minimum": 1.0,
+            "title": "Ttl Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ttl_seconds"
+        ],
+        "title": "RenewInspectionClient",
+        "type": "object"
+      },
       "ReorderSheetsRequest": {
         "description": "Schema for reordering sheets within a workbook (project).",
         "properties": {
@@ -27971,6 +27987,75 @@
           }
         ],
         "summary": "Revoke Client",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/inspection-clients/{client_id}/renew": {
+      "post": {
+        "operationId": "renew_client_api_v1_projects__project_id__inspection_clients__client_id__renew_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewInspectionClient"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionClientInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Renew Client",
         "tags": [
           "inspection"
         ]

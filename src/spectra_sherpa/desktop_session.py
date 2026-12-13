@@ -292,10 +292,13 @@ class DesktopSession:
 
     def run(self, app: str, **kwargs: Any) -> None:
         self.start_parent_monitor()
+        import asyncio
+
         import uvicorn
         from uvicorn.importer import import_from_string
 
         from spectra_sherpa import __version__
+        from spectra_sherpa.mcp import desktop_discovery
 
         session = self
 
@@ -304,6 +307,21 @@ class DesktopSession:
                 await super().startup(sockets=sockets)
                 if self.started and not self.should_exit:
                     actual = self.servers[0].sockets[0].getsockname()
+                    tls, certificate = desktop_discovery.server_identity(profile)
+                    loop = asyncio.get_running_loop()
+                    listener = await loop.create_server(
+                        lambda: self.config.http_protocol_class(
+                            config=self.config,
+                            server_state=self.server_state,
+                            app_state=self.lifespan.state,
+                            _loop=loop,
+                        ),
+                        "127.0.0.1",
+                        0,
+                        ssl=tls,
+                    )
+                    self.servers.append(listener)
+                    desktop_discovery.publish(profile, listener.sockets[0].getsockname()[1], certificate)
                     remember_port(profile, actual[1])
                     session.emit("ready", endpoint=f"http://127.0.0.1:{actual[1]}", version=__version__)
 
@@ -330,7 +348,10 @@ class DesktopSession:
             with closing(sock):
                 protected.app.state.workbench_previous_port = previous
                 protected.app.state.workbench_started_at = datetime.now(timezone.utc)
-                server.run(sockets=[sock])
+                try:
+                    server.run(sockets=[sock])
+                finally:
+                    (profile / desktop_discovery.DISCOVERY_FILE).unlink(missing_ok=True)
         except (Exception, SystemExit):
             self.fail("startup_failed", "Backend could not start or bind its loopback endpoint; inspect the local log.")
             raise
