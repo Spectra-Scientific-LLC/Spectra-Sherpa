@@ -81,6 +81,28 @@ def remove_installed(paths: list[Path], roots: list[Path]) -> None:
             path.unlink()
 
 
+def portable_symlinks(root: Path) -> int:
+    """Every link must be relative and stay inside the bundle.
+
+    An absolute link, such as one into the build machine's ``desktop/dist``,
+    still resolves on the runner that built the app, so an installed launch
+    there passes while the same app cannot start on any other machine.
+    """
+    root = root.resolve()
+    count = 0
+    for link in root.rglob("*"):
+        if not link.is_symlink():
+            continue
+        count += 1
+        target = Path(link.readlink())
+        if target.is_absolute():
+            raise RuntimeError(f"Bundle link is absolute: {link.relative_to(root)} -> {target}")
+        resolved = (link.parent / target).resolve()
+        if resolved != root and root not in resolved.parents:
+            raise RuntimeError(f"Bundle link leaves the bundle: {link.relative_to(root)} -> {target}")
+    return count
+
+
 def hardened_smoke(executable: Path, data_dir: Path) -> None:
     """Crash, recover and gracefully close the installed copy on a new disposable profile."""
     if data_dir.exists():
@@ -257,6 +279,7 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
                 build_unsigned_dmg(options.app.resolve(), artifact)
             app = install_from_dmg(artifact, install_root)
             receipt["identity"] = macos_identity(app, version)
+            receipt["identity"]["portable_symlinks"] = portable_symlinks(app)
             executable = app / "Contents/MacOS/SpectraSherpa"
             installed = [app]
             if team:
@@ -313,6 +336,8 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="target", required=True)
+    check = sub.add_parser("check-symlinks", help="Refuse absolute or escaping links in a packaged app tree")
+    check.add_argument("root", type=Path)
     for name in ("macos", "linux"):
         command = sub.add_parser(name)
         command.add_argument("--receipt", type=Path, required=True)
@@ -337,6 +362,9 @@ def main(argv: list[str] | None = None) -> int:
                 help="Install the AppImage's printed AppArmor userns grant with sudo (CI runners)",
             )
     options = parser.parse_args(argv)
+    if options.target == "check-symlinks":
+        print(f"{portable_symlinks(options.root)} portable links in {options.root}")
+        return 0
     if options.target == "macos":
         if options.expect_team is not None and not re.fullmatch(r"[A-Z0-9]{10}", options.expect_team):
             parser.error("--expect-team must be a 10-character Apple team identifier")

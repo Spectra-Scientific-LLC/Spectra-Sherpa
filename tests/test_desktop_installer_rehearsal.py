@@ -350,3 +350,30 @@ def test_unaccepted_signed_dmg_is_never_installed(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="stapler"):
         rehearsal.rehearse(options)
     assert not (options.home / ".spectra_sherpa").exists()
+
+
+def test_bundle_links_must_be_relative_and_stay_inside(tmp_path):
+    app = tmp_path / "SpectraSherpa.app"
+    versions = app / "Contents/Resources/backend/_internal/Python.framework/Versions/3.11"
+    versions.mkdir(parents=True)
+    (versions / "Python").write_bytes(b"\xcf\xfa\xed\xfe")
+    (versions.parent / "Current").symlink_to("3.11")
+    internal = app / "Contents/Resources/backend/_internal"
+    (internal / "Python").symlink_to("Python.framework/Versions/3.11/Python")
+    assert rehearsal.portable_symlinks(app) == 2
+    # What fs.cpSync produced by default: a link into the build machine's dist.
+    (internal / "libsodium.26.dylib").symlink_to(versions / "Python")
+    with pytest.raises(RuntimeError, match="absolute"):
+        rehearsal.portable_symlinks(app)
+    (internal / "libsodium.26.dylib").unlink()
+    (internal / "escape").symlink_to("../../../../../outside")
+    with pytest.raises(RuntimeError, match="leaves the bundle"):
+        rehearsal.portable_symlinks(app)
+
+
+def test_packager_keeps_the_backend_links_verbatim():
+    source = (PACKAGE / "desktop/electron/package.cjs").read_text(encoding="utf-8")
+    copy = re.search(r"fs\.cpSync\(source, backend, \{([^}]*)\}\)", source)
+    assert copy and "verbatimSymlinks: true" in copy.group(1)
+    steps = _workflow()["jobs"]["linux-installer"]["steps"]
+    assert any("check-symlinks desktop/electron/out/SpectraSherpa-linux-x64" in step.get("run", "") for step in steps)

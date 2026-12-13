@@ -307,6 +307,8 @@ jobs:
         env:
           BUILD_COMMIT: ${{ github.sha }}
         run: bash desktop/ubuntu/build.sh
+      - name: Refuse build-machine links in the AppImage tree
+        run: python desktop/installer_rehearsal.py check-symlinks desktop/electron/out/SpectraSherpa-linux-x64
       - name: Rehearse AppImage install, installed launch and uninstall
         run: |
           dbus-run-session -- xvfb-run -a bash -euo pipefail -c '

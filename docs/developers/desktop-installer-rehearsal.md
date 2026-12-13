@@ -29,6 +29,12 @@ On both platforms the rehearsal, like Windows, then proves three things:
 - the smoke's workflow data are byte-identical before and after uninstall;
 - a random sentinel planted in the default profile `~/.spectra_sherpa` survives.
 
+Both installers also refuse a bundle that contains an absolute symlink or one
+that leaves the bundle. Such a link still resolves on the machine that built
+the app, so a launch there passes, but the same app cannot start anywhere else.
+macOS checks the installed app; Linux checks the tree the AppImage is built
+from.
+
 A pre-existing default profile is never overwritten. The sentinel is removed
 afterwards. Each job uploads a `spectra-desktop-installer-rehearsal/1` receipt,
 and the wheel rows upload `spectra-public-install-qualification/1` reports.
