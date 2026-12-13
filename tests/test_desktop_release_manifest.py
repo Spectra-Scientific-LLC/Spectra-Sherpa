@@ -285,3 +285,10 @@ def test_backend_copy_keeps_relative_symlinks():
     # staged folder; each packaged output must be relativized before cleanup.
     assert "for (const output of outputs) relativizeBackendLinks(output, backend);" in text
     assert text.index("relativizeBackendLinks(output, backend)") < text.index("fs.rmSync(staged")
+
+
+def test_macos_app_uses_the_spectra_logo_icon():
+    text = (PACKAGE / "desktop/electron/package.cjs").read_text()
+    assert "process.platform === 'darwin' ? { icon: path.join(__dirname, 'assets/logo.icns') }" in text
+    icon = PACKAGE / "desktop/electron/assets/logo.icns"
+    assert icon.read_bytes()[:4] == b"icns"
