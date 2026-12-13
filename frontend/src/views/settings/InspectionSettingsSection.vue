@@ -130,10 +130,23 @@
           <strong>{{ connection.client_label }}</strong> · {{ status(connection) }} · {{ accessSummary(connection) }}<br>
           Client <code>{{ connection.client_id }}</code> · Expires {{ localTime(connection.expires_at) }}
           · Last successful request {{ localTime(connection.last_success) }}
-          <Button v-if="setupEnabled && !connection.revoked_at" label="Renew access" :aria-label="'Renew access for ' + connection.client_label"
-            icon="pi pi-clock" class="p-button-outlined p-button-sm" :disabled="busy" @click="renew(item.id, connection.client_id)" />
-          <Button v-if="!connection.revoked_at" :label="'Revoke ' + connection.client_label" icon="pi pi-ban"
-            class="p-button-outlined p-button-danger p-button-sm" :disabled="busy" @click="revoke(item.id, connection.client_id)" />
+          <Button
+            v-if="setupEnabled && !connection.revoked_at"
+            label="Renew access"
+            :aria-label="'Renew access for ' + connection.client_label"
+            icon="pi pi-clock"
+            class="p-button-outlined p-button-sm"
+            :disabled="busy"
+            @click="renew(item.id, connection.client_id)"
+          />
+          <Button
+            v-if="!connection.revoked_at"
+            :label="'Revoke ' + connection.client_label"
+            icon="pi pi-ban"
+            class="p-button-outlined p-button-danger p-button-sm"
+            :disabled="busy"
+            @click="revoke(item.id, connection.client_id)"
+          />
         </li></ul>
       </article>
       <details v-if="setup" :open="portChanged">
