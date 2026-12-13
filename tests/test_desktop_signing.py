@@ -24,20 +24,54 @@ def test_signing_orders_inner_code_before_enclosing_framework_and_skips_symlinks
     assert signing.signing_targets(app) == [binary, framework]
 
 
+def _fake_notary(status, calls=None):
+    def run(*args):
+        if calls is not None:
+            calls.append(args[2])
+        if args[2] == "submit":
+            return json.dumps({"id": "synthetic-id", "status": "In Progress"})
+        if args[2] == "log":
+            return json.dumps({"issues": [{"path": "candidate.zip/x", "message": "not signed"}]})
+        return json.dumps({"id": "synthetic-id", "status": status})
+
+    return run
+
+
 @pytest.mark.parametrize("status", ["Invalid", "In Progress", "Rejected", None])
 def test_notary_success_exit_is_not_acceptance(monkeypatch, tmp_path, status):
-    monkeypatch.setattr(signing, "run", lambda *args: json.dumps({"id": "synthetic", "status": status}))
+    monkeypatch.setattr(signing, "run", _fake_notary(status))
+    monkeypatch.setattr(signing, "notary_wait", lambda submission, keychain: 124)
     receipt = tmp_path / "receipt.json"
-    with pytest.raises(RuntimeError, match="not Accepted"):
+    with pytest.raises(RuntimeError, match="not Accepted.*synthetic-id"):
         signing.notarize(tmp_path / "candidate.zip", tmp_path / "keychain", receipt)
     assert json.loads(receipt.read_text())["status"] == status
+    log = tmp_path / "receipt-log.json"
+    assert log.exists() is (status == "Invalid")
 
 
-def test_notary_acceptance_is_recorded(monkeypatch, tmp_path):
-    monkeypatch.setattr(signing, "run", lambda *args: '{"id":"synthetic", "status":"Accepted"}')
+def test_notary_acceptance_is_recorded(monkeypatch, tmp_path, capsys):
+    calls = []
+    monkeypatch.setattr(signing, "run", _fake_notary("Accepted", calls))
+    monkeypatch.setattr(signing, "notary_wait", lambda submission, keychain: 0)
     receipt = tmp_path / "receipt.json"
     signing.notarize(tmp_path / "candidate.zip", tmp_path / "keychain", receipt)
     assert json.loads(receipt.read_text())["status"] == "Accepted"
+    assert calls == ["submit", "info"]
+    assert "synthetic-id" in capsys.readouterr().out
+
+
+def test_notary_wait_timeout_keeps_the_submission_id(monkeypatch, tmp_path):
+    def run(*args):
+        if args[2] == "submit":
+            return json.dumps({"id": "synthetic-id"})
+        raise RuntimeError("xcrun failed (exit 1); inspect signing configuration")
+
+    monkeypatch.setattr(signing, "run", run)
+    monkeypatch.setattr(signing, "notary_wait", lambda submission, keychain: 124)
+    receipt = tmp_path / "receipt.json"
+    with pytest.raises(RuntimeError):
+        signing.notarize(tmp_path / "candidate.zip", tmp_path / "keychain", receipt)
+    assert json.loads(receipt.read_text()) == {"id": "synthetic-id", "status": "Submitted"}
 
 
 def test_command_failures_do_not_echo_credentials(monkeypatch):

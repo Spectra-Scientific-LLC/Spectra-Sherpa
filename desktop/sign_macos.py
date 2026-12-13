@@ -65,27 +65,42 @@ def keychain_search_list() -> list[str]:
     return [line.strip().strip('"') for line in listed.splitlines() if line.strip()]
 
 
+# A team's first submissions, and large apps, can take Apple well over 20 minutes.
+NOTARY_WAIT = "45m"
+
+
+def notary(*args: str, keychain: Path) -> tuple[str, ...]:
+    return ("xcrun", "notarytool", *args, "--keychain-profile", "desktop-release", "--keychain", str(keychain))
+
+
+def notary_wait(submission: str, keychain: Path) -> int:
+    """Wait for Apple's verdict; the exit status is advisory, ``info`` decides."""
+    return subprocess.run(
+        notary("wait", submission, "--timeout", NOTARY_WAIT, keychain=keychain), text=True, capture_output=True
+    ).returncode
+
+
 def notarize(path: Path, keychain: Path, receipt: Path) -> None:
-    raw = run(
-        "xcrun",
-        "notarytool",
-        "submit",
-        str(path),
-        "--keychain-profile",
-        "desktop-release",
-        "--keychain",
-        str(keychain),
-        "--wait",
-        "--timeout",
-        "20m",
-        "--output-format",
-        "json",
-    )
-    response = json.loads(raw)
+    submitted = json.loads(run(*notary("submit", str(path), "--output-format", "json", keychain=keychain)))
+    submission = submitted.get("id")
+    if not submission:
+        raise RuntimeError("Apple notarization returned no submission id")
+    # Record the id before waiting, so a timeout still leaves a submission to look up.
+    print(f"Apple notarization submission for {path.name}: {submission}", flush=True)
+    receipt.write_text(json.dumps({"id": submission, "status": "Submitted"}, indent=2) + "\n", encoding="utf-8")
+    notary_wait(submission, keychain)
+    response = json.loads(run(*notary("info", submission, "--output-format", "json", keychain=keychain)))
     # Exit status alone is not proof of acceptance; retain the provider receipt.
     receipt.write_text(json.dumps(response, indent=2) + "\n", encoding="utf-8")
-    if response.get("status") != "Accepted":
-        raise RuntimeError("Apple notarization was not Accepted; inspect the retained receipt")
+    status = response.get("status")
+    if status == "Invalid":
+        # Apple's developer log lists each rejected file and reason; no credentials.
+        log = run(*notary("log", submission, keychain=keychain))
+        receipt.with_name(receipt.stem + "-log.json").write_text(log, encoding="utf-8")
+    if status != "Accepted":
+        raise RuntimeError(
+            f"Apple notarization was not Accepted ({status}, submission {submission}); inspect the retained receipt"
+        )
 
 
 def store_notary_credentials(root: Path, keychain: Path) -> None:
