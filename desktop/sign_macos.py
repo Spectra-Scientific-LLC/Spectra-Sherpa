@@ -16,6 +16,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -35,6 +36,10 @@ def run(*args: str) -> str:
     # Never surface argv in exceptions: security/notarytool receive credentials.
     result = subprocess.run(args, text=True, capture_output=True)
     if result.returncode:
+        if Path(args[0]).name == "codesign":
+            # codesign reports only the target and the reason, never credentials,
+            # so name the refused file instead of leaving a blind failure.
+            print(f"codesign refused {args[-1]}:\n{result.stderr.strip()}", file=sys.stderr)
         raise RuntimeError(f"{Path(args[0]).name} failed (exit {result.returncode}); inspect signing configuration")
     return result.stdout
 
