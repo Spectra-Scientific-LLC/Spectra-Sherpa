@@ -406,3 +406,83 @@ def test_installed_app_must_carry_the_spectra_logo_icon(tmp_path, monkeypatch):
     (app / "Contents/Resources/electron.icns").write_bytes(logo)
     identity = rehearsal.macos_identity(app, "0.7.0")
     assert identity["icon_sha256"] == rehearsal.sha256(PACKAGE / "desktop/electron/assets/logo.icns")
+
+
+def _policy_host(tmp_path: Path, monkeypatch, *, existing: bytes | None):
+    """Stand in for sudo, install and apparmor_parser against a temporary policy path."""
+    policy = tmp_path / "etc/apparmor.d/spectrasherpa-appimage"
+    policy.parent.mkdir(parents=True)
+    if existing is not None:
+        policy.write_bytes(existing)
+    monkeypatch.setattr(rehearsal, "APPARMOR_POLICY", policy)
+    calls: list[tuple[str, ...]] = []
+
+    def fake_run(*command, **kwargs):
+        calls.append(command)
+        if command[-1] == "--print-sandbox-policy":
+            return Namespace(
+                stdout=f'abi <abi/4.0>,\nprofile spectrasherpa "{command[0]}" flags=(unconfined) {{\n  userns,\n}}\n'
+            )
+        if command[:2] == ("sudo", "install"):
+            Path(command[-1]).write_text(kwargs["input"], encoding="utf-8")
+        elif command[:3] == ("sudo", "rm", "-f"):
+            Path(command[-1]).unlink(missing_ok=True)
+        return Namespace(stdout="")
+
+    monkeypatch.setattr(rehearsal, "run", fake_run)
+    return policy, calls
+
+
+def _failing_smoke(executable: Path, data_dir: Path) -> None:
+    raise RuntimeError("hardened smoke failed")
+
+
+@pytest.mark.parametrize("smoke", [_fake_smoke, _failing_smoke], ids=["success", "smoke-failure"])
+def test_a_preexisting_sandbox_policy_survives_the_rehearsal(tmp_path, monkeypatch, smoke):
+    custom = b"# developer's own AppArmor customization\n"
+    policy, _calls = _policy_host(tmp_path, monkeypatch, existing=custom)
+    monkeypatch.setattr(rehearsal, "hardened_smoke", smoke)
+    options = _linux_options(tmp_path)
+    options.install_sandbox_policy = True
+    if smoke is _failing_smoke:
+        with pytest.raises(RuntimeError, match="hardened smoke failed"):
+            rehearsal.rehearse(options)
+    else:
+        receipt = rehearsal.rehearse(options)
+        assert receipt["sandbox_policy_installed"] is True and receipt["sandbox_policy_preexisting"] is True
+    assert policy.read_bytes() == custom
+    assert not (options.home / "Applications/SpectraSherpa.AppImage").exists()
+    assert not (options.home / ".local/share/applications/spectrasherpa.desktop").exists()
+
+
+def test_smoke_failure_removes_the_installed_app_and_the_new_policy(tmp_path, monkeypatch):
+    policy, calls = _policy_host(tmp_path, monkeypatch, existing=None)
+    monkeypatch.setattr(rehearsal, "hardened_smoke", _failing_smoke)
+    options = _linux_options(tmp_path)
+    options.install_sandbox_policy = True
+    with pytest.raises(RuntimeError, match="hardened smoke failed"):
+        rehearsal.rehearse(options)
+    assert not policy.exists()
+    assert ("sudo", "apparmor_parser", "-R", str(policy)) in calls
+    assert not (options.home / "Applications/SpectraSherpa.AppImage").exists()
+    assert not (options.home / ".local/share/applications/spectrasherpa.desktop").exists()
+    assert not (options.home / ".spectra_sherpa").exists()
+
+
+@pytest.mark.parametrize("existing", [None, b"# kept\n"], ids=["new-policy", "preexisting-policy"])
+def test_uninstall_failure_still_restores_the_sandbox_policy(tmp_path, monkeypatch, existing):
+    policy, _calls = _policy_host(tmp_path, monkeypatch, existing=existing)
+    monkeypatch.setattr(rehearsal, "hardened_smoke", _fake_smoke)
+
+    def broken_uninstall(paths, roots):
+        raise RuntimeError("uninstaller failed")
+
+    monkeypatch.setattr(rehearsal, "remove_installed", broken_uninstall)
+    options = _linux_options(tmp_path)
+    options.install_sandbox_policy = True
+    with pytest.raises(RuntimeError, match="uninstaller failed"):
+        rehearsal.rehearse(options)
+    if existing is None:
+        assert not policy.exists()
+    else:
+        assert policy.read_bytes() == existing

@@ -25,6 +25,7 @@ import plistlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import uuid
 from pathlib import Path
@@ -55,7 +56,8 @@ def tree_digest(root: Path) -> dict[str, str]:
 
 
 def run(*command: str, **kwargs) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(command, check=True, text=True, capture_output=True, **kwargs)
+    kwargs.setdefault("check", True)
+    return subprocess.run(command, text=True, capture_output=True, **kwargs)
 
 
 def plant_sentinel(default_profile: Path) -> tuple[Path, str]:
@@ -239,19 +241,41 @@ def install_appimage(appimage: Path, install_root: Path, applications: Path) -> 
     return target, entry
 
 
-def install_sandbox_policy(installed: Path) -> str:
-    """The documented user step: the AppImage prints its own user-namespace grant."""
-    policy = run(str(installed), "--print-sandbox-policy").stdout
-    if f'"{installed}"' not in policy or "userns," not in policy:
-        raise RuntimeError("AppImage printed an unexpected sandbox policy")
-    run("sudo", "install", "-m", "644", "/dev/stdin", str(APPARMOR_POLICY), input=policy)
-    run("sudo", "apparmor_parser", "-r", str(APPARMOR_POLICY))
-    return policy
+class SandboxPolicy:
+    """The rehearsal's AppArmor grant, restoring exactly what was there before.
 
+    A developer machine may already have a customized policy at this path. Keep
+    its bytes before writing ours, and on success or failure put them back (or
+    remove ours when nothing was there), so the rehearsal leaves no privileged
+    policy behind and loses no customization.
+    """
 
-def remove_sandbox_policy() -> None:
-    run("sudo", "apparmor_parser", "-R", str(APPARMOR_POLICY))
-    run("sudo", "rm", "-f", str(APPARMOR_POLICY))
+    def __init__(self) -> None:
+        self.previous: bytes | None = None
+        self.installed = False
+
+    def install(self, installed: Path) -> str:
+        """The documented user step: the AppImage prints its own user-namespace grant."""
+        policy = run(str(installed), "--print-sandbox-policy").stdout
+        if f'"{installed}"' not in policy or "userns," not in policy:
+            raise RuntimeError("AppImage printed an unexpected sandbox policy")
+        self.previous = APPARMOR_POLICY.read_bytes() if APPARMOR_POLICY.exists() else None
+        # Mark first: a failed write or parse is still restored by restore().
+        self.installed = True
+        run("sudo", "install", "-m", "644", "/dev/stdin", str(APPARMOR_POLICY), input=policy)
+        run("sudo", "apparmor_parser", "-r", str(APPARMOR_POLICY))
+        return policy
+
+    def restore(self) -> None:
+        if not self.installed:
+            return
+        if self.previous is None:
+            run("sudo", "apparmor_parser", "-R", str(APPARMOR_POLICY), check=False)
+            run("sudo", "rm", "-f", str(APPARMOR_POLICY))
+        else:
+            run("sudo", "install", "-m", "644", "/dev/stdin", str(APPARMOR_POLICY), input=self.previous.decode("utf-8"))
+            run("sudo", "apparmor_parser", "-r", str(APPARMOR_POLICY))
+        self.installed = False
 
 
 # --- Rehearsal ----------------------------------------------------------------
@@ -273,7 +297,8 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
     created_profile = not default_profile.exists()
     sentinel, sentinel_value = plant_sentinel(default_profile)
     roots = [install_root]
-    sandbox_policy = False
+    installed: list[Path] = []
+    policy = SandboxPolicy()
     try:
         if options.target == "macos":
             artifact = options.dmg.resolve()
@@ -286,7 +311,7 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
             receipt["identity"] = macos_identity(app, version)
             receipt["identity"]["portable_symlinks"] = portable_symlinks(app)
             executable = app / "Contents/MacOS/SpectraSherpa"
-            installed = [app]
+            installed.append(app)
             if team:
                 receipt["signature"] = signed_identity(app, team)
                 receipt["signed"] = receipt["notarized"] = True
@@ -298,13 +323,13 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
             applications = home / ".local/share/applications"
             roots.append(applications)
             executable, entry = install_appimage(artifact, install_root, applications)
-            installed = [executable, entry]
+            installed.extend([executable, entry])
             receipt["identity"] = {"desktop_entry": DESKTOP_ENTRY_NAME, "version": version}
             receipt["installer"] = "per-user AppImage with desktop entry"
             if options.install_sandbox_policy:
-                install_sandbox_policy(executable)
-                sandbox_policy = True
-            receipt["sandbox_policy_installed"] = sandbox_policy
+                policy.install(executable)
+                receipt["sandbox_policy_preexisting"] = policy.previous is not None
+            receipt["sandbox_policy_installed"] = policy.installed
         receipt["artifact"] = {"name": artifact.name, "bytes": artifact.stat().st_size, "sha256": sha256(artifact)}
 
         smoke_data = options.work_dir.resolve() / "installed-profile"
@@ -315,8 +340,7 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
             raise RuntimeError("The installed smoke created no persisted data")
 
         remove_installed(installed, roots)
-        if sandbox_policy:
-            remove_sandbox_policy()
+        policy.restore()
         if any(path.exists() for path in installed):
             raise RuntimeError("Uninstall left the application installed")
         if tree_digest(smoke_data) != before:
@@ -333,9 +357,25 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
         )
         return receipt
     finally:
+        # On any failure, remove only what this rehearsal created: the installed
+        # application and its desktop entry, then the policy it wrote. Each step
+        # runs even if another fails, without hiding the original error.
+        cleanup_errors: list[str] = []
+        leftover = [path for path in installed if path.exists() or path.is_symlink()]
+        if leftover:
+            try:
+                remove_installed(leftover, roots)
+            except Exception as exc:  # noqa: BLE001 - reported below, never masks the cause
+                cleanup_errors.append(f"application cleanup failed: {exc}")
+        try:
+            policy.restore()
+        except Exception as exc:  # noqa: BLE001
+            cleanup_errors.append(f"sandbox policy restore failed: {exc}")
         sentinel.unlink(missing_ok=True)
         if created_profile and default_profile.is_dir() and not any(default_profile.iterdir()):
             default_profile.rmdir()
+        for error in cleanup_errors:
+            print(f"installer rehearsal cleanup: {error}", file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:
