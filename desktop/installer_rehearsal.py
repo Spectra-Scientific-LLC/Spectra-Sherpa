@@ -168,6 +168,11 @@ def macos_identity(app: Path, expected_version: str) -> dict[str, object]:
         "executable": executable.name,
         "architectures": run("lipo", "-archs", str(executable)).stdout.split(),
     }
+    # The Spectra logo, not Electron's default atom, must be the bundle icon.
+    icon = app / "Contents/Resources" / info.get("CFBundleIconFile", "")
+    if icon.suffix != ".icns" or not icon.is_file() or sha256(icon) != sha256(HERE / "electron/assets/logo.icns"):
+        raise RuntimeError("Installed app does not carry the Spectra logo icon")
+    identity["icon_sha256"] = sha256(icon)
     if identity["bundle_identifier"] != BUNDLE_ID or identity["version"] != expected_version:
         raise RuntimeError(f"Installed app identity mismatch: {identity}")
     if not executable.is_file() or "arm64" not in identity["architectures"]:

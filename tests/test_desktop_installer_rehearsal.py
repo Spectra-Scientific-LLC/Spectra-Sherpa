@@ -383,3 +383,23 @@ def test_packager_keeps_the_backend_links_relative():
     assert restore < source.index("fs.rmSync(staged")
     steps = _workflow()["jobs"]["linux-installer"]["steps"]
     assert any("check-symlinks desktop/electron/out/SpectraSherpa-linux-x64" in step.get("run", "") for step in steps)
+
+
+def test_installed_app_must_carry_the_spectra_logo_icon(tmp_path, monkeypatch):
+    import plistlib
+
+    monkeypatch.setattr(rehearsal, "run", lambda *command, **kwargs: _completed(stdout="arm64\n"))
+    app = tmp_path / "SpectraSherpa.app"
+    (app / "Contents/MacOS").mkdir(parents=True)
+    (app / "Contents/MacOS/SpectraSherpa").write_bytes(b"\xcf\xfa\xed\xfe")
+    (app / "Contents/Resources").mkdir()
+    info = {"CFBundleIdentifier": rehearsal.BUNDLE_ID, "CFBundleShortVersionString": "0.7.0"}
+    info |= {"CFBundleExecutable": "SpectraSherpa", "CFBundleIconFile": "electron.icns"}
+    (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
+    (app / "Contents/Resources/electron.icns").write_bytes(b"icns default atom")
+    with pytest.raises(RuntimeError, match="Spectra logo icon"):
+        rehearsal.macos_identity(app, "0.7.0")
+    logo = (PACKAGE / "desktop/electron/assets/logo.icns").read_bytes()
+    (app / "Contents/Resources/electron.icns").write_bytes(logo)
+    identity = rehearsal.macos_identity(app, "0.7.0")
+    assert identity["icon_sha256"] == rehearsal.sha256(PACKAGE / "desktop/electron/assets/logo.icns")
