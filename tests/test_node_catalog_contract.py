@@ -208,7 +208,7 @@ def test_census_classifies_the_entire_catalog_against_the_managed_optimization_p
     assert census["aggregates"]["managed_optimization_profile_eligible"] == len(eligible)
     assert census["aggregates"]["outside_managed_optimization_profile"] == len(rows) - len(eligible)
     assert census["aggregates"]["managed_optimization_profile_eligible"] == 22
-    assert census["aggregates"]["outside_managed_optimization_profile"] == 90
+    assert census["aggregates"]["outside_managed_optimization_profile"] == 91
     assert {
         "preprocess.clip_range",
         "baseline.rubberband",
