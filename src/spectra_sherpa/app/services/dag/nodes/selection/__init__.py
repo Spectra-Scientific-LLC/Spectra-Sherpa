@@ -17,6 +17,7 @@ from . import (  # noqa: F401
     ipls_node,
     mcuve_node,
     nested_cv_node,
+    publisher_validation_batch_node,
     selection_audit_node,
     spa_node,
     stability_node,

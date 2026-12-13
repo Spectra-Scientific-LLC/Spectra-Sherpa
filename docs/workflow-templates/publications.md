@@ -36,7 +36,7 @@ For Peng, seeds 0–29 gave RMSEP 0.0928–0.2494 percentage points and R² 0.97
 
 ## Partial agreement
 
-[Klaverdijk et al. (2025), Table 1](https://doi.org/10.1007/s00216-025-05768-5) report ethanol RMSEC 3.67, RMSECV 4.34 and external RMSEP 4.36 mM. The starter saves the 38-row fit and seven-fold validation (3.6664 and 4.1503 mM). The separate qualification graph uses the 13 reserved B4 samples only for prediction (4.3582 mM). The 14 fed-batch samples belong to a different investigation.
+[Klaverdijk et al. (2025), Table 1](https://doi.org/10.1007/s00216-025-05768-5) report ethanol RMSEC 3.67, RMSECV 4.34 and external RMSEP 4.36 mM. The starter saves the 38-row fit and seven-fold validation (3.6664 and 4.1503 mM). The same starter uses the 13 reserved B4 samples only for prediction (4.3582 mM). The 14 fed-batch samples belong to a different investigation.
 
 [Erasmus et al. (2021)](https://doi.org/10.1016/j.foodcont.2020.107714) describe linear baseline correction and normalization. The `pub-erasmus-2021-turmeric-lead-chromate` reconstruction connects the measured endpoints after clipping to 1750–200 cm⁻¹ and assumes SNV. With two PLS factors on 70 sample means, leave-one-out RMSECV is 1.022% w/w and Q² is 0.909. The calibration fit gives RMSEC 0.924 and R² 0.926. Supplementary Fig. S2a gives RMSE and R² for two series (blue 0.9317259 and 0.9244127, red 0.9937248 and 0.9136636). The caption does not identify the validation scheme. The precise anchors and score equivalence remain unconfirmed.
 

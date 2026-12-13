@@ -21,8 +21,10 @@ from tests.test_publication_templates import (
 ROOT = os.environ.get("SHERPA_REPLAY_ROOT")
 REOPEN = os.environ.get("SHERPA_REOPEN") == "1"
 pytestmark = pytest.mark.skipif(not ROOT, reason="Opt-in disk-backed publication replay")
+BENCHMARKS = ("corn", "diesel", "stock", "derivative") if os.getenv("SHERPA_BENCHMARK_ARCHIVES") else ()
 CASES = [
     "erasmus",
+    *BENCHMARKS,
     "rubberband",
     "klaverdijk",
     "kusumiyati",
@@ -70,7 +72,7 @@ async def test_user(test_session):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("case", CASES + [f"walnut-{seed}" for seed in SEEDS])
-async def test_reopen(case, test_session, auth_client, monkeypatch):
+async def test_reopen(case, test_session, auth_client, monkeypatch, test_user, tmp_path):
     from spectra_sherpa.app.db import session
     from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
     from spectra_sherpa.app.types import ensure_type_registry_loaded
@@ -85,7 +87,25 @@ async def test_reopen(case, test_session, auth_client, monkeypatch):
         return res.json()
 
     slug = "peng" if case.startswith("walnut-") else case
-    if case == "rubberband":
+    launch = {"launch_mode": "example"}
+    if case in BENCHMARKS:
+        from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+        from spectra_sherpa.app.models.experiment import Experiment
+        from tests.test_flagship_external import cohorts, graph
+
+        train, populations = cohorts(case, tmp_path)
+        spec = graph(case, populations)
+        spec.update(name=case, category="calibration", description="Verified provider cohorts")
+        roles = {}
+        for i, node in enumerate(spec["template_data"]["nodes"]):
+            node.update(position_x=i * 150, position_y=50, label=node["node_id"])
+            if node["node_type"] == "data.file_load":
+                key = node["node_id"]
+                roles[key] = dict(
+                    node_binding=key, role_type="X_spectra", binding_mode="embedded", required=True, description=key
+                )
+        spec["template_data"].update(data_roles=roles, status="ready")
+    elif case == "rubberband":
         spec = _rubberband_control()
     else:
         (spec,) = [deepcopy(t) for t in PUBLICATION_TEMPLATES if slug in t["slug"]]
@@ -100,23 +120,50 @@ async def test_reopen(case, test_session, auth_client, monkeypatch):
         test_session.add(t)
         await test_session.commit()
         project = await api("POST", "projects", json={"name": case})
+        if case in BENCHMARKS:
+            bindings = {}
+            for name, d in {"train": train, **populations}.items():
+                exp = Experiment(name=name, user_id=test_user.id, project_id=project["id"], metadata_path="{}")
+                test_session.add(exp)
+                await test_session.commit()
+                filename = name + ".csv"
+                content = build_export_artifact(d, filename=filename, format="portable_csv")["content"].encode()
+                f = await api(
+                    "POST",
+                    f"experiments/{exp.id}/files",
+                    data={"stage": "raw"},
+                    files={"file": (filename, content, "text/csv")},
+                )
+                bindings[name] = dict(experiment_id=exp.id, file_id=f["id"])
+            launch = dict(launch_mode="user", data_bindings=bindings)
         w = await api(
             "POST",
             f"workflow-templates/{t.id}/instantiate",
-            json={"workflow_name": case, "project_id": project["id"], "launch_mode": "example"},
+            json={"workflow_name": case, "project_id": project["id"], **launch},
         )
         r = await api("POST", f"workflows/{w['id']}/execute", json={})
         assert r["status"] == "completed", r.get("error")
-        proof = {"run": r["run_id"], "project": project["id"], "ports": {}}
+        proof = {"workflow": w["id"], "run": r["run_id"], "project": project["id"], "ports": {}}
     ports = {
         "erasmus": ["calibration_fit.default", "data_1.target", "cv_1.default"],
-        "klaverdijk": ["calibration_fit.default", "batches_1.default", "cv_1.default"],
+        "klaverdijk": [
+            "calibration_fit.default",
+            "batches_1.default",
+            "cv_1.default",
+            "b4_source.default",
+            "b4_predict.default",
+            "b4_score.default",
+        ],
         "peng": ["partition_1.X_train", "partition_1.X_test", "predict_1.default", "eval_1.default"],
         "anton-532": ["evaluation.default"],
         "oland-grassland": ["__workflow__.reproduction"],
     }
     ports["rubberband"] = ports["erasmus"]
     ports["kusumiyati"] = ports["peng"]
+    if case in BENCHMARKS:
+        ports[case] = [
+            key + suffix for key in populations for suffix in (".target", "_predict.default", "_score.default")
+        ]
     outputs = {}
     for port in ports.get(slug, ["eval_1.default", "model_1.default", "model_1.group_models"]):
         value = (
@@ -130,7 +177,58 @@ async def test_reopen(case, test_session, auth_client, monkeypatch):
         else:
             proof["ports"][port] = digest
         outputs[port] = value
-    verify(case, spec["slug"], outputs)
+    if case in BENCHMARKS:
+        for key, d in populations.items():
+            observed = outputs[key + ".target"]
+            np.testing.assert_allclose(np.ravel(observed), np.ravel(d.target))
+            rmse, r2 = errors(observed, outputs[key + "_predict.default"])
+            metrics = outputs[key + "_score.default"]
+            np.testing.assert_allclose([metrics["rmse"], metrics["r2"]], [rmse, r2])
+    else:
+        verify(case, spec["slug"], outputs)
+    if not case.startswith("walnut-"):
+        report = (
+            await api("GET", f"workflows/{proof['workflow']}/export/report-data", params={"run_ids": proof["run"]})
+        )["runs"][0]
+        assert report["id"] == proof["run"] and report["status"] == "completed"
+        (root / ("report2.json" if REOPEN else "report.json")).write_text(json.dumps(report))
+        if REOPEN and os.getenv("SHERPA_CHECK_STDIO"):
+            from tests.flagship_stdio import inspect_saved
+
+            await inspect_saved(test_session, test_user, root, proof)
+            mcp = json.loads((root / "mcp.json").read_text())["get_results"]
+            assert mcp["availability"] == "available"
+            summary = report["validation_summary"]
+            assert summary == json.loads((root / "report.json").read_text())["validation_summary"]
+            assert mcp["study_metrics"] == summary["study_metrics"]
+            facts = mcp["study_metrics"]
+            assert all("predictions" not in fact and "cells" not in fact for fact in facts)
+            stats = {row["node_id"]: row for row in mcp["regression_results"]}
+            if case in BENCHMARKS:
+                for key in populations:
+                    for metric in ("n_samples", "rmse", "r2", "bias"):
+                        assert stats[key + "_score"]["metrics"][metric] == pytest.approx(
+                            outputs[key + "_score.default"][metric]
+                        )
+            elif case == "oland-grassland":
+                assert mcp["reproduction"]["components"] == report["reproduction"]["components"]
+            elif case == "anton-532":
+                assert {r["target"]: r["value"] for r in facts} == {
+                    r["target"]: r["sherpa_r2"] for r in outputs["evaluation.default"]["metrics"]
+                }
+            elif case.startswith("fornasaro"):
+                assert facts[0]["value"] == outputs["eval_1.default"]["normalized_rmsep_percent"]
+            elif case in ("klaverdijk", "erasmus", "rubberband"):
+                assert facts[0]["value"] == outputs["cv_1.default"]["selected"]["rmsecv"]
+                assert "calibration_fit" in stats
+                if case == "klaverdijk":
+                    assert stats["b4_score"]["metrics"]["rmse"] == outputs["b4_score.default"]["rmse"]
+            else:
+                assert stats["eval_1"]["metrics"]["r2"] == outputs["eval_1.default"]["r2"]
+                if case == "kusumiyati":
+                    assert stats["eval_1"]["reference_sd"] / stats["eval_1"]["metrics"]["rmse"] == pytest.approx(
+                        2.402318, abs=1e-5
+                    )
     if not REOPEN:
         record.write_text(json.dumps(proof))
     else:
@@ -183,6 +281,11 @@ def verify(case, slug, outputs):
             assert cv["preprocessing"][0]["node_type"] == "preprocess.emsc"
             t = outputs["batches_1.default"]["y_axis"]["sample_table"]
             assert set(t["analysis_group"]) == {"B1", "B2", "B3"} and len(y) == 38
+            b4 = outputs["b4_source.default"]["y_axis"]["sample_table"]
+            assert set(b4["analysis_group"]) == {"B4"} and len(b4["sample_id"]) == 13
+            assert set(t["sample_id"]).isdisjoint(b4["sample_id"])
+            score = outputs["b4_score.default"]
+            assert score["n_samples"] == 13 and score["rmse"] == pytest.approx(4.358173, abs=1e-5)
             assert abs(fit - 3.67) <= 0.367 and abs(rmse - 4.34) <= 0.434
         else:
             assert cv["folds"] == len(y) == 70 and cv["n_features"] == 803

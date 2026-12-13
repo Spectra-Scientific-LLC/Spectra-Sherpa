@@ -24,6 +24,7 @@ from spectra_sherpa.app.services.inspection_evidence import (
 from spectra_sherpa.app.services.inspection_readers import authorize_policy
 from spectra_sherpa.app.services.inspection_reproduction import RetainedReproduction, retained_reproduction
 from spectra_sherpa.app.services.inspection_runs import authorize_run_reader
+from spectra_sherpa.app.services.retained_study_metrics import StudyMetric
 from spectra_sherpa.app.services.tools.builtin.runs import RunArguments
 from spectra_sherpa.sdk.validate import REGRESSION_METRIC_FIELDS
 
@@ -76,6 +77,7 @@ class MetricSummary(ClosedModel):
     classification_results: list[ClassificationFact] = Field(max_length=128)
     classification_read_gaps: list[ReadGap] = Field(max_length=128)
     retained_context: RetainedContext
+    study_metrics: list[StudyMetric] = Field(default_factory=list, max_length=48)
     reproduction: RetainedReproduction | None = None
     limitations: list[str]
 
@@ -214,13 +216,15 @@ def _metrics(run, digest):
         classification, classification_gaps = classification_facts(run, evidence)
         context = retained_context(run, evidence, reader)
         reproduction = retained_reproduction(run.user_id, evidence.outputs.get("__workflow__", {}).get("reproduction"))
-        available = bool(records or classification or reproduction)
+        study_metrics = summary.get("study_metrics", [])
+        available = bool(records or classification or reproduction or study_metrics)
         return MetricSummary(
             run_id=run.id,
             evidence_identity=digest,
             availability="available" if available else "unavailable",
             reason=None if available else "No supported qualified statistics were retained.",
             reproduction=reproduction,
+            study_metrics=study_metrics,
             regression_results=records,
             classification_results=classification,
             classification_read_gaps=classification_gaps,
@@ -443,7 +447,8 @@ def register_scientific_catalog(registry):
             ScientificArguments,
             MetricSummary,
             get_results,
-            "Read retained model statistics and published reproduction comparisons; no raw rows or refit.",
+            "Read retained statistics, CV error and Q², pooled out-of-fold R², normalized RMSEP "
+            "and PCA comparisons. RPD uses reference sample SD divided by RMSE. No raw rows or refit.",
         ),
         (
             "get_diagnostics",

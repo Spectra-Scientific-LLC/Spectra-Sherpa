@@ -94,6 +94,7 @@ CHANGED = {
 NEW_NODE_TYPES = {
     "baseline.endpoint",
     "selection.anton_publisher_replay",
+    "selection.publisher_validation_batch",
     "data.metadata_features",
     "diagnostics.calibration_cv",
     "model.group_calibration",

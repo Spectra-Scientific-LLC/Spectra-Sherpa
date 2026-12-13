@@ -316,7 +316,12 @@ def validation_summary(
             "Unavailable or unverified; no missing count, plot or independence claim is inferred.",
             summary=True,
         )
+    from spectra_sherpa.app.services.retained_study_metrics import retained_study_metrics
+
+    study_metrics = retained_study_metrics(run, definition)
+    _add_study_rows(study_metrics, add)
     return {
+        "study_metrics": study_metrics,
         "schema_version": "spectrasherpa-readable-validation/1",
         "run_id": run.id,
         "rows": rows,
@@ -324,6 +329,16 @@ def validation_summary(
         "figures": figures,
         "regression_results": regression_results,
     }
+
+
+def _add_study_rows(study_metrics, add):
+    for metric in study_metrics:
+        target = f" · {metric['target']}" if metric["target"] else ""
+        add(
+            f"{metric['metric']}{target} ({metric['node_id']})",
+            f"{metric['value']} · {metric['count']} {metric['population']}",
+            summary=True,
+        )
 
 
 def _stored_statistics(statistics, *, role, node_id, source_port, units):
