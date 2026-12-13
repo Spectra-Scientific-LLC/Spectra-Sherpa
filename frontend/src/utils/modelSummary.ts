@@ -190,6 +190,10 @@ export function summarySources(definition: SavedDefinition | null, contracts: Pr
       sources.push({ nodeId: node.node_id, port: "default", kind: "publisher_fold_replay" });
       continue;
     }
+    if (node.node_type === "diagnostics.calibration_cv") {
+      sources.push({ nodeId: node.node_id, port: "default", kind: "calibration_cv" });
+      continue;
+    }
     if (node.node_id !== modelNodeId && !EVALUATOR.test(node.node_type)) continue;
     if (node.node_id === modelNodeId && (node.node_type === "model.fitted_pls" || node.node_type === "model.pca" || node.node_type === "classification.plsda")) {
       sources.push({ nodeId: node.node_id, port: "component_curve", kind: "component_selection" });

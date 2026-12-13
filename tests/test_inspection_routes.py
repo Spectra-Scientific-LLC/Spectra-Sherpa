@@ -161,3 +161,58 @@ async def test_setup_is_not_admitted_in_hosted_mode(endpoint, monkeypatch):
     client, _project = endpoint
     monkeypatch.setattr(routes, "is_local", lambda: False)
     assert (await client.get("/inspection-setup", headers=CONTROL)).status_code == 404
+
+
+async def test_frozen_setup_uses_bundled_mcp_command(endpoint, monkeypatch):
+    client, _ = endpoint
+    monkeypatch.setattr(routes.sys, "frozen", True, raising=False)
+    setup = (await client.get("/inspection-setup", headers=CONTROL)).json()
+    assert setup["command"] == routes.sys.executable
+    assert setup["args"] == ["mcp"]
+
+
+async def test_desktop_inspection_validates_its_own_credential(endpoint):
+    from spectra_sherpa.desktop_session import DesktopAccess
+
+    client, project = endpoint
+    issued = (await client.post(f"/projects/{project}/inspection-clients", json=CREATE, headers=CONTROL)).json()
+    gateway = DesktopAccess(client._transport.app, "electron-private-token")
+    async with AsyncClient(
+        transport=ASGITransport(app=gateway, client=("127.0.0.1", 1234)), base_url="http://127.0.0.1:8791"
+    ) as native:
+        path = f"/inspection/{project}/{issued['client_id']}/call"
+
+        # The production route is mounted under /api/v1; this fixture mounts
+        # its router at root, so only the test adapter strips the mount prefix.
+        async def mounted(scope, receive, send):
+            scope = {**scope, "path": scope["path"].removeprefix("/api/v1")}
+            await client._transport.app(scope, receive, send)
+
+        gateway.app = mounted
+        headers = {"Authorization": f"Bearer {issued['credential']}"}
+        body = {"operation": "list_node_types", "arguments": {"limit": 1}}
+        assert (await native.post("/api/v1" + path, headers=headers, json=body)).status_code == 200
+        wrong = {"Authorization": "Bearer ssmcp_" + "x" * 43}
+        assert (await native.post("/api/v1" + path, headers=wrong, json=body)).status_code == 403
+        other = path.replace(f"/{project}/", f"/{project + 1}/")
+        assert (await native.post("/api/v1" + other, headers=headers, json=body)).status_code == 403
+        assert (await native.get("/api/v1/inspection-setup", headers=headers)).status_code == 403
+        assert (await native.get("/api/v1" + path, headers=headers)).status_code == 403
+        assert (
+            await native.post("/api/v1" + path, headers={**headers, "Host": "attacker.example"}, json=body)
+        ).status_code == 403
+        assert (
+            await native.post(
+                "/api/v1" + path,
+                headers=[("Authorization", headers["Authorization"]), ("Authorization", headers["Authorization"])],
+                json=body,
+            )
+        ).status_code == 403
+        gateway.active = False
+        assert (await native.post("/api/v1" + path, headers=headers, json=body)).status_code == 403
+        gateway.active = True
+        assert (
+            await native.post("/api/v1" + path, headers={**headers, "Origin": "http://127.0.0.1:8791"}, json=body)
+        ).status_code == 403
+        await client.delete(f"/projects/{project}/inspection-clients/{issued['client_id']}", headers=CONTROL)
+        assert (await native.post("/api/v1" + path, headers=headers, json=body)).status_code == 403

@@ -160,7 +160,7 @@ async def inspection_setup(request: Request, user: User = Depends(get_current_us
     return InspectionSetup(
         workbench_url=f"http://{host}:{request.url.port or 80}",
         command=sys.executable,
-        args=["-m", "spectra_sherpa", "mcp"],
+        args=["mcp"] if getattr(sys, "frozen", False) else ["-m", "spectra_sherpa", "mcp"],
         credential_env="SPECTRA_INSPECTION_CREDENTIAL",
         adapter_installed=importlib.util.find_spec("mcp") is not None,
     )

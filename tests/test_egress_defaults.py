@@ -111,7 +111,7 @@ async def test_ensure_egress_defaults_normalizes_demo_rows(
 
 
 @pytest.mark.asyncio
-async def test_ensure_egress_defaults_backfills_untouched_local_rows(
+async def test_ensure_egress_defaults_preserves_local_off_even_with_equal_timestamps(
     test_session: AsyncSession,
     test_user,
     monkeypatch: pytest.MonkeyPatch,
@@ -139,8 +139,8 @@ async def test_ensure_egress_defaults_backfills_untouched_local_rows(
 
     refreshed = await test_session.scalar(select(UserEgressDefaults).where(UserEgressDefaults.user_id == test_user.id))
     assert refreshed is not None
-    assert refreshed.allow_llm_chat is True
-    assert refreshed.allow_llm_context is True
+    assert refreshed.allow_llm_chat is False
+    assert refreshed.allow_llm_context is False
 
 
 @pytest.mark.asyncio

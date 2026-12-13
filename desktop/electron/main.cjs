@@ -6,7 +6,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { Backend } = require('./backend.cjs');
 const { installSessionBoundary, protectWindow } = require('./security.cjs');
-const { Lifecycle, readActivity, stopOwnedBackend } = require('./lifecycle.cjs');
+const { Lifecycle, readActivity, stopOwnedBackend, prepareWindowClose } = require('./lifecycle.cjs');
 const { installFolderPicker, configureDownloads, saveDiagnostics } = require('./native-actions.cjs');
 const { loadCredentialKey } = require('./credential.cjs');
 const { claimProfile, eraseProfile } = require('./profile-erase.cjs');
@@ -130,7 +130,11 @@ async function createWindow() {
       nodeIntegration: false, nodeIntegrationInWorker: false, webviewTag: false,
       webSecurity: true, allowRunningInsecureContent: false, devTools: !app.isPackaged },
   });
-  protectWindow(window, { get endpoint() { return backend?.endpoint; } });
+  const documentationPath = path.join(__dirname, 'assets/documentation.json');
+  let documentation = null;
+  try { documentation = JSON.parse(await fs.readFile(documentationPath, 'utf8')); }
+  catch (error) { if (app.isPackaged || error.code !== 'ENOENT') throw error; }
+  protectWindow(window, { get endpoint() { return backend?.endpoint; } }, documentation);
   configureDownloads(isolated, () => window);
   window.on('close', event => {
     if (!lifecycle.allowClose) { event.preventDefault(); void lifecycle.request('close'); }
@@ -165,16 +169,9 @@ if (!app.requestSingleInstanceLock()) {
       activity: () => readActivity(backend),
       ask: question => dialog.showMessageBox(window, question),
       background, close: () => window.close(),
-      prepareClose: async () => {
-        try {
-          await window.loadURL(statusPage('Closing Spectra Sherpa', 'Stopping your local scientific backend.'));
-          return true;
-        } catch (error) {
-          // A cancelled beforeunload clears the intent in will-prevent-unload.
-          if (lifecycle.intent === null) return false;
-          throw error;
-        }
-      },
+      prepareClose: () => prepareWindowClose(window,
+        statusPage('Closing Spectra Sherpa', 'Stopping your local scientific backend.'),
+        () => lifecycle.intent === null),
       stop: () => stopOwnedBackend(() => backend, () => startTask),
       failed: async () => {
         if (!window.isDestroyed()) await window.loadURL(statusPage('Spectra Sherpa could not finish closing',

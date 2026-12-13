@@ -137,3 +137,6 @@ frontend/scientific-browser-results/
 frontend/scientific-browser-report/
 frontend/provider-browser-results/
 frontend/provider-browser-report/
+
+# Generated desktop documentation policy, from the shared help authority.
+desktop/electron/assets/documentation.json

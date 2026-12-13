@@ -81,7 +81,7 @@ from spectra_sherpa.app.services.prepared_data import (
     apply_dataset_prepared_data_overrides,
     load_prepared_data_overrides_strict,
 )
-from spectra_sherpa.app.services.starter_validation import preview_starter_validation
+from spectra_sherpa.app.services.starter_validation import preview_starter_validation, starter_independence_violations
 from spectra_sherpa.app.services.template_availability import (
     active_templates,
     launch_host_template,
@@ -97,7 +97,6 @@ from spectra_sherpa.core.specimen_independence import (
     INDEPENDENT_IDENTITY_FIELDS,
     cross_block_violations,
     independence_preview,
-    independence_violations,
 )
 from spectra_sherpa.core.target_authority import TargetAuthority
 from spectra_sherpa.io.types import ParserLimits
@@ -1854,7 +1853,7 @@ def _require_independent_classification_group(
     if not isinstance(table, dict):
         return
     group_values = table.get(binding.group_column) if binding.group_column else None
-    violations = independence_violations(
+    violations = starter_independence_violations(
         table,
         n_samples=dataset.n_samples,
         target_type=binding.target_type,

@@ -95,7 +95,7 @@ class Anchors(HTMLParser):
                 self.names.add(value)
 
 
-def built_target(site_dir: Path, url: str) -> tuple[Path, str]:
+def built_target(site_dir: Path, url: str, *, offline: bool = False) -> tuple[Path, str]:
     parsed = urlsplit(url)
     path = unquote(parsed.path)
     relative = PurePosixPath(path)
@@ -110,7 +110,7 @@ def built_target(site_dir: Path, url: str) -> tuple[Path, str]:
     ):
         raise ValueError(f"Expected a safe site-relative help URL, got {url!r}")
     if path.endswith("/"):
-        relative /= "index.html"
+        relative = relative.with_suffix(".html") if offline else relative / "index.html"
     elif relative.suffix != ".html":
         raise ValueError(f"Help URL must name a directory or HTML document: {url!r}")
     target = site_dir.joinpath(*relative.parts)
@@ -119,7 +119,7 @@ def built_target(site_dir: Path, url: str) -> tuple[Path, str]:
     return target, unquote(parsed.fragment)
 
 
-def check_built_help(site_dir: Path, topics: dict[str, str], rows: list[dict]) -> list[str]:
+def check_built_help(site_dir: Path, topics: dict[str, str], rows: list[dict], *, offline: bool = False) -> list[str]:
     links = [(f"METHOD_TOPICS.{key}", url) for key, url in topics.items()]
     failures: list[str] = []
     for row in rows:
@@ -134,7 +134,7 @@ def check_built_help(site_dir: Path, topics: dict[str, str], rows: list[dict]) -
     anchors: dict[Path, set[str]] = {}
     for owner, url in links:
         try:
-            target, fragment = built_target(site_dir, url)
+            target, fragment = built_target(site_dir, url, offline=offline)
             if not target.is_file():
                 raise ValueError(f"missing built HTML: {target}")
             if fragment:

@@ -62,7 +62,7 @@ class NodeListArguments(BaseModel):
 
     category: str | None = Field(default=None, max_length=64)
     offset: int = Field(default=0, ge=0, le=MAX_CATALOG_NODES)
-    limit: int = Field(default=25, ge=1, le=100)
+    limit: int = Field(default=200, ge=1, le=200)
 
 
 ARGUMENT_MODELS = {

@@ -1058,17 +1058,16 @@ def test_synthetic_npz_loader_exposes_concentration_targets(tmp_path) -> None:
     np.testing.assert_allclose(loaded.ground_truth_spectra_x, np.asarray(result.wavenumber, dtype=float))
 
 
-def test_synthetic_library_npz_loader_uses_molar_absorption_units() -> None:
+def test_synthetic_library_npz_loader_uses_absorbance_with_molar_ground_truth() -> None:
     from spectra_sherpa.app.lib.synthetic_references import synthetic_reference_path
     from spectra_sherpa.app.services.dag.nodes.data.loaders import _load_registry_asset
 
     loaded = _load_registry_asset(synthetic_reference_path("Library_atmospheric-9"))
 
-    assert str(loaded.dataset.units) == "L mol^-1 cm^-1"
-    assert loaded.dataset.domain.data_quantity == "Molar absorption coefficient"
-    assert loaded.dataset.get_extra("value_units_label") == "L mol^-1 cm^-1"
+    assert str(loaded.dataset.units) == "absorbance"
+    assert loaded.dataset.domain.data_quantity == "Absorbance"
     assert loaded.ground_truth_spectra_units == ["L mol^-1 cm^-1"] * 9
-    assert np.nanmax(np.asarray(loaded.dataset.data, dtype=float)) == pytest.approx(3053.589386031034)
+    assert np.nanmax(np.asarray(loaded.dataset.data, dtype=float)) == pytest.approx(0.4472, abs=1e-3)
 
 
 def test_synthetic_library_npz_assembles_without_duplicate_raw_json_metadata() -> None:
@@ -1089,7 +1088,7 @@ def test_synthetic_library_npz_assembles_without_duplicate_raw_json_metadata() -
         definition=None,
     )
 
-    assert collection.shape == (9, 7199)
+    assert collection.shape == (9, 5401)
     assert collection.meta["source_collection"]["scientific_collection_sha256"]
 
 

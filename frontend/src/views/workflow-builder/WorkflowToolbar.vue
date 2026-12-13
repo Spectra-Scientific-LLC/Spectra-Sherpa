@@ -155,6 +155,7 @@
 </template>
 
 <script setup lang="ts">
+import { nodeIcon as sharedNodeIcon } from "@/utils/nodeIcons";
 import MethodHelp from "@/components/MethodHelp.vue";
 import { ref, computed, onMounted, nextTick, watch } from 'vue';
 import { useViewport } from "@/composables/useViewport";
@@ -352,7 +353,7 @@ const summarizePurpose = (description: string): string => {
 const metadataToConfig = (metadata: NodeTypeMetadata): NodeConfig => {
   return {
     label: metadata.label,
-    icon: NODE_ICONS[metadata.node_type] || '📦',
+    icon: NODE_ICONS[metadata.node_type] || sharedNodeIcon(metadata.node_type, metadata.category),
     colorClass: getNodeVisualColorClass(metadata.node_type, metadata),
     description: summarizePurpose(metadata.description),
   };

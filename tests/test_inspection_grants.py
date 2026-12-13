@@ -48,6 +48,32 @@ async def test_secret_stored_only_as_digest_and_client_label_grants_nothing(test
         await authenticate(test_session, first, client_id="Same client")
 
 
+@pytest.mark.parametrize(("chat", "external"), [(True, True), (True, False), (False, True), (False, False)])
+async def test_local_ai_channels(test_session, test_user, project, monkeypatch, chat, external):
+    from fastapi import HTTPException
+
+    from spectra_sherpa.app.api.deps import require_local_chat_access
+    from spectra_sherpa.app.core.config import app_config
+    from spectra_sherpa.app.models.data_egress import UserEgressDefaults
+
+    monkeypatch.setattr(app_config, "mode", "local")
+    credential = await issue_inspection_credential(test_session, test_user, project.id, "Existing")
+    test_session.add(UserEgressDefaults(user_id=test_user.id, allow_llm_chat=chat, allow_external_mcp=external))
+    await test_session.commit()
+    if chat:
+        await require_local_chat_access(test_user, test_session)
+    else:
+        with pytest.raises(HTTPException, match="Enable Chat Access"):
+            await require_local_chat_access(test_user, test_session)
+    if chat and external:
+        assert await authenticate(test_session, credential) == credential.identity
+    else:
+        with pytest.raises(InspectionAccessDenied):
+            await authenticate(test_session, credential)
+        with pytest.raises(InspectionAccessDenied):
+            await issue_inspection_credential(test_session, test_user, project.id, "New")
+
+
 async def test_cross_project_and_cross_actor_denied(test_session, test_user, project):
     other = User(username="other")
     test_session.add(other)

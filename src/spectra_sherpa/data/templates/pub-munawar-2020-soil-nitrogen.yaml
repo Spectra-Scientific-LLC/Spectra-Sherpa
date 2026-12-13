@@ -32,7 +32,19 @@ template_data:
       n_components: 7
     position_x: 175
     position_y: 250
+  - node_id: calibration_fit
+    node_type: model.fitted_pls
+    label: Calibration fit (7 components)
+    parameters:
+      n_components: 7
+      scale: false
+    position_x: 475
+    position_y: 250
   edges:
+  - from_node_id: data_1
+    to_node_id: calibration_fit
+    from_output: default
+    to_input: default
   - from_node_id: data_1
     to_node_id: cv_1
     from_output: default
@@ -58,19 +70,19 @@ template_data:
     name: prepared-mendeley-agricultural-soil-fertility-nir
   publication:
     dataset_id: prepared-mendeley-agricultural-soil-fertility-nir
-    status: reproduced
+    status: partly_reproduced
     citation: Munawar et al. (2020) Data in Brief
     doi: 10.1016/j.dib.2020.105469
-    protocol: 40 soils, 1000–2500 nm, PLSR; the paper reports calibration statistics only.
-    result: 'The published calibration fit is matched at 6–7 LV, but cross-validated Q² stays ≤ 0.09 at every LV:
-      the calibration statistic does not indicate predictive skill.'
+    protocol: Seven-component PLSR on all 40 soil spectra (1000–2500 nm), with a separate ten-fold contiguous CV curve.
+    result: Calibration RMSEC agrees within 10%. Calibration R² differs by 0.039, above the 0.03 tolerance.
+    reason: The paper reports calibration statistics only. The separate CV result measures predictive performance.
     comparisons:
-    - metric: N calibration R²
-      paper: '0.87'
-      sherpa: 0.86–0.91 (6–7 LV)
-    - metric: RMSEC
+    - metric: Calibration RMSEC
       paper: '0.04'
-      sherpa: 0.054–0.043
-    - metric: Cross-validated Q²
+      sherpa: '0.0427'
+    - metric: Calibration R²
+      paper: '0.87'
+      sherpa: '0.9092'
+    - metric: Cross-validated Q² (7 components)
       paper: not reported
-      sherpa: ≤ 0.09
+      sherpa: '−0.2778'

@@ -1863,6 +1863,9 @@ const TARGET_FIELD_EXCLUSIONS = new Set([
   "evidence_status",
   "evidence_citation_id",
   "label_status",
+  // Publisher split bookkeeping (train/validation/test labels), not a response.
+  "source_partition",
+  "provider_phase",
 ]);
 const GROUP_FIELD_NAMES = new Set(["block", "batch", "group", "instrument", "replicate_group", "analysis_group", "subject_id", "patient_id"]);
 
@@ -2261,11 +2264,16 @@ watch(
     const request = contentsReady.begin();
     if (!info || inspecting || axes || samples || readiness || inclusion) return;
     await nextTick();
-    window.requestAnimationFrame(() => {
-      if (request.isCurrent() && dataStore.fileInfo === info) {
-        emit("contentsReady", info);
-      }
-    });
+    // Background tabs pause animation frames; the timer keeps the story from
+    // waiting forever when the page is not being painted.
+    let emitted = false;
+    const ready = () => {
+      if (emitted || !request.isCurrent() || dataStore.fileInfo !== info) return;
+      emitted = true;
+      emit("contentsReady", info);
+    };
+    window.requestAnimationFrame(ready);
+    window.setTimeout(ready, 500);
   },
   { immediate: true, flush: "post" },
 );

@@ -28,13 +28,24 @@ function installSessionBoundary(session, backend, windowId) {
     callback({ requestHeaders: headers });
   });
 }
-function protectWindow(window, backend) {
+function protectWindow(window, backend, documentation = null) {
   const restrict = (event, url) => {
     if (!backendURL(url, backend.endpoint) || !url.startsWith('http:')) event.preventDefault();
   };
   window.webContents.on('will-navigate', restrict);
   window.webContents.on('will-redirect', restrict);
   window.webContents.on('will-attach-webview', event => event.preventDefault());
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    // Documentation is a bundled download, never privileged remote navigation.
+    // The origin is generated from the frontend's shared help authority.
+    try {
+      const destination = new URL(url);
+      if (documentation && backend.endpoint && !destination.username && !destination.password &&
+          destination.origin === documentation.origin && destination.protocol === 'https:') {
+        window.webContents.downloadURL(backend.endpoint + documentation.download_path);
+      }
+    } catch { /* Malformed/foreign destinations remain refused. */ }
+    return { action: 'deny' };
+  });
 }
 module.exports = { backendURL, installSessionBoundary, protectWindow };

@@ -25,7 +25,30 @@ async function issue(wrapper: ReturnType<typeof mount>, access = 'results') {
   await wrapper.get('form').trigger('submit');
 }
 
-describe('Connect Claude procedure', () => {
+describe('Local AI connection setup and history', () => {
+  it('shows independent collapsed sections and keeps log access when setup is disabled', async () => {
+    const wrapper = mount(InspectionSettingsSection);
+    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['Set up Connection', 'Communications Log']);
+    expect(wrapper.findAll('section > details[open]')).toHaveLength(0);
+    await wrapper.setProps({ setupEnabled: false });
+    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['Communications Log']);
+    wrapper.unmount();
+  });
+  it('offers project-specific ChatGPT setup and the verified new-chat path', async () => {
+    const wrapper = mount(InspectionSettingsSection);
+    await flushPromises();
+    await wrapper.get('input[value=ChatGPT]').setValue(true);
+    expect(wrapper.text()).toContain('+ → Sherpa Project 1');
+    expect(wrapper.get('pre[data-snippet=plugin]').text()).toContain("$projectId = '1'");
+    await issue(wrapper);
+    await flushPromises();
+    expect(mocks.post.mock.calls[0][1].client_label).toBe('ChatGPT');
+    expect(wrapper.text()).toContain('Save project configuration');
+    expect(wrapper.find('pre[data-snippet=desktop]').exists()).toBe(false);
+    await wrapper.get('input[value=Claude]').setValue(true);
+    expect(wrapper.find('input[readonly]').exists()).toBe(false);
+    wrapper.unmount();
+  });
   it('requires one explicit access choice and clears the secret on project switch', async () => {
     const wrapper = mount(InspectionSettingsSection);
     await flushPromises();
@@ -59,6 +82,8 @@ describe('Connect Claude procedure', () => {
     await issue(wrapper);
     await flushPromises();
     const desktop = JSON.parse(wrapper.get('pre[data-snippet=desktop]').text());
+    const example = JSON.parse(wrapper.get('pre[data-snippet=merge]').text());
+    expect(Object.keys(example.mcpServers)).toEqual(['existing-server', 'spectra-sherpa-project-1']);
     expect(desktop).toEqual({ mcpServers: { 'spectra-sherpa-project-1': {
       command: setup.command,
       args: ['-m', 'spectra_sherpa', 'mcp', '--workbench-url', 'http://127.0.0.1:8791', '--project-id', '1', '--client-id', 'client-a'],

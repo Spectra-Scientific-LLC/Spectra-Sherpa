@@ -9690,6 +9690,12 @@ export interface components {
              */
             allow_export?: boolean;
             /**
+             * Allow External Mcp
+             * @description Allow external MCP clients in local mode
+             * @default true
+             */
+            allow_external_mcp?: boolean;
+            /**
              * Allow Hitran Queries
              * @description Allow HITRAN/HAPI queries
              * @default false
@@ -9741,6 +9747,8 @@ export interface components {
         UserEgressDefaultsUpdate: {
             /** Allow Export */
             allow_export?: boolean | null;
+            /** Allow External Mcp */
+            allow_external_mcp?: boolean | null;
             /** Allow Hitran Queries */
             allow_hitran_queries?: boolean | null;
             /** Allow Llm Chat */

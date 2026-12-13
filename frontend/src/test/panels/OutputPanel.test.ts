@@ -432,7 +432,7 @@ describe("OutputPanel", () => {
     });
     expect(wrapper.text()).toContain("Per-response metrics only");
     expect(wrapper.text()).toContain("1.0000e-9");
-    expect(wrapper.text()).toContain("RMSE (units not declared)");
+    expect(wrapper.text()).toContain("RMSE (units not recorded)");
     expect(wrapper.text()).toContain("Protocol: not declared");
   });
   it("shows target-specific units for live indexed error summaries", () => {

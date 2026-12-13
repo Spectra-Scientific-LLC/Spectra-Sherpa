@@ -408,6 +408,19 @@ async def require_experiment(
     return experiment
 
 
+async def require_local_chat_access(
+    user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+) -> None:
+    if is_local():
+        from spectra_sherpa.app.models.data_egress import UserEgressDefaults
+
+        enabled = await session.scalar(
+            select(UserEgressDefaults.allow_llm_chat).where(UserEgressDefaults.user_id == user.id)
+        )
+        if enabled is False:
+            raise HTTPException(status_code=403, detail="Enable Chat Access in Settings to use AI chat.")
+
+
 async def get_user_from_credentials(
     session: AsyncSession,
     api_key: Optional[str] = None,

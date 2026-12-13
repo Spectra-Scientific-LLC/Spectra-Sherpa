@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
-from spectra_sherpa.app.api.deps import get_current_user
+from spectra_sherpa.app.api.deps import get_current_user, require_local_chat_access
 from spectra_sherpa.app.contracts.capabilities import CHAT_ASSISTANT
 from spectra_sherpa.app.services import basic_chat, byok_reply
 from spectra_sherpa.app.services.byok_evidence import InspectionRefused, WorkbenchView, read_workbench_evidence
@@ -32,6 +32,7 @@ _chat_limiter = basic_chat.chat_limiter
 
 @router.post(
     "/stream",
+    dependencies=[Depends(require_local_chat_access)],
     openapi_extra={
         "requestBody": {
             "required": True,

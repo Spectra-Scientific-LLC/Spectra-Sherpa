@@ -8,6 +8,27 @@ import pytest
 from spectra_sherpa import desktop_launcher
 
 
+def test_packaged_mcp_delegates_without_starting_workbench(monkeypatch):
+    import io
+
+    from spectra_sherpa import cli
+
+    received = []
+    monkeypatch.setattr(cli, "main", lambda args: received.append(args))
+    monkeypatch.setattr(desktop_launcher.sys, "stdin", io.StringIO())
+    monkeypatch.setattr(desktop_launcher.sys, "stdout", io.StringIO())
+    monkeypatch.setattr(desktop_launcher, "_resolve_data_dir", lambda _: pytest.fail("MCP must not own a profile"))
+    arguments = ["mcp", "--project-id", "1", "--client-id", "example"]
+    desktop_launcher.main(arguments)
+    assert received == [arguments]
+
+
+def test_packaged_mcp_requires_stdio(monkeypatch):
+    monkeypatch.setattr(desktop_launcher.sys, "stdin", None)
+    with pytest.raises(SystemExit, match="pipe-enabled"):
+        desktop_launcher.main(["mcp"])
+
+
 def test_choose_loopback_port_binds_ephemeral_loopback_socket(monkeypatch) -> None:
     class _Socket:
         bound_to: tuple[str, int] | None = None

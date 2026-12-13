@@ -9,7 +9,7 @@
       "provider": "Peishih Liang",
       "attribution": "Peishih Liang. https://doi.org/10.5061/dryad.98sf7m0rj",
       "provider_page": "https://doi.org/10.5061/dryad.98sf7m0rj",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "Avocado variety"
@@ -55,7 +55,7 @@
       "provider": "Laura Ospina Rozo",
       "attribution": "Laura Ospina Rozo; Jegadesan Subbiah; Ainsley Seago; Devi Stuart-Fox. https://doi.org/10.5061/dryad.7wm37pvx4",
       "provider_page": "https://doi.org/10.5061/dryad.7wm37pvx4",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Temperature rise after 5 min of NIR illumination"
@@ -79,7 +79,7 @@
       "provider": "Laura Ospina Rozo",
       "attribution": "Laura Ospina Rozo; Jegadesan Subbiah; Ainsley Seago; Devi Stuart-Fox. https://doi.org/10.5061/dryad.7wm37pvx4",
       "provider_page": "https://doi.org/10.5061/dryad.7wm37pvx4",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Temperature rise after 5 min of NIR illumination"
@@ -103,7 +103,7 @@
       "provider": "Laura Ospina Rozo",
       "attribution": "Laura Ospina Rozo; Jegadesan Subbiah; Ainsley Seago; Devi Stuart-Fox. https://doi.org/10.5061/dryad.7wm37pvx4",
       "provider_page": "https://doi.org/10.5061/dryad.7wm37pvx4",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Temperature rise after 5 min of NIR illumination"
@@ -127,7 +127,7 @@
       "provider": "Thomas Lee",
       "attribution": "Thomas Lee; Meghan Barrett; Laurent Pilon; Allison Shultz; Terry McGlynn. https://doi.org/10.5061/dryad.fxpnvx13b",
       "provider_page": "https://doi.org/10.5061/dryad.fxpnvx13b",
-      "description": "Local descriptive PCA reference. Exact 700.000–2499.581 nm from the original 42 observations and 6,622 native channels. The two geometries share 27 specimen labels. Original authors combined instruments. Sherpa selected native channels and converted wavelengths from µm to nm. https://doi.org/10.1093/iob/obag006",
+      "description": "Descriptive PCA reference. Exact 700.000–2499.581 nm from the original 42 observations and 6,622 native channels. The two geometries share 27 specimen labels. Original authors combined instruments. Sherpa selected native channels and converted wavelengths from µm to nm. https://doi.org/10.1093/iob/obag006",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -149,7 +149,7 @@
       "provider": "Thomas Lee",
       "attribution": "Thomas Lee; Meghan Barrett; Laurent Pilon; Allison Shultz; Terry McGlynn. https://doi.org/10.5061/dryad.fxpnvx13b",
       "provider_page": "https://doi.org/10.5061/dryad.fxpnvx13b",
-      "description": "Local descriptive PCA reference. Exact 700.161–2499.581 nm from the original 45 observations and 6,525 native channels. Shared specimens prevent an independent NH-versus-NN cohort claim. https://doi.org/10.1093/iob/obag006",
+      "description": "Descriptive PCA reference. Exact 700.161–2499.581 nm from the original 45 observations and 6,525 native channels. Shared specimens prevent an independent NH-versus-NN cohort claim. https://doi.org/10.1093/iob/obag006",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -171,7 +171,7 @@
       "provider": "Kathleen R. Smith",
       "attribution": "Kathleen R. Smith; Viviana Cadena; John A. Endler; Warren P. Porter; Michael R. Kearney; Devi Stuart-Fox. https://doi.org/10.5061/dryad.t34qq",
       "provider_page": "https://doi.org/10.5061/dryad.t34qq",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "Descriptive PCA reference using the publisher's original channels and observations.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -188,12 +188,12 @@
     },
     {
       "id": "prepared-dryad-drosophila-spc-nir-manual",
-      "label": "Drosophila spc",
+      "label": "Drosophila NIR spectra",
       "technique": "NIR",
       "provider": "Wen Chyuan Aw",
       "attribution": "Wen Chyuan Aw; J. William Ballard. https://doi.org/10.5061/dryad.324ch00",
       "provider_page": "https://doi.org/10.5061/dryad.324ch00",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "Descriptive PCA reference using the publisher's original channels and observations.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -234,12 +234,12 @@
     },
     {
       "id": "prepared-dryad-guava-leaf-infestation-visnir-manual",
-      "label": "Guava leaf infestation visnir",
+      "label": "Guava leaf infestation · Vis–NIR",
       "technique": "NIR",
       "provider": "Souradji Idrissou Bachirou",
       "attribution": "Souradji Idrissou Bachirou; Pedro Gomes Peixoto; David Luciano Rosalen. https://doi.org/10.5061/dryad.tx95x6bbn",
       "provider_page": "https://doi.org/10.5061/dryad.tx95x6bbn",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "Descriptive PCA reference using the publisher's original channels and observations.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -261,7 +261,7 @@
       "provider": "Paul Kühn",
       "attribution": "Paul Kühn; Raymond Umazekabiri; Christine Römermann; Helge Bruelheide; Karsten Wesche. https://doi.org/10.5061/dryad.z34tmpgpw",
       "provider_page": "https://doi.org/10.5061/dryad.z34tmpgpw",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "Descriptive PCA reference using the publisher's original channels and observations.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -287,7 +287,7 @@
       "provider": "Hao Zhang",
       "attribution": "Hao Zhang; Zheng Duan; Yiyun Li; Guangyu Zhao; Shiming Zhu; Wei Fu; Ting Peng; Quanzhi Zhao; Sune Svanberg; Jiandong Hu. https://doi.org/10.5061/dryad.p8pq7fq",
       "provider_page": "https://doi.org/10.5061/dryad.p8pq7fq",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "Descriptive PCA reference using the publisher's original channels and observations.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -308,12 +308,12 @@
     },
     {
       "id": "prepared-dryad-scarab-reflectance-firstbatch-manual",
-      "label": "Scarab reflectance firstbatch",
+      "label": "Scarab beetle reflectance · first batch",
       "technique": "NIR",
       "provider": "Laura Bibiana Ospina-Rozo",
       "attribution": "Laura Bibiana Ospina-Rozo. https://doi.org/10.5061/dryad.rv15dv4f7",
       "provider_page": "https://doi.org/10.5061/dryad.rv15dv4f7",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "Descriptive PCA reference using the publisher's original channels and observations.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -335,7 +335,7 @@
       "provider": "Xiuhan Guo",
       "attribution": "Xiuhan Guo; Rui Cai; Shisheng Wang; Bo Tang; Yueqing Li; Weijie Zhao. https://doi.org/10.5061/dryad.n1066",
       "provider_page": "https://doi.org/10.5061/dryad.n1066",
-      "description": "Local descriptive PCA reference. 61 of 62 source archive members on the exact common grid. The remaining OPUS spectrum is a separate singleton grid; the scoped local reference covers descriptive signal QA.",
+      "description": "Descriptive PCA reference. 61 of 62 source archive members on the exact common grid. The remaining OPUS spectrum is a separate singleton grid; the scoped local reference covers descriptive signal QA.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -352,12 +352,12 @@
     },
     {
       "id": "prepared-dryad-tree-leaf-girdling-visnir-manual",
-      "label": "Tree leaf girdling visnir",
+      "label": "Tree leaf girdling · Vis–NIR",
       "technique": "NIR",
       "provider": "Chris Doughty",
       "attribution": "Chris Doughty; Alexander Cheesman; Terhi Ruitta; Andrew Nottingham. https://doi.org/10.5061/dryad.d51c5b01n",
       "provider_page": "https://doi.org/10.5061/dryad.d51c5b01n",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "Descriptive PCA reference using the publisher's original channels and observations.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -379,7 +379,7 @@
       "provider": "Dan Peng",
       "attribution": "Dan Peng. https://doi.org/10.5061/dryad.xksn02vfp",
       "provider_page": "https://doi.org/10.5061/dryad.xksn02vfp",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Moisture"
@@ -403,7 +403,7 @@
       "provider": "Shan Kothari, Sarah Hobbie, Jeannine Cavender-Bares",
       "attribution": "Shan Kothari, Sarah Hobbie, Jeannine Cavender-Bares. https://doi.org/10.5061/dryad.hdr7sqvrk",
       "provider_page": "https://doi.org/10.5061/dryad.hdr7sqvrk",
-      "description": "Local descriptive PCA reference. Intact and ground runs qualified independently on the original 400–2400 nm grid. 322 intact and 321 ground original spectra, with 321 exact shared specimen IDs. Two preparations of one candidate. https://doi.org/10.5061/dryad.hdr7sqvrk",
+      "description": "Descriptive PCA reference. Intact and ground runs qualified independently on the original 400–2400 nm grid. 322 intact and 321 ground original spectra, with 321 exact shared specimen IDs. Two preparations of one candidate. https://doi.org/10.5061/dryad.hdr7sqvrk",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -429,7 +429,7 @@
       "provider": "Shawn P. Serbin; Daryl Yang; Ran Meng; Andrew McMahon; Wouter Hantson; Daniel Hayes; Kim Ely",
       "attribution": "Shawn P. Serbin; Daryl Yang; Ran Meng; Andrew McMahon; Wouter Hantson; Daniel Hayes; Kim Ely. https://doi.org/10.5440/1783190",
       "provider_page": "https://doi.org/10.5440/1783190",
-      "description": "Local descriptive PCA reference. All 511 original spectra are within the documented percent bounds on the screened detector range. The band is empirical rather than an instrument calibration range. https://doi.org/10.5440/1783190",
+      "description": "Descriptive PCA reference. All 511 original spectra are within the documented percent bounds on the screened detector range. The band is empirical rather than an instrument calibration range. https://doi.org/10.5440/1783190",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -451,7 +451,7 @@
       "provider": "Shawn Serbin; Ran Meng; Jin Wu; Kim Ely",
       "attribution": "Shawn Serbin; Ran Meng; Jin Wu; Kim Ely. https://doi.org/10.15486/NGT/1495204",
       "provider_page": "https://doi.org/10.15486/NGT/1495204",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "Descriptive PCA reference using the publisher's original channels and observations.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -473,7 +473,7 @@
       "provider": "Shawn Serbin; Ran Meng; Jin Wu; Kim Ely",
       "attribution": "Shawn Serbin; Ran Meng; Jin Wu; Kim Ely. https://doi.org/10.15486/NGT/1495204",
       "provider_page": "https://doi.org/10.15486/NGT/1495204",
-      "description": "Local descriptive PCA reference. All 223 source spectra are physically bounded on the original 1,396 selected channels. Shared labels with the reflectance arm prevent treating the two as independent cohorts. The band is an empirical range screen. https://doi.org/10.15486/NGT/1495204",
+      "description": "Descriptive PCA reference. All 223 source spectra are physically bounded on the original 1,396 selected channels. Shared labels with the reflectance arm prevent treating the two as independent cohorts. The band is an empirical range screen. https://doi.org/10.15486/NGT/1495204",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -495,7 +495,7 @@
       "provider": "Adam Chlus, Philip A. Townsend",
       "attribution": "Adam Chlus, Philip A. Townsend. https://data.ecosis.org/dataset/seasonal-canopy-spectra-and-traits--blackhawk-island--wi",
       "provider_page": "https://data.ecosis.org/dataset/seasonal-canopy-spectra-and-traits--blackhawk-island--wi",
-      "description": "Local descriptive PCA reference. 80 original scans and the irregular 187-channel native axis. Descriptive QA only.",
+      "description": "Descriptive PCA reference. 80 original scans and the irregular 187-channel native axis.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -512,12 +512,12 @@
     },
     {
       "id": "prepared-ecosis-tabletop-leaf-drydowns-to-relate-leaf-spectra-and-leaf-reflectance-nirs",
-      "label": "Tabletop leaf drydowns to relate leaf spectra and leaf",
+      "label": "Tabletop leaf drydowns · leaf spectra and water content",
       "technique": "NIR",
       "provider": "Jean Allen, Leander D. L. Anderegg, Dar Roberts, Anna T. Trugman",
       "attribution": "Jean Allen, Leander D. L. Anderegg, Dar Roberts, Anna T. Trugman. https://data.ecosis.org/dataset/tabletop-leaf-drydowns-to-relate-leaf-spectra-and-leaf-water--santa-barbara--ca-",
       "provider_page": "https://data.ecosis.org/dataset/tabletop-leaf-drydowns-to-relate-leaf-spectra-and-leaf-water--santa-barbara--ca-",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "Descriptive PCA reference using the publisher's original channels and observations.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -534,12 +534,12 @@
     },
     {
       "id": "prepared-mendeley-agricultural-soil-fertility-nir",
-      "label": "Agricultural soil fertility nir",
+      "label": "Agricultural soil fertility · NIR",
       "technique": "NIR",
       "provider": "Munawar, Agus Arip",
       "attribution": "Munawar, Agus Arip. https://data.mendeley.com/datasets/h8mht3jsbz/1",
       "provider_page": "https://data.mendeley.com/datasets/h8mht3jsbz/1",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Soil nitrogen"
@@ -559,12 +559,12 @@
     },
     {
       "id": "prepared-mendeley-animal-feed-quality-nir",
-      "label": "Animal feed quality nir",
+      "label": "Animal feed quality · NIR",
       "technique": "NIR",
       "provider": "Munawar, Agus Arip",
       "attribution": "Munawar, Agus Arip. https://data.mendeley.com/datasets/r6fjtx943d/1",
       "provider_page": "https://data.mendeley.com/datasets/r6fjtx943d/1",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Neutral detergent fiber"
@@ -584,12 +584,12 @@
     },
     {
       "id": "prepared-mendeley-chicken-meat-authenticity-handheld-nir",
-      "label": "Chicken meat authenticity handheld nir",
+      "label": "Chicken meat authenticity · handheld NIR",
       "technique": "NIR",
       "provider": "Geert van Kollenburg",
       "attribution": "Geert van Kollenburg. https://data.mendeley.com/datasets/cp2hdhkys3/6",
       "provider_page": "https://data.mendeley.com/datasets/cp2hdhkys3/6",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "Source freshness condition"
@@ -609,12 +609,12 @@
     },
     {
       "id": "prepared-mendeley-cocoa-beans-moisture-fat-nir",
-      "label": "Cocoa beans moisture fat nir",
+      "label": "Cocoa bean moisture and fat · NIR",
       "technique": "NIR",
       "provider": "Agussabti, Agussabti",
       "attribution": "Agussabti, Agussabti. https://data.mendeley.com/datasets/7734j4fd98/1",
       "provider_page": "https://data.mendeley.com/datasets/7734j4fd98/1",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Reported moisture content"
@@ -634,12 +634,12 @@
     },
     {
       "id": "prepared-mendeley-coffee-drying-ftnir-moisture",
-      "label": "Coffee drying ftnir moisture",
+      "label": "Coffee drying moisture · FT-NIR",
       "technique": "NIR",
       "provider": "Ordoñez Lozano, Kevy Sandrith",
       "attribution": "Ordoñez Lozano, Kevy Sandrith; Collazos-Escobar, Gentil Andres; Bahamón Monje, Andrés Felipe; Gutierrez Guzman, Nelson. https://data.mendeley.com/datasets/7c6gx7rr6d/1",
       "provider_page": "https://data.mendeley.com/datasets/7c6gx7rr6d/1",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Wet-basis moisture"
@@ -659,12 +659,12 @@
     },
     {
       "id": "prepared-mendeley-cucurbitaceae-fruits-visnir",
-      "label": "Cucurbitaceae fruits visnir",
+      "label": "Cucurbitaceae fruits · Vis–NIR",
       "technique": "NIR",
       "provider": "Hadiwijaya, Yuda",
       "attribution": "Hadiwijaya, Yuda. https://data.mendeley.com/datasets/k55b8mvs84/1",
       "provider_page": "https://data.mendeley.com/datasets/k55b8mvs84/1",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Water content"
@@ -684,12 +684,12 @@
     },
     {
       "id": "prepared-mendeley-homemade-soil-om-tc-nir",
-      "label": "Homemade soil om tc nir",
+      "label": "Soil organic matter and total carbon · homemade NIR",
       "technique": "NIR",
       "provider": "Santasup, Natchanon",
       "attribution": "Santasup, Natchanon. https://data.mendeley.com/datasets/yt78nwnhbd/1",
       "provider_page": "https://data.mendeley.com/datasets/yt78nwnhbd/1",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Soil organic matter"
@@ -714,7 +714,7 @@
       "provider": "Collazos-Escobar, Gentil Andres",
       "attribution": "Collazos-Escobar, Gentil Andres; Morales-Angulo, Ever M.; Bahamón Monje, Andrés Felipe; Gutierrez Guzman, Nelson. https://data.mendeley.com/datasets/nz2fr76trm/3",
       "provider_page": "https://data.mendeley.com/datasets/nz2fr76trm/3",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Roasted coffee sensory cup quality"
@@ -738,12 +738,12 @@
     },
     {
       "id": "prepared-mendeley-tobacco-leaf-chemical-nir-manual",
-      "label": "Tobacco leaf chemical",
+      "label": "Tobacco leaf chemistry · NIR",
       "technique": "NIR",
       "provider": "chen, hexin",
       "attribution": "chen, hexin; Guo, Junwei; Wang, Hongbo; Zhao, Le. https://data.mendeley.com/datasets/9z7dgdtggk/1",
       "provider_page": "https://data.mendeley.com/datasets/9z7dgdtggk/1",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Laboratory pH"
@@ -768,7 +768,7 @@
       "provider": "Fornasaro, Stefano",
       "attribution": "Fornasaro, Stefano; Alsamad, Fatima; Baia, Monica; Batista de Carvalho, Luis A. E.; Beleites, Claudia; Byrne, Hugh J.; Chiadò, Alessandro; Chis, Mihaela; Chisanga, Malama; Daniel, Amuthachelvi; Dybas, Jakub; Eppe, Gauthier; Falgayrac, Guillaume; Faulds, Karen; Gebavi, Hrvoje; Giorgis, Fabrizio; Goodacre, Royston; Graham, Duncan; La Manna, Pietro; Laing, Stacey; Litti, Lucio; Lyng, Fiona M.; Malek, Kamilla; Malherbe, Cedric; Marques, Maria Paula M.; Meneghetti, Moreno; Mitri, Elisa; Mohaček-Grošev, Vlasta; Morasso, Carlo; Muhamadali, Howbeer; Musto, Pellegrino; Novara, Chiara; Pannico, Marianna; Penel, Guillaume; Piot, Olivier; Rindzevicius, Tomas; Rusu, Elena; Schmidt, Michael S.; Sergo, Valter; Sockalingum, Ganesh D.; Untereiner, Valérie; Vanna, Renzo; Wiercigroch, Ewelina; Bonifacio, Alois. https://doi.org/10.5281/zenodo.3572359",
       "provider_page": "https://doi.org/10.5281/zenodo.3572359",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Adenine"
@@ -792,7 +792,7 @@
       "provider": "Fornasaro, Stefano",
       "attribution": "Fornasaro, Stefano; Alsamad, Fatima; Baia, Monica; Batista de Carvalho, Luis A. E.; Beleites, Claudia; Byrne, Hugh J.; Chiadò, Alessandro; Chis, Mihaela; Chisanga, Malama; Daniel, Amuthachelvi; Dybas, Jakub; Eppe, Gauthier; Falgayrac, Guillaume; Faulds, Karen; Gebavi, Hrvoje; Giorgis, Fabrizio; Goodacre, Royston; Graham, Duncan; La Manna, Pietro; Laing, Stacey; Litti, Lucio; Lyng, Fiona M.; Malek, Kamilla; Malherbe, Cedric; Marques, Maria Paula M.; Meneghetti, Moreno; Mitri, Elisa; Mohaček-Grošev, Vlasta; Morasso, Carlo; Muhamadali, Howbeer; Musto, Pellegrino; Novara, Chiara; Pannico, Marianna; Penel, Guillaume; Piot, Olivier; Rindzevicius, Tomas; Rusu, Elena; Schmidt, Michael S.; Sergo, Valter; Sockalingum, Ganesh D.; Untereiner, Valérie; Vanna, Renzo; Wiercigroch, Ewelina; Bonifacio, Alois. https://doi.org/10.5281/zenodo.3572359",
       "provider_page": "https://doi.org/10.5281/zenodo.3572359",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Adenine"
@@ -820,7 +820,7 @@
       "provider": "Fornasaro, Stefano",
       "attribution": "Fornasaro, Stefano; Alsamad, Fatima; Baia, Monica; Batista de Carvalho, Luis A. E.; Beleites, Claudia; Byrne, Hugh J.; Chiadò, Alessandro; Chis, Mihaela; Chisanga, Malama; Daniel, Amuthachelvi; Dybas, Jakub; Eppe, Gauthier; Falgayrac, Guillaume; Faulds, Karen; Gebavi, Hrvoje; Giorgis, Fabrizio; Goodacre, Royston; Graham, Duncan; La Manna, Pietro; Laing, Stacey; Litti, Lucio; Lyng, Fiona M.; Malek, Kamilla; Malherbe, Cedric; Marques, Maria Paula M.; Meneghetti, Moreno; Mitri, Elisa; Mohaček-Grošev, Vlasta; Morasso, Carlo; Muhamadali, Howbeer; Musto, Pellegrino; Novara, Chiara; Pannico, Marianna; Penel, Guillaume; Piot, Olivier; Rindzevicius, Tomas; Rusu, Elena; Schmidt, Michael S.; Sergo, Valter; Sockalingum, Ganesh D.; Untereiner, Valérie; Vanna, Renzo; Wiercigroch, Ewelina; Bonifacio, Alois. https://doi.org/10.5281/zenodo.3572359",
       "provider_page": "https://doi.org/10.5281/zenodo.3572359",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Adenine"
@@ -844,7 +844,7 @@
       "provider": "Fornasaro, Stefano",
       "attribution": "Fornasaro, Stefano; Alsamad, Fatima; Baia, Monica; Batista de Carvalho, Luis A. E.; Beleites, Claudia; Byrne, Hugh J.; Chiadò, Alessandro; Chis, Mihaela; Chisanga, Malama; Daniel, Amuthachelvi; Dybas, Jakub; Eppe, Gauthier; Falgayrac, Guillaume; Faulds, Karen; Gebavi, Hrvoje; Giorgis, Fabrizio; Goodacre, Royston; Graham, Duncan; La Manna, Pietro; Laing, Stacey; Litti, Lucio; Lyng, Fiona M.; Malek, Kamilla; Malherbe, Cedric; Marques, Maria Paula M.; Meneghetti, Moreno; Mitri, Elisa; Mohaček-Grošev, Vlasta; Morasso, Carlo; Muhamadali, Howbeer; Musto, Pellegrino; Novara, Chiara; Pannico, Marianna; Penel, Guillaume; Piot, Olivier; Rindzevicius, Tomas; Rusu, Elena; Schmidt, Michael S.; Sergo, Valter; Sockalingum, Ganesh D.; Untereiner, Valérie; Vanna, Renzo; Wiercigroch, Ewelina; Bonifacio, Alois. https://doi.org/10.5281/zenodo.3572359",
       "provider_page": "https://doi.org/10.5281/zenodo.3572359",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Adenine"
@@ -867,12 +867,12 @@
     },
     {
       "id": "prepared-aged-oils-raman-1a",
-      "label": "Aged oils raman 1a",
+      "label": "Aged oils · Raman set 1a",
       "technique": "Raman",
       "provider": "Gilbraith, William",
       "attribution": "Gilbraith, William; Carter, Chance; Adams, Kristl; Sota-Uba, Isio; Lavine, Barry; Ottaway, Josh; Booksh, Karl. https://data.mendeley.com/datasets/ctgg7k4m5g/2",
       "provider_page": "https://data.mendeley.com/datasets/ctgg7k4m5g/2",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "peroxide_value"
@@ -892,12 +892,12 @@
     },
     {
       "id": "prepared-aged-oils-raman-2",
-      "label": "Aged oils raman 2",
+      "label": "Aged oils · Raman set 2",
       "technique": "Raman",
       "provider": "Gilbraith, William",
       "attribution": "Gilbraith, William; Carter, Chance; Adams, Kristl; Sota-Uba, Isio; Lavine, Barry; Ottaway, Josh; Booksh, Karl. https://data.mendeley.com/datasets/ctgg7k4m5g/2",
       "provider_page": "https://data.mendeley.com/datasets/ctgg7k4m5g/2",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "peroxide_value"
@@ -917,12 +917,12 @@
     },
     {
       "id": "prepared-bioprocess-analytes-anton-532",
-      "label": "Bioprocess analytes anton 532",
+      "label": "Bioprocess analytes · Anton Paar 532 nm",
       "technique": "Raman",
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton532/tree/84761d16f33c086e7127f5162f5dcc9b72b3ad87",
       "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton532/tree/84761d16f33c086e7127f5162f5dcc9b72b3ad87",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1222,12 +1222,12 @@
     },
     {
       "id": "prepared-bioprocess-analytes-anton-785",
-      "label": "Bioprocess analytes anton 785",
+      "label": "Bioprocess analytes · Anton Paar 785 nm",
       "technique": "Raman",
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton785/tree/ad5a3c7de8d4009e74d4d4623e53906daec8839c",
       "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton785/tree/ad5a3c7de8d4009e74d4d4623e53906daec8839c",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1247,12 +1247,12 @@
     },
     {
       "id": "prepared-bioprocess-analytes-kaiser",
-      "label": "Bioprocess analytes kaiser",
+      "label": "Bioprocess analytes · Kaiser RXN1",
       "technique": "Raman",
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesKaiser/tree/416eb7cad1592298c4500e70ef7d7e57b6829135",
       "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesKaiser/tree/416eb7cad1592298c4500e70ef7d7e57b6829135",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1272,12 +1272,12 @@
     },
     {
       "id": "prepared-bioprocess-analytes-metrohm",
-      "label": "Bioprocess analytes metrohm",
+      "label": "Bioprocess analytes · Metrohm i-Raman Plus",
       "technique": "Raman",
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMetrohm/tree/0dbc22c3a06ab1f743a4fecdec4877a9b36cd6f3",
       "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMetrohm/tree/0dbc22c3a06ab1f743a4fecdec4877a9b36cd6f3",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1297,12 +1297,12 @@
     },
     {
       "id": "prepared-bioprocess-analytes-mettler-toledo",
-      "label": "Bioprocess analytes mettler toledo",
+      "label": "Bioprocess analytes · Mettler Toledo ReactRaman",
       "technique": "Raman",
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMettlerToledo/tree/2d474a03dc5a0bd9c753e39ae25abb6a347dc7fc",
       "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesMettlerToledo/tree/2d474a03dc5a0bd9c753e39ae25abb6a347dc7fc",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1322,12 +1322,12 @@
     },
     {
       "id": "prepared-bioprocess-analytes-tec5",
-      "label": "Bioprocess analytes tec5",
+      "label": "Bioprocess analytes · tec5 MultiSpec",
       "technique": "Raman",
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTec5/tree/440f59ed1bd93d57a6c712430030cd846159ddb1",
       "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTec5/tree/440f59ed1bd93d57a6c712430030cd846159ddb1",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1347,12 +1347,12 @@
     },
     {
       "id": "prepared-bioprocess-analytes-timegate",
-      "label": "Bioprocess analytes timegate",
+      "label": "Bioprocess analytes · Timegate PicoRaman",
       "technique": "Raman",
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTimegate/tree/4b1abd46446960db516e14219ba0c3cba0d92ad3",
       "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTimegate/tree/4b1abd46446960db516e14219ba0c3cba0d92ad3",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1372,12 +1372,12 @@
     },
     {
       "id": "prepared-bioprocess-analytes-tornado",
-      "label": "Bioprocess analytes tornado",
+      "label": "Bioprocess analytes · Tornado HyperFlux",
       "technique": "Raman",
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Borisyak, Maxim; Kögler, Martin; Born, Stefan; Ziehe, Andreas; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTornado/tree/ced56e901a28244035e68be0ecccd0fbe703b336",
       "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesTornado/tree/ced56e901a28244035e68be0ecccd0fbe703b336",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1402,7 +1402,7 @@
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Altmann, Madeline; Stors, Daniel; Seidel, Simon; Moynahan, Kyle; Cai, Linda; Born, Stefan; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/SubstrateMixRaman/tree/887cf66d8cb25b2b953ee0a36889812f684de03e",
       "provider_page": "https://huggingface.co/datasets/chlange/SubstrateMixRaman/tree/887cf66d8cb25b2b953ee0a36889812f684de03e",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1427,7 +1427,7 @@
       "provider": "Esposito, Alessandro",
       "attribution": "Esposito, Alessandro; Bonifacio, Alois; Sergo, Valter; Fornasaro, Stefano. https://doi.org/10.5281/zenodo.5644790",
       "provider_page": "https://doi.org/10.5281/zenodo.5644790",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "published_class"
@@ -1446,12 +1446,12 @@
     },
     {
       "id": "prepared-ecoli-fermentation",
-      "label": "Ecoli fermentation",
+      "label": "E. coli fermentation",
       "technique": "Raman",
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Seidel, Simon; Altmann, Madeline; Stors, Daniel; Kemmer, Annina; Cai, Linda; Born, Stefan; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/RamanSpectraEcoliFermentation/tree/9db6a392de62ca8855b76bdd5a2f93d41fa2fa12",
       "provider_page": "https://huggingface.co/datasets/chlange/RamanSpectraEcoliFermentation/tree/9db6a392de62ca8855b76bdd5a2f93d41fa2fa12",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1471,12 +1471,12 @@
     },
     {
       "id": "prepared-ecoli-metabolites",
-      "label": "Ecoli metabolites",
+      "label": "E. coli metabolites",
       "technique": "Raman",
       "provider": "Koddenbrock, Mario",
       "attribution": "Koddenbrock, Mario; Lange, Christoph; Legner, Robin; Jäger, Martin; Kögler, Martin; Bournazou, Mariano N. Cruz; Neubauer, Peter; Biessmann, Felix; Rodner, Erik (RamanBench). Distributed by HTW-KI-Werkstatt on Hugging Face. https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolites/tree/c91285686a6058b5839e2465917a76adaae35e79",
       "provider_page": "https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolites/tree/c91285686a6058b5839e2465917a76adaae35e79",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1496,12 +1496,12 @@
     },
     {
       "id": "prepared-ecoli-metabolites-dig4bio",
-      "label": "Ecoli metabolites dig4bio",
+      "label": "E. coli metabolites · DIG4BIO",
       "technique": "Raman",
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Seidel, Simon; Altmann, Madeline; Stors, Daniel; Kemmer, Annina; Cai, Linda; Born, Stefan; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by HTW-KI-Werkstatt on Hugging Face. https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolitesDig4Bio/tree/4b468ab3392c67dd83a8084d43244ed53eecd2ca",
       "provider_page": "https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanSpectraEcoliMetabolitesDig4Bio/tree/4b468ab3392c67dd83a8084d43244ed53eecd2ca",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Glucose"
@@ -1521,12 +1521,12 @@
     },
     {
       "id": "prepared-hair-dyes-sers",
-      "label": "Hair dyes sers",
+      "label": "Hair dyes · SERS",
       "technique": "Raman",
       "provider": "Samantha Higgins",
       "attribution": "Samantha Higgins; Dmitry Kurouski. https://doi.org/10.5281/zenodo.18881751",
       "provider_page": "https://doi.org/10.5281/zenodo.18881751",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "Brand"
@@ -1550,7 +1550,7 @@
       "provider": "Lange, Christoph",
       "attribution": "Lange, Christoph; Seidel, Simon; Altmann, Madeline; Stors, Daniel; Kemmer, Annina; Cai, Linda; Born, Stefan; Neubauer, Peter; Bournazou, M. Nicolas Cruz. Distributed by chlange on Hugging Face. https://huggingface.co/datasets/chlange/HTRamanBioCatalysisAXP/tree/e6fb0fbc19d71f70d19f19ee9664c1436749e2c6",
       "provider_page": "https://huggingface.co/datasets/chlange/HTRamanBioCatalysisAXP/tree/e6fb0fbc19d71f70d19f19ee9664c1436749e2c6",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Adenosine"
@@ -1570,12 +1570,12 @@
     },
     {
       "id": "prepared-infant-formula-raman",
-      "label": "Infant formula raman",
+      "label": "Infant formula · Raman",
       "technique": "Raman",
       "provider": "Zhang, Yinsheng",
       "attribution": "Zhang, Yinsheng. https://data.mendeley.com/datasets/4j8bj5vv52/2",
       "provider_page": "https://data.mendeley.com/datasets/4j8bj5vv52/2",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "original_sales_channel"
@@ -1624,7 +1624,7 @@
       "provider": "Luo, Zejiao",
       "attribution": "Luo, Zejiao. https://data.mendeley.com/datasets/kpygrf9fg6/2",
       "provider_page": "https://data.mendeley.com/datasets/kpygrf9fg6/2",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "author_library_polymer"
@@ -1649,7 +1649,7 @@
       "provider": "Lifang Xie",
       "attribution": "Lifang Xie. https://doi.org/10.6084/m9.figshare.22682512.v2",
       "provider_page": "https://doi.org/10.6084/m9.figshare.22682512.v2",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "Polymer"
@@ -1668,12 +1668,12 @@
     },
     {
       "id": "prepared-ocean-polymers-raw",
-      "label": "Ocean polymers raw",
+      "label": "Ocean polymers · raw spectra",
       "technique": "Raman",
       "provider": "Miller, Emily A.",
       "attribution": "Miller, Emily A.; Yamahara, Kevan M.; French, Chris; Spingarn, Neil; Birch, James M.; Van Houtan, Kyle S. https://osf.io/7cqv4/",
       "provider_page": "https://osf.io/7cqv4/",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "source_material_family"
@@ -1697,7 +1697,7 @@
       "provider": "GRAPPE, École Supérieure des Agricultures and INRAE",
       "attribution": "GRAPPE, École Supérieure des Agricultures and INRAE. Deposited by Pierre Picouet. Original data last updated 28 April 2023. https://www.data.gouv.fr/datasets/spectres-raman-de-melanges-dhuiles-dolive-et-de-tournesol-raman-spectra-of-olive-and-sunflower-oil-mixtures",
       "provider_page": "https://www.data.gouv.fr/datasets/spectres-raman-de-melanges-dhuiles-dolive-et-de-tournesol-raman-spectra-of-olive-and-sunflower-oil-mixtures",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "EVOO"
@@ -1716,12 +1716,12 @@
     },
     {
       "id": "prepared-organic-compounds-preprocess",
-      "label": "Organic compounds preprocess",
+      "label": "Organic compounds · preprocessed Raman",
       "technique": "Raman",
       "provider": "Bo Li",
       "attribution": "Bo Li; Mikkel Nørgaard Schmidt; Tommy Sonne Alstrøm. https://doi.org/10.11583/DTU.20222331.v1",
       "provider_page": "https://doi.org/10.11583/DTU.20222331.v1",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "compound_id"
@@ -1740,12 +1740,12 @@
     },
     {
       "id": "prepared-organic-compounds-raw",
-      "label": "Organic compounds raw",
+      "label": "Organic compounds · raw Raman",
       "technique": "Raman",
       "provider": "Bo Li",
       "attribution": "Bo Li; Mikkel Nørgaard Schmidt; Tommy Sonne Alstrøm. https://doi.org/10.11583/DTU.20222331.v1",
       "provider_page": "https://doi.org/10.11583/DTU.20222331.v1",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "compound_id"
@@ -1791,7 +1791,7 @@
       "provider": "Smith, Rodney",
       "attribution": "Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. https://doi.org/10.5683/SP3/8UQQQN",
       "provider_page": "https://doi.org/10.5683/SP3/8UQQQN",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "author_particle_vs_background"
@@ -1826,12 +1826,12 @@
     },
     {
       "id": "prepared-raman-spi",
-      "label": "Raman spi",
+      "label": "Raman SPI reference spectra",
       "technique": "Raman",
       "provider": "Smith, Rodney",
       "attribution": "Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. https://doi.org/10.5683/SP3/8UQQQN",
       "provider_page": "https://doi.org/10.5683/SP3/8UQQQN",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "author_polymer_type"
@@ -1854,12 +1854,12 @@
     },
     {
       "id": "prepared-sers-gna-bacteria",
-      "label": "Sers gna bacteria",
+      "label": "Bacteria · SERS (GNA)",
       "technique": "Raman",
       "provider": "Can Gulmus, Feyzanur",
       "attribution": "Can Gulmus, Feyzanur; Oncer, Nazli; Karatas, Erkan; Gormez, Arzu; Yilmaz, Asli; Yilmaz, Mehmet. https://github.com/erkankaratas-eng/sers-gna-bacteria/tree/1028526d22d499568c4baf135b8633b7aadb90b0",
       "provider_page": "https://github.com/erkankaratas-eng/sers-gna-bacteria/tree/1028526d22d499568c4baf135b8633b7aadb90b0",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
       "target_fields": [
         "Species"
@@ -1879,12 +1879,12 @@
     },
     {
       "id": "prepared-sugar-mixtures-high-snr",
-      "label": "Sugar mixtures high snr",
+      "label": "Sugar mixtures · high SNR",
       "technique": "Raman",
       "provider": "Georgiev, Dimitar",
       "attribution": "Georgiev, Dimitar; Fernández-Galiana, Álvaro; Vilms Pedersen, Simon; Papadopoulos, Georgios; Stevens, Molly M.; Barahona, Mauricio. https://doi.org/10.5281/zenodo.10779223",
       "provider_page": "https://doi.org/10.5281/zenodo.10779223",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Nominal glucose"
@@ -1903,12 +1903,12 @@
     },
     {
       "id": "prepared-sugar-mixtures-low-snr",
-      "label": "Sugar mixtures low snr",
+      "label": "Sugar mixtures · low SNR",
       "technique": "Raman",
       "provider": "Georgiev, Dimitar",
       "attribution": "Georgiev, Dimitar; Fernández-Galiana, Álvaro; Vilms Pedersen, Simon; Papadopoulos, Georgios; Stevens, Molly M.; Barahona, Mauricio. https://doi.org/10.5281/zenodo.10779223",
       "provider_page": "https://doi.org/10.5281/zenodo.10779223",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Nominal glucose"
@@ -1932,7 +1932,7 @@
       "provider": "Erasmus, Sara",
       "attribution": "Erasmus, Sara; van Hasselt, Lisanne; Ebbinge, Linda; van Ruth, Saskia. https://doi.org/10.5281/zenodo.6014148",
       "provider_page": "https://doi.org/10.5281/zenodo.6014148",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Lead chromate"
@@ -1956,7 +1956,7 @@
       "provider": "Luciani, Lorenzo",
       "attribution": "Luciani, Lorenzo; Nocera, Antonio; Raimondi, Michela; Sbrollini, Agnese; Morettini, Micaela; Galassi, Rossana. https://data.mendeley.com/datasets/cxf3zxsc3k/3",
       "provider_page": "https://data.mendeley.com/datasets/cxf3zxsc3k/3",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "nitrate"
@@ -1981,7 +1981,7 @@
       "provider": "Ayse SEN",
       "attribution": "Ayse SEN; Ibrahim KECOGLU; Muhammad AHMED; Ugur PARLATAN; Mehmet Burcin UNLU. https://doi.org/10.5281/zenodo.7644521",
       "provider_page": "https://doi.org/10.5281/zenodo.7644521",
-      "description": "Descriptive PCA reference. Original channels and observations are scoped as documented in the local candidate dossier.",
+      "description": "Descriptive PCA reference using the publisher's original channels and observations.",
       "target_type": null,
       "target_fields": [],
       "files": [
@@ -2003,7 +2003,7 @@
       "provider": "Klaverdijk, Maarten",
       "attribution": "Klaverdijk, Maarten. https://doi.org/10.4121/4fbcf35e-1954-48a4-a2a3-693e19c753e7",
       "provider_page": "https://doi.org/10.4121/4fbcf35e-1954-48a4-a2a3-693e19c753e7",
-      "description": "Local validation view with the retained source observations and documented evaluation scope.",
+      "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "continuous",
       "target_fields": [
         "Ethanol"

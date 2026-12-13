@@ -46,6 +46,16 @@
           <th scope="row">{{ row.target }}</th><td>{{ row.published }}</td><td>{{ row.sherpa.toFixed(4) }}</td>
         </tr></tbody>
       </table>
+      <table v-for="cv in calibrationCvResults" :key="cv.nodeId" aria-label="Cross-validated calibration results">
+        <caption>Cross-validated calibration · {{ cv.label }}</caption>
+        <tbody>
+          <tr><th scope="row">Latent variables</th><td>{{ cv.components }} ({{ cv.rule }})</td></tr>
+          <tr><th scope="row">RMSECV</th><td>{{ cv.rmsecv }}</td></tr>
+          <tr><th scope="row">Q²</th><td>{{ cv.q2 }}</td></tr>
+          <tr><th scope="row">Fold design</th><td>{{ cv.design }}</td></tr>
+          <tr><th scope="row">Samples</th><td>{{ cv.samples }}</td></tr>
+        </tbody>
+      </table>
       <ModelSummaryCard
 :summary="modelSummary" compact display="context" :titled="!actionsInMenu"
         :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
@@ -639,6 +649,31 @@ const publisherFoldResults = computed(() => {
     && (typeof row.published_r2 === 'number' || typeof row.published_r2 === 'string')
     ? [{ target: row.target as string, published: String(row.published_r2), sherpa: row.sherpa_r2 as number }] : []);
 });
+const CV_DESIGNS: Record<string, string> = {
+  contiguous: 'contiguous blocks', venetian: 'venetian blinds', random: 'random', leave_one_out: 'leave-one-out', group: 'whole groups',
+};
+const CV_RULES: Record<string, string> = { fixed: 'fixed', minimum: 'minimum RMSECV', one_standard_error: 'one-standard-error rule' };
+const calibrationCvResults = computed(() => retainedSummaryRecords.value.flatMap(record => {
+  const value = record.value as Record<string, unknown> | null;
+  if (record.source.kind !== 'calibration_cv' || !value || value.schema_version !== 'spectrasherpa-calibration-cv/1') return [];
+  const selected = value.selected as Record<string, unknown> | undefined;
+  const rmsecv = selected?.rmsecv; const q2 = selected?.q2;
+  if (typeof rmsecv !== 'number' || typeof q2 !== 'number' || typeof value.selected_components !== 'number') return [];
+  const method = String(value.cv_method ?? '');
+  const folds = typeof value.folds === 'number' && method !== 'leave_one_out' ? `, ${value.folds} folds` : '';
+  const repeats = typeof value.repeats === 'number' && value.repeats > 1 ? `, ${value.repeats} repeats` : '';
+  const group = typeof value.group_column === 'string' && value.group_column ? ` by ${value.group_column}` : '';
+  return [{
+    nodeId: record.source.nodeId,
+    label: nodeLabels.value[record.source.nodeId] || record.source.nodeId,
+    components: value.selected_components,
+    rule: CV_RULES[String(value.selection_rule)] ?? String(value.selection_rule ?? 'not recorded'),
+    rmsecv: rmsecv.toPrecision(4),
+    q2: q2.toFixed(4),
+    design: `${CV_DESIGNS[method] ?? method}${group}${folds}${repeats}`,
+    samples: typeof value.n_samples === 'number' ? value.n_samples : 'not recorded',
+  }];
+}));
 const summaryError = ref('');
 const populationDownloadError = ref('');
 const populationInspection = ref<{ nodeId: string; loading: boolean; value?: unknown; error?: string } | null>(null);
@@ -1222,7 +1257,7 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       if (!request.isCurrent()) return;
     }
     modelSummary.value = summary;
-    retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection", "publisher_fold_replay"].includes(record.source.kind));
+    retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection", "publisher_fold_replay", "calibration_cv"].includes(record.source.kind));
     // The model record restores only the count; the curve's RMSEC/RMSECV, Q², CV design and
     // selection rule are still missing, so the limitation stays, stated precisely.
     if (curveMissing) {

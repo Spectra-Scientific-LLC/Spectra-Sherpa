@@ -1,5 +1,6 @@
 /** Shared documentation destinations. Topic paths are source-checked in tests. */
 export const DOCS_BASE_URL = "https://docs.spectrascientific.ai";
+export const DESKTOP_DOCUMENTATION_DOWNLOAD = "/desktop-documentation.zip";
 export const METHOD_TOPICS = {
   workflow: "workflows/build-a-workflow/#your-first-workflow-step-by-step",
   comparison: "chemometrics/validation-application/#compare-saved-models-in-a-project",

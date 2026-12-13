@@ -366,6 +366,7 @@
 </template>
 
 <script setup lang="ts">
+import { nodeIcon as sharedNodeIcon } from "@/utils/nodeIcons";
 import { themeToken } from "@/theme/interfaceTheme";
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import { routeEdges } from "@/utils/edgeRouting";
@@ -489,7 +490,7 @@ const NODE_ICONS: Record<string, string> = {
 };
 
 const getNodeIcon = (type: string): string => {
-  return NODE_ICONS[type] || "📦";
+  return NODE_ICONS[type] || sharedNodeIcon(type);
 };
 
 const getNodeLabel = (type: string): string => {

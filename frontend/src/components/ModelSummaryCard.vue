@@ -71,8 +71,7 @@ v-for="line in (display === 'context' ? headline : [])" :key="line.target" class
         {{ summary.componentSelection.selectedComponents }} identifiable LV. The marker shows the effective fit.
       </p>
       <p v-if="summary.componentSelection.cvStatus === 'available'" class="model-summary__design">
-        {{ summary.componentSelection.cvFolds }}-fold {{ summary.componentSelection.cvMethod?.replace(/_/g, ' ') }}
-        <template v-if="summary.componentSelection.cvGroups != null"> across {{ summary.componentSelection.cvGroups }} independent groups</template>.
+        {{ cvDesignText }}
 
       </p>
       <p v-else class="model-summary__caution" role="note">Cross-validation unavailable: {{ summary.componentSelection.cvReason }}</p>
@@ -259,6 +258,17 @@ const compactWarnings = computed(() => {
   return warnings;
 });
 
+const CV_METHOD_TEXT: Record<string, string> = {
+  kfold: 'cross-validation', group_kfold: 'group cross-validation', venetian: 'venetian-blind cross-validation',
+  contiguous: 'contiguous-block cross-validation', random: 'random cross-validation',
+};
+const cvDesignText = computed(() => {
+  const selection = props.summary?.componentSelection;
+  if (!selection) return '';
+  const method = selection.cvMethod ? (CV_METHOD_TEXT[selection.cvMethod] ?? `${selection.cvMethod.replace(/_/g, ' ')} cross-validation`) : 'cross-validation';
+  const groups = selection.cvGroups != null ? ` across ${selection.cvGroups} independent groups` : '';
+  return `${selection.cvFolds}-fold ${method}${groups}.`;
+});
 const hasStatistics = computed(() => Boolean(props.summary?.regression.length || props.summary?.classification.length));
 const byRole = <T extends { role: SummaryRole }>(items: T[]): T[] =>
   SUMMARY_ROLES.flatMap((role) => items.filter((item) => item.role === role).slice(0, 1));

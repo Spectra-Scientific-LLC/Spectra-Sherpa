@@ -261,3 +261,12 @@ def test_manual_schema_tables_were_replaced() -> None:
         assert "| Key Configuration |" not in source, path
         assert "| Main Configuration |" not in source, path
         assert "| Inputs | Outputs |" not in source, path
+
+
+def test_offline_help_resolves_file_urls_and_checks_anchors(tmp_path, row):
+    target = tmp_path / "nodes" / "example.html"
+    target.parent.mkdir()
+    target.write_text('<h2 id="parameters">Parameters</h2><h2 id="explicit&amp;id">Example</h2>', encoding="utf-8")
+    assert help_check.built_target(tmp_path, "nodes/example/#parameters", offline=True) == (target, "parameters")
+    assert help_check.check_built_help(tmp_path, {"example": "nodes/example/#parameters"}, [row], offline=True) == []
+    assert help_check.check_built_help(tmp_path, {"example": "nodes/example/#missing"}, [row], offline=True)
