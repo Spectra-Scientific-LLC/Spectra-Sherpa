@@ -292,3 +292,5 @@ def test_macos_app_uses_the_spectra_logo_icon():
     assert "process.platform === 'darwin' ? { icon: path.join(__dirname, 'assets/logo.icns') }" in text
     icon = PACKAGE / "desktop/electron/assets/logo.icns"
     assert icon.read_bytes()[:4] == b"icns"
+    # Kept out of app.asar so the shell inventory audit stays unchanged.
+    assert "/^\\/assets\\/logo\\.icns$/" in text

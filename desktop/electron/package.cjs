@@ -67,7 +67,9 @@ async function build() {
       appCopyright: 'Copyright © 2026 Spectra Scientific LLC. All rights reserved.',
       win32metadata: { CompanyName: 'Spectra Scientific LLC', FileDescription: 'Spectra Sherpa', ProductName: 'Spectra Sherpa' },
       extraResource: [backend],
-      ignore: [/^\/test($|\/)/, /^\/staged($|\/)/, /^\/out($|\/)/, /^\/package.cjs$/, /^\/smoke.cjs$/, /^\/lifecycle-smoke.cjs$/, /^\/harden.cjs$/, /^\/hardened-smoke.cjs$/, /^\/windows-close.ps1$/, /^\/internal-native.tar.gz$/],
+      ignore: [/^\/test($|\/)/, /^\/staged($|\/)/, /^\/out($|\/)/, /^\/package.cjs$/, /^\/smoke.cjs$/, /^\/lifecycle-smoke.cjs$/, /^\/harden.cjs$/, /^\/hardened-smoke.cjs$/, /^\/windows-close.ps1$/, /^\/internal-native.tar.gz$/,
+        // The macOS icon is a build input for the bundle, not a shell file.
+        /^\/assets\/logo\.icns$/],
       executableName: 'SpectraSherpa', prune: true,
     });
     for (const output of outputs) relativizeBackendLinks(output, backend);
