@@ -123,7 +123,7 @@ def cohorts(case, directory):
         assert train.n_samples == 155
         parts["cal"] = train[[i for i in range(155) if i + 1 not in excluded], :]
         assert parts["cal"].n_samples == 149
-    if case == "tablet_literature_2":
+    if case in {"tablet_literature_2", "tablet_glsw_2", "tablet_glswcv_2"}:
         # Secondary population sensitivity. Analytical Sciences 36 (2020), doi:10.2116/analsci.19P283.
         # Score the complete test set alongside the reduced population.
         train, test = parts["cal"], parts["test"]
@@ -147,7 +147,7 @@ def transfer_standards(directory, train, populations):
     return standards
 
 
-def graph(case, roles):
+def graph(case, roles, *, alpha=0.01):
     nodes = []
     edges = []
 
@@ -163,7 +163,7 @@ def graph(case, roles):
     if case.startswith("tablet_"):
         _, method, count = case.split("_")
         components = int(count)
-    band = method in {"bandraw", "bandmsc", "screen", "bandmsc2", "literature"}
+    band = method in {"bandraw", "bandmsc", "screen", "bandmsc2", "literature", "glsw", "glswcv"}
 
     def preprocess(key):
         src = add(key, "data.file_load")
@@ -171,11 +171,17 @@ def graph(case, roles):
             clip = add(key + "_clip", "preprocess.clip_range", minimum=1100.0, maximum=1650.0, exclude_range=False)
             edge(src, clip)
             src = clip
-        if method in {"msc", "bandmsc", "screen", "bandmsc2", "literature"}:
+        if method in {"msc", "bandmsc", "screen", "bandmsc2", "literature", "glsw", "glswcv"}:
             dst = add(key + "_msc", "preprocess.msc", reference_method="mean")
             edge(src, dst)
             if key != "train":
                 edge("train_clip" if band else "train", dst, port="reference")
+            if method in {"glsw", "glswcv"}:
+                weighted = add(key + "_glsw", "preprocess.y_gradient_glsw", alpha=alpha)
+                edge(dst, weighted)
+                if key != "train":
+                    edge("train_msc", weighted, port="reference")
+                return weighted
             return dst
         if method in {"d1", "d2", "d2snv"}:
             derivative = add(
@@ -300,3 +306,29 @@ def test_paired_shootout():
         assert left["observed"] == right["observed"]
         print(key, {name: right[name] - left[name] for name in ("rmse", "bias", "r2")})
     assert set(a["scores"]["validation"]["ids"]).isdisjoint(a["scores"]["test"]["ids"])
+
+
+@pytest.mark.skipif(not ARCHIVES, reason="Requires provider archive")
+@pytest.mark.asyncio
+async def test_glsw_calibration_only(tmp_path):
+    """Freeze alpha on calibration folds only, fitting MSC, GLSW and PLS within each fold."""
+    calibration = source(tmp_path, "nir_shootout_2002.mat_.zip", "nir-shootout-cal1-assay", "Assay")
+    train = calibration[[i for i in range(155) if i + 1 not in {19, 122, 126, 127}], :]
+    folds = np.array_split(np.random.default_rng(20261213).permutation(151), 5)
+    scores = {}
+    for exponent in range(7):
+        alpha = 10.0 ** (-exponent)
+        sse = 0.0
+        for i, fold in enumerate(folds):
+            fit = np.setdiff1d(np.arange(151), fold)
+            executor = _executor(graph("tablet_glswcv_2", ["held"], alpha=alpha), tmp_path / f"{exponent}_{i}")
+            for key, rows in (("train", fit), ("held", np.sort(fold))):
+                d = train[rows.tolist(), :]
+                executor.inject_result(key, {"default": d, "target": d.target})
+            out = await executor.execute()
+            score = out["held_score"]["default"]
+            assert score["n_samples"] == len(fold)
+            sse += score["rmse"] ** 2 * len(fold)
+        scores[alpha] = float(np.sqrt(sse / 151))
+        print(alpha, scores[alpha], flush=True)
+    assert min(scores, key=scores.get) == 1e-5

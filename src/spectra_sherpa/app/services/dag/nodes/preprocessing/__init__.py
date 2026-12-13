@@ -32,6 +32,7 @@ from . import (  # noqa: F401
     shared_reference_scale_node,
     smooth_node,
     wavenumber_align_node,
+    y_gradient_glsw_node,
 )
 
 __all__: list[str] = []

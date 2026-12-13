@@ -25,7 +25,7 @@ SHOOTOUT = tuple(
     f"tablet_{method}_{n}"
     for n in (2, 4)
     for method in ("raw", "msc", "snv", "d1", "d2", "d2snv", "bandraw", "bandmsc")
-) + ("tablet_screen_2", "tablet_bandmsc2_2", "tablet_literature_2")
+) + ("tablet_screen_2", "tablet_bandmsc2_2", "tablet_literature_2", "tablet_glsw_2", "tablet_glswcv_2")
 BENCHMARKS = (
     ("corn", "diesel", "stock", "derivative", "msc", "diesel_hl", "corn_pds", *SHOOTOUT)
     if os.getenv("SHERPA_BENCHMARK_ARCHIVES")
@@ -104,7 +104,7 @@ async def test_reopen(case, test_session, auth_client, monkeypatch, test_user, t
 
         train, populations = cohorts(case, tmp_path)
         standards = transfer_standards(tmp_path, train, populations) if case == "corn_pds" else {}
-        spec = graph(case, populations)
+        spec = graph(case, populations, alpha=1e-5 if case == "tablet_glswcv_2" else 0.01)
         spec.update(name=case, category="calibration", description="Verified provider cohorts")
         roles = {}
         for i, node in enumerate(spec["template_data"]["nodes"]):
