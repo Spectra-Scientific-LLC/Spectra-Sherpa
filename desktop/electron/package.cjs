@@ -17,7 +17,9 @@ async function build() {
   const staged = path.join(__dirname, 'staged');
   fs.mkdirSync(staged, { recursive: true });
   const backend = path.join(staged, 'backend');
-  fs.cpSync(source, backend, { recursive: true, force: false, errorOnExist: true });
+  // Keep PyInstaller's relative symlinks: by default cpSync rewrites them to
+  // absolute build-machine paths, which break the app on every other Mac.
+  fs.cpSync(source, backend, { recursive: true, force: false, errorOnExist: true, verbatimSymlinks: true });
   try {
     const outputs = await packager({ dir: __dirname, name: 'SpectraSherpa',
       out: path.join(__dirname, 'out'), overwrite: true, asar: true,

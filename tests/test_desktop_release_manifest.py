@@ -274,3 +274,10 @@ def test_release_retains_attested_inventory_in_bundled_provenance():
     text = (PACKAGE / ".github/workflows/desktop-release.yml").read_text()
     assert "verify_runtime_attestation.py --output desktop/runtime-provenance.json" in text
     assert '"dependency_provenance": json.loads(Path("desktop/runtime-provenance.json").read_text' in text
+
+
+def test_backend_copy_keeps_relative_symlinks():
+    # cpSync rewrites relative links to absolute build-machine paths unless
+    # verbatimSymlinks is set; codesign then rejects Python.framework.
+    text = (PACKAGE / "desktop/electron/package.cjs").read_text()
+    assert "verbatimSymlinks: true" in text
