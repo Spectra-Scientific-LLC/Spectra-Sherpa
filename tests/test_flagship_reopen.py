@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from tests import conftest
+from tests.test_flagship_external import CORN_ARMS, SUBSET_EXCLUSIONS
 from tests.test_publication_templates import (
     EXPECTED_NORMALIZED_RMSEP,
     PUBLICATION_TEMPLATES,
@@ -18,6 +19,7 @@ from tests.test_publication_templates import (
     _rubberband_control,
 )
 
+ERASMUS_ARMS = {f"erasmus_{name}": name for name in ("area", "max", "minmax")}
 ROOT = os.environ.get("SHERPA_REPLAY_ROOT")
 REOPEN = os.environ.get("SHERPA_REOPEN") == "1"
 pytestmark = pytest.mark.skipif(not ROOT, reason="Opt-in disk-backed publication replay")
@@ -25,15 +27,23 @@ SHOOTOUT = tuple(
     f"tablet_{method}_{n}"
     for n in (2, 4)
     for method in ("raw", "msc", "snv", "d1", "d2", "d2snv", "bandraw", "bandmsc")
-) + ("tablet_screen_2", "tablet_bandmsc2_2", "tablet_literature_2", "tablet_glsw_2", "tablet_glswcv_2")
+) + (
+    "tablet_screen_2",
+    "tablet_bandmsc2_2",
+    "tablet_literature_2",
+    "tablet_glsw_2",
+    "tablet_glswcv_2",
+    "tablet_glswref_2",
+)
 BENCHMARKS = (
-    ("corn", "diesel", "stock", "derivative", "msc", "diesel_hl", "corn_pds", *SHOOTOUT)
+    ("corn", "diesel", "stock", "derivative", "msc", "diesel_hl", "corn_pds", *CORN_ARMS, "diesel_full", *SHOOTOUT)
     if os.getenv("SHERPA_BENCHMARK_ARCHIVES")
     else ()
 )
 CASES = [
     "erasmus",
     *BENCHMARKS,
+    *ERASMUS_ARMS,
     "rubberband",
     "klaverdijk",
     "kusumiyati",
@@ -96,6 +106,8 @@ async def test_reopen(case, test_session, auth_client, monkeypatch, test_user, t
         return res.json()
 
     slug = "peng" if case.startswith("walnut-") else case
+    if case in ERASMUS_ARMS:
+        slug = "erasmus"
     launch = {"launch_mode": "example"}
     if case in BENCHMARKS:
         from spectra_sherpa.app.lib.export_artifact import build_export_artifact
@@ -103,8 +115,10 @@ async def test_reopen(case, test_session, auth_client, monkeypatch, test_user, t
         from tests.test_flagship_external import cohorts, graph, transfer_standards
 
         train, populations = cohorts(case, tmp_path)
-        standards = transfer_standards(tmp_path, train, populations) if case == "corn_pds" else {}
-        spec = graph(case, populations, alpha=1e-5 if case == "tablet_glswcv_2" else 0.01)
+        standards = transfer_standards(tmp_path, train, populations) if case in ("corn_pds", *CORN_ARMS) else {}
+        # Archived GLSW help gives a=0.01. Equation 6 uses alpha=a² on the same cross-product.
+        alpha = {"tablet_glswcv_2": 1e-5, "tablet_glswref_2": 0.01**2}.get(case, 0.01)
+        spec = graph(case, populations, alpha=alpha)
         spec.update(name=case, category="calibration", description="Verified provider cohorts")
         roles = {}
         for i, node in enumerate(spec["template_data"]["nodes"]):
@@ -122,6 +136,13 @@ async def test_reopen(case, test_session, auth_client, monkeypatch, test_user, t
     if case.startswith("walnut-"):
         split = next(n for n in spec["template_data"]["nodes"] if n["node_id"] == "partition_1")
         split["parameters"]["random_seed"] = int(case.split("-")[1])
+    if case in ERASMUS_ARMS:
+        params = dict(method="scale", scale_method=ERASMUS_ARMS[case])
+        for node in spec["template_data"]["nodes"]:
+            if node["node_id"] == "snv_fit":
+                node.update(parameters=params, label=ERASMUS_ARMS[case])
+            if node["node_id"] == "cv_1":
+                node["parameters"]["preprocessing"][0]["parameters"] = params
     record = root / "evidence.json"
     if REOPEN:
         proof = json.loads(record.read_text())
@@ -196,49 +217,35 @@ async def test_reopen(case, test_session, auth_client, monkeypatch, test_user, t
             np.testing.assert_allclose([metrics["rmse"], metrics["r2"]], [rmse, r2])
     else:
         verify(case, spec["slug"], outputs)
+    if case == "diesel_full":
+        score = outputs["low_b_score.default"]
+        assert score["n_samples"] == 121
+        assert score["rmse"] == pytest.approx(0.0025, abs=0.00005)
+    if case == "tablet_glswref_2":
+        keep = np.delete(np.arange(460), np.array(SUBSET_EXCLUSIONS) - 1)
+        for suffix in (".target", "_predict.default"):
+            np.testing.assert_allclose(np.ravel(outputs["test" + suffix])[keep], np.ravel(outputs["subset" + suffix]))
+        for role, n, expected in (("test", 460, 3.873), ("subset", 451, 2.252), ("validation", 40, 4.626)):
+            score = outputs[role + "_score.default"]
+            assert score["n_samples"] == n and score["rmse"] == pytest.approx(expected, abs=0.001)
     if not case.startswith("walnut-"):
         report = (
             await api("GET", f"workflows/{proof['workflow']}/export/report-data", params={"run_ids": proof["run"]})
         )["runs"][0]
         assert report["id"] == proof["run"] and report["status"] == "completed"
+        if case == "tablet_glswref_2":
+            # Bound report projection, while preserving the exact replay state in retained outputs.
+            assert len(json.dumps(report).encode()) < 4 * 1024**2
+            stats = {row["node_id"]: row["metrics"] for row in report["validation_summary"]["regression_results"]}
+            assert stats["model"]["rmse"] == pytest.approx(2.587, abs=0.001)
+            # Wise Fig. 2. The subset is a sensitivity check, never a substitute for the full test.
+            assert stats["subset_score"]["rmse"] == pytest.approx(2.16, rel=0.1)
+            assert stats["test_score"]["rmse"] > 2.16 * 1.1
         (root / ("report2.json" if REOPEN else "report.json")).write_text(json.dumps(report))
         if REOPEN and os.getenv("SHERPA_CHECK_STDIO"):
-            from tests.flagship_stdio import inspect_saved
-
-            await inspect_saved(test_session, test_user, root, proof)
-            mcp = json.loads((root / "mcp.json").read_text())["get_results"]
-            assert mcp["availability"] == "available"
-            summary = report["validation_summary"]
-            assert summary == json.loads((root / "report.json").read_text())["validation_summary"]
-            assert mcp["study_metrics"] == summary["study_metrics"]
-            facts = mcp["study_metrics"]
-            assert all("predictions" not in fact and "cells" not in fact for fact in facts)
-            stats = {row["node_id"]: row for row in mcp["regression_results"]}
-            if case in BENCHMARKS:
-                for key in populations:
-                    for metric in ("n_samples", "rmse", "r2", "bias"):
-                        assert stats[key + "_score"]["metrics"][metric] == pytest.approx(
-                            outputs[key + "_score.default"][metric]
-                        )
-            elif case == "oland-grassland":
-                assert mcp["reproduction"]["components"] == report["reproduction"]["components"]
-            elif case == "anton-532":
-                assert {r["target"]: r["value"] for r in facts} == {
-                    r["target"]: r["sherpa_r2"] for r in outputs["evaluation.default"]["metrics"]
-                }
-            elif case.startswith("fornasaro"):
-                assert facts[0]["value"] == outputs["eval_1.default"]["normalized_rmsep_percent"]
-            elif case in ("klaverdijk", "erasmus", "rubberband"):
-                assert facts[0]["value"] == outputs["cv_1.default"]["selected"]["rmsecv"]
-                assert "calibration_fit" in stats
-                if case == "klaverdijk":
-                    assert stats["b4_score"]["metrics"]["rmse"] == outputs["b4_score.default"]["rmse"]
-            else:
-                assert stats["eval_1"]["metrics"]["r2"] == outputs["eval_1.default"]["r2"]
-                if case == "kusumiyati":
-                    assert stats["eval_1"]["reference_sd"] / stats["eval_1"]["metrics"]["rmse"] == pytest.approx(
-                        2.402318, abs=1e-5
-                    )
+            await verify_mcp(
+                case, test_session, test_user, root, proof, report, outputs, populations if case in BENCHMARKS else {}
+            )
     if not REOPEN:
         record.write_text(json.dumps(proof))
     else:
@@ -279,7 +286,7 @@ def verify(case, slug, outputs):
         result = outputs["eval_1.default"]
         assert n == count == len(result["cells"])
         assert result["normalized_rmsep_percent"] == pytest.approx(percent, abs=1e-9)
-    elif case in ("erasmus", "rubberband", "klaverdijk"):
+    elif case in ("erasmus", "rubberband", "klaverdijk", *ERASMUS_ARMS):
         cv = outputs["cv_1.default"]
         assert cv["selected_components"] == 2
         y = cv["observations"]
@@ -299,7 +306,11 @@ def verify(case, slug, outputs):
             assert abs(fit - 3.67) <= 0.367 and abs(rmse - 4.34) <= 0.434
         else:
             assert cv["folds"] == len(y) == 70 and cv["n_features"] == 803
-            assert fit == pytest.approx(0.9236394 if case == "erasmus" else 0.9018372, abs=0.0001)
+            if case in ERASMUS_ARMS:
+                expected = {"max": (1.03380, 1.11307), "minmax": (1.02942, 1.10905), "area": (0.97216, 1.04167)}
+                np.testing.assert_allclose([fit, rmse], expected[ERASMUS_ARMS[case]], atol=1e-4)
+            else:
+                assert fit == pytest.approx(0.9236394 if case == "erasmus" else 0.9018372, abs=0.0001)
     else:
         a, b = [outputs[f"partition_1.X_{part}"] for part in ("train", "test")]
         train, test = [x["y_axis"]["sample_table"] for x in (a, b)]
@@ -318,3 +329,42 @@ def verify(case, slug, outputs):
             assert (len(ids), len(held)) == (102, 34)
             if case == "peng":
                 assert abs(r2 - 0.9865) <= 0.03 and abs(rmse - 0.17) <= 0.017
+
+
+async def verify_mcp(case, test_session, test_user, root, proof, report, outputs, populations):
+    from tests.flagship_stdio import inspect_saved
+
+    await inspect_saved(test_session, test_user, root, proof)
+    mcp = json.loads((root / "mcp.json").read_text())["get_results"]
+    assert mcp["availability"] == "available"
+    summary = report["validation_summary"]
+    assert summary == json.loads((root / "report.json").read_text())["validation_summary"]
+    assert mcp["study_metrics"] == summary["study_metrics"]
+    facts = mcp["study_metrics"]
+    assert all("predictions" not in fact and "cells" not in fact for fact in facts)
+    stats = {row["node_id"]: row for row in mcp["regression_results"]}
+    if case in BENCHMARKS:
+        for key in populations:
+            for metric in ("n_samples", "rmse", "r2", "bias"):
+                assert stats[key + "_score"]["metrics"][metric] == pytest.approx(
+                    outputs[key + "_score.default"][metric]
+                )
+    elif case == "oland-grassland":
+        assert mcp["reproduction"]["components"] == report["reproduction"]["components"]
+    elif case == "anton-532":
+        assert {r["target"]: r["value"] for r in facts} == {
+            r["target"]: r["sherpa_r2"] for r in outputs["evaluation.default"]["metrics"]
+        }
+    elif case.startswith("fornasaro"):
+        assert facts[0]["value"] == outputs["eval_1.default"]["normalized_rmsep_percent"]
+    elif case in ("klaverdijk", "erasmus", "rubberband", *ERASMUS_ARMS):
+        assert facts[0]["value"] == outputs["cv_1.default"]["selected"]["rmsecv"]
+        assert "calibration_fit" in stats
+        if case == "klaverdijk":
+            assert stats["b4_score"]["metrics"]["rmse"] == outputs["b4_score.default"]["rmse"]
+    else:
+        assert stats["eval_1"]["metrics"]["r2"] == outputs["eval_1.default"]["r2"]
+        if case == "kusumiyati":
+            assert stats["eval_1"]["reference_sd"] / stats["eval_1"]["metrics"]["rmse"] == pytest.approx(
+                2.402318, abs=1e-5
+            )

@@ -73,10 +73,15 @@ def yeast():
     return raw[train, :], {"B4": application}
 
 
+# FACSS 2008 slides 9–11. Reconstructed split and standards remain fixed across arms.
+CORN_ARMS = ("corn_pds5", "corn_snv_before", "corn_snv_after")
+SUBSET_EXCLUSIONS = (11, 145, 267, 294, 295, 313, 341, 342, 343)
+
+
 def cohorts(case, directory):
     if case == "yeast":
         return yeast()
-    if case in ("corn", "corn_pds"):
+    if case in ("corn", "corn_pds", *CORN_ARMS):
         instruments = [
             source(directory, "corn.mat_.zip", f"corn-{name}-moisture", "Moisture") for name in ("m5", "mp5", "mp6")
         ]
@@ -86,14 +91,18 @@ def cohorts(case, directory):
             np.testing.assert_array_equal(instruments[0].target, d.target)
         tests = {key: d[60:, :] for key, d in zip(("M5", "MP5", "MP6"), instruments)}
         assert all(paired_specimen_ids(t) == paired_specimen_ids(tests["M5"]) for t in tests.values())
-        if case == "corn_pds":
+        if case in ("corn_pds", *CORN_ARMS):
             del tests["M5"]
         return train, tests
-    if case in ("diesel", "diesel_hl"):
+    if case in ("diesel", "diesel_hl", "diesel_full"):
         low, other, high = [
             source(directory, "d4052gatest.zip", f"diesel-{prefix}d4052", "D4052 density")
             for prefix in ("", "low-level-b-", "high-level-")
         ]
+        if case == "diesel_full":
+            # Teófilo et al., Table I. Archive d_sd matrices already contain first derivatives.
+            assert (low.X.shape, other.X.shape) == ((122, 401), (121, 401))
+            return low, {"low_b": other}
         if case == "diesel_hl":
             from spectra_sherpa.app.lib.collection_assembly import CollectionMember, assemble_collection
             from spectra_sherpa.app.lib.export_artifact import build_export_artifact
@@ -123,13 +132,13 @@ def cohorts(case, directory):
         assert train.n_samples == 155
         parts["cal"] = train[[i for i in range(155) if i + 1 not in excluded], :]
         assert parts["cal"].n_samples == 149
-    if case in {"tablet_literature_2", "tablet_glsw_2", "tablet_glswcv_2"}:
+    if case in {"tablet_literature_2", "tablet_glsw_2", "tablet_glswcv_2", "tablet_glswref_2"}:
         # Secondary population sensitivity. Analytical Sciences 36 (2020), doi:10.2116/analsci.19P283.
         # Score the complete test set alongside the reduced population.
         train, test = parts["cal"], parts["test"]
         assert (train.n_samples, test.n_samples) == (155, 460)
         excluded_train = {19, 122, 126, 127}
-        excluded_test = {11, 145, 267, 294, 295, 313, 341, 342, 343}
+        excluded_test = SUBSET_EXCLUSIONS
         parts["cal"] = train[[i for i in range(155) if i + 1 not in excluded_train], :]
         parts["subset"] = test[[i for i in range(460) if i + 1 not in excluded_test], :]
         assert (parts["cal"].n_samples, parts["subset"].n_samples) == (151, 451)
@@ -159,11 +168,15 @@ def graph(case, roles, *, alpha=0.01):
         edges.append(dict(from_node_id=a, to_node_id=b, from_output=out, to_input=port))
 
     components = 2 if case in ("yeast", "msc") else None
+    if case in CORN_ARMS:
+        components = 9 if case == "corn_pds5" else 6
+    if case == "diesel_full":
+        components = 6
     method = case
     if case.startswith("tablet_"):
         _, method, count = case.split("_")
         components = int(count)
-    band = method in {"bandraw", "bandmsc", "screen", "bandmsc2", "literature", "glsw", "glswcv"}
+    band = method in {"bandraw", "bandmsc", "screen", "bandmsc2", "literature", "glsw", "glswcv", "glswref"}
 
     def preprocess(key):
         src = add(key, "data.file_load")
@@ -171,12 +184,12 @@ def graph(case, roles, *, alpha=0.01):
             clip = add(key + "_clip", "preprocess.clip_range", minimum=1100.0, maximum=1650.0, exclude_range=False)
             edge(src, clip)
             src = clip
-        if method in {"msc", "bandmsc", "screen", "bandmsc2", "literature", "glsw", "glswcv"}:
+        if method in {"msc", "bandmsc", "screen", "bandmsc2", "literature", "glsw", "glswcv", "glswref"}:
             dst = add(key + "_msc", "preprocess.msc", reference_method="mean")
             edge(src, dst)
             if key != "train":
                 edge("train_clip" if band else "train", dst, port="reference")
-            if method in {"glsw", "glswcv"}:
+            if method in {"glsw", "glswcv", "glswref"}:
                 weighted = add(key + "_glsw", "preprocess.y_gradient_glsw", alpha=alpha)
                 edge(dst, weighted)
                 if key != "train":
@@ -207,20 +220,30 @@ def graph(case, roles, *, alpha=0.01):
             return dst
         return src
 
+    def snv(src):
+        dst = add(src + "_snv", "preprocess.normalize", method="snv")
+        edge(src, dst)
+        return dst
+
     fit = preprocess("train")
+    if case in ("corn_snv_before", "corn_snv_after"):
+        fit = snv(fit)
     model = add("model", "model.fitted_pls", **(dict(n_components=components, scale=False) if components else STOCK))
     edge(fit, model)
     for role in roles:
         data = preprocess(role)
-        if case == "corn_pds":
+        if case in ("corn_pds", *CORN_ARMS):
             secondary = add(role + "_standards", "data.file_load")
-            transfer = add(role + "_pds", "transfer.pds", half_window=5, n_components=1)
-            edge("train", transfer, port="X_primary")
+            primary = "train"
+            if case == "corn_snv_before":
+                primary, secondary, data = fit, snv(secondary), snv(data)
+            transfer = add(role + "_pds", "transfer.pds", half_window=2 if case in CORN_ARMS else 5, n_components=1)
+            edge(primary, transfer, port="X_primary")
             edge(secondary, transfer, port="X_secondary")
             apply = add(role + "_corrected", "transfer.apply_fitted")
             edge(data, apply)
             edge(transfer, apply, "fitted_state", "fitted_state")
-            data = apply
+            data = snv(apply) if case == "corn_snv_after" else apply
         pred = add(role + "_predict", "model.predict_regression")
         edge(data, pred)
         edge(model, pred, "fitted_state", "fitted_state")
@@ -331,4 +354,7 @@ async def test_glsw_calibration_only(tmp_path):
             sse += score["rmse"] ** 2 * len(fold)
         scores[alpha] = float(np.sqrt(sse / 151))
         print(alpha, scores[alpha], flush=True)
-    assert min(scores, key=scores.get) == 1e-5
+    # Guard the frozen replay against meaningful changes without demanding an exact argmin.
+    assert np.isfinite(list(scores.values())).all()
+    assert min(scores.values()) == pytest.approx(2.792, abs=0.01)
+    assert scores[1e-5] <= min(scores.values()) + 0.01

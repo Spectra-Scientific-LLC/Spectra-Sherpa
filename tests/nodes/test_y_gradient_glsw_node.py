@@ -108,3 +108,16 @@ async def test_glsw_calibration_and_two_predictions(tmp_path):
         np.testing.assert_allclose(predictions[:8], np.ravel(out["subset_predict"]["default"]))
         observed.append(predictions)
     np.testing.assert_allclose(*observed)
+
+
+def test_archived_glsw_scale_on_known_covariance():
+    """Legacy GLSW help divides a covariance eigenvalue by a². Eq. 6 calls this denominator alpha."""
+    # Five-point gradients of y are 1 and 2. For x = c*y the only nonzero
+    # eigenvalue is c² * (2^(-2√2) + 4*2^(-4√2)). Set it to 0.0001.
+    y = np.array([0.0, 1.0, 2.0, 3.0, 4.0, 10.0])
+    c = 0.01 / np.sqrt(2 ** (-2 * np.sqrt(2)) + 4 * 2 ** (-4 * np.sqrt(2)))
+    calibration = dataset(np.column_stack((c * y, np.zeros_like(y))), y)
+    op = node(alpha=0.01**2)
+    state = op.fit_fitted_state(calibration, y)
+    result = op.apply_fitted_state(dataset(np.eye(2)), state)
+    np.testing.assert_allclose(result.X, np.diag([1 / np.sqrt(2), 1]), atol=1e-12)

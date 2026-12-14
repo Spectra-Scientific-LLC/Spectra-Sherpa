@@ -29,6 +29,23 @@ At least six calibration rows and nonconstant gradients are required. Tied
 responses retain their input order. The operation does not join the managed
 optimization profile.
 
+### Choosing the GLSW scale
+
+Sherpa stores `alpha` from equation 6. For a weighted difference matrix with
+singular value `s`, the multiplier in that direction is
+`1 / sqrt(1 + s² / alpha)`. The [archived GLSW function help](https://www.software.eigenvector.com/docarchive/v67/glsw.html)
+uses a parameter `a` and divides the corresponding covariance eigenvalue by
+`a²`. For the same cross-product, enter **alpha = a²**. The archived starting
+value `a = 0.01` becomes **0.0001** in Sherpa. Sherpa's existing default
+`alpha = 0.01` corresponds to `a = 0.1`. Saved workflows keep their original
+meaning. A different covariance scaling changes the effective strength.
+
+For example, in the instrument-1 tablet assay, stronger filtering reduced
+prediction error on the full test set while increasing it on a separate
+40-tablet validation set. Freeze the spectral interval and sample exclusions
+before scoring. Fit scatter correction, GLSW and PLS anew inside each
+calibration fold. Compare validation and test errors separately.
+
 ## Endpoint baseline
 
 `baseline.endpoint` subtracts a straight line through the first and last measured points of each
