@@ -385,3 +385,16 @@ describe("publisherAnalyteLabel", () => {
     expect(publisherAnalyteLabel("Ethanol")).toBe("Ethanol");
   });
 });
+
+it("collapses a generic calibration alias only for the identical full population and predictions", () => {
+  const record = (target: string, sample: string) => ({
+    ...comparison("calibration", target, { n_samples: 1, rmse: 1 }),
+    data: [{ target, sample, reference: 2, predicted: 3 }],
+  });
+  const summary = (sample: string) => buildModelSummary(plsDefinition, {}, [
+    { source: { nodeId: "model_1", port: "calibration_comparison", kind: "regression_comparison" }, value: record("Glucose", "a") },
+    { source: { nodeId: "eval_1", port: "comparison", kind: "regression_comparison" }, value: record("Target 1", sample) },
+  ]);
+  expect(summary("a").regression.map((r) => r.target)).toEqual(["Glucose"]);
+  expect(summary("b").regression).toHaveLength(2);
+});

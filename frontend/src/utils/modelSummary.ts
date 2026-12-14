@@ -444,7 +444,34 @@ export function buildModelSummary(
       .filter((response) => response.unit)
       .map((response) => [response.name, response.unit]),
   );
-  const qualifiedRegression = regression.map((item) => {
+  // Legacy evaluators sometimes repeat the fitted calibration as "Target 1".
+  // Never collapse responses on the strength of rounded statistics alone.
+  const comparisonRows = (item: RegressionStatistics) => {
+    const value = records.find(({ source }) => item.source === `${source.nodeId}/${source.port}`)?.value;
+    if (!isRecord(value) || !isRecord(value.statistics) || !Array.isArray(value.statistics.targets)
+      || value.statistics.targets.length !== 1 || !Array.isArray(value.data)
+      || !item.n || value.data.length !== item.n) return null;
+    return value.data;
+  };
+  const named = regression.filter((r) => r.role === "calibration" && r.source.endsWith("/calibration_comparison")
+    && r.target !== "Response" && !/^Target \d+$/.test(r.target));
+  const repeatedCalibration = (item: RegressionStatistics) => {
+    if (item.role !== "calibration" || item.target !== "Target 1" || !item.source.endsWith("/comparison")
+      || named.length !== 1 || item.target_units != null) return false;
+    const fit = named[0];
+    if (fit.rmse !== item.rmse || fit.r2 !== item.r2 || fit.bias !== item.bias
+      || fit.sep !== item.sep || fit.slope !== item.slope) return false;
+    const rows = comparisonRows(item);
+    const fitted = comparisonRows(fit);
+    return rows && fitted && rows.length === fitted.length && rows.every((row, i) => {
+      const other = fitted[i];
+      return isRecord(row) && isRecord(other) && row.sample != null && row.sample === other.sample
+        && row.target === item.target && other.target === fit.target
+        && finite(row.reference) != null && finite(row.predicted) != null
+        && row.reference === other.reference && row.predicted === other.predicted;
+    });
+  };
+  const qualifiedRegression = regression.filter((item) => !repeatedCalibration(item)).map((item) => {
     const recorded = item.target_units;
     const matched = responseUnits.get(item.target);
     return (recorded == null || recorded === "") && matched

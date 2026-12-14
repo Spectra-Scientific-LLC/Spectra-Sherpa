@@ -479,3 +479,23 @@ def test_validation_cap_without_partial_callback_still_refuses():
     evidence["outputs"]["large"]["default"]["byte_count"] = 17 * 1024 * 1024
     with pytest.raises(ValidationReadBudgetExceeded):
         list(_validation_output_values(SimpleNamespace(user_id=1), RunEvidence.model_validate(evidence)))
+
+
+def test_frozen_comparison_units_require_consistent_named_evidence():
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.services.run_validation_summary import _retained_target_unit_context
+
+    metadata = {
+        "target_names": ["Moisture"],
+        "target_units": ["%"],
+        "response_identity": {"names": ["Moisture"], "units": ["%"]},
+    }
+
+    def resolve(name):
+        return _retained_target_unit_context(SimpleNamespace(), {}, "eval", name, comparison=metadata)
+
+    assert resolve("Moisture").value == "%"
+    assert resolve("Protein").value is None
+    metadata["target_units"] = ["ppm"]
+    assert resolve("Moisture").state == "ambiguous"

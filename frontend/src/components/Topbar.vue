@@ -742,7 +742,7 @@ const onProjectChange = async () => {
 /* Keep project identity and switching available at narrow widths. */
 /* Between the phone layout and a wide desktop, keep the project name readable
    beside the stage list instead of letting the stages crowd it out. */
-@media (min-width: 541px) and (max-width: 1100px) {
+@media (min-width: 769px) and (max-width: 1100px) {
   .topbar-left {
     min-width: 9rem;
   }
@@ -783,7 +783,7 @@ const onProjectChange = async () => {
   }
 }
 
-@media (max-width: 540px) {
+@media (max-width: 768px) {
   .topbar {
     display: grid;
     height: auto;
@@ -816,7 +816,9 @@ const onProjectChange = async () => {
     grid-row: 3;
     grid-column: 1 / -1;
   }
+}
 
+@media (max-width: 540px) {
   .connection-status {
     display: none;
   }
