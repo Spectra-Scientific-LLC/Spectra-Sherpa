@@ -414,6 +414,19 @@ EXECUTED_TEMPLATE_PROJECTS: dict[str, dict[str, str]] = {
 # collectible test executes the claimed current path; a source file or a plan
 # entry is never execution evidence by itself.
 SYSTEM_PROJECTS: dict[str, dict[str, Any]] = {
+    "glsw-calibration-transfer-to-test": {
+        "kind": "canonical_qualification_project",
+        "required_evidence": "calibration_only_filter_and_two_prediction_populations",
+        "scientific_question": "Does calibration-only weighting ignore labels on both test populations?",
+        "source_paths": [
+            "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/preprocessing/y_gradient_glsw_node.py",
+            "packages/spectra-sherpa/tests/nodes/test_y_gradient_glsw_node.py",
+            "packages/spectra-sherpa/tests/test_flagship_external.py",
+        ],
+        "evidence_test_id": "tests/nodes/test_y_gradient_glsw_node.py::test_glsw_calibration_and_two_predictions",
+        "evidence_test_path": "packages/spectra-sherpa/tests/nodes/test_y_gradient_glsw_node.py",
+        "status": "existing_execution",
+    },
     "preprocessed-heldout-pls-diagnostic": {
         "kind": "canonical_qualification_project",
         "required_evidence": "single_calibration_fit_dual_application_and_fixed_holdout_review",
@@ -915,6 +928,7 @@ SYSTEM_PROJECTS: dict[str, dict[str, Any]] = {
 # is derived from the checked runtime attestation in ``build_map`` so this file
 # cannot become a second, hand-maintained managed-operation registry.
 EXACT_SYSTEM_BINDINGS: dict[str, tuple[str, ...]] = {
+    "preprocess.y_gradient_glsw": ("glsw-calibration-transfer-to-test",),
     **{
         f"model.{prefix}{family}": ("fitted-regression-delivery",)
         for prefix in ("fitted_", "apply_fitted_")
@@ -980,7 +994,7 @@ UNCOVERED_BINDINGS: dict[str, str] = {
 
 
 def _slice_for(node_type: str) -> str:
-    if node_type in {"preprocess.emsc", "preprocess.osc"}:
+    if node_type in {"preprocess.emsc", "preprocess.osc", "preprocess.y_gradient_glsw"}:
         return "C2g"
     if node_type.startswith(("baseline.", "preprocess.")):
         return "C2f"

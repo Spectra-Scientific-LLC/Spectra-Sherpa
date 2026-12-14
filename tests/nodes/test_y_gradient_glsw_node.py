@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from scipy.signal import savgol_filter
 
-from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset, SpectralAxis
+from spectra_sherpa.app.lib.sherpa_dataset import SampleAxis, SherpaDataset, SpectralAxis, TargetContext
 from spectra_sherpa.app.services.dag.node_base import node_registry
 
 
@@ -80,3 +80,31 @@ def test_minimum_and_finite_inputs():
     x[0, 1] = np.inf
     with pytest.raises(ValueError):
         node().fit_fitted_state(dataset(x), np.arange(6.0) ** 2)
+
+
+@pytest.mark.asyncio
+async def test_glsw_calibration_and_two_predictions(tmp_path):
+    """Changing prediction labels must leave both sets of predictions untouched."""
+    from tests.test_accessible_template_execution_matrix import _executor
+    from tests.test_flagship_external import graph
+
+    rng = np.random.default_rng(47)
+    y = rng.uniform(0.0, 4.0, 40)
+    x = rng.normal(scale=0.025, size=(40, 13)) + np.linspace(1, 2, 13) + y[:, None] * np.sin(np.arange(13)) * 0.05
+    observed = []
+    for i in range(2):
+        executor = _executor(graph("tablet_glswcv_2", ["test", "subset"], alpha=1e-5), tmp_path / str(i))
+        for key, rows in (("train", slice(0, 30)), ("test", slice(30, None)), ("subset", slice(30, 38))):
+            values = y[rows].copy()
+            if i and key != "train":
+                values += 100
+            d = dataset(x[rows].copy(), values)
+            d.target_context = TargetContext(target_names=["response"], target_type="continuous")
+            d.sample_axis = SampleAxis(labels=[f"specimen-{j}" for j in np.arange(40)[rows]])
+            executor.inject_result(key, {"default": d, "target": d.target})
+        out = await executor.execute()
+        predictions = np.ravel(out["test_predict"]["default"])
+        assert predictions.shape == (10,) and np.isfinite(predictions).all()
+        np.testing.assert_allclose(predictions[:8], np.ravel(out["subset_predict"]["default"]))
+        observed.append(predictions)
+    np.testing.assert_allclose(*observed)
