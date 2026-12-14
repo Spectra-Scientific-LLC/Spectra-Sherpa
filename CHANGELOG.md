@@ -104,6 +104,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every node in the workflow builder shows its category icon instead of a
   placeholder, and the top bar keeps the project name readable at mid widths.
 
+### Known issues
+
+- Walnut moisture (Peng, Dryad doi:10.5061/dryad.xksn02vfp) identifies samples as `source-averaged-column-N`, the column of the provider's workbook each averaged spectrum came from. Kernel labels need the provider's workbook, which could not be retrieved for this release. Results and the Peng reproduction are unaffected.
+
 ## [0.7.6] - Unreleased
 
 ### Added
