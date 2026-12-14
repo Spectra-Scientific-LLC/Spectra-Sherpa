@@ -499,3 +499,33 @@ def test_frozen_comparison_units_require_consistent_named_evidence():
     assert resolve("Protein").value is None
     metadata["target_units"] = ["ppm"]
     assert resolve("Moisture").state == "ambiguous"
+
+
+@pytest.mark.parametrize(
+    ("names", "units", "state"),
+    [
+        (["Moisture"], [""], "recorded"),
+        (["Protein"], ["ppm"], "recorded"),
+        (["Moisture"], ["ppm"], "ambiguous"),
+        (["Moisture", "Moisture"], ["%", "%"], "ambiguous"),
+    ],
+)
+def test_comparison_units_do_not_erase_selection(names, units, state):
+    from spectra_sherpa.app.services.run_validation_summary import _retained_target_unit_context
+
+    run = SimpleNamespace(
+        source_metadata={
+            "data_selection_revisions": [
+                {
+                    "source_node_id": "source",
+                    "revision_number": 1,
+                    "selection": {"target_authority": {"column": "Moisture", "units": "%"}},
+                }
+            ]
+        }
+    )
+    definition = {"edges": [{"from_node_id": "source", "to_node_id": "eval"}]}
+    comparison = {"target_names": names, "target_units": units, "response_identity": {"names": names, "units": units}}
+    result = _retained_target_unit_context(run, definition, "eval", "Moisture", comparison=comparison)
+    assert result.state == state
+    assert result.value == ("%" if state == "recorded" else None)

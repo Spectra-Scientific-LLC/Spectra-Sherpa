@@ -830,9 +830,10 @@ def _retained_target_unit_context(run, definition, node, response=None, *, compa
         ):
             if units_key in record:
                 resolved = resolve_response_units(record.get(names_key), record[units_key], response)
-                if resolved.state != "recorded":
+                if resolved.state == "ambiguous":
                     return resolved
-                units.append(resolved.value)
+                if resolved.state == "recorded":
+                    units.append(resolved.value)
     if units:
         # A missing/conflicting selected authority must not be overwritten.
         return resolve_target_units(units)

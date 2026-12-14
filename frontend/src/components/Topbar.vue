@@ -740,23 +740,17 @@ const onProjectChange = async () => {
 }
 
 /* Keep project identity and switching available at narrow widths. */
-/* Between the phone layout and a wide desktop, keep the project name readable
-   beside the stage list instead of letting the stages crowd it out. */
+/* The expanded sidebar takes space away from the header just above 768px. */
 @media (min-width: 769px) and (max-width: 1100px) {
-  .topbar-left {
-    min-width: 9rem;
+  .topbar {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 4px;
   }
 
   .topbar-center {
-    flex-wrap: nowrap;
-    flex-shrink: 1;
-    overflow: hidden;
-    gap: .2rem .5rem;
-  }
-
-  .workflow-stage {
-    font-size: .72rem;
-    white-space: nowrap;
+    order: 1;
+    flex-basis: 100%;
   }
 }
 
