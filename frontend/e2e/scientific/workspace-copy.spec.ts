@@ -1,5 +1,5 @@
 import { test, expect, type Locator } from "@playwright/test";
-import { createDataset, instantiate, runWorkflow } from "./journeys";
+import { createDataset, instantiate, runWorkflow, projectLabel } from "./journeys";
 
 test("new measured tables use Settings format and large plates have one keyboard entry", async ({ page, request }) => {
   const dataset = await createDataset(request, "Plate preference", { source: "sklearn", name: "iris" });
@@ -34,19 +34,19 @@ for (const alias of ["project", "project_id"]) {
     const first = await createDataset(request, `Copy first ${alias}`, { source: "sklearn", name: "iris" });
     const second = await createDataset(request, `Copy second ${alias}`, { source: "sklearn", name: "iris" });
     await page.goto(`/data?${alias}=${first.project.id}&tab=upload`);
-    await expect(page.locator(".project-value")).toHaveText(first.project.name);
+    await expect(page.locator(".project-value")).toHaveText(projectLabel(first.project));
     await expect(page.locator(".workspace-page-header").getByRole("button", { name: "Choose files or ZIP", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Add scientific files", exact: true })).toHaveCount(0);
     await page.locator(".project-dropdown").click();
     await page.getByRole("option", { name: new RegExp(second.project.name) }).click();
-    await expect(page.locator(".project-value")).toHaveText(second.project.name);
+    await expect(page.locator(".project-value")).toHaveText(projectLabel(second.project));
     await expect.poll(() => new URL(page.url()).searchParams.has(alias)).toBe(false);
     await page.reload();
-    await expect(page.locator(".project-value")).toHaveText(second.project.name);
+    await expect(page.locator(".project-value")).toHaveText(projectLabel(second.project));
     await page.getByRole("link", { name: "Documentation", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Documentation", exact: true })).toBeVisible();
     await page.goBack();
-    await expect(page.locator(".project-value")).toHaveText(second.project.name);
+    await expect(page.locator(".project-value")).toHaveText(projectLabel(second.project));
     await expect.poll(() => new URL(page.url()).searchParams.has(alias)).toBe(false);
   });
 }
