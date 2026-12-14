@@ -16,10 +16,12 @@ import pytest
 from spectra_sherpa.app.lib import local_example_pack as pack
 
 EXAMPLES = json.loads(
-    (Path(pack.__file__).resolve().parents[2] / "data" / "release_reference_datasets" / "examples.json").read_text()
+    (Path(pack.__file__).resolve().parents[2] / "data" / "release_reference_datasets" / "examples.json").read_text(
+        encoding="utf-8"
+    )
 )["examples"]
 BY_ID = {item["id"]: item for item in EXAMPLES}
-MANIFEST = json.loads(pack.SPECIMEN_IDENTITY_MANIFEST.read_text())
+MANIFEST = json.loads(pack.SPECIMEN_IDENTITY_MANIFEST.read_text(encoding="utf-8"))
 
 
 def _shas(example_id):
