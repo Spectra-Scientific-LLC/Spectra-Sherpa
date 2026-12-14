@@ -192,6 +192,11 @@ _LIFECYCLE_CALLSITE_ALLOWLIST = {
         ("fit_fitted_state", 289, 16),
         ("apply_fitted_state", 290, 17),
     ),
+    # Y-gradient GLSW fits one calibration state, then applies it to the input.
+    "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/preprocessing/y_gradient_glsw_node.py": (
+        ("fit_fitted_state", 234, 16),
+        ("apply_fitted_state", 236, 32),
+    ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/selection/cars_node.py": (
         ("fit_fitted_state", 617, 12),
         ("apply_fitted_state", 618, 17),
