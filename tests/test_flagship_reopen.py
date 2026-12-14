@@ -217,6 +217,11 @@ async def test_reopen(case, test_session, auth_client, monkeypatch, test_user, t
             np.testing.assert_allclose([metrics["rmse"], metrics["r2"]], [rmse, r2])
     else:
         verify(case, spec["slug"], outputs)
+    if case == "corn_pds5":
+        for instrument, expected in (("MP5", 0.42005), ("MP6", 0.47792)):
+            score = outputs[instrument + "_score.default"]
+            assert score["n_samples"] == 20
+            assert score["rmse"] == pytest.approx(expected, abs=0.000005)
     if case == "diesel_full":
         score = outputs["low_b_score.default"]
         assert score["n_samples"] == 121

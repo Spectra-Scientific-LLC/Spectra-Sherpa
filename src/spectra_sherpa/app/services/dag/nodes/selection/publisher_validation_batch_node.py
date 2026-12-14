@@ -5,7 +5,6 @@ import hashlib
 import numpy as np
 
 from spectra_sherpa.app.lib import sample_identity
-from spectra_sherpa.app.lib.local_example_pack import BUNDLED_PACK
 from spectra_sherpa.app.services.dag.node_base import (
     Node,
     NodeMetadata,
@@ -28,6 +27,7 @@ SHA256 = "888af9747c5c2977c636e7f9a58b1706e68b182b7630d06f3960161546571f29"
 
 def validation_batch(active):
     """Only a verified reference replay can obtain these 13 reserved spectra."""
+    from spectra_sherpa.app.lib.local_example_pack import BUNDLED_PACK
     from spectra_sherpa.sdk.data import read
 
     path = BUNDLED_PACK / FILE

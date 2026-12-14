@@ -1,13 +1,14 @@
 import numpy as np
 import pytest
 
+from spectra_sherpa.app.lib.local_example_pack import BUNDLED_PACK
 from spectra_sherpa.app.lib.sample_identity import sample_ids
 from spectra_sherpa.app.services.dag.nodes.selection import publisher_validation_batch_node as batch
 from spectra_sherpa.sdk.data import read
 
 
 def test_reserved_batch_keeps_calibration_unchanged(monkeypatch):
-    raw = read(batch.BUNDLED_PACK / batch.FILE, y="Ethanol")
+    raw = read(BUNDLED_PACK / batch.FILE, y="Ethanol")
     mask = np.array(raw.sample_axis.include_mask)
     active = raw[mask, :]
     b4 = batch.validation_batch(active)
