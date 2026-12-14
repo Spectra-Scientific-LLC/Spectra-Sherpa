@@ -40,7 +40,7 @@ def test_sidecar_is_path_free_atomic_and_revalidated(tmp_path: Path, monkeypatch
     assert admitted == portable
     if os.name != "nt":  # Windows uses the containing profile ACL.
         assert sidecar.stat().st_mode & 0o777 == 0o600
-    serialized = sidecar.read_text()
+    serialized = sidecar.read_text(encoding="utf-8")
     assert str(tmp_path) not in serialized
     assert member.name not in serialized
     assert not list(tmp_path.glob(f".{sidecar.name}.*"))
@@ -59,9 +59,9 @@ def test_tampered_sidecar_refuses_against_active_registry(tmp_path: Path, monkey
     portable = _portable()
     monkeypatch.setattr(storage, "portable_reference_manifest", lambda _projection_id: dict(portable))
     sidecar = storage.write_registered_reference_sidecar(member, portable)
-    payload = json.loads(sidecar.read_text())
+    payload = json.loads(sidecar.read_text(encoding="utf-8"))
     payload["portable_reference"]["member_sha256"] = "d" * 64
-    sidecar.write_text(json.dumps(payload))
+    sidecar.write_text(json.dumps(payload), encoding="utf-8")
 
     with pytest.raises(storage.RegisteredReferenceStorageError, match="active registry"):
         storage.read_registered_reference_sidecar(member)
@@ -109,9 +109,9 @@ def test_legacy_scope_is_read_from_registry_without_rewriting_sidecar(
     member.write_bytes(b"qualified")
     expected = storage.portable_reference_manifest(projection_id)
     sidecar = storage.write_registered_reference_sidecar(member, expected)
-    payload = json.loads(sidecar.read_text())
+    payload = json.loads(sidecar.read_text(encoding="utf-8"))
     del payload["portable_reference"]["source_scope"]
-    sidecar.write_text(json.dumps(payload))
+    sidecar.write_text(json.dumps(payload), encoding="utf-8")
     original = sidecar.read_bytes()
 
     admitted = storage.read_registered_reference_sidecar(member)
@@ -139,10 +139,10 @@ def test_legacy_scope_does_not_relax_other_registry_checks(tmp_path: Path, field
     member.write_bytes(b"qualified")
     portable = storage.portable_reference_manifest("public-corn-m5-moisture-v1")
     sidecar = storage.write_registered_reference_sidecar(member, portable)
-    payload = json.loads(sidecar.read_text())
+    payload = json.loads(sidecar.read_text(encoding="utf-8"))
     del payload["portable_reference"]["source_scope"]
     payload["portable_reference"][field] = value
-    sidecar.write_text(json.dumps(payload))
+    sidecar.write_text(json.dumps(payload), encoding="utf-8")
 
     with pytest.raises(storage.RegisteredReferenceStorageError, match="active registry"):
         storage.read_registered_reference_sidecar(member)
@@ -153,10 +153,10 @@ def test_legacy_scope_does_not_allow_another_missing_field(tmp_path: Path) -> No
     member.write_bytes(b"qualified")
     portable = storage.portable_reference_manifest("public-corn-m5-moisture-v1")
     sidecar = storage.write_registered_reference_sidecar(member, portable)
-    payload = json.loads(sidecar.read_text())
+    payload = json.loads(sidecar.read_text(encoding="utf-8"))
     del payload["portable_reference"]["source_scope"]
     del payload["portable_reference"]["member_sha256"]
-    sidecar.write_text(json.dumps(payload))
+    sidecar.write_text(json.dumps(payload), encoding="utf-8")
 
     with pytest.raises(storage.RegisteredReferenceStorageError, match="active registry"):
         storage.read_registered_reference_sidecar(member)

@@ -184,6 +184,7 @@ def test_group_column_is_optional_unless_group_cv_is_chosen():
 
 def test_runs_in_a_fresh_worker_process_without_a_preloaded_type_registry():
     """Execution workers are spawned without the server's type registry; fold-local steps must still run."""
+    import os
     import subprocess
     import sys
     import textwrap
@@ -213,11 +214,15 @@ def test_runs_in_a_fresh_worker_process_without_a_preloaded_type_registry():
         print(result["selected"]["components"])
         """)
     src = Path(__file__).resolve().parents[1] / "src"
+    env = {"PYTHONPATH": str(src), "PATH": ""}
+    if sys.platform == "win32":
+        # asyncio needs Windows socket providers even in this minimal worker.
+        env["SystemRoot"] = os.environ["SystemRoot"]
     completed = subprocess.run(
         [sys.executable, "-c", script],
         capture_output=True,
         text=True,
-        env={"PYTHONPATH": str(src), "PATH": ""},
+        env=env,
         timeout=300,
     )
     assert completed.returncode == 0, completed.stderr[-2000:]
