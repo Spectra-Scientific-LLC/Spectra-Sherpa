@@ -131,7 +131,7 @@ const decisionMessage = (template: WorkflowTemplate): string | null => {
 const groupedTemplates = computed(() => {
   const groups = new Map<string, WorkflowTemplate[]>();
   const visibleTemplates = workflowStore.availableTemplates.filter((template) => {
-    if (!matchesProvenance(template)) {
+    if (!matchesProvenance(template) || (props.selectedDatasetId && template.template_data?.study_source_required === true)) {
       return false;
     }
     if (selectedModality.value === "all") {
@@ -431,6 +431,7 @@ onMounted(async () => {
 }
 
 .template-title-row {
+  overflow-wrap: anywhere;
   align-items: center;
   display: flex;
   gap: 0.5rem;
@@ -451,6 +452,7 @@ onMounted(async () => {
 
 .template-card-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;

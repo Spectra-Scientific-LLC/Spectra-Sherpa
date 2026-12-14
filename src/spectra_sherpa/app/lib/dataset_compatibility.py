@@ -374,10 +374,12 @@ def compatibility_display_group(decision: Mapping[str, Any]) -> CompatibilityDis
     return "needs_source"
 
 
-def is_publication_template(template: Mapping[str, Any]) -> bool:
-    """True for a starter that re-runs a published study on its bundled dataset."""
+def requires_study_source(template: Mapping[str, Any]) -> bool:
+    """Study inputs can be bundled or prepared separately from publisher files."""
     data = template.get("template_data")
-    return isinstance(data, Mapping) and isinstance(data.get("publication"), Mapping)
+    return isinstance(data, Mapping) and (
+        isinstance(data.get("publication"), Mapping) or data.get("study_source_required") is True
+    )
 
 
 def build_compatibility_matrix(
@@ -391,7 +393,7 @@ def build_compatibility_matrix(
     """
 
     matrix: list[dict[str, Any]] = []
-    choosable = [template for template in templates if not is_publication_template(template)]
+    choosable = [template for template in templates if not requires_study_source(template)]
     for dataset in sorted(datasets, key=lambda item: str(item["dataset_id"])):
         for template in sorted(choosable, key=lambda item: str(item["slug"])):
             decision = evaluate_template_compatibility(dataset["analysis_profile"], template)
@@ -458,7 +460,7 @@ def build_analysis_profile_readiness(
     dataset, so they are never suggested for a scientist's data.
     """
 
-    templates = [template for template in templates if not is_publication_template(template)]
+    templates = [template for template in templates if not requires_study_source(template)]
     try:
         profile = normalize_analysis_profile(analysis_profile)
     except (KeyError, TypeError, ValueError):

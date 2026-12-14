@@ -74,7 +74,7 @@ def _headline(value, field):
 
 def test_publication_templates_cover_both_outcomes():
     statuses = {item["template_data"]["publication"]["status"] for item in PUBLICATION_TEMPLATES}
-    assert statuses == {"reproduced", "not_reproduced"}
+    assert statuses == {"reproduced", "partly_reproduced", "not_reproduced"}
     for item in PUBLICATION_TEMPLATES:
         assert item["template_data"]["status"] == "ready", item["slug"]
 
@@ -99,7 +99,7 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
 
     templates = (await request("GET", "workflow-templates", params={"limit": 200}))["templates"]
     (template,) = [item for item in templates if item["slug"] == template_data["slug"]]
-    assert template["template_data"]["publication"]["status"] in {"reproduced", "not_reproduced"}
+    assert template["template_data"]["publication"]["status"] in {"reproduced", "partly_reproduced", "not_reproduced"}
     project = await request("POST", "projects", json={"name": template_data["name"]})
     workflow = await request(
         "POST",
@@ -116,6 +116,20 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
         )
         assert response.is_success, response.text
         assert abs(_headline(response.json()["value"], field) - target) <= tolerance
+    if template_data["slug"] == "pub-munawar-2020-soil-nitrogen":
+        import numpy as np
+
+        assert template["template_data"]["publication"]["status"] == "partly_reproduced"
+        output_path = f"runs/{run['run_id']}/outputs"
+        params = {"project_id": project["id"]}
+        predicted = await request("GET", f"{output_path}/calibration_fit/default", params=params)
+        target = await request("GET", f"{output_path}/data_1/target", params=params)
+        y = np.asarray(target["value"]).ravel()
+        fitted = np.asarray(predicted["value"]).ravel()
+        assert y.shape == fitted.shape == (40,)
+        errors = y - fitted
+        assert np.sqrt(np.mean(errors**2)) == pytest.approx(0.04274, abs=0.0001)
+        assert 1 - np.sum(errors**2) / np.sum((y - y.mean()) ** 2) == pytest.approx(0.9092, abs=0.0001)
     normalized = EXPECTED_NORMALIZED_RMSEP.get(template_data["slug"])
     if normalized is not None:
         dataset_id, target_percent, points = normalized

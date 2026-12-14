@@ -18,6 +18,9 @@ if [ "$(uname -s)" = "Darwin" ]; then
 fi
 python -m pip install .
 python -m pip install -r desktop/requirements.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
+python desktop/build_documentation.py
 pyinstaller --noconfirm --clean --distpath desktop/dist --workpath desktop/build desktop/spectrasherpa.spec
 ```
 
@@ -25,6 +28,20 @@ The bundle is intentionally unsigned. Do not publish it, call it an installer,
 or use it as a release artifact. The signing/notarization and fresh-machine
 acceptance gates are defined in the
 [M1 desktop-delivery section of the managed-optimization execution plan](../../../docs/plan/managed-optimization-execution-plan.md#m1--oss-assistance-and-academic-entry-path).
+
+## Bundled documentation and scientific metadata
+
+Build documentation after the frontend and before freezing the backend. The
+frontend build clears its output directory. `build_documentation.py` packages
+the existing guide, local assets and search into the installed application,
+and verifies canonical method and node help anchors in the actual HTML.
+Desktop provider links show selectable addresses; browser use retains ordinary
+links. Topic cards and contextual help open the installed articles inside Sherpa.
+
+The frozen backend retains distribution metadata from the canonical scientific
+runtime requirements. The release lane invokes `--verify-runtime-attestation`
+on the frozen executable before signing, so a missing NumPy/SciPy/scikit-learn
+version record cannot first surface when a user starts a managed PLS analysis.
 
 ## Included HITRAN clients
 
@@ -85,6 +102,21 @@ With an explicit port, verify `GET /api/health` returns `{"status":"ok"}`.
 The native smoke workflow automates startup, frontend serving, restart and
 local persistence. Signed clean-machine acceptance additionally verifies the
 scientific import, workflow and export journey.
+
+## OSS payload audit
+
+The common Electron packaging command inspects the staged application before
+release signing on Windows and macOS and before AppImage assembly on Ubuntu.
+It checks the frozen Sherpa modules and launcher against the public source,
+the bundled frontend and guide against the freshly generated files, and the
+Electron archive against the public shell inventory. Private package names
+and hosted relay modules fail the build. Loose files and ZIP members are also
+checked against private-file fingerprints maintained in the monorepo with
+`tools/oss-release/desktop_private_fingerprints.py`. Only hashes are exported. Each successful run writes
+`oss-bundle-audit.json` to the platform's qualification evidence directory.
+Run packaging from a clean, committed checkout with the Python interpreter
+used to freeze the backend. This check covers first-party delivery boundaries;
+third-party license and supply-chain reviews have separate scopes.
 
 ## Release signing qualification
 
@@ -282,9 +314,10 @@ acceptance. Real signing and clean-machine receipts remain release gates.
 
 ### Release supply-chain and evidence controls
 
-Release actions are pinned to reviewed full commit SHAs. Inno Setup 6.3.3 is
+Release actions are pinned to reviewed full commit SHAs. Inno Setup 7.1.1 is
 downloaded from its upstream release and checked against a committed SHA-256
 before execution. Updating a tool requires reviewing and updating its pin.
+Version 7 supports long source and destination paths in bundled reference data.
 Build jobs have read-only repository access plus OIDC/attestation permissions;
 only the upload job has repository write access.
 

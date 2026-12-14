@@ -59,6 +59,7 @@ describe("template provenance", () => {
     expect(filter.counts([GENERIC, REPRODUCED, NOT_REPRODUCED])).toEqual({
       generic: 1,
       reproduced: 1,
+      partly_reproduced: 0,
       not_reproduced: 1,
     });
   });
@@ -92,6 +93,7 @@ describe("TemplateGallery provenance toggle", () => {
     expect(wrapper.find('[data-testid="provenance-generic"]').exists()).toBe(true);
     const names = wrapper.findAll(".template-card h5").map((node) => node.text());
     expect(names).toEqual(["PLS Calibration"]);
+    expect(wrapper.find('[data-testid="publication-summary"]').exists()).toBe(false);
   });
 
   it("filters to each publication view and shows citation, numbers and reason", async () => {
@@ -99,13 +101,14 @@ describe("TemplateGallery provenance toggle", () => {
     await wrapper.get('[data-testid="provenance-reproduced"]').trigger("click");
     expect(wrapper.findAll(".template-card h5").map((node) => node.text())).toEqual(["Klaverdijk 2025 Yeast"]);
     const summary = wrapper.get('[data-testid="publication-summary"]');
-    expect(summary.text()).toContain("Reproduced");
+    expect(summary.text()).toContain("Agrees with the reported result");
     expect(summary.text()).toContain("4.34 mM");
     expect(summary.get("a").attributes("href")).toBe("https://doi.org/10.1007/s00216-025-05768-5");
 
     await wrapper.get('[data-testid="provenance-not_reproduced"]').trigger("click");
     expect(wrapper.findAll(".template-card h5").map((node) => node.text())).toEqual(["Agussabti 2020 Cocoa"]);
-    expect(wrapper.text()).toContain("Why not reproduced");
+    expect(wrapper.text()).toContain("Comparison differs");
+    expect(wrapper.text()).toContain("Comparison notes");
     expect(wrapper.text()).toContain("Outliers removed without listing them.");
   });
 

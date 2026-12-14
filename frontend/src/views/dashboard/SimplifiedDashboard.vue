@@ -32,7 +32,7 @@
           @overview="onStarterOverview"
         />
       </TabPanel>
-      <TabPanel header="Your Project">
+      <TabPanel header="My Project">
         <!-- Primary surface: pick the right project from the user's set.
          Clicking the already-active card jumps into /project; clicking
          an inactive card selects it. One click pattern, two outcomes. -->
@@ -152,6 +152,8 @@ type="button" class="project-open"
       class="new-analysis-dialog"
     >
       <div class="new-analysis">
+        <label for="new-analysis-project-name">Project name</label>
+        <InputText id="new-analysis-project-name" v-model="newProjectName" maxlength="200" placeholder="Optional" />
         <div class="analysis-dataset-filter">
           <label for="analysis-dataset">Dataset</label>
           <Dropdown
@@ -378,6 +380,7 @@ const isLocalMode = computed(() => appMode.value === "local");
 
 const templateGalleryVisible = ref(false);
 const selectedTemplateId = ref<number | null>(null);
+const newProjectName = ref("");
 const selectedDatasetId = ref<string | null>(null);
 const isStartingAnalysis = ref(false);
 
@@ -390,7 +393,9 @@ const datasetSourceLabel = (source: ReferenceDatasetOption["source"]): string =>
 };
 
 const analysisDatasetOptions = computed(() =>
-  (workflowStore.compatibilityMatrix?.datasets || []).map((dataset) => ({
+  (workflowStore.compatibilityMatrix?.datasets || []).filter((dataset) =>
+    dataset.source !== "synthetic" || !["msc_reference_spectra", "msc_application_spectra"].includes(dataset.name),
+  ).map((dataset) => ({
     label: `${dataset.label} · ${datasetSourceLabel(dataset.source)}${dataset.availability === 'exact_user_acquisition_required' ? ' · Needs file import' : ''}`,
     value: dataset.dataset_id || `${dataset.source}:${dataset.name}`,
   })),
@@ -510,6 +515,7 @@ async function selectProject(project: ProjectSummary): Promise<void> {
 }
 
 function startAnalysisFlow(): void {
+  newProjectName.value = "";
   selectedTemplateId.value = null;
   templateGalleryVisible.value = true;
 }
@@ -599,7 +605,7 @@ async function createAnalysisStarter(template?: WorkflowTemplate, goalStart?: An
     if (!destination) return;
     const project = await projectStore.createProject({
       ...destination,
-      name: goalStart?.name || starterProjectName(dataset, template),
+      name: goalStart?.name || newProjectName.value.trim() || starterProjectName(dataset, template),
       ...(goalStart ? { goal: goalStart.goalPlan.goal, goal_plan: goalStart.goalPlan } : {}),
       description: template ? template.description || null : null,
       technique: dataset?.analysis_profile?.technique ?? dataset?.technique ?? null,
@@ -722,7 +728,7 @@ async function startPublicationTemplate(template: WorkflowTemplate): Promise<voi
     if (!destination) return;
     const project = await projectStore.createProject({
       ...destination,
-      name: template.name,
+      name: newProjectName.value.trim() || template.name,
       description: template.description || null,
       technique: null,
       sample_type: null,
@@ -1010,7 +1016,7 @@ function absoluteTimestamp(dateStr: string): string {
 
 .projects-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
   gap: 1rem;
 }
 
@@ -1085,12 +1091,11 @@ function absoluteTimestamp(dateStr: string): string {
 }
 
 .title-stack .project-open {
-  min-width: 0;
+  max-width: 100%;
   font-size: 1rem;
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Quieter "Active" tag — the stripe carries most of the signal. */

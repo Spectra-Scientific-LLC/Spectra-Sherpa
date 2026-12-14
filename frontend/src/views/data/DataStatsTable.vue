@@ -5,7 +5,7 @@
       <span>{{ matrix.stats.summary.n_features.toLocaleString() }} features</span>
       <span>{{ matrix.stats.summary.total_missing_pct.toFixed(2) }}% missing</span>
       <span v-if="matrix.target">
-        {{ matrix.target.target_name || "Target" }}:
+        {{ portfolioFieldLabel(matrix.target.target_name) || "Target" }}:
         {{ targetDescriptor }}
       </span>
     </div>
@@ -55,6 +55,7 @@
 </template>
 
 <script setup lang="ts">
+import { portfolioFieldLabel } from "@/utils/dataPortfolio";
 import { computed } from "vue";
 import DataTable from "primevue/datatable";
 import Column from "primevue/column";

@@ -6,6 +6,13 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 // budget for intercepted requests, distinct from the 15 s UI-action budget.
 export const EXECUTION_TIMEOUT_MS = 60_000;
 
+// The top bar shows the selected project as "Project <id> · <name>" so a user
+// can pair an MCP client with the right project. Options keep the name as
+// their accessible label.
+export function projectLabel(project: { id: number; name: string }): string {
+  return `Project ${project.id} · ${project.name}`;
+}
+
 export async function createDataset(
   request: APIRequestContext,
   name: string,

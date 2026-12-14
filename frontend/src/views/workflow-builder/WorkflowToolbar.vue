@@ -155,6 +155,7 @@
 </template>
 
 <script setup lang="ts">
+import { nodeIcon as sharedNodeIcon } from "@/utils/nodeIcons";
 import MethodHelp from "@/components/MethodHelp.vue";
 import { ref, computed, onMounted, nextTick, watch } from 'vue';
 import { useViewport } from "@/composables/useViewport";
@@ -162,6 +163,7 @@ import { useWorkflowStore } from '@/stores/workflow';
 import {
   NODE_CATEGORY_LABELS,
   NODE_CATEGORY_ORDER,
+  libraryCategory,
   nodeCategoryLabel,
 } from '@/utils/nodeCatalogTaxonomy';
 import { getNodeVisualColorClass } from '@/utils/nodeVisuals';
@@ -352,7 +354,7 @@ const summarizePurpose = (description: string): string => {
 const metadataToConfig = (metadata: NodeTypeMetadata): NodeConfig => {
   return {
     label: metadata.label,
-    icon: NODE_ICONS[metadata.node_type] || '📦',
+    icon: NODE_ICONS[metadata.node_type] || sharedNodeIcon(metadata.node_type, metadata.category),
     colorClass: getNodeVisualColorClass(metadata.node_type, metadata),
     description: summarizePurpose(metadata.description),
   };
@@ -367,7 +369,9 @@ const HIDDEN_PALETTE_NODE_TYPES = new Set([
   'data.nist_library',
 ]);
 
-const catalogNodes = computed<NodeTypeMetadata[]>(() => [...workflowStore.nodeLibrary.values()]);
+const catalogNodes = computed<NodeTypeMetadata[]>(() =>
+  [...workflowStore.nodeLibrary.values()].map((metadata) => ({ ...metadata, category: libraryCategory(metadata) })),
+);
 const addableNodeTypes = computed<string[]>(() =>
   catalogNodes.value
     .map((metadata) => metadata.node_type)
@@ -386,7 +390,7 @@ const nodesByCategory = computed(() => {
     if (HIDDEN_PALETTE_NODE_TYPES.has(metadata.node_type)) {
       return;
     }
-    const category = metadata.category;
+    const category = libraryCategory(metadata);
     if (!groups[category]) {
       groups[category] = {};
     }

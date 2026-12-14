@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from spectra_sherpa.app.contracts.demo_policy import DemoPolicy, set_demo_policy_provider
@@ -38,6 +40,17 @@ SYNTHETIC = _starter("synthetic", "nonexistent")
 PROVIDER = _starter("eigenvector", "corn_m5")
 
 
+@pytest.fixture
+def bundled_yeast_issuer(monkeypatch):
+    async def issue(**request):
+        assert request["reference_source"] == "builtin"
+        assert request["reference_name"] == "prepared-yeast-bioreactor-fermentation.1"
+        assert all(request[key] for key in ("user_id", "project_id", "experiment_id", "file_id"))
+        return SimpleNamespace(experiment_id=request["experiment_id"], file_id=request["file_id"])
+
+    monkeypatch.setattr("spectra_sherpa.app.contracts.demo_policy.issue_trial_reference_grant", issue)
+
+
 @pytest.fixture(autouse=True)
 def _reset_demo_policy():
     yield
@@ -64,7 +77,9 @@ def test_managed_access_offers_server_local_examples_and_refuses_providers(monke
 
 
 @pytest.mark.asyncio
-async def test_demo_runs_a_publication_starter_on_its_bundled_example(auth_client, test_session, monkeypatch):
+async def test_demo_runs_a_publication_starter_on_its_bundled_example(
+    auth_client, test_session, monkeypatch, bundled_yeast_issuer
+):
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from spectra_sherpa.app.core.template_loader import TemplateLoader
@@ -157,7 +172,9 @@ def test_managed_access_refuses_any_effective_provider_reference(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_demo_admits_a_server_local_override_of_a_provider_default(auth_client, test_session, monkeypatch):
+async def test_demo_admits_a_server_local_override_of_a_provider_default(
+    auth_client, test_session, monkeypatch, bundled_yeast_issuer
+):
     import copy
 
     from sqlalchemy.ext.asyncio import async_sessionmaker

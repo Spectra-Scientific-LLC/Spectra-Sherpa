@@ -167,7 +167,7 @@ class PublicationComparison(BaseModel):
     sherpa: str = Field(..., min_length=1, max_length=160)
 
 
-PublicationStatus = Literal["reproduced", "not_reproduced"]
+PublicationStatus = Literal["reproduced", "partly_reproduced", "not_reproduced"]
 
 
 class TemplatePublication(BaseModel):
@@ -192,7 +192,7 @@ class TemplatePublication(BaseModel):
 
     @model_validator(mode="after")
     def _reason_matches_status(self) -> "TemplatePublication":
-        if self.status == "not_reproduced" and not self.reason:
+        if self.status in {"partly_reproduced", "not_reproduced"} and not self.reason:
             raise ValueError("not_reproduced publication templates must state the reason")
         if self.status == "reproduced" and self.reason is not None:
             raise ValueError("reproduced publication templates must not carry a failure reason")
@@ -222,6 +222,9 @@ class TemplateData(BaseModel):
     )
     governed_procedure: TemplateGovernedProcedure | None = Field(
         None, description="Declares this template as a canonical procedure for governed use."
+    )
+    study_source_required: bool = Field(
+        False, description="Requires the study-specific input described by the template."
     )
     publication: TemplatePublication | None = Field(
         None, description="The published study this template re-runs on its bundled dataset."

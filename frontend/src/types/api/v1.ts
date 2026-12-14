@@ -473,7 +473,7 @@ export interface paths {
         put?: never;
         /**
          * Chat Stream
-         * @description Stream a single-turn chat completion via the BYO endpoint.
+         * @description Stream a local BYOK reply with optional one-turn follow-up context.
          *
          *     Returns 503 when the BYO chat endpoint is not configured — which is
          *     exactly when the ``chatAssistant`` capability is disabled in ``/config``.
@@ -1882,6 +1882,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspection-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspection Log */
+        get: operations["inspection_log_api_v1_inspection_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspection-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspection Projects */
+        get: operations["inspection_projects_api_v1_inspection_projects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspection-setup": {
         parameters: {
             query?: never;
@@ -2768,6 +2802,23 @@ export interface paths {
         post?: never;
         /** Revoke Client */
         delete: operations["revoke_client_api_v1_projects__project_id__inspection_clients__client_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/inspection-clients/{client_id}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renew Client */
+        post: operations["renew_client_api_v1_projects__project_id__inspection_clients__client_id__renew_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6888,6 +6939,10 @@ export interface components {
             command: string;
             /** Credential Env */
             credential_env: string;
+            /** Previous Port */
+            previous_port?: number | null;
+            /** Started At */
+            started_at?: string | null;
             /** Workbench Url */
             workbench_url: string;
         };
@@ -7858,6 +7913,61 @@ export interface components {
             /** Y */
             y: number;
         };
+        /** ProjectCall */
+        ProjectCall: {
+            /** Client Id */
+            client_id: string;
+            /** Client Label */
+            client_label: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /** Operation */
+            operation: string;
+            /** Outcome */
+            outcome: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string;
+            /** Response Bytes */
+            response_bytes: number;
+        };
+        /** ProjectConnection */
+        ProjectConnection: {
+            /** Client Id */
+            client_id: string;
+            /** Client Label */
+            client_label: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Last Success */
+            last_success: string | null;
+            /** Project Id */
+            project_id: number;
+            /** Project Summaries */
+            project_summaries: boolean;
+            /** Retained Results */
+            retained_results: boolean;
+            /** Revoked At */
+            revoked_at: string | null;
+        };
+        /** ProjectConnections */
+        ProjectConnections: {
+            /** Connections */
+            connections: components["schemas"]["ProjectConnection"][];
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
         /** ProjectCreate */
         ProjectCreate: {
             /** Commercial Subscription Id */
@@ -8418,6 +8528,11 @@ export interface components {
             target_type: "continuous" | "categorical";
             /** Units */
             units?: string | null;
+        };
+        /** RenewInspectionClient */
+        RenewInspectionClient: {
+            /** Ttl Seconds */
+            ttl_seconds: number;
         };
         /**
          * ReorderSheetsRequest
@@ -9690,6 +9805,12 @@ export interface components {
              */
             allow_export?: boolean;
             /**
+             * Allow External Mcp
+             * @description Allow external MCP clients in local mode
+             * @default true
+             */
+            allow_external_mcp?: boolean;
+            /**
              * Allow Hitran Queries
              * @description Allow HITRAN/HAPI queries
              * @default false
@@ -9741,6 +9862,8 @@ export interface components {
         UserEgressDefaultsUpdate: {
             /** Allow Export */
             allow_export?: boolean | null;
+            /** Allow External Mcp */
+            allow_external_mcp?: boolean | null;
             /** Allow Hitran Queries */
             allow_hitran_queries?: boolean | null;
             /** Allow Llm Chat */
@@ -12013,12 +12136,15 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    continuation?: string;
+                    interactive?: boolean;
                     max_paragraphs?: number;
                     max_tokens?: number | null;
                     message: string;
                     metadata?: {
                         [key: string]: unknown;
                     } | null;
+                    project_id?: number;
                     verbose?: boolean;
                     workbench_view?: {
                         /** Dataset Id */
@@ -15067,6 +15193,64 @@ export interface operations {
             };
         };
     };
+    inspection_log_api_v1_inspection_log_get: {
+        parameters: {
+            query?: {
+                project_id?: number | null;
+                client_id?: string | null;
+                operation?: string | null;
+                outcome?: string | null;
+                since?: string | null;
+                until?: string | null;
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectCall"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspection_projects_api_v1_inspection_projects_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectConnections"][];
+                };
+            };
+        };
+    };
     inspection_setup_api_v1_inspection_setup_get: {
         parameters: {
             query?: never;
@@ -16920,6 +17104,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    renew_client_api_v1_projects__project_id__inspection_clients__client_id__renew_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenewInspectionClient"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionClientInfo"];
+                };
             };
             /** @description Validation Error */
             422: {

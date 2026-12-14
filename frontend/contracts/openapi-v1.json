@@ -6560,6 +6560,29 @@
             "title": "Credential Env",
             "type": "string"
           },
+          "previous_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Port"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
           "workbench_url": {
             "title": "Workbench Url",
             "type": "string"
@@ -9393,6 +9416,151 @@
         "title": "Position",
         "type": "object"
       },
+      "ProjectCall": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_label": {
+            "title": "Client Label",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "operation": {
+            "title": "Operation",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "response_bytes": {
+            "title": "Response Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "client_id",
+          "operation",
+          "outcome",
+          "response_bytes",
+          "created_at",
+          "project_id",
+          "project_name",
+          "client_label"
+        ],
+        "title": "ProjectCall",
+        "type": "object"
+      },
+      "ProjectConnection": {
+        "properties": {
+          "client_id": {
+            "title": "Client Id",
+            "type": "string"
+          },
+          "client_label": {
+            "title": "Client Label",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "last_success": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "project_summaries": {
+            "title": "Project Summaries",
+            "type": "boolean"
+          },
+          "retained_results": {
+            "title": "Retained Results",
+            "type": "boolean"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "required": [
+          "project_summaries",
+          "retained_results",
+          "client_id",
+          "project_id",
+          "client_label",
+          "expires_at",
+          "revoked_at",
+          "last_success"
+        ],
+        "title": "ProjectConnection",
+        "type": "object"
+      },
+      "ProjectConnections": {
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectConnection"
+            },
+            "title": "Connections",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "connections"
+        ],
+        "title": "ProjectConnections",
+        "type": "object"
+      },
       "ProjectCreate": {
         "properties": {
           "commercial_subscription_id": {
@@ -10959,6 +11127,22 @@
           "target_type"
         ],
         "title": "ReferenceValueDeclaration",
+        "type": "object"
+      },
+      "RenewInspectionClient": {
+        "additionalProperties": false,
+        "properties": {
+          "ttl_seconds": {
+            "maximum": 2592000.0,
+            "minimum": 1.0,
+            "title": "Ttl Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ttl_seconds"
+        ],
+        "title": "RenewInspectionClient",
         "type": "object"
       },
       "ReorderSheetsRequest": {
@@ -14142,6 +14326,12 @@
             "title": "Allow Export",
             "type": "boolean"
           },
+          "allow_external_mcp": {
+            "default": true,
+            "description": "Allow external MCP clients in local mode",
+            "title": "Allow External Mcp",
+            "type": "boolean"
+          },
           "allow_hitran_queries": {
             "default": false,
             "description": "Allow HITRAN/HAPI queries",
@@ -14213,6 +14403,17 @@
               }
             ],
             "title": "Allow Export"
+          },
+          "allow_external_mcp": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow External Mcp"
           },
           "allow_hitran_queries": {
             "anyOf": [
@@ -18989,13 +19190,20 @@
     },
     "/api/v1/chat/stream": {
       "post": {
-        "description": "Stream a single-turn chat completion via the BYO endpoint.\n\nReturns 503 when the BYO chat endpoint is not configured — which is\nexactly when the ``chatAssistant`` capability is disabled in ``/config``.\nThe frontend checks the capability flag before showing the chat UI, so\nin practice this only fires on direct API calls when the endpoint is missing.",
+        "description": "Stream a local BYOK reply with optional one-turn follow-up context.\n\nReturns 503 when the BYO chat endpoint is not configured — which is\nexactly when the ``chatAssistant`` capability is disabled in ``/config``.\nThe frontend checks the capability flag before showing the chat UI, so\nin practice this only fires on direct API calls when the endpoint is missing.",
         "operationId": "chat_stream_api_v1_chat_stream_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "properties": {
+                  "continuation": {
+                    "maxLength": 32,
+                    "type": "string"
+                  },
+                  "interactive": {
+                    "type": "boolean"
+                  },
                   "max_paragraphs": {
                     "maximum": 6.0,
                     "minimum": 1.0,
@@ -19020,6 +19228,10 @@
                       "object",
                       "null"
                     ]
+                  },
+                  "project_id": {
+                    "minimum": 1.0,
+                    "type": "integer"
                   },
                   "verbose": {
                     "type": "boolean"
@@ -24181,6 +24393,210 @@
         ]
       }
     },
+    "/api/v1/inspection-log": {
+      "get": {
+        "operationId": "inspection_log_api_v1_inspection_log_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "client_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "operation",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Operation"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Outcome"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectCall"
+                  },
+                  "title": "Response Inspection Log Api V1 Inspection Log Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Inspection Log",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
+    "/api/v1/inspection-projects": {
+      "get": {
+        "operationId": "inspection_projects_api_v1_inspection_projects_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProjectConnections"
+                  },
+                  "title": "Response Inspection Projects Api V1 Inspection Projects Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Inspection Projects",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
     "/api/v1/inspection-setup": {
       "get": {
         "description": "Describe this installation's adapter launch; no credential is involved.",
@@ -27571,6 +27987,75 @@
           }
         ],
         "summary": "Revoke Client",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/inspection-clients/{client_id}/renew": {
+      "post": {
+        "operationId": "renew_client_api_v1_projects__project_id__inspection_clients__client_id__renew_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewInspectionClient"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionClientInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Renew Client",
         "tags": [
           "inspection"
         ]

@@ -174,7 +174,7 @@ describe("SimplifiedDashboard analysis starters", () => {
       });
       await flushPromises();
       const tabs = wrapper.findAll('[role="tab"]');
-      expect(tabs.map((tab) => tab.text())).toEqual(["Starter", "Your Project", "Archive"]);
+      expect(tabs.map((tab) => tab.text())).toEqual(["Starter", "My Project", "Archive"]);
       expect(wrapper.findAll('.workspace-header .responsive-header-actions__primary button, .workspace-header .responsive-header-actions__full button').map(button => button.text())).toEqual(["New Analysis", "Import Project", "Inspect archive"]);
       const archiveChooser = wrapper.get('input[accept=".sherpa,.spectrapy,.zip"]');
       const openArchiveChooser = vi.spyOn(archiveChooser.element as HTMLInputElement, "click").mockImplementation(() => {});
@@ -344,6 +344,21 @@ describe("SimplifiedDashboard publication starters", () => {
     expect(mocks.toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({ summary: "Starter Unavailable", detail: "Example import is unavailable on the demo." }),
     );
+  });
+
+  it.each([
+    ["  Öland field study  ", "Öland field study"],
+    ["  ", "Klaverdijk 2025 Yeast"],
+  ])("uses the entered project name or falls back to the publication starter name", async (input, expected) => {
+    const { wrapper, projectStore } = await mountDashboard();
+    const { useWorkbookStore } = await import("@/stores/workbook");
+    const workbook = useWorkbookStore();
+    vi.spyOn(workbook, "loadSheets").mockResolvedValue(undefined as never);
+    vi.spyOn(workbook, "openTemplateAsSheet").mockResolvedValue(undefined as never);
+    wrapper.findComponent("#new-analysis-project-name").vm.$emit("update:modelValue", input);
+    wrapper.findComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
+    await flushPromises();
+    expect(projectStore.createProject).toHaveBeenCalledWith(expect.objectContaining({ name: expected }));
   });
 
   it("archives the new project when the publication starter cannot be opened", async () => {

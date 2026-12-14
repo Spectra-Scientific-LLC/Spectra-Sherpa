@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import ModelSummaryCard from "@/components/ModelSummaryCard.vue";
-import { buildModelSummary, preprocessingChain, summarySources, type SavedDefinition } from "@/utils/modelSummary";
+import { buildModelSummary, preprocessingChain, publisherAnalyteLabel, summarySources, type SavedDefinition } from "@/utils/modelSummary";
 
 // Shapes captured from the shipped PLS and PLS-DA starters on synthetic data.
 const plsDefinition: SavedDefinition = {
@@ -48,7 +48,7 @@ describe("model summary from retained records", () => {
     }]);
     expect(summary.regression[0].target_units).toBe(units);
     const wrapper = mount(ModelSummaryCard, { props: { summary } });
-    expect(wrapper.text()).toContain(`RMSEP (${units ?? "units not declared"})`);
+    expect(wrapper.text()).toContain(`RMSEP (${units ?? "units not recorded"})`);
     expect(wrapper.text()).toContain("Protocol: Held-out test");
     expect(wrapper.text()).not.toContain("Protocol: Cross-validation");
   });
@@ -167,7 +167,7 @@ describe("model summary from retained records", () => {
     } } }]);
     expect(available.componentSelection?.responses[0].rows[1]).toMatchObject({ rmsec: 0.5, rmsecv: 0.7, r2x: 0.6, q2: 0.8 });
     const card = mount(ModelSummaryCard, { props: { summary: available } });
-    expect(card.get('[aria-label="PLS component selection"]').text()).toMatch(/3-fold group kfold\s+across 4 independent groups/);
+    expect(card.get('[aria-label="PLS component selection"]').text()).toContain("3-fold group cross-validation across 4 independent groups.");
     expect(card.text()).toContain("one-standard-error suggestion: 1 LV");
     expect(card.text()).not.toContain("Selected by training-fold CV");
     const automatic = buildModelSummary(plsDefinition, null, [{ source, value: {
@@ -199,6 +199,14 @@ describe("model summary from retained records", () => {
       { source: { nodeId: "eval_1", port: "comparison", kind: "regression_comparison" }, value: comparisonWithoutUnit },
     ]);
     expect(summary.regression[0].target_units).toBe("%");
+  });
+
+  it("reads the cross-validated calibration record as a summary source", () => {
+    const definition: SavedDefinition = { nodes: [
+      { node_id: "data_1", node_type: "data.file_load", parameters: {} },
+      { node_id: "cv_1", node_type: "diagnostics.calibration_cv", parameters: {} },
+    ], edges: [] };
+    expect(summarySources(definition, null, null)).toEqual([{ nodeId: "cv_1", port: "default", kind: "calibration_cv" }]);
   });
 
   it("keeps PCA reconstruction distinct from regression validation", () => {
@@ -294,8 +302,8 @@ describe("model summary card", () => {
     expect(text).toContain("Autoscaled");
     expect(text).toContain("SNV → Savitzky-Golay 1st derivative");
     expect(wrapper.findAll("thead th").map((cell) => cell.text())).toEqual(["Statistic", "Protocol: Calibration fit", "Protocol: Held-out test"]);
-    expect(text).toContain("RMSEC (units not declared) 0.2894");
-    expect(text).toContain("RMSEP (units not declared) 0.3975");
+    expect(text).toContain("RMSEC (units not recorded) 0.2894");
+    expect(text).toContain("RMSEP (units not recorded) 0.3975");
     expect(text).toContain("30 calibration fit");
     expect(text).not.toContain("Only calibration-fit statistics");
   });
@@ -321,7 +329,7 @@ describe("model summary card", () => {
     const details = mount(ModelSummaryCard, { props: { summary, display: 'details' } });
     expect(details.find('.model-summary__header').exists()).toBe(false);
     expect(details.find('details').exists()).toBe(false);
-    expect(details.text()).toContain('RMSEC (units not declared) 0.2894');
+    expect(details.text()).toContain('RMSEC (units not recorded) 0.2894');
     expect(details.find('table').exists()).toBe(true);
   });
 
@@ -366,5 +374,14 @@ describe("model summary card", () => {
   it("renders nothing for a run without a model or statistics", () => {
     const summary = buildModelSummary({ nodes: [{ node_id: "d", node_type: "data.file_load", parameters: {} }], edges: [] }, null, []);
     expect(mount(ModelSummaryCard, { props: { summary } }).find("section").exists()).toBe(false);
+  });
+});
+
+describe("publisherAnalyteLabel", () => {
+  it("names the Anton 532 publisher analytes and leaves other keys as recorded", () => {
+    expect(publisherAnalyteLabel("glucose")).toBe("Glucose");
+    expect(publisherAnalyteLabel("Na_acetate")).toBe("Sodium acetate");
+    expect(publisherAnalyteLabel("Mg_SO4")).toBe("Magnesium sulfate");
+    expect(publisherAnalyteLabel("Ethanol")).toBe("Ethanol");
   });
 });

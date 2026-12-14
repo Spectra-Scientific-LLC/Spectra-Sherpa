@@ -110,5 +110,16 @@ export const useProjectProvenanceStore = defineStore("projectProvenance", () => 
     }
   }
 
-  return { projectId, summary, error, loading, refresh };
+  async function refreshAfterRun(id: number | null): Promise<void> {
+    if (id == null || projectId.value !== id) return;
+    const pending = inFlight;
+    if (pending) {
+      await pending.promise;
+      if (!pending.ticket.isCurrent() || projectId.value !== id) return;
+    }
+    // A summary can still contain the pre-run state in the server cache.
+    await refresh(id, true);
+  }
+
+  return { projectId, summary, error, loading, refresh, refreshAfterRun };
 });

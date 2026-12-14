@@ -28,12 +28,14 @@ Numbers are what the starter produces on the bundled data; ranges come from repe
 | [Lange et al. (2025) Spectrochimica Acta A 334:125861](https://doi.org/10.1016/j.saa.2025.125861) | `pub-lange-2025-glucose-kaiser` | `prepared-bioprocess-analytes-kaiser` | Glucose R² (5-fold CV, PLS): paper 0.91 · Sherpa 0.908 |
 | [Lange et al. (2025) Spectrochimica Acta A 334:125861](https://doi.org/10.1016/j.saa.2025.125861) | `pub-lange-2025-glucose-tec5` | `prepared-bioprocess-analytes-tec5` | Glucose R² (5-fold CV, PLS): paper 0.85 · Sherpa 0.826 |
 | [Lange et al. (2025) Spectrochimica Acta A 334:125861](https://doi.org/10.1016/j.saa.2025.125861) | `pub-lange-2025-glucose-timegate` | `prepared-bioprocess-analytes-timegate` | Glucose R² (5-fold CV, PLS): paper 0.88 · Sherpa 0.860 |
-| [Munawar et al. (2020) Data in Brief](https://doi.org/10.1016/j.dib.2020.105469) **(calibration fit only; no predictive skill)** | `pub-munawar-2020-soil-nitrogen` | `prepared-mendeley-agricultural-soil-fertility-nir` | N calibration R²: paper 0.87 · Sherpa 0.86–0.91 (6–7 LV)<br>RMSEC: paper 0.04 · Sherpa 0.054–0.043<br>Cross-validated Q²: paper not reported · Sherpa ≤ 0.09 |
 | [Peng et al. (2021) Journal of Spectroscopy 2021:9986940](https://doi.org/10.1155/2021/9986940) | `pub-peng-2021-walnut-moisture` | `prepared-dryad-walnut-moisture-nir-manual` | Moisture R² (prediction): paper 0.9865 · Sherpa 0.990 this run · 0.974–0.995 over 30 splits<br>RMSEP: paper 0.17 % · Sherpa 0.17 % this run · 0.10–0.23 % |
 
-Munawar et al. (2020) report calibration statistics only. Sherpa matches that in-sample calibration fit, but its cross-validated Q² shows no predictive skill, so this entry confirms the published calibration, not a predictive model.
 
 Also reproduced outside a starter: Fornasaro (2020) colloidal-silver cAg@532 (normalized RMSEP 24 % vs 20.6 %) and solid-silver sAg@532 (29 % vs 28.1 %). Their bundles hold two acquisition methods in two files, and one-click examples load a single file.
+
+## Partial agreement
+
+[Munawar et al. (2020)](https://doi.org/10.1016/j.dib.2020.105469) report calibration statistics on 40 soils. The seven-component fit gives RMSEC 0.0427 against 0.04 in the paper. Calibration R² is 0.9092 against 0.87, outside the 0.03 tolerance. The separate ten-fold CV branch gives Q² −0.2778. The authors did not report a CV score.
 
 ## Not reproduced
 

@@ -13,6 +13,7 @@ is_active: true
 data_modalities:
 - spectra
 template_data:
+  study_source_required: true
   nodes:
   - node_id: data_1
     node_type: data.file_load

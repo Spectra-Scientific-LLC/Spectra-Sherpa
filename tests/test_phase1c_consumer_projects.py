@@ -1613,6 +1613,7 @@ async def test_emsc_reference_correction_project_uses_explicit_fitted_sources(
     corrected = run.results["emsc_1"]["default"]
     assert isinstance(reference, SherpaDataset)
     assert isinstance(corrected, SherpaDataset)
+    assert reference.n_samples == 1
     assert corrected.shape == (3, 41)
     np.testing.assert_allclose(
         corrected.data,
@@ -1625,14 +1626,14 @@ async def test_emsc_reference_correction_project_uses_explicit_fitted_sources(
 
     diagnostics = run.executor.diagnostics["emsc_1"]
     assert diagnostics == {
-        "reference_method": "first",
+        "reference_method": "mean",
         "poly_order": 2,
         "n_constituents": 1,
         "fitted_state_serializer": "spectra.emsc-reference-json.v1",
     }
     step = corrected.provenance[-1]
     assert step.op_id == "preprocess.emsc"
-    assert step.parameters["reference_method"] == "first"
+    assert step.parameters["reference_method"] == "mean"
     assert step.parameters["poly_order"] == 2
     assert step.parameters["state_serializer"] == "spectra.emsc-reference-json.v1"
     state = step.parameters["transform_state"]

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { doiUrl, type TemplatePublication } from "@/composables/useTemplateProvenanceFilter";
+import { doiUrl, publicationLabels, type TemplatePublication } from "@/composables/useTemplateProvenanceFilter";
+
 
 defineProps<{ publication: TemplatePublication }>();
 </script>
@@ -8,7 +9,7 @@ defineProps<{ publication: TemplatePublication }>();
   <div class="publication-summary" :class="publication.status" data-testid="publication-summary">
     <p class="publication-citation">
       <span class="publication-badge">
-        {{ publication.status === "reproduced" ? "Reproduced" : "Not reproduced" }}
+        {{ publicationLabels[publication.status] }}
       </span>
       {{ publication.citation }} ·
       <a :href="doiUrl(publication.doi)" target="_blank" rel="noopener noreferrer">doi:{{ publication.doi }}</a>
@@ -31,7 +32,7 @@ defineProps<{ publication: TemplatePublication }>();
       </tbody>
     </table>
     <p v-if="publication.reason" class="publication-reason">
-      <strong>Why not reproduced:</strong> {{ publication.reason }}
+      <strong>{{ publication.status === "partly_reproduced" ? "Scope:" : "Comparison notes:" }}</strong> {{ publication.reason }}
     </p>
     <details class="publication-protocol">
       <summary>Published protocol</summary>
@@ -69,8 +70,8 @@ defineProps<{ publication: TemplatePublication }>();
 }
 
 .not_reproduced .publication-badge {
-  background: var(--ss-warning-surface);
-  color: var(--ss-warning-strong);
+  background: var(--surface-ground);
+  color: var(--text-color-secondary);
 }
 
 .publication-comparisons {

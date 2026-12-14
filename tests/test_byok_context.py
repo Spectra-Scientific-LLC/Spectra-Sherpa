@@ -294,3 +294,54 @@ def test_comparison_lists_only_the_settings_that_differ():
 
     assert byok_reply.setting_differences(run(False), run(True), 1, 2) == ["model.scale: Run #1 false · Run #2 true"]
     assert byok_reply.setting_differences(run(False), run(False), 1, 2) == ["No setting differs between the two runs."]
+
+
+def test_followup_is_short_single_use_and_bound_to_selection_and_destination(local, monkeypatch):
+    from spectra_sherpa.app.services import byok_followup as memory
+
+    scope = memory.scope(77, 10, local, "run 42")
+    token = memory.remember(scope, "Q" * 800, "A" * 800)
+    assert memory.recall(token, scope) == ("Q" * memory.MAX_CHARS, "A" * memory.MAX_CHARS)
+    assert memory.recall(token, scope) is None
+    for mismatch in (
+        memory.scope(78, 10, local, "run 42"),
+        memory.scope(77, 11, local, "run 42"),
+        memory.scope(77, 10, local, "changed"),
+        memory.scope(77, 10, ChatEndpointConfig("ollama", "another", "", "fixture", True), "run 42"),
+    ):
+        assert memory.recall(memory.remember(scope, "Q", "A"), mismatch) is None
+    token = memory.remember(scope, "Q", "A")
+    now = memory.monotonic()
+    monkeypatch.setattr(memory, "monotonic", lambda: now + memory.TTL_SECONDS + 1)
+    assert memory.recall(token, scope) is None
+
+
+async def test_interactive_followup_rechecks_access_and_uses_only_previous_completed_exchange(local, monkeypatch):
+    from spectra_sherpa.app.services import inspection_grants
+    from spectra_sherpa.app.services.chat_providers.openai_compatible import OpenAICompatibleProvider
+
+    access = AsyncMock()
+    monkeypatch.setattr(inspection_grants, "_require_live_access", access)
+    monkeypatch.setattr(chat, "require_local_chat_access", AsyncMock())
+    sent = []
+
+    async def stream(self, config, request, request_url):
+        sent.append(request)
+        yield "First explanation"
+
+    monkeypatch.setattr(OpenAICompatibleProvider, "stream", stream)
+    body = {"message": "Explain RMSE", "interactive": True, "project_id": 10}
+    first = await events(body)
+    assert sent[0].max_tokens == 600
+    assert "plain language" in sent[0].system_prompt
+    next_body = {**body, "verbose": False, "message": "What does that mean?", "continuation": first[-1]["continuation"]}
+    second = await events(next_body)
+    assert sent[1].max_tokens == 256
+    assert sent[1].user_messages() == [
+        {"role": "user", "content": "Explain RMSE"},
+        {"role": "assistant", "content": "First explanation"},
+        {"role": "user", "content": "What does that mean?"},
+    ]
+    access.side_effect = chat.InspectionAccessDenied("denied")
+    refused = await events({**next_body, "continuation": second[-1]["continuation"]})
+    assert refused[0]["type"] == "notice" and len(sent) == 2

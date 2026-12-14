@@ -30,6 +30,17 @@ export const NODE_CATEGORY_ORDER: readonly string[] = [
   "deploy",
 ];
 
+// Library placement for nodes whose registry category no longer describes
+// what they do. The registry category is part of each node's contract digest,
+// so the node keeps it; only the library shelves it elsewhere.
+const LIBRARY_CATEGORY_OVERRIDES: Readonly<Record<string, string>> = {
+  // A fixed publication replay that reports pooled out-of-fold validation.
+  "selection.anton_publisher_replay": "validation",
+};
+
+export const libraryCategory = (node: { node_type: string; category: string }): string =>
+  LIBRARY_CATEGORY_OVERRIDES[node.node_type] ?? node.category;
+
 export const nodeCategoryLabel = (category: string): string =>
   NODE_CATEGORY_LABELS[category] ||
   category.replace(/_/g, " ").replace(/\b\w/g, (character) => character.toUpperCase());

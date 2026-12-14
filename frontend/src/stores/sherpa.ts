@@ -1,3 +1,4 @@
+import { withDocumentationContext } from "@/utils/documentationChat";
 import { copyDiagnosticScope, restoredDiagnosticScope, type DiagnosticScope } from "@/utils/diagnosticAdvisor";
 import { sherpaResponseTimeoutMs } from "@/lib/sherpaTimeouts";
 import { requireAdvisorTransport } from "@/lib/advisorTransport";
@@ -1730,6 +1731,7 @@ export const useSherpaStore = defineStore("sherpa", () => {
     if (!message.trim() || chatState.value === "chatting") return;
 
     const diagnostic = copyDiagnosticScope(diagnosticScope.value);
+    const providerMessage = diagnostic ? message : withDocumentationContext(message);
     const frozenProject = projectStore.currentProjectId;
     const frozenConversation = currentConversationId.value;
     const frozenWorkflow = useWorkflowStore().workflowId;
@@ -1866,7 +1868,7 @@ export const useSherpaStore = defineStore("sherpa", () => {
         payload: {
           request_id: requestId,
           active_attention: diagnostic ? workflowContext?.active_attention : attentionSnapshot(),
-          message,
+          message: providerMessage,
           // R1 canonical routing key.  Server resolves to topic →
           // conversation_id internally.  Legacy conversation_id field
           // retained in parallel for one release; retired in R2.

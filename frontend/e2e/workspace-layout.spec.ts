@@ -46,7 +46,7 @@ test("Dashboard, Data and Runs preserve workspace flow", async ({ page }) => {
 
   await page.goto("/dashboard");
   const dashboard = page.locator(".simplified-dashboard");
-  await expect(dashboard.getByRole("tab")).toHaveText(["Starter", "Your Project", "Archive", "Storage"]);
+  await expect(dashboard.getByRole("tab")).toHaveText(["Starter", "My Project", "Archive", "Storage"]);
   await expect(dashboard.getByRole("heading", { level: 1 })).toHaveText("Projects");
   const actions = dashboard.locator(".workspace-header .responsive-header-actions__full");
   await expect(actions.getByRole("button", { name: "New Analysis", exact: true })).toBeVisible();

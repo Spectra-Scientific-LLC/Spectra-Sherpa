@@ -139,6 +139,7 @@ export interface WorkflowTemplate {
   status_detail: string | null;
   data_modalities?: DataModality[];
   template_data: {
+    study_source_required?: boolean;
     nodes: BackendWorkflowNode[];
     edges: BackendWorkflowEdge[];
     canvas_state?: UnknownRecord;

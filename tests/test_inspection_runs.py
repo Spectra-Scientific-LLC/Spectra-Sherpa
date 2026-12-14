@@ -21,7 +21,7 @@ async def run_facts(test_session, test_engine, test_user, monkeypatch):
     monkeypatch.setattr(security, "is_egress_enabled", lambda: True)
     project = Project(name="Retained facts", user_id=test_user.id)
     test_session.add(project)
-    test_session.add(UserEgressDefaults(user_id=test_user.id, allow_llm_context=True))
+    test_session.add(UserEgressDefaults(user_id=test_user.id, allow_llm_chat=True, allow_llm_context=True))
     await test_session.flush()
     workflow = Workflow(name="Recorded workflow", user_id=test_user.id, project_id=project.id)
     test_session.add(workflow)

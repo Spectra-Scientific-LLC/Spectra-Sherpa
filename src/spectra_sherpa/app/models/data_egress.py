@@ -18,6 +18,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    true,
 )
 from sqlalchemy.orm import relationship
 
@@ -103,6 +104,7 @@ class UserEgressDefaults(Base):
     # provider); hosted users start disabled. See app.core.startup.
     allow_llm_chat = Column(Boolean, nullable=False, default=False)
     allow_llm_context = Column(Boolean, nullable=False, default=False)
+    allow_external_mcp = Column(Boolean, nullable=False, default=True, server_default=true())
     allow_export = Column(Boolean, nullable=False, default=False)  # Default: explicit opt-in
     allow_nist_queries = Column(Boolean, nullable=False, default=False)  # Default: explicit opt-in
     allow_hitran_queries = Column(Boolean, nullable=False, default=False)  # Default: explicit opt-in

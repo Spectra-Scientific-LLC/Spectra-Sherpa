@@ -57,8 +57,30 @@ async def test_issue_once_read_revoke_and_call_history(endpoint):
     history = await client.get(f"/projects/{project}/inspection-calls", headers=CONTROL)
     assert history.status_code == 200 and history.json()[0]["outcome"] == "success"
     assert secret not in history.text and "items" not in history.text
+    directory = (await client.get("/inspection-projects", headers=CONTROL)).json()
+    grant = next(p for p in directory if p["id"] == project)["connections"][0]
+    assert grant["last_success"] and grant["client_id"] == info["client_id"]
+    log = await client.get("/inspection-log", params={"project_id": project, "outcome": "success"}, headers=CONTROL)
+    assert log.status_code == 200 and log.json()[0]["operation"] == "list_node_types"
+    assert secret not in log.text
+    for filters in ({"operation": "missing"}, {"before": log.json()[0]["id"]}, {"since": "2099-01-01T00:00:00Z"}):
+        assert (await client.get("/inspection-log", params=filters, headers=CONTROL)).json() == []
+    from datetime import datetime, timedelta, timezone
+
+    async with client._transport.app.dependency_overrides[routes.inspection_sessions]()() as db:
+        grant = await db.get(routes.InspectionGrant, info["client_id"])
+        grant.expires_at = datetime.now(timezone.utc) - timedelta(hours=1)
+        await db.commit()
+    assert (await client.post(call_path, headers=headers, json=body)).status_code == 403
+    renew = f"{path}/{info['client_id']}/renew"
+    assert (await client.post(renew, headers=headers, json={"ttl_seconds": 3600})).status_code == 403
+    renewed = await client.post(renew, headers=CONTROL, json={"ttl_seconds": 3600})
+    assert renewed.status_code == 200 and renewed.json()["client_id"] == info["client_id"]
+    assert "credential" not in renewed.json() and not renewed.json()["retained_results"]
+    assert (await client.post(call_path, headers=headers, json=body)).status_code == 200
     revoked = await client.delete(f"{path}/{info['client_id']}", headers=CONTROL)
     assert revoked.status_code == 204
+    assert (await client.post(renew, headers=CONTROL, json={"ttl_seconds": 3600})).status_code == 403
     assert (await client.post(call_path, headers=headers, json=body)).status_code == 403
 
 
@@ -146,6 +168,8 @@ async def test_setup_describes_this_installation_without_credentials(endpoint, m
         "args": ["-m", "spectra_sherpa", "mcp"],
         "credential_env": "SPECTRA_INSPECTION_CREDENTIAL",
         "adapter_installed": False,
+        "previous_port": None,
+        "started_at": None,
     }
     async with AsyncClient(
         transport=ASGITransport(app=client._transport.app, client=("127.0.0.1", 1234)),
@@ -161,3 +185,58 @@ async def test_setup_is_not_admitted_in_hosted_mode(endpoint, monkeypatch):
     client, _project = endpoint
     monkeypatch.setattr(routes, "is_local", lambda: False)
     assert (await client.get("/inspection-setup", headers=CONTROL)).status_code == 404
+
+
+async def test_frozen_setup_uses_bundled_mcp_command(endpoint, monkeypatch):
+    client, _ = endpoint
+    monkeypatch.setattr(routes.sys, "frozen", True, raising=False)
+    setup = (await client.get("/inspection-setup", headers=CONTROL)).json()
+    assert setup["command"] == routes.sys.executable
+    assert setup["args"] == ["mcp"]
+
+
+async def test_desktop_inspection_validates_its_own_credential(endpoint):
+    from spectra_sherpa.desktop_session import DesktopAccess
+
+    client, project = endpoint
+    issued = (await client.post(f"/projects/{project}/inspection-clients", json=CREATE, headers=CONTROL)).json()
+    gateway = DesktopAccess(client._transport.app, "electron-private-token")
+    async with AsyncClient(
+        transport=ASGITransport(app=gateway, client=("127.0.0.1", 1234)), base_url="http://127.0.0.1:8791"
+    ) as native:
+        path = f"/inspection/{project}/{issued['client_id']}/call"
+
+        # The production route is mounted under /api/v1; this fixture mounts
+        # its router at root, so only the test adapter strips the mount prefix.
+        async def mounted(scope, receive, send):
+            scope = {**scope, "path": scope["path"].removeprefix("/api/v1")}
+            await client._transport.app(scope, receive, send)
+
+        gateway.app = mounted
+        headers = {"Authorization": f"Bearer {issued['credential']}"}
+        body = {"operation": "list_node_types", "arguments": {"limit": 1}}
+        assert (await native.post("/api/v1" + path, headers=headers, json=body)).status_code == 200
+        wrong = {"Authorization": "Bearer ssmcp_" + "x" * 43}
+        assert (await native.post("/api/v1" + path, headers=wrong, json=body)).status_code == 403
+        other = path.replace(f"/{project}/", f"/{project + 1}/")
+        assert (await native.post("/api/v1" + other, headers=headers, json=body)).status_code == 403
+        assert (await native.get("/api/v1/inspection-setup", headers=headers)).status_code == 403
+        assert (await native.get("/api/v1" + path, headers=headers)).status_code == 403
+        assert (
+            await native.post("/api/v1" + path, headers={**headers, "Host": "attacker.example"}, json=body)
+        ).status_code == 403
+        assert (
+            await native.post(
+                "/api/v1" + path,
+                headers=[("Authorization", headers["Authorization"]), ("Authorization", headers["Authorization"])],
+                json=body,
+            )
+        ).status_code == 403
+        gateway.active = False
+        assert (await native.post("/api/v1" + path, headers=headers, json=body)).status_code == 403
+        gateway.active = True
+        assert (
+            await native.post("/api/v1" + path, headers={**headers, "Origin": "http://127.0.0.1:8791"}, json=body)
+        ).status_code == 403
+        await client.delete(f"/projects/{project}/inspection-clients/{issued['client_id']}", headers=CONTROL)
+        assert (await native.post("/api/v1" + path, headers=headers, json=body)).status_code == 403

@@ -83,6 +83,7 @@ export interface ComponentSelectionSummary {
   cvMethod: string | null;
   cvFolds: number | null;
   cvGroups: number | null;
+  foldAssignments?: number[];
   splitDigest: string | null;
   scaling: string;
   responses: ComponentSelectionResponse[];
@@ -185,6 +186,14 @@ export function summarySources(definition: SavedDefinition | null, contracts: Pr
   if (!definition) return [];
   const sources: SummarySource[] = [];
   for (const node of definition.nodes) {
+    if (node.node_type === "selection.anton_publisher_replay") {
+      sources.push({ nodeId: node.node_id, port: "default", kind: "publisher_fold_replay" });
+      continue;
+    }
+    if (node.node_type === "diagnostics.calibration_cv") {
+      sources.push({ nodeId: node.node_id, port: "default", kind: "calibration_cv" });
+      continue;
+    }
     if (node.node_id !== modelNodeId && !EVALUATOR.test(node.node_type)) continue;
     if (node.node_id === modelNodeId && (node.node_type === "model.fitted_pls" || node.node_type === "model.pca" || node.node_type === "classification.plsda")) {
       sources.push({ nodeId: node.node_id, port: "component_curve", kind: "component_selection" });
@@ -297,6 +306,9 @@ export function componentSelectionFromRecord(value: unknown, source: string): Co
     cvReason: cvAvailable ? null : typeof cv.reason === "string" ? cv.reason : "Cross-validation evidence was not saved.",
     cvMethod: cvAvailable && typeof cv.method === "string" ? cv.method : null,
     cvFolds: cvAvailable ? finite(cv.n_folds) : null,
+    foldAssignments: cvAvailable && Array.isArray(cv.fold_assignments) && cv.fold_assignments.length === count
+      && cv.fold_assignments.every(fold => Number.isInteger(fold) && fold >= 0 && fold < Number(cv.n_folds))
+      ? cv.fold_assignments.map(fold => fold + 1) : undefined,
     cvGroups: cvAvailable ? finite(cv.n_groups) : null,
     splitDigest: cvAvailable && typeof cv.split_digest === "string" ? cv.split_digest : null,
     scaling: typeof value.scaling === "string" ? value.scaling : "unknown",
@@ -457,4 +469,16 @@ export function rmseName(role: SummaryRole): string {
 /** Name of the coefficient of determination for each population. */
 export function r2Name(role: SummaryRole): string {
   return role === "calibration" ? "R² (calibration)" : role === "cross_validation" ? "Q² (cross-validated R²)" : "R² (test set)";
+}
+
+// Saved Anton 532 replays keep the publisher's column keys (Lange et al. 2025).
+// Show them as analyte names; the record itself is unchanged.
+const PUBLISHER_ANALYTE_NAMES: Record<string, string> = {
+  glucose: "Glucose",
+  Na_acetate: "Sodium acetate",
+  Mg_SO4: "Magnesium sulfate",
+};
+
+export function publisherAnalyteLabel(key: string): string {
+  return PUBLISHER_ANALYTE_NAMES[key] ?? key;
 }

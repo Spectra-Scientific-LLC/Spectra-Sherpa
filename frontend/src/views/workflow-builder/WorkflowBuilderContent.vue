@@ -330,6 +330,7 @@ import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { useWorkflowStore, type WorkflowNode, type WorkflowEdge } from "@/stores/workflow";
 import { WORKFLOW_POPULATION_ACTIONS } from "@/utils/workflowPopulation";
 import { useExperimentStore } from "@/stores/experiment";
+import { useProjectProvenanceStore } from "@/stores/projectProvenance";
 import { useProjectStore } from "@/stores/project";
 import { useWorkbookStore } from "@/stores/workbook";
 import { useAuthStore } from "@/stores/auth";
@@ -394,6 +395,7 @@ const retainedReadOnly = computed(() => workflowStore.retainedInspection?.read_o
 provide(WORKFLOW_POPULATION_ACTIONS, workflowStore.workflowPopulationActions);
 const experimentStore = useExperimentStore();
 const projectStore = useProjectStore();
+const provenanceStore = useProjectProvenanceStore();
 const workbookStore = useWorkbookStore();
 const authStore = useAuthStore();
 const workflowBuilderConfigStore = useWorkflowBuilderConfigStore();
@@ -2554,7 +2556,9 @@ const executeWorkflow = async () => {
 
   try {
     // Execute via backend DAG executor
+    const executingProject = projectStore.currentProjectId;
     const response = await workflowStore.executeWorkflow({});
+    void provenanceStore.refreshAfterRun(executingProject);
 
     // The run-results watcher owns outputs/cache from the accepted store snapshot.
     executionCount.value++;
