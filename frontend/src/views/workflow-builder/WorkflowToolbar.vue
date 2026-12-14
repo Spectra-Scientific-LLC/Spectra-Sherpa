@@ -163,6 +163,7 @@ import { useWorkflowStore } from '@/stores/workflow';
 import {
   NODE_CATEGORY_LABELS,
   NODE_CATEGORY_ORDER,
+  libraryCategory,
   nodeCategoryLabel,
 } from '@/utils/nodeCatalogTaxonomy';
 import { getNodeVisualColorClass } from '@/utils/nodeVisuals';
@@ -368,7 +369,9 @@ const HIDDEN_PALETTE_NODE_TYPES = new Set([
   'data.nist_library',
 ]);
 
-const catalogNodes = computed<NodeTypeMetadata[]>(() => [...workflowStore.nodeLibrary.values()]);
+const catalogNodes = computed<NodeTypeMetadata[]>(() =>
+  [...workflowStore.nodeLibrary.values()].map((metadata) => ({ ...metadata, category: libraryCategory(metadata) })),
+);
 const addableNodeTypes = computed<string[]>(() =>
   catalogNodes.value
     .map((metadata) => metadata.node_type)
@@ -387,7 +390,7 @@ const nodesByCategory = computed(() => {
     if (HIDDEN_PALETTE_NODE_TYPES.has(metadata.node_type)) {
       return;
     }
-    const category = metadata.category;
+    const category = libraryCategory(metadata);
     if (!groups[category]) {
       groups[category] = {};
     }

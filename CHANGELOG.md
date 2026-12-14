@@ -59,6 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A Runs link to a specific run (`/runs/<id>`) opens Inspect at once instead of waiting for the project's run and model lists.
+- The Anton 532 replay summary names its analytes (Glucose, Sodium acetate, Magnesium sulfate) instead of the publisher's column keys, which stay as tooltips.
+- The node library lists the Anton 532 publisher-fold replay under Validation & Diagnostics instead of Feature Selection & Design.
 - The Spectra Scientific Synthetic Benchmark starter runs. Its component
   library (`Library_atmospheric-9`) held molar absorption coefficients from a
   different HITRAN binning than the mixtures, so Compare vs. Library refused

@@ -1129,6 +1129,9 @@ onMounted(async () => {
   }
   const sortOrder = String(route.query.sort_order || "desc");
   if (sortOrder === "asc" || sortOrder === "desc") runSortOrder.value = sortOrder;
+  // A /runs/<id> link names its run exactly, and Inspect loads that run by ID.
+  // Open it now; the run and model lists finish loading behind it.
+  if (route.params?.runId) applyRunDeepLink();
   await Promise.all([loadModels(), refreshRuns()]);
   restoringRunList = false;
   applyArtifactDeepLink();

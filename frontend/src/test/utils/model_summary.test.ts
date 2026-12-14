@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import ModelSummaryCard from "@/components/ModelSummaryCard.vue";
-import { buildModelSummary, preprocessingChain, summarySources, type SavedDefinition } from "@/utils/modelSummary";
+import { buildModelSummary, preprocessingChain, publisherAnalyteLabel, summarySources, type SavedDefinition } from "@/utils/modelSummary";
 
 // Shapes captured from the shipped PLS and PLS-DA starters on synthetic data.
 const plsDefinition: SavedDefinition = {
@@ -374,5 +374,14 @@ describe("model summary card", () => {
   it("renders nothing for a run without a model or statistics", () => {
     const summary = buildModelSummary({ nodes: [{ node_id: "d", node_type: "data.file_load", parameters: {} }], edges: [] }, null, []);
     expect(mount(ModelSummaryCard, { props: { summary } }).find("section").exists()).toBe(false);
+  });
+});
+
+describe("publisherAnalyteLabel", () => {
+  it("names the Anton 532 publisher analytes and leaves other keys as recorded", () => {
+    expect(publisherAnalyteLabel("glucose")).toBe("Glucose");
+    expect(publisherAnalyteLabel("Na_acetate")).toBe("Sodium acetate");
+    expect(publisherAnalyteLabel("Mg_SO4")).toBe("Magnesium sulfate");
+    expect(publisherAnalyteLabel("Ethanol")).toBe("Ethanol");
   });
 });
