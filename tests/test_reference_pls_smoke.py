@@ -27,7 +27,7 @@ ARCHIVES = os.environ.get("SHERPA_BENCHMARK_ARCHIVES")
 @pytest.mark.asyncio
 async def test_reference_pls_development(tmp_path, archive_id, filename, projection, target, shape, count):
     registry = Path(__file__).resolve().parents[1] / "src/spectra_sherpa/data/reference_artifacts_v2.json"
-    entries = json.loads(registry.read_text())["artifacts"]
+    entries = json.loads(registry.read_text(encoding="utf-8"))["artifacts"]
     entry = next(row for row in entries if row["artifact_id"] == f"eigenvector-{archive_id}-archive-v1")
     archive = Path(ARCHIVES) / filename
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == entry["sha256"]

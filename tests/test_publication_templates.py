@@ -63,7 +63,9 @@ def _normalized_rmsep(dataset_id, predictions, group_models):
     import spectra_sherpa.sdk.data as sd
 
     bundle = Path(__file__).resolve().parents[1] / "src" / "spectra_sherpa" / "data" / "release_reference_datasets"
-    examples = {item["id"]: item for item in json.loads((bundle / "examples.json").read_text())["examples"]}
+    examples = {
+        item["id"]: item for item in json.loads((bundle / "examples.json").read_text(encoding="utf-8"))["examples"]
+    }
     example = examples[dataset_id]
     dataset = sd.read(bundle / example["files"][0]["name"], y=example["target_fields"][0])
     table = dataset.sample_axis.sample_table

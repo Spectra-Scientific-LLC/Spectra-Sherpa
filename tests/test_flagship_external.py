@@ -19,7 +19,7 @@ from tests.test_accessible_template_execution_matrix import _executor
 ROOT = os.environ.get("SHERPA_REPLAY_ROOT")
 ARCHIVES = os.environ.get("SHERPA_BENCHMARK_ARCHIVES")
 DATA = Path(__file__).resolve().parents[1] / "src/spectra_sherpa/data"
-REGISTRY = json.loads((DATA / "reference_artifacts_v2.json").read_text())
+REGISTRY = json.loads((DATA / "reference_artifacts_v2.json").read_text(encoding="utf-8"))
 STOCK = dict(
     component_fit_mode="one_standard_error", component_cv_folds=5, component_curve_max=10, n_components=3, scale=False
 )
@@ -48,7 +48,7 @@ def yeast():
     bundle = DATA / "release_reference_datasets"
     (fixture,) = [
         entry
-        for entry in json.loads((bundle / "examples.json").read_text())["examples"]
+        for entry in json.loads((bundle / "examples.json").read_text(encoding="utf-8"))["examples"]
         if entry["id"] == "prepared-yeast-bioreactor-fermentation"
     ]
     (file,) = fixture["files"]
