@@ -41,6 +41,8 @@ CASES = [
     *[("preprocess.msc", {"reference_method": m}) for m in ("mean", "median", "first")],
     *[("preprocess.emsc", {"reference_method": m}) for m in ("mean", "median", "first")],
     ("preprocess.osc", {}),
+    ("preprocess.y_gradient_glsw", {}),
+    ("baseline.endpoint", {}),
 ]
 CASE_IDS = [f"{kind}-{'-'.join(str(v) for v in params.values()) or 'default'}" for kind, params in CASES]
 FITTED = ["preprocess.scale", "preprocess.msc", "preprocess.emsc", "preprocess.osc"]
@@ -52,10 +54,12 @@ def _types():
         type_registry.load(Path(__file__).resolve().parents[1] / "src/spectra_sherpa/app/types")
 
 
-def _dataset(continuous=False, grouped=True, seed=21):
+def _dataset(continuous=False, grouped=True, seed=21, irregular=False):
     rng = np.random.default_rng(seed)
     axis = np.linspace(1800, 1000, 81)
     concentration = np.linspace(0.5, 2.0, 24)
+    if irregular:
+        concentration = concentration**2
     matrix = (
         0.2
         + concentration[:, None] * np.exp(-(((axis - 1450) / 75) ** 2))
@@ -132,12 +136,20 @@ async def _execute(node, source, exported):
     return NodeResult.wrap(await node.execute(**kwargs)).outputs["default"]
 
 
+def _transform_input(kind, grouped=True):
+    return _dataset(
+        continuous=kind in {"preprocess.osc", "preprocess.y_gradient_glsw"},
+        grouped=grouped,
+        irregular=kind == "preprocess.y_gradient_glsw",
+    )
+
+
 @pytest.mark.parametrize("kind,params", CASES, ids=CASE_IDS)
 @pytest.mark.parametrize("grouped", [False, True], ids=["target", "target-and-groups"])
 @pytest.mark.parametrize("exported", [False, True], ids=["live", "python-export"])
 @pytest.mark.asyncio
 async def test_preprocessing_preserves_exact_supervision(kind, params, grouped, exported):
-    source = _dataset(continuous=kind == "preprocess.osc", grouped=grouped)
+    source = _transform_input(kind, grouped)
     node = node_registry.create_node(kind, "transform", params)
     original = source.meta["supervision_binding"].copy()
     result = await _execute(node, source, exported)
@@ -149,7 +161,7 @@ async def test_preprocessing_preserves_exact_supervision(kind, params, grouped, 
 @pytest.mark.parametrize("exported", [False, True], ids=["live", "python-export"])
 @pytest.mark.asyncio
 async def test_preprocessing_rejects_stale_input_binding(kind, params, exported):
-    source = _dataset(continuous=kind == "preprocess.osc")
+    source = _transform_input(kind)
     source.X[0, 0] += 0.01
     node = node_registry.create_node(kind, "transform", params)
     with pytest.raises(ValueError, match="does not match"):
@@ -159,7 +171,7 @@ async def test_preprocessing_rejects_stale_input_binding(kind, params, exported)
 @pytest.mark.parametrize("kind,params", CASES, ids=CASE_IDS)
 @pytest.mark.asyncio
 async def test_export_has_the_same_scientific_result_and_binding(kind, params):
-    source = _dataset(continuous=kind == "preprocess.osc")
+    source = _transform_input(kind)
     node = node_registry.create_node(kind, "transform", params)
     live = await _execute(node, source, False)
     exported = await _execute(node, source, True)
@@ -238,8 +250,9 @@ async def test_generated_windows_retire_original_sample_supervision(aggregation,
     assert result.target_context.target_type is None
     assert admit_attached_sample_table_supervision(result) is None
     assert result.sample_axis.sample_table is None
-    assert result.meta["time_series_windows"]["source_supervision_binding_sha256"] == (
-        source.meta["supervision_binding"]["supervision_binding_sha256"]
+    assert (
+        result.meta["time_series_windows"]["source_supervision_binding_sha256"]
+        == (source.meta["supervision_binding"]["supervision_binding_sha256"])
     )
     source.X[0, 0] += 0.01
     with pytest.raises(ValueError, match="does not match"):

@@ -7,6 +7,28 @@ Preprocessing nodes transform spectra before modeling.
 
 Most preprocessing nodes accept a `SpectralDataset` port and return a transformed `SpectralDataset` port. At runtime, those ports carry `SherpaDataset` objects with spectral axes and processing history, so reports and exported workflows can show what happened before modeling.
 
+## Y-gradient GLS weighting
+
+`preprocess.y_gradient_glsw` attenuates spectral differences among calibration samples
+with similar values of a single continuous response. Use after cropping and any scatter
+correction, before PLS. A small alpha gives stronger filtering. Fit on calibration
+samples within each fold. When predicting, connect the same calibration spectra with
+their targets to Training Reference and the unknown spectra to Input Spectra.
+Leave the Y port disconnected when the reference already carries the target.
+The output keeps the input row order and spectral coordinates. Each output channel
+can depend on other channels, so inspect the original spectrum for peak assignments.
+
+The implementation follows [Eigenvector’s multivariate filtering equations 5–10](https://www.eigenvectordocs.com/index.php?title=Advanced_Preprocessing%3A_Multivariate_Filtering).
+Sort calibration rows stably by increasing response. Use full five-row windows
+for first-order Savitzky–Golay derivatives along the sample direction, dropping
+two endpoints at each end. Divide the response gradient by its sample standard
+deviation and use base-two exponential decay. The filter uses the unnormalized
+cross-product of the weighted spectral derivatives. A reduced SVD leaves the
+orthogonal complement unchanged. Replay requires matching axis values and units.
+At least six calibration rows and nonconstant gradients are required. Tied
+responses retain their input order. The operation does not join the managed
+optimization profile.
+
 ## Endpoint baseline
 
 `baseline.endpoint` subtracts a straight line through the first and last measured points of each
@@ -181,7 +203,7 @@ rejected.
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/preprocessing.md", "node_types": ["baseline.endpoint", "baseline.penalized_ls", "baseline.rubberband", "preprocess.apply_fitted_emsc", "preprocess.apply_fitted_msc", "preprocess.apply_fitted_osc", "preprocess.apply_fitted_scale", "preprocess.clip_floor", "preprocess.clip_range", "preprocess.cosmic_ray", "preprocess.derivative", "preprocess.emsc", "preprocess.msc", "preprocess.normalize", "preprocess.osc", "preprocess.resample_grid", "preprocess.scale", "preprocess.shared_reference_scale", "preprocess.smooth", "preprocess.wavenumber_align", "time_series.moving_window", "time_series.trend_removal", "transfer.apply_fitted", "transfer.ds", "transfer.pds", "transfer.sws"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/preprocessing.md", "node_types": ["baseline.endpoint", "baseline.penalized_ls", "baseline.rubberband", "preprocess.apply_fitted_emsc", "preprocess.apply_fitted_msc", "preprocess.apply_fitted_osc", "preprocess.apply_fitted_scale", "preprocess.clip_floor", "preprocess.clip_range", "preprocess.cosmic_ray", "preprocess.derivative", "preprocess.emsc", "preprocess.msc", "preprocess.normalize", "preprocess.osc", "preprocess.resample_grid", "preprocess.scale", "preprocess.shared_reference_scale", "preprocess.smooth", "preprocess.wavenumber_align", "preprocess.y_gradient_glsw", "time_series.moving_window", "time_series.trend_removal", "transfer.apply_fitted", "transfer.ds", "transfer.pds", "transfer.sws"]} -->
 
 ## Registry reference
 
@@ -212,6 +234,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Shared Reference Scale | <code>preprocess.shared_reference_scale</code> |
 | Smooth | <code>preprocess.smooth</code> |
 | Wavenumber Align | <code>preprocess.wavenumber_align</code> |
+| Y-gradient GLS weighting | <code>preprocess.y_gradient_glsw</code> |
 | Moving Window | <code>time_series.moving_window</code> |
 | Trend Removal | <code>time_series.trend_removal</code> |
 | Apply Fitted Spectral Transfer | <code>transfer.apply_fitted</code> |
@@ -569,6 +592,23 @@ No parameters.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | <code>method</code> | <code>select</code> | <code>true</code> | <code>&quot;pchip&quot;</code> | <code>[&quot;pchip&quot;, &quot;linear&quot;, &quot;sinc&quot;]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Exact interpolation rule; sinc requires a uniform source grid. Upsampling never implies additional measured resolution. |
 | <code>extrapolation</code> | <code>select</code> | <code>true</code> | <code>&quot;reject&quot;</code> | <code>[&quot;reject&quot;]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Fail when the reference grid extends beyond measured source coverage. |
+
+### Y-gradient GLS weighting (`preprocess.y_gradient_glsw`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;]</code> |
+| input | <code>reference</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>false</code> | <code>false</code> | <code>[&quot;X_spectra&quot;]</code> |
+| input | <code>y</code> | <code>spectrasherpa://types/TargetMatrix/1.0</code> | <code>false</code> | <code>false</code> | <code>[&quot;y_continuous&quot;]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>alpha</code> | <code>number</code> | <code>true</code> | <code>0.01</code> | — | <code>{&quot;max_value&quot;: 10000.0, &quot;min_value&quot;: 1e-10}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Smaller positive values attenuate more variation. Select on calibration folds only. Larger values approach the identity filter at typical absorbance scales. |
 
 ### Moving Window (`time_series.moving_window`)
 

@@ -1,0 +1,82 @@
+"""Independent full covariance oracle for preprocess.y_gradient_glsw."""
+
+import json
+
+import numpy as np
+import pytest
+from scipy.signal import savgol_filter
+
+from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset, SpectralAxis
+from spectra_sherpa.app.services.dag.node_base import node_registry
+
+
+def dataset(x, y=None):
+    return SherpaDataset(X=x, feature_axis=SpectralAxis(values=np.arange(x.shape[1]) + 1100.0, units="nm"), target=y)
+
+
+def node(alpha=0.01):
+    return node_registry.create_node("preprocess.y_gradient_glsw", "weight", {"alpha": alpha})
+
+
+@pytest.mark.asyncio
+async def test_reference_oracle_state_and_export():
+    rng = np.random.default_rng(70)
+    x = rng.normal(size=(10, 13))
+    y = np.array([2.0, 5.0, 9.0, 5.0, 1.0, 22.0, 4.0, 6.0, 12.0, 25.0])
+    order = np.argsort(y, kind="stable")
+    gradients = savgol_filter(np.column_stack((y, x))[order], 5, 1, deriv=1, axis=0)[2:-2]
+    dy = gradients[:, 0]
+    w = np.diag(2 ** (-dy / np.std(dy, ddof=1)))
+    dx = gradients[:, 1:]
+    values, vectors = np.linalg.eigh(dx.T @ w @ w @ dx)
+    g = vectors @ np.diag(1 / np.sqrt(1 + values / 0.01)) @ vectors.T
+    z = rng.normal(size=(3, 13))
+    calibration = dataset(x.copy(), y)
+    future = dataset(z.copy(), np.arange(3.0))
+    op = node()
+    state = json.loads(json.dumps(op.fit_fitted_state(calibration, y), allow_nan=False))
+    live = (await op.run(default=future, reference=calibration)).outputs["default"]
+    exported = {}
+    exec(
+        "\n".join(op.generate_python({"default": "z", "reference": "ref"}, indent="")),
+        {"results": exported, "z": future, "ref": calibration},
+    )
+    for d in (live, exported["weight"], op.apply_fitted_state(future, state)):
+        np.testing.assert_allclose(d.X, z @ g, atol=1e-10)
+        np.testing.assert_array_equal(d.target, future.target)
+        np.testing.assert_array_equal(d.feature_axis.values, future.feature_axis.values)
+        assert d.provenance.to_list()[-1]["op_id"] == "preprocess.y_gradient_glsw"
+    blind = (await op.run(default=dataset(z), reference=calibration)).outputs["default"]
+    np.testing.assert_allclose(blind.X, live.X)
+    np.testing.assert_array_equal(calibration.X, x)
+    np.testing.assert_array_equal(future.X, z)
+    with pytest.raises(ValueError, match="axis"):
+        op.apply_fitted_state(future[:, ::-1], state)
+    with pytest.raises(ValueError, match="alpha"):
+        node(0.5).apply_fitted_state(future, state)
+    state["basis"][0][0] = 10
+    with pytest.raises(ValueError, match="attenuation"):
+        op.apply_fitted_state(future, state)
+
+
+@pytest.mark.parametrize("a", [True, 0, -1, np.nan, np.inf, 1e7])
+def test_bad_alpha(a):
+    with pytest.raises((TypeError, ValueError)):
+        node(a).fit_fitted_state(dataset(np.eye(8)), np.arange(8.0) ** 2)
+
+
+@pytest.mark.parametrize(
+    "y", [np.ones(8), np.arange(8.0), np.ones((8, 2)), np.arange(7.0), [0, 1, 1, 2, 4, 5, 6, np.nan]]
+)
+def test_invalid_gradients(y):
+    with pytest.raises(ValueError):
+        node().fit_fitted_state(dataset(np.eye(8)), y)
+
+
+def test_minimum_and_finite_inputs():
+    with pytest.raises(ValueError):
+        node().fit_fitted_state(dataset(np.eye(5)), np.arange(5.0) ** 2)
+    x = np.eye(6)
+    x[0, 1] = np.inf
+    with pytest.raises(ValueError):
+        node().fit_fitted_state(dataset(x), np.arange(6.0) ** 2)
