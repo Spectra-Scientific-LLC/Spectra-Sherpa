@@ -7,7 +7,7 @@ import json
 import re
 import tomllib
 from argparse import Namespace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 import yaml
@@ -144,7 +144,7 @@ def test_sentinel_never_overwrites_existing_user_data(tmp_path):
 
 
 def test_desktop_entry_quotes_the_installed_path():
-    entry = rehearsal.desktop_entry(Path("/home/scientist/Applications/SpectraSherpa.AppImage"))
+    entry = rehearsal.desktop_entry(PurePosixPath("/home/scientist/Applications/SpectraSherpa.AppImage"))
     assert 'Exec="/home/scientist/Applications/SpectraSherpa.AppImage" %U' in entry
     assert "--no-sandbox" not in entry
 
@@ -424,7 +424,7 @@ def _policy_host(tmp_path: Path, monkeypatch, *, existing: bytes | None):
                 stdout=f'abi <abi/4.0>,\nprofile spectrasherpa "{command[0]}" flags=(unconfined) {{\n  userns,\n}}\n'
             )
         if command[:2] == ("sudo", "install"):
-            Path(command[-1]).write_text(kwargs["input"], encoding="utf-8")
+            Path(command[-1]).write_bytes(kwargs["input"].encode("utf-8"))
         elif command[:3] == ("sudo", "rm", "-f"):
             Path(command[-1]).unlink(missing_ok=True)
         return Namespace(stdout="")
