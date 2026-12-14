@@ -63,11 +63,11 @@ inner mode before connecting a two-dimensional chemometric operation. A
 qualified two-dimensional image DSO exposes both its unfolded pixel table and
 an explicitly named image-cube result. The latter can feed a manually added
 PARAFAC node without projection; its source spatial mask is retained and
-honored. No PARAFAC analysis starter is included in 0.6.0.
+honored. No PARAFAC analysis starter is included.
 
 !!! note "Using your own data"
     Running [Local OSS](../introduction/cloud-vs-local.md) places no hosted
-    limits on imports, and your data stays on your machine. The 0.6 hosted
+    limits on imports, and your data stays on your machine. The hosted Demo
     trial refuses customer scientific uploads and runs only its server-issued
     starters and qualified registered references. Subscription Cloud and
     Enterprise Hybrid have separately governed customer-data policies.

@@ -1,5 +1,10 @@
 # RamanBench pilot for local Workbench
 
+!!! abstract "Summary"
+    Prepared views of three RamanBench datasets (ROD minerals, RaSPI plastics,
+    olive–sunflower oil) for local Workbench, with their sources, licenses and
+    the grouping to use for validation. Cite RamanBench and each original source.
+
 This pilot uses the [RamanBench benchmark by Koddenbrock et al. (2026)](https://arxiv.org/abs/2605.02003) and its [pinned dataset mirror](https://huggingface.co/datasets/HTW-KI-Werkstatt/RamanBench/tree/cc7d4b4f90155d917e1ff4d161d7baf222aeacf9).
 Cite RamanBench and the original source for each dataset you use.
 

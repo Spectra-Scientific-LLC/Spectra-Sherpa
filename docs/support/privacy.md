@@ -20,7 +20,7 @@ This statement covers the open-source Spectra Sherpa workbench in two forms:
   (Part C).
 
 Installer-specific descriptions apply to a matching published installer; this
-statement does not establish availability of an installer for v0.6.4.
+statement does not establish availability of an installer for v0.7.8.
 
 Part A applies to both. Spectra Scientific hosted products (Pro, Team, Hybrid)
 are separate products with their own terms and privacy notices.

@@ -1,7 +1,22 @@
 # Templates
 
 !!! abstract "Summary"
-    Templates are ready-made workflow recipes: pick one, bind your dataset, run. This page explains how templates work and how to choose one; each starter has its own page.
+    Templates are ready-made workflow recipes: pick one, bind your dataset, run.
+    Analysis starters cover the main method families; publication starters
+    re-run published studies on their bundled data. Each family has its own page.
+
+Open a template from **New Analysis** (it creates a project) or from
+**Workflow → Analysis Starter** (it adds a workflow to the open project). The
+starter catalog is the same on every site; a starter that a site cannot run
+says why instead of launching.
+
+| Kind | What it gives you | Page |
+| --- | --- | --- |
+| Analysis starters | A first defensible result for one method family, on a practice dataset or your own | The families below |
+| Publication starters | A published study's protocol, its bundled dataset, and the paper's numbers beside SpectraSherpa's | [Published studies re-run](publications.md) |
+
+For a one-row summary of each analysis starter's nodes, settings and metrics,
+see the [Chemometrics quick reference](../chemometrics/quick-reference.md).
 
 Templates are runnable workflow starters. A good template is not just a graph of nodes; it is a scientific story with an input, a processing path, a primary plot or metric, and a next decision.
 
@@ -26,6 +41,7 @@ flowchart LR
 | KNN, PLS-DA, SIMCA | Samples have class labels or QC acceptance categories | Confusion matrix, class metrics, SIMCA acceptance diagnostics | Whether class design, rejects, and holdout samples are appropriate |
 | MCR-ALS | Mixtures contain overlapping spectral components | Resolved spectra, concentration-like profiles, lack-of-fit | Whether the resolved components are chemically defensible |
 | Peak ID and Compare vs Library | You need local spectral features, tentative assignments, or reference-spectrum evidence | Peak table, AI-labeled assignment draft, HQI/cosine library ranking | Whether peaks, assignments, and library matches agree with sample chemistry and metadata |
+| Publication starters | You want to see a published protocol run end to end, or compare your method with a paper's | The paper's headline metrics beside the run's, with a reproduced / partly / not reproduced verdict | Which protocol details the paper leaves unstated, and how they move the metric |
 
 ## How to Read a Template Page
 

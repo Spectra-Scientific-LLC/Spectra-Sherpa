@@ -156,7 +156,7 @@ Optimization is optional. Use **Open workflow** on the selected candidate,
 execute that workflow, then export its project package through the same route.
 This transfer does not require concluding the campaign.
 
-In v0.6.4, **Conclude campaign** records the selected candidate in a checkpoint
+Since v0.6.4, **Conclude campaign** records the selected candidate in a checkpoint
 and starts its refit. The conclusion record itself is not a fitted model; after
 the refit succeeds, Optimize also offers an independent **Model package**
 download. Saving a conclusion without starting a refit, and recording **Keep
