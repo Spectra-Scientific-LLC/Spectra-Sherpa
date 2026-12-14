@@ -159,6 +159,7 @@ nav:
           - Release preparation: developers/release-preparation.md
           - Windows portability: developers/windows-portability.md
           - Windows and macOS signing runbook: developers/native-desktop-release.md
+          - Installer rehearsal (macOS and Linux): developers/desktop-installer-rehearsal.md
           - Ubuntu desktop release: developers/ubuntu-desktop-release.md
           - Picomatch audit disposition: developers/picomatch-audit-disposition.md
           - Desktop evidence:

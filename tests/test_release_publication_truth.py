@@ -33,7 +33,12 @@ def test_current_source_and_published_install_are_distinct():
     assert "v0.7.8" in index
     assert "source version alone does not" in index.lower()
     assert "establish availability" in index.lower() and "https://pypi.org/" in index
-    assert "Desktop packaging remains paused" in index
+    # From 0.7.8 releases carry desktop installers; the download page still
+    # counts an installer only when the selected release lists it.
+    assert "releases include signed desktop installers" in index
+    assert "Desktop packaging remains paused" not in index
+    download = (PACKAGE_ROOT / "docs/support/local_install.md").read_text(encoding="utf-8")
+    assert "has\nnot been published" in download and "ubuntu-x86_64.AppImage" in download
     assert "--source ." in local
     assert "latest published package" in local
     assert "exact reviewed revision" in local
