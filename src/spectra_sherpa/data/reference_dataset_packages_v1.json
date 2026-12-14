@@ -117,7 +117,7 @@
     {
       "package_id": "eigenvector-diesel-d4052-v1",
       "title": "Eigenvector Diesel D4052",
-      "description": "Diesel near-infrared measurements supplied as two low-level sets and one high-level set, each paired with an ASTM D4052 density result.",
+      "description": "Summer diesel fuels with ASTM D4052 density (g/mL at 15 °C). The provider separated 20 high-leverage samples and randomly divided the rest into A and B.",
       "provider": "Eigenvector Research",
       "assembly_mode": "homogeneous_collection",
       "artifact_ids": ["eigenvector-diesel-d4052-archive-v1"],
@@ -128,51 +128,51 @@
           "object_name": "d_y_hl",
           "n_rows": 20,
           "fields": [
-            {"index": 0, "name": "D4052 density", "target_type": "continuous", "units": null}
+            {"index": 0, "name": "D4052 density", "target_type": "continuous", "units": "g/mL"}
           ],
-          "values_sha256": "c37d1e41009255c3df4066706fc64ee4acbeb4978f1821104a2ce89d232ae22f"
+          "values_sha256": "09d0980f9d480d8debf9bb18df437575822c7d6caf4b5884271021b513b71744"
         },
         {
           "annotation_table_id": "diesel-density-low-level-a",
           "object_name": "d_y_ll_a",
           "n_rows": 122,
           "fields": [
-            {"index": 0, "name": "D4052 density", "target_type": "continuous", "units": null}
+            {"index": 0, "name": "D4052 density", "target_type": "continuous", "units": "g/mL"}
           ],
-          "values_sha256": "9a75e2eb099bc9a7e4208bb786647333081d581daa604cbc19a1cb1a44e831c5"
+          "values_sha256": "e788974a5c736b33ed5c995b3829c6b06c490bf50b8e66d28749dd78d0b2c9c4"
         },
         {
           "annotation_table_id": "diesel-density-low-level-b",
           "object_name": "d_y_ll_b",
           "n_rows": 121,
           "fields": [
-            {"index": 0, "name": "D4052 density", "target_type": "continuous", "units": null}
+            {"index": 0, "name": "D4052 density", "target_type": "continuous", "units": "g/mL"}
           ],
-          "values_sha256": "6104539b4e8e4d1c59953cda0bcf0523a52ef4e5caf679783fbda5b8df477703"
+          "values_sha256": "467680f098f3710e25a8f71ae8a8f0c0aecef2965a03ddf2b182ce7266d911bc"
         }
       ],
       "views": [
         {
           "view_id": "diesel-high-level",
           "projection_id": "public-diesel-high-level-d4052-v1",
-          "label": "High-level set",
-          "instrument": "Provider high-level set",
+          "label": "High-leverage samples",
+          "instrument": "Provider high-leverage samples",
           "cohort": "diesel-high-level-20",
           "annotation_table_id": "diesel-density-high-level"
         },
         {
           "view_id": "diesel-low-level-a",
           "projection_id": "public-diesel-d4052-v1",
-          "label": "Low-level set A",
-          "instrument": "Provider low-level set A",
+          "label": "Random group A",
+          "instrument": "Provider random group A",
           "cohort": "diesel-low-level-a-122",
           "annotation_table_id": "diesel-density-low-level-a"
         },
         {
           "view_id": "diesel-low-level-b",
           "projection_id": "public-diesel-low-level-b-d4052-v1",
-          "label": "Low-level set B",
-          "instrument": "Provider low-level set B",
+          "label": "Random group B",
+          "instrument": "Provider random group B",
           "cohort": "diesel-low-level-b-121",
           "annotation_table_id": "diesel-density-low-level-b"
         }

@@ -53,9 +53,9 @@ def test_builtin_catalog_uses_coherent_scientist_families() -> None:
         "deploy": 3,
         "exploratory": 10,
         "output": 4,
-        "preprocessing": 20,
-        "regression": 13,
-        "selection": 14,
+        "preprocessing": 22,
+        "regression": 14,
+        "selection": 15,
         "synthesis": 14,
         "time_series": 2,
         "transfer": 4,
@@ -208,7 +208,7 @@ def test_census_classifies_the_entire_catalog_against_the_managed_optimization_p
     assert census["aggregates"]["managed_optimization_profile_eligible"] == len(eligible)
     assert census["aggregates"]["outside_managed_optimization_profile"] == len(rows) - len(eligible)
     assert census["aggregates"]["managed_optimization_profile_eligible"] == 22
-    assert census["aggregates"]["outside_managed_optimization_profile"] == 88
+    assert census["aggregates"]["outside_managed_optimization_profile"] == 92
     assert {
         "preprocess.clip_range",
         "baseline.rubberband",

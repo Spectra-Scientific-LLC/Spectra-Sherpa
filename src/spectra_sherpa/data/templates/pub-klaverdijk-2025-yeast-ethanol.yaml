@@ -2,7 +2,7 @@ schema_version: 1
 name: Klaverdijk 2025 · Yeast ethanol (EMSC + PLS)
 slug: pub-klaverdijk-2025-yeast-ethanol
 description: 'Re-run the published base model on the calibration batches: 450–1800 cm⁻¹, quadratic EMSC refitted
-  in each fold, 2-LV PLS, Venetian-blind 7-fold cross-validation.'
+  in each fold, 2-LV PLS, Venetian-blind 7-fold cross-validation and independent B4 prediction.'
 category: calibration
 is_active: true
 status: ready
@@ -58,7 +58,65 @@ template_data:
       n_components: 2
     position_x: 175
     position_y: 650
+  - node_id: train_emsc
+    node_type: preprocess.emsc
+    label: EMSC on calibration batches
+    parameters:
+      reference_method: mean
+      poly_order: 2
+    position_x: 555
+    position_y: 650
+  - node_id: calibration_fit
+    node_type: model.fitted_pls
+    label: Calibration fit
+    parameters:
+      n_components: 2
+      scale: false
+    position_x: 555
+    position_y: 1050
+  - node_id: b4_source
+    node_type: selection.publisher_validation_batch
+    label: Reserved B4 · prediction only
+    parameters: {}
+    position_x: 960
+    position_y: 250
+  - node_id: b4_clip
+    node_type: preprocess.clip_range
+    label: Fingerprint 450–1800 cm⁻¹
+    parameters:
+      minimum: 450.0
+      maximum: 1800.0
+      exclude_range: false
+    position_x: 960
+    position_y: 450
+  - node_id: b4_emsc
+    node_type: preprocess.emsc
+    label: B4 using B1–B3 reference
+    parameters: {reference_method: mean, poly_order: 2}
+    position_x: 960
+    position_y: 650
+  - node_id: b4_predict
+    node_type: model.predict_regression
+    label: Predict ethanol · B4
+    parameters: {}
+    position_x: 960
+    position_y: 1250
+  - node_id: b4_score
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Independent batch B4 · mM
+    parameters: {}
+    position_x: 960
+    position_y: 1450
   edges:
+  - {from_node_id: data_1, to_node_id: b4_source, from_output: default, to_input: default}
+  - {from_node_id: b4_source, to_node_id: b4_clip, from_output: default, to_input: default}
+  - {from_node_id: b4_clip, to_node_id: b4_emsc, from_output: default, to_input: default}
+  - {from_node_id: batches_1, to_node_id: b4_emsc, from_output: default, to_input: reference}
+  - {from_node_id: b4_emsc, to_node_id: b4_predict, from_output: default, to_input: default}
+  - {from_node_id: calibration_fit, to_node_id: b4_predict, from_output: fitted_state, to_input: fitted_state}
+  - {from_node_id: b4_predict, to_node_id: b4_score, from_output: default, to_input: default}
+  - {from_node_id: b4_source, to_node_id: b4_score, from_output: target, to_input: y_true}
+  - {from_node_id: b4_source, to_node_id: b4_score, from_output: default, to_input: sample_context}
   - from_node_id: data_1
     to_node_id: clip_1
     from_output: default
@@ -69,6 +127,14 @@ template_data:
     to_input: default
   - from_node_id: batches_1
     to_node_id: cv_1
+    from_output: default
+    to_input: default
+  - from_node_id: batches_1
+    to_node_id: train_emsc
+    from_output: default
+    to_input: default
+  - from_node_id: train_emsc
+    to_node_id: calibration_fit
     from_output: default
     to_input: default
   data_roles:
@@ -97,8 +163,7 @@ template_data:
     doi: 10.1007/s00216-025-05768-5
     protocol: Fingerprint 450–1800 cm⁻¹; EMSC (quadratic, mean reference); mean-centred PLS, 2 LV; three calibration
       batches (38 samples), Venetian-blind 7-fold cross-validation; one unseen batch (13 samples) for prediction.
-    result: With EMSC refitted inside every fold, cross-validated error is within 5 % of the paper; the calibration
-      error and the unseen-batch error match exactly when the unseen batch is supplied.
+    result: With EMSC refitted inside every fold, cross-validated error is within 5 % of the paper; B4 is scored separately.
     comparisons:
     - metric: Ethanol RMSECV (venetian 7)
       paper: 4.34 mM
@@ -108,4 +173,4 @@ template_data:
       sherpa: 3.67 mM
     - metric: Ethanol RMSEP (unseen batch B4)
       paper: 4.36 mM
-      sherpa: 4.36 mM (B4 supplied separately)
+      sherpa: 4.36 mM

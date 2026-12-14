@@ -1,0 +1,375 @@
+"""Opt-in two-process Workbench verification. Use a fresh root, then set SHERPA_REOPEN=1."""
+
+import hashlib
+import json
+import os
+from copy import deepcopy
+from pathlib import Path
+
+import numpy as np
+import pytest
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from tests import conftest
+from tests.test_flagship_external import CORN_ARMS, SUBSET_EXCLUSIONS
+from tests.test_publication_templates import (
+    EXPECTED_NORMALIZED_RMSEP,
+    PUBLICATION_TEMPLATES,
+    _normalized_rmsep,
+    _rubberband_control,
+)
+
+ERASMUS_ARMS = {f"erasmus_{name}": name for name in ("area", "max", "minmax")}
+ROOT = os.environ.get("SHERPA_REPLAY_ROOT")
+REOPEN = os.environ.get("SHERPA_REOPEN") == "1"
+pytestmark = pytest.mark.skipif(not ROOT, reason="Opt-in disk-backed publication replay")
+SHOOTOUT = tuple(
+    f"tablet_{method}_{n}"
+    for n in (2, 4)
+    for method in ("raw", "msc", "snv", "d1", "d2", "d2snv", "bandraw", "bandmsc")
+) + (
+    "tablet_screen_2",
+    "tablet_bandmsc2_2",
+    "tablet_literature_2",
+    "tablet_glsw_2",
+    "tablet_glswcv_2",
+    "tablet_glswref_2",
+)
+BENCHMARKS = (
+    ("corn", "diesel", "stock", "derivative", "msc", "diesel_hl", "corn_pds", *CORN_ARMS, "diesel_full", *SHOOTOUT)
+    if os.getenv("SHERPA_BENCHMARK_ARCHIVES")
+    else ()
+)
+CASES = [
+    "erasmus",
+    *BENCHMARKS,
+    *ERASMUS_ARMS,
+    "rubberband",
+    "klaverdijk",
+    "kusumiyati",
+    "peng",
+    "fornasaro-2020-adenine-cau",
+    "fornasaro-2020-adenine-sau",
+    "anton-532",
+    "oland-grassland",
+]
+SEEDS = tuple(range(30))
+
+
+@pytest.fixture
+async def test_engine(request, monkeypatch):
+    from spectra_sherpa.app.core.config import settings
+
+    root = Path(ROOT).resolve() / request.node.callspec.params["case"]
+    if not REOPEN:
+        root.mkdir(parents=True, exist_ok=False)
+    else:
+        assert (root / "evidence.json").is_file()
+    previous = settings.data_dir
+    object.__setattr__(settings, "data_dir", root)
+    engine = create_async_engine(f"sqlite+aiosqlite:///{root / 'run.sqlite'}")
+    if not REOPEN:
+        async with engine.begin() as conn:
+            await conn.run_sync(conftest._get_base().metadata.create_all)
+    yield engine
+    object.__setattr__(settings, "data_dir", previous)
+    await engine.dispose()
+
+
+@pytest.fixture
+async def test_user(test_session):
+    User = conftest._get_user_model()
+    if REOPEN:
+        user = await test_session.get(User, 1)
+        assert user is not None
+        return user
+    user = User(username="flagship")
+    test_session.add(user)
+    await test_session.commit()
+    return user
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", CASES + [f"walnut-{seed}" for seed in SEEDS])
+async def test_reopen(case, test_session, auth_client, monkeypatch, test_user, tmp_path):
+    from spectra_sherpa.app.db import session
+    from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+    from spectra_sherpa.app.types import ensure_type_registry_loaded
+
+    ensure_type_registry_loaded()
+    monkeypatch.setattr(session, "async_session", async_sessionmaker(test_session.bind, expire_on_commit=False))
+    root = Path(ROOT).resolve() / case
+
+    async def api(method, path, **kw):
+        res = await auth_client.request(method, f"/api/v1/{path}", **kw)
+        assert res.is_success, res.text[:500]
+        return res.json()
+
+    slug = "peng" if case.startswith("walnut-") else case
+    if case in ERASMUS_ARMS:
+        slug = "erasmus"
+    launch = {"launch_mode": "example"}
+    if case in BENCHMARKS:
+        from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+        from spectra_sherpa.app.models.experiment import Experiment
+        from tests.test_flagship_external import cohorts, graph, transfer_standards
+
+        train, populations = cohorts(case, tmp_path)
+        standards = transfer_standards(tmp_path, train, populations) if case in ("corn_pds", *CORN_ARMS) else {}
+        # Archived GLSW help gives a=0.01. Equation 6 uses alpha=a² on the same cross-product.
+        alpha = {"tablet_glswcv_2": 1e-5, "tablet_glswref_2": 0.01**2}.get(case, 0.01)
+        spec = graph(case, populations, alpha=alpha)
+        spec.update(name=case, category="calibration", description="Verified provider cohorts")
+        roles = {}
+        for i, node in enumerate(spec["template_data"]["nodes"]):
+            node.update(position_x=i * 150, position_y=50, label=node["node_id"])
+            if node["node_type"] == "data.file_load":
+                key = node["node_id"]
+                roles[key] = dict(
+                    node_binding=key, role_type="X_spectra", binding_mode="embedded", required=True, description=key
+                )
+        spec["template_data"].update(data_roles=roles, status="ready")
+    elif case == "rubberband":
+        spec = _rubberband_control()
+    else:
+        (spec,) = [deepcopy(t) for t in PUBLICATION_TEMPLATES if slug in t["slug"]]
+    if case.startswith("walnut-"):
+        split = next(n for n in spec["template_data"]["nodes"] if n["node_id"] == "partition_1")
+        split["parameters"]["random_seed"] = int(case.split("-")[1])
+    if case in ERASMUS_ARMS:
+        params = dict(method="scale", scale_method=ERASMUS_ARMS[case])
+        for node in spec["template_data"]["nodes"]:
+            if node["node_id"] == "snv_fit":
+                node.update(parameters=params, label=ERASMUS_ARMS[case])
+            if node["node_id"] == "cv_1":
+                node["parameters"]["preprocessing"][0]["parameters"] = params
+    record = root / "evidence.json"
+    if REOPEN:
+        proof = json.loads(record.read_text())
+    else:
+        t = WorkflowTemplate(**spec)
+        test_session.add(t)
+        await test_session.commit()
+        project = await api("POST", "projects", json={"name": case})
+        if case in BENCHMARKS:
+            bindings = {}
+            for name, d in {"train": train, **standards, **populations}.items():
+                exp = Experiment(name=name, user_id=test_user.id, project_id=project["id"], metadata_path="{}")
+                test_session.add(exp)
+                await test_session.commit()
+                filename = name + ".csv"
+                content = build_export_artifact(d, filename=filename, format="portable_csv")["content"].encode()
+                f = await api(
+                    "POST",
+                    f"experiments/{exp.id}/files",
+                    data={"stage": "raw"},
+                    files={"file": (filename, content, "text/csv")},
+                )
+                bindings[name] = dict(experiment_id=exp.id, file_id=f["id"])
+            launch = dict(launch_mode="user", data_bindings=bindings)
+        w = await api(
+            "POST",
+            f"workflow-templates/{t.id}/instantiate",
+            json={"workflow_name": case, "project_id": project["id"], **launch},
+        )
+        r = await api("POST", f"workflows/{w['id']}/execute", json={})
+        assert r["status"] == "completed", r.get("error")
+        proof = {"workflow": w["id"], "run": r["run_id"], "project": project["id"], "ports": {}}
+    ports = {
+        "erasmus": ["calibration_fit.default", "data_1.target", "cv_1.default"],
+        "klaverdijk": [
+            "calibration_fit.default",
+            "batches_1.default",
+            "cv_1.default",
+            "b4_source.default",
+            "b4_predict.default",
+            "b4_score.default",
+        ],
+        "peng": ["partition_1.X_train", "partition_1.X_test", "predict_1.default", "eval_1.default"],
+        "anton-532": ["evaluation.default"],
+        "oland-grassland": ["__workflow__.reproduction"],
+    }
+    ports["rubberband"] = ports["erasmus"]
+    ports["kusumiyati"] = ports["peng"]
+    if case in BENCHMARKS:
+        ports[case] = [
+            key + suffix for key in populations for suffix in (".target", "_predict.default", "_score.default")
+        ]
+    outputs = {}
+    for port in ports.get(slug, ["eval_1.default", "model_1.default", "model_1.group_models"]):
+        value = (
+            await api(
+                "GET", f"runs/{proof['run']}/outputs/{port.replace('.', '/')}", params={"project_id": proof["project"]}
+            )
+        )["value"]
+        digest = hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
+        if REOPEN:
+            assert proof["ports"][port] == digest
+        else:
+            proof["ports"][port] = digest
+        outputs[port] = value
+    if case in BENCHMARKS:
+        for key, d in populations.items():
+            observed = outputs[key + ".target"]
+            np.testing.assert_allclose(np.ravel(observed), np.ravel(d.target))
+            rmse, r2 = errors(observed, outputs[key + "_predict.default"])
+            metrics = outputs[key + "_score.default"]
+            np.testing.assert_allclose([metrics["rmse"], metrics["r2"]], [rmse, r2])
+    else:
+        verify(case, spec["slug"], outputs)
+    if case == "corn_pds5":
+        for instrument, expected in (("MP5", 0.42005), ("MP6", 0.47792)):
+            score = outputs[instrument + "_score.default"]
+            assert score["n_samples"] == 20
+            assert score["rmse"] == pytest.approx(expected, abs=0.000005)
+    if case == "diesel_full":
+        score = outputs["low_b_score.default"]
+        assert score["n_samples"] == 121
+        assert score["rmse"] == pytest.approx(0.0025, abs=0.00005)
+    if case == "tablet_glswref_2":
+        keep = np.delete(np.arange(460), np.array(SUBSET_EXCLUSIONS) - 1)
+        for suffix in (".target", "_predict.default"):
+            np.testing.assert_allclose(np.ravel(outputs["test" + suffix])[keep], np.ravel(outputs["subset" + suffix]))
+        for role, n, expected in (("test", 460, 3.873), ("subset", 451, 2.252), ("validation", 40, 4.626)):
+            score = outputs[role + "_score.default"]
+            assert score["n_samples"] == n and score["rmse"] == pytest.approx(expected, abs=0.001)
+    if not case.startswith("walnut-"):
+        report = (
+            await api("GET", f"workflows/{proof['workflow']}/export/report-data", params={"run_ids": proof["run"]})
+        )["runs"][0]
+        assert report["id"] == proof["run"] and report["status"] == "completed"
+        if case == "tablet_glswref_2":
+            # Bound report projection, while preserving the exact replay state in retained outputs.
+            assert len(json.dumps(report).encode()) < 4 * 1024**2
+            stats = {row["node_id"]: row["metrics"] for row in report["validation_summary"]["regression_results"]}
+            assert stats["model"]["rmse"] == pytest.approx(2.587, abs=0.001)
+            # Wise Fig. 2. The subset is a sensitivity check, never a substitute for the full test.
+            assert stats["subset_score"]["rmse"] == pytest.approx(2.16, rel=0.1)
+            assert stats["test_score"]["rmse"] > 2.16 * 1.1
+        (root / ("report2.json" if REOPEN else "report.json")).write_text(json.dumps(report))
+        if REOPEN and os.getenv("SHERPA_CHECK_STDIO"):
+            await verify_mcp(
+                case, test_session, test_user, root, proof, report, outputs, populations if case in BENCHMARKS else {}
+            )
+    if not REOPEN:
+        record.write_text(json.dumps(proof))
+    else:
+        (root / "reopened.json").write_text(json.dumps(outputs))
+
+
+def errors(y, pred):
+    y, pred = np.ravel(y), np.ravel(pred)
+    assert y.shape == pred.shape
+    mse = np.mean((y - pred) ** 2)
+    return np.sqrt(mse), 1 - mse / np.var(y)
+
+
+def verify(case, slug, outputs):
+    if case == "oland-grassland":
+        claim = outputs["__workflow__.reproduction"]
+        assert len(claim["components"]) == 10 and all(r["within_tolerance"] for r in claim["components"])
+    elif case == "anton-532":
+        report = outputs["evaluation.default"]
+        members = {r["sample_id"]: r["source_fold"] for r in report["membership"]}
+        assert len(members) == 270
+        assert report["fold_sizes"] == [50, 55, 55, 55, 55]
+        for fold in report["fold_evidence"]:
+            ids = fold["validation_identity"]["sample_ids"]
+            assert set(ids) == {k for k, v in members.items() if v == fold["fold"]}
+            assert set(fold["calibration_ids"]) == set(members) - set(ids)
+            assert np.shape(fold["validation_predictions"]) == (len(set(ids)), 3)
+        assert {r["target"]: float(r["published_r2"]) for r in report["metrics"]} == {
+            "glucose": 0.87,
+            "Na_acetate": 0.43,
+            "Mg_SO4": 0.87,
+        }
+        for row in report["metrics"]:
+            assert abs(row["sherpa_r2"] - float(row["published_r2"])) <= 0.03
+    elif case.startswith("fornasaro"):
+        name, _, count = EXPECTED_NORMALIZED_RMSEP[slug]
+        percent, n = _normalized_rmsep(name, outputs["model_1.default"], outputs["model_1.group_models"])
+        result = outputs["eval_1.default"]
+        assert n == count == len(result["cells"])
+        assert result["normalized_rmsep_percent"] == pytest.approx(percent, abs=1e-9)
+    elif case in ("erasmus", "rubberband", "klaverdijk", *ERASMUS_ARMS):
+        cv = outputs["cv_1.default"]
+        assert cv["selected_components"] == 2
+        y = cv["observations"]
+        rmse, q2 = errors(y, cv["out_of_fold_predictions"])
+        np.testing.assert_allclose([rmse, q2], [cv["selected"]["rmsecv"], cv["selected"]["q2"]], atol=1e-9, rtol=0)
+        fit, _ = errors(y, outputs["calibration_fit.default"])
+        if case == "klaverdijk":
+            assert cv["folds"] == 7 and cv["cv_method"] == "venetian"
+            assert cv["preprocessing"][0]["node_type"] == "preprocess.emsc"
+            t = outputs["batches_1.default"]["y_axis"]["sample_table"]
+            assert set(t["analysis_group"]) == {"B1", "B2", "B3"} and len(y) == 38
+            b4 = outputs["b4_source.default"]["y_axis"]["sample_table"]
+            assert set(b4["analysis_group"]) == {"B4"} and len(b4["sample_id"]) == 13
+            assert set(t["sample_id"]).isdisjoint(b4["sample_id"])
+            score = outputs["b4_score.default"]
+            assert score["n_samples"] == 13 and score["rmse"] == pytest.approx(4.358173, abs=1e-5)
+            assert abs(fit - 3.67) <= 0.367 and abs(rmse - 4.34) <= 0.434
+        else:
+            assert cv["folds"] == len(y) == 70 and cv["n_features"] == 803
+            if case in ERASMUS_ARMS:
+                expected = {"max": (1.03380, 1.11307), "minmax": (1.02942, 1.10905), "area": (0.97216, 1.04167)}
+                np.testing.assert_allclose([fit, rmse], expected[ERASMUS_ARMS[case]], atol=1e-4)
+            else:
+                assert fit == pytest.approx(0.9236394 if case == "erasmus" else 0.9018372, abs=0.0001)
+    else:
+        a, b = [outputs[f"partition_1.X_{part}"] for part in ("train", "test")]
+        train, test = [x["y_axis"]["sample_table"] for x in (a, b)]
+        ids, held = set(train["sample_id"]), set(test["sample_id"])
+        assert ids.isdisjoint(held)
+        y = np.ravel(b["target"])
+        rmse, r2 = errors(y, outputs["predict_1.default"])
+        result = outputs["eval_1.default"]
+        np.testing.assert_allclose([rmse, r2], [result["rmse"], result["r2"]], atol=1e-9, rtol=0)
+        if case == "kusumiyati":
+            assert (len(ids), len(held)) == (200, 100)
+            assert set(train["provider_phase"]) == {"calibration"} and set(test["provider_phase"]) == {"prediction"}
+            rpd = np.std(y, ddof=1) / rmse
+            assert abs(r2 - 0.82) <= 0.03 and abs(rmse - 0.89) <= 0.089 and abs(rpd - 2.40) <= 0.24
+        else:
+            assert (len(ids), len(held)) == (102, 34)
+            if case == "peng":
+                assert abs(r2 - 0.9865) <= 0.03 and abs(rmse - 0.17) <= 0.017
+
+
+async def verify_mcp(case, test_session, test_user, root, proof, report, outputs, populations):
+    from tests.flagship_stdio import inspect_saved
+
+    await inspect_saved(test_session, test_user, root, proof)
+    mcp = json.loads((root / "mcp.json").read_text())["get_results"]
+    assert mcp["availability"] == "available"
+    summary = report["validation_summary"]
+    assert summary == json.loads((root / "report.json").read_text())["validation_summary"]
+    assert mcp["study_metrics"] == summary["study_metrics"]
+    facts = mcp["study_metrics"]
+    assert all("predictions" not in fact and "cells" not in fact for fact in facts)
+    stats = {row["node_id"]: row for row in mcp["regression_results"]}
+    if case in BENCHMARKS:
+        for key in populations:
+            for metric in ("n_samples", "rmse", "r2", "bias"):
+                assert stats[key + "_score"]["metrics"][metric] == pytest.approx(
+                    outputs[key + "_score.default"][metric]
+                )
+    elif case == "oland-grassland":
+        assert mcp["reproduction"]["components"] == report["reproduction"]["components"]
+    elif case == "anton-532":
+        assert {r["target"]: r["value"] for r in facts} == {
+            r["target"]: r["sherpa_r2"] for r in outputs["evaluation.default"]["metrics"]
+        }
+    elif case.startswith("fornasaro"):
+        assert facts[0]["value"] == outputs["eval_1.default"]["normalized_rmsep_percent"]
+    elif case in ("klaverdijk", "erasmus", "rubberband", *ERASMUS_ARMS):
+        assert facts[0]["value"] == outputs["cv_1.default"]["selected"]["rmsecv"]
+        assert "calibration_fit" in stats
+        if case == "klaverdijk":
+            assert stats["b4_score"]["metrics"]["rmse"] == outputs["b4_score.default"]["rmse"]
+    else:
+        assert stats["eval_1"]["metrics"]["r2"] == outputs["eval_1.default"]["r2"]
+        if case == "kusumiyati":
+            assert stats["eval_1"]["reference_sd"] / stats["eval_1"]["metrics"]["rmse"] == pytest.approx(
+                2.402318, abs=1e-5
+            )

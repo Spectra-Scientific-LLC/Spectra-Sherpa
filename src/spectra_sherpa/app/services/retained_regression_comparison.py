@@ -125,8 +125,7 @@ def _population_identities(
             [
                 *limitations,
                 "Sample identities were not qualified; numerical results remain inspectable.",
-                "The retained producer recorded an identity refusal that cannot be recovered "
-                "from registered origin.",
+                "The retained producer recorded an identity refusal that cannot be recovered from registered origin.",
             ],
         )
     count = len(plan["train_indices" if branch == "train" else "test_indices"])
@@ -238,7 +237,9 @@ def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ..
         )
 
     plans = {entry["node"]: entry["plan"] for entry in _split_summaries(run, definition, on_read_error=read_failure)}
-    for node, port, value in _validation_output_values(run, evidence, on_read_error=read_failure):
+    for node, port, value in _validation_output_values(
+        run, evidence, definition=definition, on_read_error=read_failure
+    ):
         if value.get("schema_version") != "spectrasherpa-regression-comparison/1":
             continue
         try:

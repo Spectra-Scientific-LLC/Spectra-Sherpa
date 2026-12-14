@@ -32,6 +32,10 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
         "preprocess.msc",
         "preprocess.smooth",
         "preprocess.derivative",
+        "baseline.endpoint",
+        "diagnostics.group_normalized_rmsep",
+        # Fixed, checksum-bound B4 batch only, after exact active-source verification.
+        "selection.publisher_validation_batch",
         "baseline.penalized_ls",
         "selection.variable_select",
         "selection.anton_publisher_replay",

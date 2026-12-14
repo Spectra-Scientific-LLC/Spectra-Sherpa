@@ -92,10 +92,14 @@ CHANGED = {
 
 # Operations added after the pinned inspection profile; they have no predecessor.
 NEW_NODE_TYPES = {
+    "preprocess.y_gradient_glsw",
+    "baseline.endpoint",
     "selection.anton_publisher_replay",
+    "selection.publisher_validation_batch",
     "data.metadata_features",
     "diagnostics.calibration_cv",
     "model.group_calibration",
+    "diagnostics.group_normalized_rmsep",
     "preprocess.resample_grid",
     "selection.band_area",
     "selection.weighted_band_summary",
