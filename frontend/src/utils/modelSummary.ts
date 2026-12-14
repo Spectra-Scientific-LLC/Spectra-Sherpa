@@ -470,3 +470,15 @@ export function rmseName(role: SummaryRole): string {
 export function r2Name(role: SummaryRole): string {
   return role === "calibration" ? "R² (calibration)" : role === "cross_validation" ? "Q² (cross-validated R²)" : "R² (test set)";
 }
+
+// Saved Anton 532 replays keep the publisher's column keys (Lange et al. 2025).
+// Show them as analyte names; the record itself is unchanged.
+const PUBLISHER_ANALYTE_NAMES: Record<string, string> = {
+  glucose: "Glucose",
+  Na_acetate: "Sodium acetate",
+  Mg_SO4: "Magnesium sulfate",
+};
+
+export function publisherAnalyteLabel(key: string): string {
+  return PUBLISHER_ANALYTE_NAMES[key] ?? key;
+}

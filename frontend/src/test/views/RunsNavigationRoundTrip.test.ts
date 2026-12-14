@@ -44,6 +44,17 @@ describe("Runs → retained exclusions → Back", () => {
     m.get.mockImplementation(async (path: string) => ({ data: path === "/runs" ? { runs: [], total: 0 } : [] }));
   });
 
+  it("opens a run deep link in Inspect without waiting for the run and model lists", async () => {
+    // Hold both list requests open, as a slow hosted project does.
+    m.runs.fetchProjectRuns = vi.fn(() => new Promise(() => {}));
+    m.get.mockImplementation(() => new Promise(() => {}));
+    const { view } = await mountAt("/runs/42?project=1");
+    expect(selectedTab(view)).toBe("Inspect");
+    expect(view.findComponent({ name: "RunDetailContent" }).exists()).toBe(true);
+    expect(view.text()).not.toContain("Loading runs");
+    view.unmount();
+  });
+
   it.each([
     ["History opened from the sidebar", "/runs", "History"],
     ["History", "/runs?tab=run_history", "History"],

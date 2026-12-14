@@ -59,6 +59,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A Runs link to a specific run (`/runs/<id>`) opens Inspect at once instead of waiting for the project's run and model lists.
+- The Anton 532 replay summary names its analytes (Glucose, Sodium acetate, Magnesium sulfate) instead of the publisher's column keys, which stay as tooltips.
+- The node library lists the Anton 532 publisher-fold replay under Validation & Diagnostics instead of Feature Selection & Design.
 - The Spectra Scientific Synthetic Benchmark starter runs. Its component
   library (`Library_atmospheric-9`) held molar absorption coefficients from a
   different HITRAN binning than the mixtures, so Compare vs. Library refused
@@ -100,6 +103,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are no longer offered as analysis targets.
 - Every node in the workflow builder shows its category icon instead of a
   placeholder, and the top bar keeps the project name readable at mid widths.
+
+### Known issues
+
+- Walnut moisture (Peng, Dryad doi:10.5061/dryad.xksn02vfp) identifies samples as `source-averaged-column-N`, the column of the provider's workbook each averaged spectrum came from. Kernel labels need the provider's workbook, which could not be retrieved for this release. Results and the Peng reproduction are unaffected.
 
 ## [0.7.6] - Unreleased
 

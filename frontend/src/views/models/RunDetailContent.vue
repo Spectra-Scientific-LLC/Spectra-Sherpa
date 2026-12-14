@@ -43,7 +43,7 @@
         <caption>Pooled out-of-fold R²</caption>
         <thead><tr><th>Target</th><th>Published</th><th>Sherpa</th></tr></thead>
         <tbody><tr v-for="row in publisherFoldResults" :key="row.target">
-          <th scope="row">{{ row.target }}</th><td>{{ row.published }}</td><td>{{ row.sherpa.toFixed(4) }}</td>
+          <th scope="row" :title="row.label === row.target ? undefined : `Publisher column ${row.target}`">{{ row.label }}</th><td>{{ row.published }}</td><td>{{ row.sherpa.toFixed(4) }}</td>
         </tr></tbody>
       </table>
       <table v-for="cv in calibrationCvResults" :key="cv.nodeId" aria-label="Cross-validated calibration results">
@@ -390,7 +390,7 @@ import RetainedApplicationFigures from '@/components/RetainedApplicationFigures.
 import RetainedRegressionFigures from '@/components/RetainedRegressionFigures.vue';
 import { buildPlsComponentCurvePlot } from '@/utils/scientificPlots';
 import ModelSummaryCard from '@/components/ModelSummaryCard.vue';
-import { buildModelSummary, primaryModelNode, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
+import { buildModelSummary, primaryModelNode, publisherAnalyteLabel, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
 import { extractValidationLedgerRows, validationLedgerUnavailableReason, type ValidationLedgerRow } from '@/utils/validationLedger';
 import { evidenceScopeLabel, visibleEvidenceGapLabel, type EvidenceGap } from '@/utils/runEvidence';
 import { formatTimestamp } from '@/utils/format';
@@ -647,7 +647,8 @@ const publisherFoldResults = computed(() => {
   if (!replay || typeof replay !== 'object' || !('metrics' in replay) || !Array.isArray(replay.metrics)) return [];
   return replay.metrics.flatMap(row => typeof row?.target === 'string' && Number.isFinite(row.sherpa_r2)
     && (typeof row.published_r2 === 'number' || typeof row.published_r2 === 'string')
-    ? [{ target: row.target as string, published: String(row.published_r2), sherpa: row.sherpa_r2 as number }] : []);
+    ? [{ target: row.target as string, label: publisherAnalyteLabel(row.target as string),
+      published: String(row.published_r2), sherpa: row.sherpa_r2 as number }] : []);
 });
 const CV_DESIGNS: Record<string, string> = {
   contiguous: 'contiguous blocks', venetian: 'venetian blinds', random: 'random', leave_one_out: 'leave-one-out', group: 'whole groups',
