@@ -250,9 +250,8 @@ async def test_generated_windows_retire_original_sample_supervision(aggregation,
     assert result.target_context.target_type is None
     assert admit_attached_sample_table_supervision(result) is None
     assert result.sample_axis.sample_table is None
-    assert (
-        result.meta["time_series_windows"]["source_supervision_binding_sha256"]
-        == (source.meta["supervision_binding"]["supervision_binding_sha256"])
+    assert result.meta["time_series_windows"]["source_supervision_binding_sha256"] == (
+        source.meta["supervision_binding"]["supervision_binding_sha256"]
     )
     source.X[0, 0] += 0.01
     with pytest.raises(ValueError, match="does not match"):
