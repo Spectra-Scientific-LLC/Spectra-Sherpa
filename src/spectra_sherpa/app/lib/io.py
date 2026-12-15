@@ -1402,7 +1402,12 @@ def _csv_row_identity(
             raise ValueError("CSV has ambiguous sample_id columns")
     if sample_label_column is not None:
         sample_labels = _csv_sample_labels(df[sample_label_column], spectral=spectral)
-        if spectral and sample_label_column == "sample_id" and sample_labels is not None:
+        if (
+            spectral
+            and sample_label_column == "sample_id"
+            and sample_labels is not None
+            and all(label == label.strip() for label in sample_labels)
+        ):
             sample_metadata["sample_id"] = list(sample_labels)
         # With repeated labels, separate spectra by source row and keep the
         # original label as a property without implying specimen independence.
@@ -1509,7 +1514,7 @@ def _parse_legacy_csv_snapshot_as_sherpa(
         raw_headers = next(csv.reader(stream, delimiter=delimiter))
     # IDs are opaque text. Inference must not collapse 001 and 1 into the same ID.
     _check_csv_identity_bytes(filepath, raw_headers)
-    df = pd.read_csv(filepath, sep=delimiter, decimal=decimal, dtype={"sample_id": str})
+    df = pd.read_csv(filepath, sep=delimiter, decimal=decimal, converters={"sample_id": str})
     if len(raw_headers) != df.shape[1]:
         raise ValueError("CSV header width does not match its data width")
 

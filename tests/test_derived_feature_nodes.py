@@ -262,6 +262,10 @@ def test_weighted_summary_csv_identity_survives_reload(tmp_path):
     t = load("transmittance", ["001", "002"])
     weights = load("weight", ["W"])
     assert r.sample_axis.sample_table["sample_id"] == ["001", "002"]
+    exact = load("opaque", ["NA", "NULL"])
+    assert exact.sample_axis.sample_table["sample_id"] == ["NA", "NULL"]
+    padded = load("padded", [" 001 ", "002"])
+    assert "sample_id" not in (padded.sample_axis.sample_table or {})
     result = weighted_band_summary(r, weights, t, windows=[[700, 740]])
     np.testing.assert_allclose(result.X, [[0.2, 0.2, 0.6]] * 2)
     for other in (

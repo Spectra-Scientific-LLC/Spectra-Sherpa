@@ -67,7 +67,8 @@ def _groups(dataset: Any, column: str, *, role: str) -> np.ndarray:
     values = [value for value in table[column]]
     if len(values) != dataset.n_samples or any(not group_identity.valid_group(value) for value in values):
         raise ValueError(f"{role} column {column!r} must give one non-empty group per sample")
-    return np.asarray([str(value) for value in values])
+    # Preserve numeric equality and avoid silently merging 1 and "1".
+    return np.asarray([group_identity.group_key(value) for value in values], dtype=object)
 
 
 def _response(dataset: Any) -> np.ndarray:
@@ -165,6 +166,9 @@ def group_calibration(calibration: Any, application: Any, **parameters: Any) -> 
     y = _response(calibration)
     calibration_groups = _groups(calibration, column, role="calibration")
     application_groups = _groups(application, column, role="application")
+    text = {isinstance(value, str) for values in (calibration_groups, application_groups) for value in values}
+    if len(text) > 1:
+        raise ValueError("Group calibration cannot mix text and numeric group identities")
     unseen = sorted(set(application_groups) - set(calibration_groups))
     if unseen:
         raise ValueError(f"application groups {unseen} have no calibration rows")
@@ -179,7 +183,7 @@ def group_calibration(calibration: Any, application: Any, **parameters: Any) -> 
             str(resolved["model"]), int(resolved["n_components"]), X[rows], y[rows], X_new[target_rows]
         )
         predictions[target_rows] = predicted
-        per_group[group] = {**detail, "n_application": int(target_rows.sum())}
+        per_group[str(group)] = {**detail, "n_application": int(target_rows.sum())}
     summary = {
         "schema_version": "spectrasherpa-group-calibration/1",
         "group_column": column,

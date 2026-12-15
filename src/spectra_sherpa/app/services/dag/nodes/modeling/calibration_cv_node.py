@@ -180,7 +180,7 @@ def iter_fold_plan(
             raise ValueError("Group cross-validation cannot mix text and numeric group identities")
         # Object dtype avoids rounding large integers through a common floating dtype.
         # Equal numbers (including signed zero) receive the same fold key.
-        keys = [v.strip() if isinstance(v, str) else v.item() if isinstance(v, np.generic) else v for v in groups]
+        keys = [group_identity.group_key(v) for v in groups]
         labels, groups = np.unique(np.asarray(keys, dtype=object), return_inverse=True)
         distinct = len(labels)
         if folds > distinct:

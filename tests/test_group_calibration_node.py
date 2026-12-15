@@ -112,6 +112,12 @@ def test_invalid_groups_are_refused_before_routing(invalid, role):
 
 
 def test_group_zero_is_valid():
-    training = _dataset([[1], [2], [3]], [1.0, 2.0, 3.0], [0, 0, 0])
+    training = _dataset([[1], [2], [3]], [1.0, 2.0, 3.0], [0, 0.0, -0.0])
     prediction, _ = group_calibration(training, _dataset([[1.5]], None, [0]), group_column="lab")
     np.testing.assert_allclose(prediction.ravel(), [1.5])
+
+
+def test_numeric_group_is_not_a_text_group():
+    training = _dataset([[1], [2], [3]], [1.0, 2.0, 3.0], [1, 1, 1])
+    with pytest.raises(ValueError, match="mix text and numeric"):
+        group_calibration(training, _dataset([[1.5]], None, ["1"]), group_column="lab")
