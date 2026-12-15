@@ -293,3 +293,33 @@ async def test_connection_does_not_override_workflow_disclosure_denials(facts, m
         await session.commit()
     with pytest.raises(InspectionRefused, match="privacy_denied"):
         await read(facts, "inspect_workflow", {"workflow_id": facts[3]})
+
+
+async def test_group_folder_is_withheld_from_mcp_and_byok(facts, monkeypatch):
+    from spectra_sherpa.app.core.config import app_config
+    from spectra_sherpa.app.services.byok_evidence import WorkbenchView, read_workbench_evidence
+    from spectra_sherpa.app.services.byok_reply import explanation_prompt
+
+    sessions, issued, _, workflow_id, user = facts
+    monkeypatch.setattr(security, "is_egress_enabled", lambda: False)
+    monkeypatch.setattr(app_config, "mode", "local")
+    monkeypatch.delenv("EGRESS_ENABLED", raising=False)
+    async with sessions() as session:
+        session.add(
+            WorkflowNode(
+                workflow_id=workflow_id,
+                node_id="group",
+                node_type="data.load_group",
+                parameters={"folder_path": "/home/lab/private-folder"},
+            )
+        )
+        await session.commit()
+
+    summary = await read(facts, "inspect_workflow", {"workflow_id": workflow_id})
+    view = WorkbenchView(screen="workflow", project_id=issued.identity.project_id, workflow_id=workflow_id)
+    evidence = await read_workbench_evidence(sessions, user.id, view)
+    prompt = explanation_prompt(evidence, ["Workflow"], "Explain this workflow", 256)
+    assert prompt
+    for output in (json.dumps(summary), prompt):
+        assert "data.load_group" in output
+        assert "private-folder" not in output

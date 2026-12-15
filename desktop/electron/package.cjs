@@ -35,15 +35,13 @@ function relativizeBackendLinks(output, staged) {
   console.log(`Relative backend links restored: ${rewritten}`);
 }
 
-// Electron overwrites both names after processing extendInfo. Set them
-// on the final plist before signing, without renaming the executable.
+// Packager overwrites extendInfo. Set only the user-facing name afterwards.
+// Electron uses CFBundleName to find the existing SpectraSherpa Helper apps.
 function setMacDisplayName(output) {
   const plist = path.join(output, 'SpectraSherpa.app', 'Contents', 'Info.plist');
-  for (const key of ['CFBundleDisplayName', 'CFBundleName']) {
-    require('node:child_process').execFileSync('/usr/bin/plutil', [
-      '-replace', key, '-string', 'Spectra Sherpa', plist,
-    ]);
-  }
+  require('node:child_process').execFileSync('/usr/bin/plutil', [
+    '-replace', 'CFBundleDisplayName', '-string', 'Spectra Sherpa', plist,
+  ]);
 }
 
 async function build() {
