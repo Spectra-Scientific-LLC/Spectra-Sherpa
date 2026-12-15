@@ -79,14 +79,19 @@ async def authorize_policy(session: AsyncSession, identity: InspectionIdentity, 
 
 
 async def authorize_reader(
-    session: AsyncSession, identity: InspectionIdentity, operation: str, arguments: DatasetArguments | WorkflowArguments
+    session: AsyncSession,
+    identity: InspectionIdentity,
+    operation: str,
+    arguments: DatasetArguments | WorkflowArguments,
 ) -> User:
     from spectra_sherpa.app.services.inspection_bridge import InspectionRefused
 
     if not identity.project_summaries:
         raise InspectionRefused("project_summary_consent_required")
     data_types = [DataType.METADATA]
-    if operation == "inspect_workflow":
+    if isinstance(arguments, WorkflowArguments) != (operation == "inspect_workflow"):
+        raise InspectionRefused("object_unavailable")
+    if isinstance(arguments, WorkflowArguments):
         data_types.append(DataType.WORKFLOWS)
     user = await authorize_policy(session, identity, data_types)
     if isinstance(arguments, DatasetArguments):
@@ -120,16 +125,18 @@ async def read_project_facts(
     async with sessions() as session:
         user = await authorize_reader(session, identity, operation, arguments)
         if isinstance(arguments, WorkflowArguments):
-            from spectra_sherpa.app.services.tools.builtin.workflow import inspect_workflow
+            from spectra_sherpa.app.services.tools.builtin.workflow import _bounded_workflow_summary
 
-            return await inspect_workflow(
+            # authorize_reader checked these two categories under the connection's
+            # policy. The generic tool uses a different global egress policy.
+            return await _bounded_workflow_summary(
+                session,
+                user,
+                identity.project_id,
                 arguments.workflow_id,
-                detail_level="summary",
-                session=session,
-                user=user,
-                project_id=identity.project_id,
-                max_nodes=MAX_WORKFLOW_NODES,
-                max_edges=MAX_WORKFLOW_EDGES,
+                MAX_WORKFLOW_NODES,
+                MAX_WORKFLOW_EDGES,
+                {DataType.METADATA: True, DataType.WORKFLOWS: True},
             )
     from spectra_sherpa.app.services.tools.builtin.datasets import describe_dataset
 

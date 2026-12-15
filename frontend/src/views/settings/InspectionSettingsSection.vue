@@ -15,6 +15,9 @@
         <li>
           <h4>Check the local adapter</h4>
           <p v-if="!setup">Checking this installation…</p>
+          <p v-else-if="setup.command.startsWith('/Volumes/') && setup.command.includes('.app/Contents/')">
+            Open Spectra Sherpa from Applications before connecting. This connection would require the volume to stay mounted.
+          </p>
           <p v-else-if="setup.adapter_installed" class="ready">The adapter is installed in this Spectra Sherpa environment.</p>
           <template v-else>
             <p>Install the optional adapter into the Python environment that runs Spectra Sherpa, then restart Spectra Sherpa:</p>

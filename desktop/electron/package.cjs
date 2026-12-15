@@ -35,6 +35,15 @@ function relativizeBackendLinks(output, staged) {
   console.log(`Relative backend links restored: ${rewritten}`);
 }
 
+// Packager overwrites extendInfo. Set only the user-facing name afterwards.
+// Electron uses CFBundleName to find the existing SpectraSherpa Helper apps.
+function setMacDisplayName(output) {
+  const plist = path.join(output, 'SpectraSherpa.app', 'Contents', 'Info.plist');
+  require('node:child_process').execFileSync('/usr/bin/plutil', [
+    '-replace', 'CFBundleDisplayName', '-string', 'Spectra Sherpa', plist,
+  ]);
+}
+
 async function build() {
   const { packager } = await import('@electron/packager');
   if (!((process.platform === 'darwin' && process.arch === 'arm64') ||
@@ -73,6 +82,7 @@ async function build() {
       executableName: 'SpectraSherpa', prune: true,
     });
     for (const output of outputs) relativizeBackendLinks(output, backend);
+    if (process.platform === 'darwin') setMacDisplayName(outputs[0]);
     // Audit the bundle after its links are relative again.
     const resources = process.platform === 'darwin'
       ? path.join(outputs[0], 'SpectraSherpa.app', 'Contents', 'Resources')

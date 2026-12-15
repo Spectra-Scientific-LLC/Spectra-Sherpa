@@ -54,7 +54,8 @@ async function smoke() {
     await page.getByRole('link', { name: 'Documentation', exact: true }).click();
     await page.locator('a[href="/desktop-help/chemometrics/pls/"]').click();
     const guide = page.frameLocator('iframe[data-sherpa-documentation]');
-    await guide.getByRole('heading', { name: 'PLS Calibration', exact: true }).first().waitFor();
+    // MkDocs may append a visible permalink to the article heading.
+    await guide.getByRole('heading', { level: 1, name: /^PLS Calibration(?:\s*¶)?$/ }).waitFor();
     const figure = guide.getByAltText('Predicted versus measured values');
     await figure.scrollIntoViewIfNeeded();
     await figure.evaluate(image => image.decode());
