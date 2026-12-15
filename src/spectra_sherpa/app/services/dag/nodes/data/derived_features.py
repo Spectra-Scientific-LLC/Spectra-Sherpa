@@ -448,6 +448,10 @@ def metadata_features(
         raise ValueError("metadata-features requires a sample table")
     # Block before polynomial expansion, including unselected responses in a multi-target table.
     reserved = {"source_fold", "source_partition", "provider_phase", "fold", "fold_id", "partition", "split"}
+    for key in ("csv.assignment_column", "csv.target_column"):
+        column = dataset.meta.get(key)
+        if isinstance(column, str):
+            reserved.add(column.strip().casefold())
     context = dataset.target_context
     if context is not None:
         reserved.update(name.strip().casefold() for name in context.response_columns())

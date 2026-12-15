@@ -215,3 +215,14 @@ def test_legacy_registered_profile_still_protects_unselected_response():
     assert "source_response_names" not in data.target_context.model_dump()
     with pytest.raises(ValueError, match="Response"):
         metadata_features(data, columns=["Protein"])
+
+
+def test_custom_assignment_is_protected_after_reload():
+    from spectra_sherpa.core.prepared_data import bind_prepared_csv_assignment
+
+    data = _with_table({"holdout": [1, 1, 2], "temperature": [12, 15, 16]})
+    bind_prepared_csv_assignment(data, "holdout")
+    restored = type(data).from_dict(data.to_dict())
+    with pytest.raises(ValueError, match="assignment"):
+        metadata_features(restored, columns=["temperature", "holdout"], interactions=True)
+    np.testing.assert_array_equal(metadata_features(restored, columns=["temperature"]).X.ravel(), [12, 15, 16])
