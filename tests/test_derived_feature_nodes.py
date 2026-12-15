@@ -92,6 +92,8 @@ def test_weighted_band_summary_computes_weighted_r_t_and_absorptivity():
     reflectance = _spectra([np.full_like(axis, 0.3), np.where(axis < 700, 0.1, 0.5)], axis=axis, units="nm")
     transmittance = _spectra([np.full_like(axis, 0.2), np.full_like(axis, 0.1)], axis=axis, units="nm")
     weights = _spectra([np.where(axis < 700, 2.0, 1.0)], axis=axis, units="nm")
+    for dataset in (reflectance, transmittance):
+        dataset.sample_axis = dataset.sample_axis.model_copy(update={"sample_table": {"sample_id": ["a", "b"]}})
     out = weighted_band_summary(reflectance, weights, transmittance, windows=[[400, 700], [700, 1700]])
     assert out.feature_axis.labels[:3] == ["reflectivity 400-700", "transmissivity 400-700", "absorptivity 400-700"]
     np.testing.assert_allclose(out.X[0], [0.3, 0.2, 0.5, 0.3, 0.2, 0.5])
@@ -138,3 +140,34 @@ def test_metadata_features_refusals():
         _metadata_parameters({"columns": ["a"], "degree": 4, "interactions": False})
     with pytest.raises(ValueError, match="at least one"):
         metadata_features(dataset, columns=[])
+
+
+@pytest.mark.parametrize("ids", [None, ["b", "a"], ["a", "c"], ["a", "a"], [1, 2]])
+def test_weighted_summary_requires_ordered_observation_ids(ids):
+    reflectance = _spectra([AXIS, AXIS])
+    transmittance = _spectra([AXIS, AXIS])
+    reflectance.sample_axis = reflectance.sample_axis.model_copy(update={"sample_table": {"sample_id": ["a", "b"]}})
+    transmittance.sample_axis = transmittance.sample_axis.model_copy(
+        update={"sample_table": {"sample_id": ids} if ids is not None else None}
+    )
+    with pytest.raises(ValueError, match="sample"):
+        weighted_band_summary(reflectance, _spectra([AXIS]), transmittance, windows=[[701, 750]])
+
+
+@pytest.mark.parametrize("column", ["c", "source_partition", "source_fold", "provider_phase", "Fold_ID"])
+def test_metadata_features_exclude_supervision_and_assignments(column):
+    data = _spectra([AXIS, AXIS], y=np.array([1.0, 2.0]))
+    data.sample_axis = data.sample_axis.model_copy(
+        update={"sample_table": {column: [1.0, 2.0], "temperature": [24.0, 28.0]}}
+    )
+    with pytest.raises(ValueError, match="Response"):
+        metadata_features(data, columns=["temperature", column], interactions=True)
+    np.testing.assert_allclose(metadata_features(data, columns=["temperature"]).X.ravel(), [24.0, 28.0])
+
+
+def test_unselected_response_is_also_protected():
+    data = _spectra([AXIS, AXIS], y=np.array([1.0, 2.0]))
+    data.target_context = data.target_context.model_copy(update={"target_names": ["c", "protein"]})
+    data.sample_axis = data.sample_axis.model_copy(update={"sample_table": {"protein": [5.0, 6.0]}})
+    with pytest.raises(ValueError, match="Response"):
+        metadata_features(data, columns=["protein"])

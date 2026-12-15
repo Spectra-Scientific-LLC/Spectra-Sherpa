@@ -10,6 +10,8 @@ Each publication starter runs on the study's own bundled dataset. Open it from *
 - **Reasonably reproduced**: the paper's headline metric lies inside the Sherpa run's split or fold variability, or within 10 % relative (0.03 absolute for R², Q² or accuracy), using the paper's stated choices.
 - **Not reproduced**: otherwise, or the paper's protocol cannot be formed from the paper and the bundled data. Each starter states the reason.
 
+For Anton 532, **Reproduced within ±0.03** uses the same absolute R² criterion for every analyte. This Sherpa convention compares scores on a common scale even when the published R² is small. It is separate from matching the paper’s printed precision (±0.005 for two decimals). Sodium acetate passes the former and misses the latter. Agreement measures replay fidelity and does not establish predictive performance on new cultivations.
+
 Numbers are what the starter produces on the bundled data; ranges come from repeated random splits where the paper does not state its split. Automated tests run every publication starter on its bundled data. They pin the displayed headline numbers of the Klaverdijk, Kusumiyati, Fornasaro (cAu and sAu), Chen, Peng, Erasmus, Lange (Kaiser, tec5, Timegate and Anton 532) and Munawar starters. The Öland variance shares are checked by the existing Öland reproduction evidence. The Flanagan peak counts were matched by hand per spectrum against the paper's tables and are not regression-tested.
 
 ## Reasonably reproduced

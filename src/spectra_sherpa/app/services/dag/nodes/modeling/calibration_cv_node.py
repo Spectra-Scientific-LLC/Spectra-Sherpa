@@ -152,6 +152,26 @@ def effective_fold_count(n_samples: int, *, method: str, folds: int) -> int:
     return int(n_samples) if method == "leave_one_out" else int(folds)
 
 
+def _valid_group(value: object) -> bool:
+    if isinstance(value, str):
+        return value.strip().casefold() not in {
+            "",
+            "none",
+            "nan",
+            "null",
+            "<na>",
+            "inf",
+            "-inf",
+            "+inf",
+            "infinity",
+            "-infinity",
+            "+infinity",
+        }
+    if isinstance(value, (float, np.floating)):
+        return bool(np.isfinite(value))
+    return isinstance(value, (int, np.integer)) and not isinstance(value, bool)
+
+
 def iter_fold_plan(
     n_samples: int,
     *,
@@ -171,7 +191,11 @@ def iter_fold_plan(
     if method == "group":
         if groups is None:
             raise ValueError("group cross-validation requires group labels")
-        distinct = np.unique(groups.astype(str)).size
+        # Validate before string conversion can turn missing IDs into apparently real groups.
+        if groups.shape != (n_samples,) or not all(_valid_group(value) for value in groups):
+            raise ValueError("Group cross-validation requires one non-empty, finite group identity per sample")
+        groups = np.asarray([str(value).strip() for value in groups])
+        distinct = np.unique(groups).size
         if folds > distinct:
             raise ValueError(f"folds ({folds}) exceeds the number of distinct groups ({distinct})")
         for a, b in GroupKFold(n_splits=folds).split(indices, groups=groups):
@@ -326,7 +350,7 @@ async def calibration_cv(dataset: Any, **parameters: Any) -> dict[str, Any]:
         column = str(resolved["group_column"])
         if not table or column not in table:
             raise ValueError(f"group column {column!r} is not in the sample table")
-        groups = np.asarray([str(value) for value in table[column]])
+        groups = np.asarray(table[column], dtype=object)
     max_components = int(resolved["max_components"])
     repeats = int(resolved["repeats"])
     # Admission uses the folds the design really evaluates: leave-one-out fits one

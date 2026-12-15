@@ -319,3 +319,20 @@ def test_random_repeats_stay_inside_the_numpy_seed_range():
     dataset, _, _ = _dataset()
     result = _run(dataset, cv_method="random", repeats=2, random_seed=4_294_967_295, folds=4, max_components=3)
     assert result["repeats"] == 2
+
+
+@pytest.mark.parametrize("missing", [None, "", "  ", np.nan, np.inf, -np.inf, "NaN", "None"])
+def test_group_cv_rejects_missing_id_before_coercion(missing):
+    data, _, _ = _dataset()
+    data.sample_axis = data.sample_axis.model_copy(
+        update={"sample_table": {"batch": [missing] + [i // 4 for i in range(39)]}}
+    )
+    with pytest.raises(ValueError, match="group identity"):
+        _run(data, cv_method="group", group_column="batch", folds=4, max_components=2)
+
+
+def test_group_cv_accepts_valid_numeric_groups_including_zero():
+    data, _, _ = _dataset()
+    data.sample_axis = data.sample_axis.model_copy(update={"sample_table": {"batch": [i // 4 for i in range(40)]}})
+    result = _run(data, cv_method="group", group_column="batch", folds=4, max_components=2)
+    assert len(result["curve"]) == 2
