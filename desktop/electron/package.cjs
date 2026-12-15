@@ -35,6 +35,17 @@ function relativizeBackendLinks(output, staged) {
   console.log(`Relative backend links restored: ${rewritten}`);
 }
 
+// Electron overwrites both names after processing extendInfo. Set them
+// on the final plist before signing, without renaming the executable.
+function setMacDisplayName(output) {
+  const plist = path.join(output, 'SpectraSherpa.app', 'Contents', 'Info.plist');
+  for (const key of ['CFBundleDisplayName', 'CFBundleName']) {
+    require('node:child_process').execFileSync('/usr/bin/plutil', [
+      '-replace', key, '-string', 'Spectra Sherpa', plist,
+    ]);
+  }
+}
+
 async function build() {
   const { packager } = await import('@electron/packager');
   if (!((process.platform === 'darwin' && process.arch === 'arm64') ||
@@ -63,10 +74,7 @@ async function build() {
       // The Spectra Scientific / Spectra Sherpa logo on every platform; without an
       // icon, macOS shows Electron's own. Linux takes the logo from the AppImage.
       ...(process.platform === 'win32' ? { icon: path.join(__dirname, 'assets/logo.ico') } : {}),
-      ...(process.platform === 'darwin' ? {
-        icon: path.join(__dirname, 'assets/logo.icns'),
-        extendInfo: { CFBundleDisplayName: 'Spectra Sherpa', CFBundleName: 'Spectra Sherpa' },
-      } : {}),
+      ...(process.platform === 'darwin' ? { icon: path.join(__dirname, 'assets/logo.icns') } : {}),
       appCopyright: 'Copyright © 2026 Spectra Scientific LLC. All rights reserved.',
       win32metadata: { CompanyName: 'Spectra Scientific LLC', FileDescription: 'Spectra Sherpa', ProductName: 'Spectra Sherpa' },
       extraResource: [backend],
@@ -76,6 +84,7 @@ async function build() {
       executableName: 'SpectraSherpa', prune: true,
     });
     for (const output of outputs) relativizeBackendLinks(output, backend);
+    if (process.platform === 'darwin') setMacDisplayName(outputs[0]);
     // Audit the bundle after its links are relative again.
     const resources = process.platform === 'darwin'
       ? path.join(outputs[0], 'SpectraSherpa.app', 'Contents', 'Resources')

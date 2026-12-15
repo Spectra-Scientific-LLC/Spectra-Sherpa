@@ -174,6 +174,8 @@ def macos_identity(app: Path, expected_version: str) -> dict[str, object]:
     icon = app / "Contents/Resources" / info.get("CFBundleIconFile", "")
     if icon.suffix != ".icns" or not icon.is_file() or sha256(icon) != sha256(HERE / "electron/assets/logo.icns"):
         raise RuntimeError("Installed app does not carry the Spectra logo icon")
+    if any(info.get(key) != "Spectra Sherpa" for key in ("CFBundleDisplayName", "CFBundleName")):
+        raise RuntimeError("Unexpected Mac display name")
     identity["icon_sha256"] = sha256(icon)
     if identity["bundle_identifier"] != BUNDLE_ID or identity["version"] != expected_version:
         raise RuntimeError(f"Installed app identity mismatch: {identity}")

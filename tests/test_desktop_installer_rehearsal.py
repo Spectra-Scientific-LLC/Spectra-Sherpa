@@ -404,6 +404,11 @@ def test_installed_app_must_carry_the_spectra_logo_icon(tmp_path, monkeypatch):
         rehearsal.macos_identity(app, "0.7.0")
     logo = (PACKAGE / "desktop/electron/assets/logo.icns").read_bytes()
     (app / "Contents/Resources/electron.icns").write_bytes(logo)
+    for key in ("CFBundleDisplayName", "CFBundleName"):
+        with pytest.raises(RuntimeError, match="Mac display name"):
+            rehearsal.macos_identity(app, "0.7.0")
+        info[key] = "Spectra Sherpa"
+        (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
     identity = rehearsal.macos_identity(app, "0.7.0")
     assert identity["icon_sha256"] == rehearsal.sha256(PACKAGE / "desktop/electron/assets/logo.icns")
 
