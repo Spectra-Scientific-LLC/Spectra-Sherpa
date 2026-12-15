@@ -55,7 +55,7 @@ def test_anton_method_help_distinguishes_status_from_print_precision():
 
     from spectra_sherpa.app.lib.anton_publisher_replay import PUBLICATION_R2_TOLERANCE
 
-    text = (Path(__file__).resolve().parents[2] / "docs/nodes/selection-validation.md").read_text()
+    text = (Path(__file__).resolve().parents[2] / "docs/nodes/selection-validation.md").read_text(encoding="utf-8")
     help_section = text.rsplit("## Anton 532 publisher-fold PLS (", 1)[1].split("\n## ", 1)[0]
     assert f"Reproduced within ±{PUBLICATION_R2_TOLERANCE}" in help_section
     assert "±0.005" in help_section and "printed" in help_section
