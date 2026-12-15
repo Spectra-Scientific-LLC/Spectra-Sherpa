@@ -32,6 +32,7 @@ from spectra_sherpa.app.services.dag.node_base import (
     register_node,
 )
 from spectra_sherpa.app.services.dag.stable_execution_contract import bind_stable_execution_contract
+from spectra_sherpa.core import group_identity
 from spectra_sherpa.execution_contract_vocabulary import (
     LifecycleKind,
     ManagedOptimizationEligibility,
@@ -152,26 +153,6 @@ def effective_fold_count(n_samples: int, *, method: str, folds: int) -> int:
     return int(n_samples) if method == "leave_one_out" else int(folds)
 
 
-def _valid_group(value: object) -> bool:
-    if isinstance(value, str):
-        return value.strip().casefold() not in {
-            "",
-            "none",
-            "nan",
-            "null",
-            "<na>",
-            "inf",
-            "-inf",
-            "+inf",
-            "infinity",
-            "-infinity",
-            "+infinity",
-        }
-    if isinstance(value, (float, np.floating)):
-        return bool(np.isfinite(value))
-    return isinstance(value, (int, np.integer)) and not isinstance(value, bool)
-
-
 def iter_fold_plan(
     n_samples: int,
     *,
@@ -192,7 +173,7 @@ def iter_fold_plan(
         if groups is None:
             raise ValueError("group cross-validation requires group labels")
         # Validate before string conversion can turn missing IDs into apparently real groups.
-        if groups.shape != (n_samples,) or not all(_valid_group(value) for value in groups):
+        if groups.shape != (n_samples,) or not all(group_identity.valid_group(value) for value in groups):
             raise ValueError("Group cross-validation requires one non-empty, finite group identity per sample")
         text = [isinstance(value, str) for value in groups]
         if any(text) and not all(text):
@@ -655,7 +636,7 @@ bind_stable_execution_contract(
     resource_hints={"timeout_seconds": 1800, "cpu_seconds": 1800, "memory_bytes": 4_294_967_296},
     license_id="Apache-2.0",
     help_reference="docs/nodes/selection-validation.md",
-    implementation_modules=(pls_core,),
+    implementation_modules=(pls_core, group_identity),
     implementation_distributions=("numpy", "scikit-learn"),
     runtime_requirements=(("numpy", "1.26.4"), ("scikit-learn", "1.9.0")),
     citations=(

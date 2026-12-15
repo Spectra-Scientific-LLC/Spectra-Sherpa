@@ -100,3 +100,18 @@ def test_calibration_and_application_must_share_the_feature_axis():
     application.feature_axis = FeatureAxis(labels=["area 715-750"], title="Band")
     predictions, _ = group_calibration(calibration, application, group_column="lab")
     np.testing.assert_allclose(predictions.ravel(), [2.5])
+
+
+@pytest.mark.parametrize("invalid", [None, "", "  ", np.nan, np.inf, -np.inf, "NaN", "null", True])
+@pytest.mark.parametrize("role", ["calibration", "application"])
+def test_invalid_groups_are_refused_before_routing(invalid, role):
+    calibration = _dataset([[1], [2], [3]], [1.0, 2.0, 3.0], [0, 0, invalid if role == "calibration" else 0])
+    application = _dataset([[1.5]], None, [invalid if role == "application" else 0])
+    with pytest.raises(ValueError, match=f"{role} column"):
+        group_calibration(calibration, application, group_column="lab")
+
+
+def test_group_zero_is_valid():
+    training = _dataset([[1], [2], [3]], [1.0, 2.0, 3.0], [0, 0, 0])
+    prediction, _ = group_calibration(training, _dataset([[1.5]], None, [0]), group_column="lab")
+    np.testing.assert_allclose(prediction.ravel(), [1.5])

@@ -2264,7 +2264,37 @@ _PRE_PUBLISHER_FOLD_CSV_COMPONENTS = {
 }
 
 
+# Exact readers for response retention and explicit CSV row identity. Only
+# inert inspection can follow this edge. Never substitute a fitted-state digest.
+_RESPONSE_IDENTITY_READERS = {
+    "data.collection_load": "40bd1930a8be00429bddf51acb67089e2b185be6d6292dcdb981cdb8da37ddd2",
+    "data.file_load": "b77fe52d25d72a8d7e7f9e0fea2f1b66419bf1c16460a70b84364431577aa535",
+    "data.load_group": "492cf69c377a09632b50acf8442bcd6e9997b17121bc709b0e2a3ae59b3401fb",
+}
+
+
+def _response_identity_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    operation = current.payload["operation_id"]
+    if _RESPONSE_IDENTITY_READERS.get(operation) != current.digest:
+        return current
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.app.lib.io":
+            component["digest"] = "5426646bf0e417a954bf90003cf3368f896ef2bb99ee59a6962c91830f81c49c"
+        elif component["component_id"] == "spectra_sherpa.app.lib.sherpa_dataset":
+            component["digest"] = "3b833c7282c90163923629e674f780a8636942ab70251209653cc6ba6bbe3d82"
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != _PUBLISHER_FOLD_CSV_READERS[operation][0]:
+        raise ValueError("CSV identity inspection predecessor mismatch")
+    return previous
+
+
 def _publisher_fold_csv_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    current = _response_identity_inspection_reader(current)
     pair = _PUBLISHER_FOLD_CSV_READERS.get(current.payload["operation_id"])
     if pair is None or current.digest != pair[0]:
         return current

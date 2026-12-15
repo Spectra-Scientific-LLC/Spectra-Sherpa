@@ -449,6 +449,7 @@ def metadata_features(
     # Block before polynomial expansion, including unselected responses in a multi-target table.
     # Fall back to common assignment names for imports without an explicit binding.
     reserved = {
+        "sample_id",
         "train",
         "test",
         "validation",

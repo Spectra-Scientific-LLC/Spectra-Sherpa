@@ -241,3 +241,30 @@ def test_custom_assignment_is_protected_after_reload():
     with pytest.raises(ValueError, match="assignment"):
         metadata_features(restored, columns=["temperature", "custom_cohort"], interactions=True)
     np.testing.assert_array_equal(metadata_features(restored, columns=["temperature"]).X.ravel(), [12, 15, 16])
+
+
+def test_weighted_summary_csv_identity_survives_reload(tmp_path):
+    from spectra_sherpa.app.lib.io import load_csv_as_sherpa
+
+    def load(name, ids, header="sample_id"):
+        path = tmp_path / f"{name}.csv"
+        path.write_text(f"{header},700,710,720,730,740\n" + "".join(f"{i},0.2,0.2,0.2,0.2,0.2\n" for i in ids))
+        dataset = load_csv_as_sherpa(path)
+        return type(dataset).from_dict(dataset.to_dict())
+
+    r = load("reflectance", ["001", "002"])
+    t = load("transmittance", ["001", "002"])
+    weights = load("weight", ["W"])
+    assert r.sample_axis.sample_table["sample_id"] == ["001", "002"]
+    result = weighted_band_summary(r, weights, t, windows=[[700, 740]])
+    np.testing.assert_allclose(result.X, [[0.2, 0.2, 0.6]] * 2)
+    for other in (
+        load("reverse", ["002", "001"]),
+        load("different", ["1", "2"]),
+        load("labels", ["001", "002"], "sample"),
+        load("repeated", ["001", "001"]),
+    ):
+        with pytest.raises(ValueError, match="sample"):
+            weighted_band_summary(r, weights, other, windows=[[700, 740]])
+    with pytest.raises(ValueError, match="covariates"):
+        metadata_features(r, columns=["sample_id"])
