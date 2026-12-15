@@ -450,9 +450,11 @@ def metadata_features(
     reserved = {"source_fold", "source_partition", "provider_phase", "fold", "fold_id", "partition", "split"}
     context = dataset.target_context
     if context is not None:
-        for target in (context.target_name, context.selected_target, *(context.target_names or [])):
-            if target:
-                reserved.add(target.strip().casefold())
+        reserved.update(name.strip().casefold() for name in context.response_columns())
+    # Older registered snapshots may only retain the full declaration in the admitted source profile.
+    profile = dataset.get_extra("analysis.profile")
+    if isinstance(profile, dict) and isinstance(profile.get("target_fields"), list):
+        reserved.update(name.strip().casefold() for name in profile["target_fields"] if isinstance(name, str))
     base: dict[str, np.ndarray] = {}
     for name in parameters["columns"]:
         if name.strip().casefold() in reserved:

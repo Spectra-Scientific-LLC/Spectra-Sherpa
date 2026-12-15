@@ -194,8 +194,14 @@ def iter_fold_plan(
         # Validate before string conversion can turn missing IDs into apparently real groups.
         if groups.shape != (n_samples,) or not all(_valid_group(value) for value in groups):
             raise ValueError("Group cross-validation requires one non-empty, finite group identity per sample")
-        groups = np.asarray([str(value).strip() for value in groups])
-        distinct = np.unique(groups).size
+        text = [isinstance(value, str) for value in groups]
+        if any(text) and not all(text):
+            raise ValueError("Group cross-validation cannot mix text and numeric group identities")
+        # Object dtype avoids rounding large integers through a common floating dtype.
+        # Equal numbers (including signed zero) receive the same fold key.
+        keys = [v.strip() if isinstance(v, str) else v.item() if isinstance(v, np.generic) else v for v in groups]
+        labels, groups = np.unique(np.asarray(keys, dtype=object), return_inverse=True)
+        distinct = len(labels)
         if folds > distinct:
             raise ValueError(f"folds ({folds}) exceeds the number of distinct groups ({distinct})")
         for a, b in GroupKFold(n_splits=folds).split(indices, groups=groups):

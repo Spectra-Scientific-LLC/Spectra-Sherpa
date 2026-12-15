@@ -336,3 +336,27 @@ def test_group_cv_accepts_valid_numeric_groups_including_zero():
     data.sample_axis = data.sample_axis.model_copy(update={"sample_table": {"batch": [i // 4 for i in range(40)]}})
     result = _run(data, cv_method="group", group_column="batch", folds=4, max_components=2)
     assert len(result["curve"]) == 2
+
+
+@pytest.mark.parametrize("ids", [[1, 1.0, 2, 2.0], [0.0, -0.0, 1.0, 1.0]])
+def test_group_cv_preserves_numeric_equality(ids):
+    groups = np.array(ids, dtype=object)
+    with pytest.raises(ValueError, match="distinct groups"):
+        fold_plan(4, method="group", folds=4, groups=groups)
+    for train, test in fold_plan(4, method="group", folds=2, groups=groups):
+        assert set(groups[train]).isdisjoint(groups[test])
+    data, _, _ = _dataset()
+    data.sample_axis = data.sample_axis.model_copy(update={"sample_table": {"batch": ids * 10}})
+    with pytest.raises(ValueError, match="distinct groups"):
+        _run(data, cv_method="group", group_column="batch", folds=4, max_components=2)
+
+
+def test_group_cv_refuses_mixed_text_and_numeric_identity():
+    with pytest.raises(ValueError, match="text and numeric"):
+        fold_plan(4, method="group", folds=2, groups=np.array(["1", 1, "2", 2], dtype=object))
+
+
+def test_large_group_ids_keep_distinct_integer_precision():
+    ids = np.array([2**53, 2**53 + 1, 2**53, 2**53 + 1], dtype=object)
+    for train, test in fold_plan(4, method="group", folds=2, groups=ids):
+        assert set(ids[train]).isdisjoint(ids[test])

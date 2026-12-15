@@ -171,3 +171,47 @@ def test_unselected_response_is_also_protected():
     data.sample_axis = data.sample_axis.model_copy(update={"sample_table": {"protein": [5.0, 6.0]}})
     with pytest.raises(ValueError, match="Response"):
         metadata_features(data, columns=["protein"])
+
+
+@pytest.mark.parametrize("route", ["dataset_response", "file"])
+def test_selected_response_keeps_sibling_responses_out_of_covariates_after_reload(route):
+    from spectra_sherpa.app.lib.io import select_dataset_target
+    from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
+    from spectra_sherpa.app.services.dag.nodes.data.sample_preparation import attach_target_dataset
+    from spectra_sherpa.core.target_authority import TargetAuthority
+
+    names = ["Moisture", "Oil", "Protein", "Starch"]
+    values = np.arange(12.0).reshape(3, 4)
+    data = sd.from_array(np.ones((3, 10)), samples=["a", "b", "c"], y=values, y_name=names, target_type="continuous")
+    table = {name: values[:, i].tolist() for i, name in enumerate(names)}
+    table["temperature"] = [20.0, 21.0, 23.0]
+    data.sample_axis = data.sample_axis.model_copy(update={"sample_table": table})
+    if route == "dataset_response":
+        selected = attach_target_dataset(
+            data,
+            None,
+            target_type="continuous",
+            node_id="attach",
+            target_source=route,
+            target_column="Moisture",
+            target_authority=TargetAuthority(column="Moisture", target_type="continuous", source_digest="0" * 64),
+        )
+    else:
+        selected = select_dataset_target(data, selected_target="Moisture")
+    for dataset in (selected, SherpaDataset.from_dict(selected.to_dict())):
+        assert dataset.target_context.target_names == ["Moisture"]
+        np.testing.assert_array_equal(dataset.target, values[:, 0])
+        for column in names:
+            with pytest.raises(ValueError, match="Response"):
+                metadata_features(dataset, columns=[column])
+        np.testing.assert_array_equal(
+            metadata_features(dataset, columns=["temperature"]).X.ravel(), table["temperature"]
+        )
+
+
+def test_legacy_registered_profile_still_protects_unselected_response():
+    data = _with_table({"Protein": [1.0, 2.0, 3.0]})
+    data.extra["analysis.profile"] = {"target_fields": ["Moisture", "Protein"]}
+    assert "source_response_names" not in data.target_context.model_dump()
+    with pytest.raises(ValueError, match="Response"):
+        metadata_features(data, columns=["Protein"])
