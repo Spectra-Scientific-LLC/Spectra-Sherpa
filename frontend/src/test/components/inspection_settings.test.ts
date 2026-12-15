@@ -31,6 +31,17 @@ async function issue(wrapper: ReturnType<typeof mount>, access = 'results') {
 }
 
 describe('Local AI connection setup and history', () => {
+  it('warns when an adapter path depends on the mounted Mac volume', async () => {
+    const command = '/Volumes/SpectraSherpa/SpectraSherpa.app/Contents/Resources/backend/SpectraSherpa';
+    mocks.get.mockImplementation((url: string) => Promise.resolve({ data: url === '/inspection-setup'
+      ? { ...setup, command, args: ['mcp'] } : [] }));
+    const wrapper = mountSettings();
+    await flushPromises();
+    expect(wrapper.text()).toContain('Open Spectra Sherpa from Applications');
+    expect(wrapper.text()).not.toContain('The adapter is installed');
+    wrapper.unmount();
+  });
+
   it('installs the current project directly and retries without minting another grant', async () => {
     mocks.project.currentProjectId = 2;
     mocks.post.mockResolvedValue({ data: { ...connection, project_id: 2 } });

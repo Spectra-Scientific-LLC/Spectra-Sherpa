@@ -63,7 +63,10 @@ async function build() {
       // The Spectra Scientific / Spectra Sherpa logo on every platform; without an
       // icon, macOS shows Electron's own. Linux takes the logo from the AppImage.
       ...(process.platform === 'win32' ? { icon: path.join(__dirname, 'assets/logo.ico') } : {}),
-      ...(process.platform === 'darwin' ? { icon: path.join(__dirname, 'assets/logo.icns') } : {}),
+      ...(process.platform === 'darwin' ? {
+        icon: path.join(__dirname, 'assets/logo.icns'),
+        extendInfo: { CFBundleDisplayName: 'Spectra Sherpa', CFBundleName: 'Spectra Sherpa' },
+      } : {}),
       appCopyright: 'Copyright © 2026 Spectra Scientific LLC. All rights reserved.',
       win32metadata: { CompanyName: 'Spectra Scientific LLC', FileDescription: 'Spectra Sherpa', ProductName: 'Spectra Sherpa' },
       extraResource: [backend],

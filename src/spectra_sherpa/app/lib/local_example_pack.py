@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 from collections.abc import Iterator
 from functools import lru_cache
@@ -165,6 +166,7 @@ def prepared_examples() -> list[PreparedExample]:
     rows = [PreparedExample.model_validate(row) for row in payload["examples"]]
     if len({row.id for row in rows}) != len(rows):
         raise ValueError("Local example IDs must be unique")
+    available = []
     for row in rows:
         names = {file.name for file in row.files}
         if len(names) != len(row.files):
@@ -172,9 +174,20 @@ def prepared_examples() -> list[PreparedExample]:
         any_folds = any(file.publisher_folds is not None for file in row.files)
         if any_folds != (row.publisher_fold_status == "verified"):
             raise ValueError(f"Publisher fold status and assignments disagree for {row.id}")
-        if any((pack_root / name).resolve().parent != pack_root or not (pack_root / name).is_file() for name in names):
-            raise ValueError(f"File missing or outside the local example pack for {row.id}")
-    return rows
+        # A missing or inaccessible member disables its whole dataset, not
+        # every starter. Manifest errors and checksum failures remain fatal.
+        try:
+            paths = [pack_root / name for name in names]
+            if any(path.resolve().parent != pack_root for path in paths):
+                raise ValueError(f"File outside the local example pack for {row.id}")
+            ready = all(path.is_file() for path in paths)
+        except OSError:
+            ready = False
+        if ready:
+            available.append(row)
+        else:
+            logging.getLogger(__name__).warning("Unavailable bundled dataset: %s", row.id)
+    return available
 
 
 def is_prepared_example(name: str | None) -> bool:

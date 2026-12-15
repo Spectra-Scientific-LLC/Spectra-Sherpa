@@ -17,7 +17,11 @@ from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.models.workflow import Workflow
 from spectra_sherpa.app.models.workflow_node import WorkflowNode
 from spectra_sherpa.app.services import inspection_readers as readers
-from spectra_sherpa.app.services.dataset_registry import DatasetRegistry, DatasetRegistryCapacityError, dataset_registry
+from spectra_sherpa.app.services.dataset_registry import (
+    DatasetRegistry,
+    DatasetRegistryCapacityError,
+    dataset_registry,
+)
 from spectra_sherpa.app.services.inspection_bridge import InspectionBridge, InspectionRefused
 from spectra_sherpa.app.services.inspection_grants import issue_inspection_credential
 
@@ -131,7 +135,10 @@ async def test_connection_confirmation_replaces_local_default_off_switch(facts, 
     monkeypatch.setattr(app_config, "mode", "local")
     monkeypatch.delenv("EGRESS_ENABLED", raising=False)
     arguments = {"dataset_id": facts[2]} if operation == "describe_dataset" else {"workflow_id": facts[3]}
-    assert await read(facts, operation, arguments)
+    result = await read(facts, operation, arguments)
+    assert result
+    if operation == "inspect_workflow":
+        assert len(result["steps"]) == result["node_count"] == 2
 
 
 @pytest.mark.parametrize("operation", ["describe_dataset", "inspect_workflow"])
@@ -248,3 +255,41 @@ async def test_unavailable_defaults_store_refuses_disclosure(monkeypatch):
         session=session,
         fail_closed_on_policy_error=True,
     )
+
+
+async def test_local_byok_receives_steps_without_opening_global_egress(facts, monkeypatch):
+    from spectra_sherpa.app.core.config import app_config
+    from spectra_sherpa.app.services.byok_evidence import WorkbenchView, read_workbench_evidence
+
+    sessions, issued, _, workflow_id, user = facts
+    monkeypatch.setattr(security, "is_egress_enabled", lambda: False)
+    monkeypatch.setattr(app_config, "mode", "local")
+    monkeypatch.delenv("EGRESS_ENABLED", raising=False)
+    view = WorkbenchView(screen="workflow", project_id=issued.identity.project_id, workflow_id=workflow_id)
+    evidence = await read_workbench_evidence(sessions, user.id, view)
+    summary = evidence.facts["inspect_workflow"]
+    assert summary["node_count"] == 2
+    assert {s["node_type"] for s in summary["steps"]} == {"data.load", "model.pca"}
+    from spectra_sherpa.app.services.byok_reply import explanation_prompt
+
+    prompt = explanation_prompt(evidence, ["Based on Workflow #1"], "Explain my workflow", 256)
+    assert prompt and "workflow_steps" in prompt and "model.pca" in prompt and "data.load" in prompt
+    assert "secret-value" not in prompt
+    monkeypatch.setenv("EGRESS_ENABLED", "false")
+    with pytest.raises(InspectionRefused, match="privacy_denied"):
+        await evidence.revalidate(sessions)
+
+
+@pytest.mark.parametrize("category", ["workflows", "metadata"])
+async def test_connection_does_not_override_workflow_disclosure_denials(facts, monkeypatch, category):
+    from spectra_sherpa.app.core.config import app_config
+
+    monkeypatch.setattr(app_config, "mode", "local")
+    monkeypatch.delenv("EGRESS_ENABLED", raising=False)
+    async with facts[0]() as session:
+        session.add(
+            DataEgressPermission(user_id=facts[4].id, data_type=category, destination="llm_context", allowed=False)
+        )
+        await session.commit()
+    with pytest.raises(InspectionRefused, match="privacy_denied"):
+        await read(facts, "inspect_workflow", {"workflow_id": facts[3]})
