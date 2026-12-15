@@ -2267,9 +2267,9 @@ _PRE_PUBLISHER_FOLD_CSV_COMPONENTS = {
 # Exact readers for response retention and explicit CSV row identity. Only
 # inert inspection can follow this edge. Never substitute a fitted-state digest.
 _RESPONSE_IDENTITY_READERS = {
-    "data.collection_load": "40bd1930a8be00429bddf51acb67089e2b185be6d6292dcdb981cdb8da37ddd2",
-    "data.file_load": "b77fe52d25d72a8d7e7f9e0fea2f1b66419bf1c16460a70b84364431577aa535",
-    "data.load_group": "492cf69c377a09632b50acf8442bcd6e9997b17121bc709b0e2a3ae59b3401fb",
+    "data.collection_load": "7c1ee5cd9a46c537b6b4ca92fb1835d05fba4f73d0a683bf88795c77d463992c",
+    "data.file_load": "85aa414433f5f06c5e89eae505bfcf759839d8205808e210e80b5cc351e32a2d",
+    "data.load_group": "0815d2707ebd0fa7a67cbfd04e73c9ab2b5ba6ae66b6a4afa733349b47cf7b70",
 }
 
 

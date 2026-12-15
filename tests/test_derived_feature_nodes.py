@@ -252,6 +252,10 @@ def test_weighted_summary_csv_identity_survives_reload(tmp_path):
         dataset = load_csv_as_sherpa(path)
         return type(dataset).from_dict(dataset.to_dict())
 
+    with pytest.raises(ValueError, match="NUL"):
+        load("truncated", ["001\x00other", "002"])
+    with pytest.raises(ValueError, match="ambiguous"):
+        load("ambiguous", ["001,003", "002,004"], "sample_id,sample_id")
     r = load("reflectance", ["001", "002"])
     t = load("transmittance", ["001", "002"])
     weights = load("weight", ["W"])

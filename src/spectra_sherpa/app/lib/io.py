@@ -1360,6 +1360,19 @@ def _append_nonnumeric_sample_metadata(
         sample_metadata[str(column)] = _csv_metadata_values(frame[column])
 
 
+def _check_csv_identity_bytes(filepath: Path, raw_headers: list[str]) -> None:
+    if "sample_id" not in raw_headers:
+        return
+    if raw_headers.count("sample_id") > 1:
+        raise ValueError("CSV has ambiguous sample_id columns")
+    # The pandas C reader silently truncates fields at NUL, which could
+    # make different observations appear to have the same identifier.
+    with filepath.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            if b"\x00" in chunk:
+                raise ValueError("NUL byte in CSV with sample_id")
+
+
 def _csv_row_identity(
     df: pd.DataFrame,
     label_cols: list[str],
@@ -1493,8 +1506,7 @@ def _parse_legacy_csv_snapshot_as_sherpa(
     with filepath.open("r", encoding="utf-8-sig", newline="") as stream:
         raw_headers = next(csv.reader(stream, delimiter=delimiter))
     # IDs are opaque text. Inference must not collapse 001 and 1 into the same ID.
-    if raw_headers.count("sample_id") > 1:
-        raise ValueError("CSV has ambiguous sample_id columns")
+    _check_csv_identity_bytes(filepath, raw_headers)
     df = pd.read_csv(filepath, sep=delimiter, decimal=decimal, dtype={"sample_id": str})
     if len(raw_headers) != df.shape[1]:
         raise ValueError("CSV header width does not match its data width")
