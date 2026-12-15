@@ -1,6 +1,8 @@
-# SpectraSherpa v0.7.7 reference dataset notices
+# SpectraSherpa v0.7.8 reference dataset notices
 
 The files in this directory retain their original dataset licenses. The package includes the license terms in the licenses directory. Sherpa prepared these views as CSV references, selected the published data scope and retained the source measurements and associated labels described below.
+
+[RamanBench](https://github.com/ml-lab-htw/RamanBench) and its [dataset catalog](https://github.com/ml-lab-htw/raman_data) helped identify the Raman references. Credit and license terms follow the original deposits linked below.
 
 ## Avocado benchtop NIR · SNV-preprocessed spectra
 
@@ -296,7 +298,7 @@ Gilbraith, William; Carter, Chance; Adams, Kristl; Sota-Uba, Isio; Lavine, Barry
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 99 × 515. The publisher's original observations, prepared as one bundled file.
 
-Collection 1A holds out source bottles. The paper documents the excluded all-NaN fluorescent record. Fit 79, holdout 20. PLS RMSEP 15.15 mEq O2/kg; training-mean RMSEP 14.07. Original publication reference verified. Legal review required for release.
+Collection 1A holds out source bottles. The paper documents the excluded all-NaN fluorescent record. Fit 79, holdout 20. PLS RMSEP 15.15 mEq O2/kg; training-mean RMSEP 14.07. Original publication reference verified.
 
 ## Aged oils · Raman set 2
 
@@ -304,7 +306,7 @@ Gilbraith, William; Carter, Chance; Adams, Kristl; Sota-Uba, Isio; Lavine, Barry
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 52 × 379. The publisher's original observations, prepared as one bundled file.
 
-Collection 2 holds out entire class–assay groups. Independent bottle identifiers are unverified. Fit 41, holdout 11. PLS RMSEP 13.72 mEq O2/kg; training-mean RMSEP 15.86. Original publication reference verified. Legal review required for release.
+Collection 2 holds out entire class–assay groups. Independent bottle identifiers are unverified. Fit 41, holdout 11. PLS RMSEP 13.72 mEq O2/kg; training-mean RMSEP 15.86. Original publication reference verified.
 
 ## Bioprocess analytes · Anton Paar 532 nm
 
@@ -453,7 +455,7 @@ Zhang, Yinsheng. [Source and version](https://data.mendeley.com/datasets/4j8bj5v
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 373 × 1738. The publisher's original observations, prepared as one bundled file.
 
-Sales-channel transfer to one held-out brand achieved 43.93% accuracy and 44.59% balanced accuracy, below the 47.66% / 50.00% training-majority baseline. Original v1 report was located and v1 spectra and labels match v2. Publication for this exact dataset is unverified. Package and lot keys are unavailable. Legal review required.
+Sales-channel transfer to one held-out brand achieved 43.93% accuracy and 44.59% balanced accuracy, below the 47.66% / 50.00% training-majority baseline. Original v1 report was located and v1 spectra and labels match v2. Publication for this exact dataset is unverified. Package and lot keys are unavailable.
 
 ## Locust phase hemolymph
 
@@ -465,11 +467,11 @@ The full replay retained 4,000 train and 1,000 test spectra across 160 and 40 wh
 
 ## Microplastics weathered
 
-Luo, Zejiao. [Source and version](https://data.mendeley.com/datasets/kpygrf9fg6/2) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Dong, Mingtan; Zhang, Qiaoqiao; Xing, Xinli; Chen, Wei; She, Zhenbing; Luo, Zejiao. [Source and version](https://data.mendeley.com/datasets/kpygrf9fg6/2) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 106 × 967. The publisher's original observations, prepared as one bundled file.
 
-Closed-set PE/PP author-library view used 106 particles from 124 curated and 155 native records. Held-out accuracy 61.90% versus the 57.14% training-majority baseline. One of nine held-out PP particles was correctly identified. The scope is author-label agreement. Independent chemistry and field transfer require additional evidence. Legal review required.
+Closed-set PE/PP author-library view used 106 particles from 124 curated and 155 native records. Held-out accuracy 61.90% versus the 57.14% training-majority baseline. One of nine held-out PP particles was correctly identified. The scope is author-label agreement. Independent chemistry and field transfer require additional evidence.
 
 ## Nanoplastics individual
 
@@ -485,7 +487,7 @@ Miller, Emily A.; Yamahara, Kevan M.; French, Chris; Spingarn, Neil; Birch, Jame
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 54 × 3200. The publisher's original observations, prepared as one bundled file.
 
-The original raw archive yielded 54 distinct spectra from 49 specimens after resolving six padded IDs and collapsing 33 exact duplicate files. Holdout was disjoint by specimen and used 14 observations from 12 specimens. PLS-DA matched the majority baseline at 71.43% accuracy, 50% balanced accuracy and 9/12 correct specimens. A majority baseline fitted by native grid reached 65% balanced accuracy. The paper reports 79 raw specimens. The deposited processed table contains 79 and the raw archive supports 49. Legal review remains required for release.
+The original raw archive yielded 54 distinct spectra from 49 specimens after resolving six padded IDs and collapsing 33 exact duplicate files. Holdout was disjoint by specimen and used 14 observations from 12 specimens. PLS-DA matched the majority baseline at 71.43% accuracy, 50% balanced accuracy and 9/12 correct specimens. A majority baseline fitted by native grid reached 65% balanced accuracy. The paper reports 79 raw specimens. The deposited processed table contains 79 and the raw archive supports 49.
 
 ## Olive sunflower mixtures
 
@@ -521,19 +523,19 @@ Independent review confirmed a descriptive Raman library only. Published PCA ret
 
 ## Raman MPI reference spectra
 
-Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. [Source and version](https://doi.org/10.5683/SP3/8UQQQN) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. Additional contributor credited in the deposit README: Benjamin Lei. [Source and version](https://doi.org/10.5683/SP3/8UQQQN) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 5 CSV file(s) with spectral matrix dimensions 717 × 1061, 717 × 1061, 717 × 1061, 717 × 1061, 716 × 1061. The publisher's original observations, prepared as one bundled file.
 
-Verified scoped binary PLS-DA across 28 original RaMPI maps, with 25 retail or commercial maps fit and three eligible environmental maps held out. Accuracy and balanced accuracy were both 75.26% versus a 50% constant baseline. One held-out map reached 49.22% accuracy. Six source discrepancies remain open for full-cohort use. The local replay required higher existing retention limits, and Legal review remains required for release.
+Verified scoped binary PLS-DA across 28 original RaMPI maps, with 25 retail or commercial maps fit and three eligible environmental maps held out. Accuracy and balanced accuracy were both 75.26% versus a 50% constant baseline. One held-out map reached 49.22% accuracy. Six source discrepancies remain open for full-cohort use. The local replay required higher existing retention limits.
 
 ## Raman SPI reference spectra
 
-Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. [Source and version](https://doi.org/10.5683/SP3/8UQQQN) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. Additional contributor credited in the deposit README: Benjamin Lei. [Source and version](https://doi.org/10.5683/SP3/8UQQQN) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
 
 Sherpa prepared 2 CSV file(s) with spectral matrix dimensions 202 × 3725, 200 × 3725. The publisher's original observations, prepared as one bundled file.
 
-Imported all 402 labeled author scans. Two identical scans with conflicting labels are quarantined. The 79 test scans cover 57 unseen specimens. Accuracy 36.71% and balanced accuracy 19.64%; 18/57 specimens correctly classified by plurality. Preserve the unresolved 523/532 nm metadata discrepancy. Legal review required.
+Imported all 402 labeled author scans. Two identical scans with conflicting labels are quarantined. The 79 test scans cover 57 unseen specimens. Accuracy 36.71% and balanced accuracy 19.64%; 18/57 specimens correctly classified by plurality. Preserve the unresolved 523/532 nm metadata discrepancy.
 
 ## Bacteria · SERS (GNA)
 
@@ -565,7 +567,7 @@ Erasmus, Sara; van Hasselt, Lisanne; Ebbinge, Linda; van Ruth, Saskia. [Source a
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 70 × 1765. The publisher's original observations, prepared as one bundled file.
 
-Grouped local baseline. Conflicting CC BY and CC BY-SA terms require Legal confirmation. The wide-window workbook and paper give different acquisition powers.
+Grouped local baseline. Sherpa uses CC BY 4.0 as listed on the [Zenodo record](https://zenodo.org/records/6014148) for this CSV of selected spectra and lead chromate levels. The accompanying author README specifies CC BY-SA without a version. The discrepancy remains unresolved. The wide-window workbook and paper give different acquisition powers.
 
 ## Water quality ions
 
@@ -573,7 +575,7 @@ Luciani, Lorenzo; Nocera, Antonio; Raimondi, Michela; Sbrollini, Agnese; Moretti
 
 Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 70 × 1019. The publisher's original observations, prepared as one bundled file.
 
-Nitrate only. Independent 56/14 prepared-solution holdout. RMSEP 4,230.19 mg/L versus 4,150.87 mg/L training-mean comparator, bias +793.77 mg/L and R² −0.053. Two negative predictions. The scope is the fixed local baseline on laboratory-prepared solutions. Legal review is required before bundling.
+Nitrate only. Independent 56/14 prepared-solution holdout. RMSEP 4,230.19 mg/L versus 4,150.87 mg/L training-mean comparator, bias +793.77 mg/L and R² −0.053. Two negative predictions. The scope is the fixed local baseline on laboratory-prepared solutions.
 
 ## Wheat lines Raman reference subset
 

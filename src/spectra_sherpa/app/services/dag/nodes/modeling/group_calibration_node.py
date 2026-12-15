@@ -26,6 +26,7 @@ from spectra_sherpa.app.services.dag.node_base import (
     register_node,
 )
 from spectra_sherpa.app.services.dag.stable_execution_contract import bind_stable_execution_contract
+from spectra_sherpa.core import group_identity
 from spectra_sherpa.execution_contract_vocabulary import (
     LifecycleKind,
     ManagedOptimizationEligibility,
@@ -64,9 +65,10 @@ def _groups(dataset: Any, column: str, *, role: str) -> np.ndarray:
     if not table or column not in table:
         raise ValueError(f"{role} data has no sample-table column {column!r}")
     values = [value for value in table[column]]
-    if len(values) != dataset.n_samples or any(value is None or not str(value).strip() for value in values):
+    if len(values) != dataset.n_samples or any(not group_identity.valid_group(value) for value in values):
         raise ValueError(f"{role} column {column!r} must give one non-empty group per sample")
-    return np.asarray([str(value) for value in values])
+    # Preserve numeric equality and avoid silently merging 1 and "1".
+    return np.asarray([group_identity.group_key(value) for value in values], dtype=object)
 
 
 def _response(dataset: Any) -> np.ndarray:
@@ -164,6 +166,9 @@ def group_calibration(calibration: Any, application: Any, **parameters: Any) -> 
     y = _response(calibration)
     calibration_groups = _groups(calibration, column, role="calibration")
     application_groups = _groups(application, column, role="application")
+    text = {isinstance(value, str) for values in (calibration_groups, application_groups) for value in values}
+    if len(text) > 1:
+        raise ValueError("Group calibration cannot mix text and numeric group identities")
     unseen = sorted(set(application_groups) - set(calibration_groups))
     if unseen:
         raise ValueError(f"application groups {unseen} have no calibration rows")
@@ -178,7 +183,7 @@ def group_calibration(calibration: Any, application: Any, **parameters: Any) -> 
             str(resolved["model"]), int(resolved["n_components"]), X[rows], y[rows], X_new[target_rows]
         )
         predictions[target_rows] = predicted
-        per_group[group] = {**detail, "n_application": int(target_rows.sum())}
+        per_group[str(group)] = {**detail, "n_application": int(target_rows.sum())}
     summary = {
         "schema_version": "spectrasherpa-group-calibration/1",
         "group_column": column,
@@ -290,7 +295,7 @@ bind_stable_execution_contract(
     resource_hints={"timeout_seconds": 120, "cpu_seconds": 120, "memory_bytes": 1_073_741_824},
     license_id="Apache-2.0",
     help_reference="docs/nodes/regression.md",
-    implementation_modules=(pls_core, sample_identity),
+    implementation_modules=(pls_core, sample_identity, group_identity),
     implementation_distributions=("numpy",),
     runtime_requirements=(("numpy", "1.26.4"),),
     citations=(

@@ -526,6 +526,7 @@ def test_package_view_materializes_complete_annotations_without_default_target(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import spectra_sherpa.sdk as ss
+    from spectra_sherpa.app.services.dag.nodes.data.derived_features import metadata_features
     from spectra_sherpa.app.services.dag.spectral_capability import SpectralCapabilityError
 
     member = b"native-dso-placeholder"
@@ -605,6 +606,8 @@ def test_package_view_materializes_complete_annotations_without_default_target(
         )
         assert bound.target.tolist() == expected
         assert bound.target_context.target_names == [column]
+        with pytest.raises(ValueError, match="Response"):
+            metadata_features(bound, columns=["Oil" if column == "Moisture" else "Moisture"])
         assert bound.meta["supervision_binding"]["target_authority"]["column"] == column
         assert ss.explore.pca(bound, n_components=1).scores.shape == (2, 1)
     with pytest.raises(ValueError):
