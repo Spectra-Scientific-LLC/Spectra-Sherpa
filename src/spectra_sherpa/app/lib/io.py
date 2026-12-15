@@ -1361,6 +1361,8 @@ def _append_nonnumeric_sample_metadata(
 
 
 def _check_csv_identity_bytes(filepath: Path, raw_headers: list[str]) -> None:
+    if any("\x00" in name for name in raw_headers):
+        raise ValueError("NUL byte in CSV column name")
     if "sample_id" not in raw_headers:
         return
     if raw_headers.count("sample_id") > 1:

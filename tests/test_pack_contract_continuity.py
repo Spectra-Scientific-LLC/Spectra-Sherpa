@@ -287,3 +287,20 @@ def test_frozen_source_reader_compatibility_cannot_authorize_execution(operation
     assert not saved_state_predecessor_is_compatible(predecessor, current, operation_id=operation, serializer="unknown")
     assert context.contract(operation, predecessor).digest == predecessor
     assert operation not in context._catalog["profile"]["operations"]
+
+
+def test_response_identity_reader_is_exact_and_inspection_only():
+    from spectra_sherpa.core.contract_compatibility import (
+        _RESPONSE_IDENTITY_READERS,
+        _response_identity_inspection_reader,
+    )
+
+    for operation, (reader, original) in _RESPONSE_IDENTITY_READERS.items():
+        live = node_registry.get_metadata(operation).resolved_execution_contract()
+        assert live.digest == reader
+        prior = _response_identity_inspection_reader(live)
+        assert prior.digest == original
+        assert _response_identity_inspection_reader(prior) is prior
+        assert previous_board_inspection_reader(prior).digest == previous_board_inspection_reader(live).digest
+        assert not stateless_application_predecessor_is_compatible(operation, original, reader)
+        assert not stateless_application_predecessor_is_compatible(operation, reader, original)

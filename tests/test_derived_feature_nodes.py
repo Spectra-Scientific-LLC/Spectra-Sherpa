@@ -254,6 +254,8 @@ def test_weighted_summary_csv_identity_survives_reload(tmp_path):
 
     with pytest.raises(ValueError, match="NUL"):
         load("truncated", ["001\x00other", "002"])
+    with pytest.raises(ValueError, match="NUL"):
+        load("bad_header", ["001", "002"], "sample_id\x00notes")
     with pytest.raises(ValueError, match="ambiguous"):
         load("ambiguous", ["001,003", "002,004"], "sample_id,sample_id")
     r = load("reflectance", ["001", "002"])
