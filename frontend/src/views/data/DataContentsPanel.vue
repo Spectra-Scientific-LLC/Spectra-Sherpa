@@ -121,7 +121,7 @@
             <div v-if="dataStore.catalogDatasetInfo.target_names?.length" class="meta-row">
               <span class="meta-key">Classes</span>
               <span class="meta-val">{{
-                dataStore.catalogDatasetInfo.target_names.join(", ")
+                dataStore.catalogDatasetInfo.target_names.map(portfolioFieldLabel).join(", ")
               }}</span>
             </div>
           </div>
@@ -686,6 +686,7 @@
 </template>
 
 <script setup lang="ts">
+import { portfolioFieldLabel } from "@/utils/dataPortfolio";
 import { useScopedRequest } from "@/composables/useScopedRequest";
 import { useDatasetReadinessPreview } from "./composables/useDatasetReadinessPreview";
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
@@ -1862,8 +1863,11 @@ const TARGET_FIELD_EXCLUSIONS = new Set([
   "evidence_status",
   "evidence_citation_id",
   "label_status",
+  // Publisher split bookkeeping (train/validation/test labels), not a response.
+  "source_partition",
+  "provider_phase",
 ]);
-const GROUP_FIELD_NAMES = new Set(["block", "batch", "group", "instrument", "replicate_group", "subject_id", "patient_id"]);
+const GROUP_FIELD_NAMES = new Set(["block", "batch", "group", "instrument", "replicate_group", "analysis_group", "subject_id", "patient_id"]);
 
 const analysisTarget = ref("");
 const analysisGroup = ref("");
@@ -2133,6 +2137,7 @@ watch(
       !previous.hydrated ||
       current.experimentId !== previous.experimentId ||
       current.requestedTarget !== previous.requestedTarget ||
+      current.boundTarget !== previous.boundTarget ||
       current.requestedGroup !== previous.requestedGroup ||
       (current.enabledTargetValues.includes(requestedTarget) &&
         !previous.enabledTargetValues.includes(requestedTarget)) ||
@@ -2259,11 +2264,16 @@ watch(
     const request = contentsReady.begin();
     if (!info || inspecting || axes || samples || readiness || inclusion) return;
     await nextTick();
-    window.requestAnimationFrame(() => {
-      if (request.isCurrent() && dataStore.fileInfo === info) {
-        emit("contentsReady", info);
-      }
-    });
+    // Background tabs pause animation frames; the timer keeps the story from
+    // waiting forever when the page is not being painted.
+    let emitted = false;
+    const ready = () => {
+      if (emitted || !request.isCurrent() || dataStore.fileInfo !== info) return;
+      emitted = true;
+      emit("contentsReady", info);
+    };
+    window.requestAnimationFrame(ready);
+    window.setTimeout(ready, 500);
   },
   { immediate: true, flush: "post" },
 );

@@ -415,6 +415,34 @@ describe("Persistent run inspection", () => {
     expect(wrapper.text().includes('Sample-level cross-validation predictions were not retained')).toBe(!matches);
   });
 
+  it('summarizes a cross-validated calibration run without a fitted model node', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/evidence')) return { data: { ...structuredClone(fixture),
+        run: { ...fixture.run, id: 43, run_kind: 'data' },
+        evidence: { qualification: 'qualified', outputs: {
+          __workflow__: { definition: { state: 'exact', storage: 'file' } },
+          cv_1: { default: { state: 'exact', storage: 'file' } },
+        } },
+      } };
+      if (url.endsWith('/__workflow__/definition')) return { data: { value: { schema_version: 1, nodes: [
+        { node_id: 'cv_1', node_type: 'diagnostics.calibration_cv', label: 'Venetian-Blind CV', parameters: {} },
+      ], edges: [] } } };
+      if (url.endsWith('/cv_1/default')) return { data: { value: {
+        schema_version: 'spectrasherpa-calibration-cv/1', n_samples: 38, cv_method: 'venetian', folds: 7, repeats: 1,
+        group_column: null, selection_rule: 'fixed', selected_components: 2,
+        selected: { components: 2, rmsecv: 4.150292776512024, q2: 0.9949675948477616 },
+      } } };
+      throw new Error(`Unexpected request ${url}`);
+    });
+    const { wrapper } = await open('?project=1&view=summary');
+    const table = wrapper.get('[aria-label="Cross-validated calibration results"]');
+    expect(table.text()).toContain('Venetian-Blind CV');
+    expect(table.text()).toContain('2 (fixed)');
+    expect(table.text()).toContain('4.150');
+    expect(table.text()).toContain('0.9950');
+    expect(table.text()).toContain('venetian blinds, 7 folds');
+  });
+
   it('does not let a model lookup that fails after the user opens another run write into that run', async () => {
     const lookup = deferred<{ data: unknown }>();
     get.mockImplementation(async (url: string) => {
@@ -513,8 +541,8 @@ describe("Persistent run inspection", () => {
     expect(card.text()).not.toContain('7 latent');
     expect(card.text()).toContain('SNV');
     const statistics = wrapper.get('.summary [aria-label="Model summary"]');
-    expect(statistics.text()).toContain('RMSEC (units not declared) 0.2894');
-    expect(statistics.text()).toContain('RMSEP (units not declared) 0.3975');
+    expect(statistics.text()).toContain('RMSEC (units not recorded) 0.2894');
+    expect(statistics.text()).toContain('RMSEP (units not recorded) 0.3975');
     expect(statistics.text()).toContain('Calibration fit');
     expect(statistics.text()).toContain('Held-out test');
     const curveReads = get.mock.calls.filter(([url]) => url.endsWith('/model_1/component_curve'));
@@ -833,8 +861,8 @@ describe("Persistent run inspection", () => {
     expect(card.text()).not.toContain('7 latent');
     expect(card.text()).toContain('SNV');
     const statistics = wrapper.get('.summary [aria-label="Model summary"]');
-    expect(statistics.text()).toContain('RMSEC (units not declared) 0.2894');
-    expect(statistics.text()).toContain('RMSEP (units not declared) 0.3975');
+    expect(statistics.text()).toContain('RMSEC (units not recorded) 0.2894');
+    expect(statistics.text()).toContain('RMSEP (units not recorded) 0.3975');
     expect(statistics.text()).toContain('Protocol: Calibration fit');
     expect(statistics.text()).toContain('Protocol: Held-out test');
     const curveReads = get.mock.calls.filter(([url]) => url.endsWith('/model_1/component_curve'));

@@ -34,6 +34,13 @@
       <p v-if="projectDatasetChoiceError" class="tp-status tp-status-warning" role="alert">
         {{ projectDatasetChoiceError }}
       </p>
+      <div class="tp-provenance">
+        <TemplateProvenanceToggle v-model="provenance" :counts="provenanceTotals" />
+      </div>
+      <p v-if="provenance !== 'generic' && groupedTemplates.length" class="tp-provenance-note">
+        Each publication starter runs on the study's own bundled dataset with "Use Bundled Example".
+      </p>
+      <div v-if="!groupedTemplates.length" class="tp-status">No analysis starters in this view.</div>
       <div v-for="(group, idx) in groupedTemplates" :key="group.category" class="tp-group">
         <h4 class="tp-group-title">
           {{ group.category }}
@@ -42,10 +49,10 @@
         <ul class="tp-list">
           <li v-for="tpl in group.items" :key="tpl.id" class="tp-row" :class="{ 'tp-row-unavailable': compactUnavailable(tpl) }">
             <template v-if="compactUnavailable(tpl)">
-              <div class="tp-unavailable-summary" tabindex="0" :aria-label="`${tpl.name}. Not Available for Current Dataset. ${unavailableReason(tpl)}`">
+              <div class="tp-unavailable-summary">
                 <span class="tp-unavailable-name">{{ tpl.name }}</span>
                 <span class="tp-unavailable-status">Not Available for Current Dataset</span>
-                <span role="tooltip" class="tp-unavailable-tooltip">{{ unavailableReason(tpl) }}</span>
+                <span class="tp-unavailable-reason">{{ unavailableReason(tpl) }}</span>
               </div>
               <Button v-if="requiresTargetSetup(tpl)" label="Set target in My Dataset"
                 class="p-button-sm p-button-text" @click="openDatasetReadiness(tpl)" />
@@ -76,14 +83,22 @@
                 </span>
               </div>
               <p v-if="tpl.description" class="tp-row-description">{{ tpl.description }}</p>
-              <p v-if="!hasCurrentData && tpl.example_unavailable_reason" class="tp-row-requirement">
+              <TemplatePublicationSummary v-if="templatePublication(tpl)" :publication="templatePublication(tpl)!" />
+              <p
+                v-if="isPublicationStarter(tpl) && publicationLaunchBlocker(tpl)"
+                class="tp-row-requirement"
+                data-testid="publication-launch-blocker"
+              >
+                {{ publicationLaunchBlocker(tpl) }}
+              </p>
+              <p v-else-if="!hasCurrentData && tpl.example_unavailable_reason" class="tp-row-requirement">
                 {{ tpl.example_unavailable_reason }}
               </p>
               <p v-else-if="!hasCurrentData && exampleDataSummary(tpl)" class="tp-row-requirement">
                 <i class="pi pi-database" aria-hidden="true" />
                 {{ exampleDataSummary(tpl) }}
               </p>
-              <p v-if="currentSelectionDecisionMessage(tpl)" class="tp-row-requirement">
+              <p v-if="!usesFixedExample(tpl) && currentSelectionDecisionMessage(tpl)" class="tp-row-requirement">
                 <i class="pi pi-info-circle" aria-hidden="true" />
                 Current selection: {{ currentSelectionDecisionMessage(tpl) }}
               </p>
@@ -109,7 +124,7 @@
             </div>
             <div class="tp-row-actions">
               <Button
-                v-if="hasCurrentData || projectDatasetChoiceError"
+                v-if="(hasCurrentData || projectDatasetChoiceError) && !usesFixedExample(tpl)"
                 :label="currentDataButtonLabel(tpl)"
                 :icon="currentDataButtonIcon(tpl)"
                 icon-pos="right"
@@ -119,7 +134,7 @@
                 @click="onUse(tpl, 'current')"
               />
               <Button
-                v-if="!hasCurrentData && supportsExample(tpl)"
+                v-if="(!hasCurrentData || usesFixedExample(tpl)) && supportsExample(tpl) && !(isPublicationStarter(tpl) && publicationLaunchBlocker(tpl))"
                 label="Use Bundled Example"
                 :icon="instantiating === tpl.id ? 'pi pi-spin pi-spinner' : 'pi pi-box'"
                 icon-pos="right"
@@ -129,7 +144,15 @@
                 @click="onUse(tpl, 'example')"
               />
               <Button
-                v-if="!hasCurrentData && !projectDatasetChoiceError && !supportsExample(tpl)"
+                v-if="isPublicationStarter(tpl) && publicationLaunchBlocker(tpl)"
+                label="Unavailable"
+                icon="pi pi-lock"
+                class="p-button-sm"
+                disabled
+                :title="publicationLaunchBlocker(tpl) || undefined"
+              />
+              <Button
+                v-if="!isPublicationStarter(tpl) && !hasCurrentData && !projectDatasetChoiceError && !supportsExample(tpl)"
                 :label="templateRuntimeReady(tpl) ? 'Needs data' : 'Unavailable'"
                 icon="pi pi-lock"
                 class="p-button-sm"
@@ -163,6 +186,14 @@
 </template>
 
 <script setup lang="ts">
+import TemplateProvenanceToggle from "@/components/TemplateProvenanceToggle.vue";
+import TemplatePublicationSummary from "@/components/TemplatePublicationSummary.vue";
+import {
+  fetchTemplateCatalog,
+  publicationLaunchBlocker,
+  templatePublication,
+  useTemplateProvenanceFilter,
+} from "@/composables/useTemplateProvenanceFilter";
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import Dialog from "primevue/dialog";
@@ -202,6 +233,7 @@ interface TemplateNode {
 }
 
 interface TemplateRole {
+  role_type?: string;
   node_binding?: string;
   required?: boolean;
   binding_mode?: string;
@@ -272,6 +304,8 @@ const crossBlockRequested = ref(false);
 const heldOutBlock = ref("");
 
 const projectAvailable = computed(() => workbookStore.projectId !== null);
+const { provenance, matches: matchesProvenance, counts: provenanceCounts } = useTemplateProvenanceFilter();
+const provenanceTotals = computed(() => provenanceCounts(templates.value));
 
 // "Pretty" category labels — keys match the slugs in the YAML catalog
 // (calibration, classification, curve_resolution, etc.).  Anything not
@@ -295,6 +329,7 @@ const groupedTemplates = computed(() => {
   const groups = new Map<string, TemplateOut[]>();
   const unavailable: TemplateOut[] = [];
   for (const tpl of templates.value) {
+    if (!matchesProvenance(tpl) || (hasCurrentData.value && tpl.template_data?.study_source_required === true)) continue;
     if (compactUnavailable(tpl)) {
       unavailable.push(tpl);
       continue;
@@ -320,11 +355,18 @@ const groupedTemplates = computed(() => {
 
 // Example selection is template metadata. The persisted DAG receives only an
 // exact data.file_load identity after materialization.
+// A publication starter re-runs one study on its own bundled dataset, so it is
+// offered only as the bundled example, never on whatever data the sheet holds.
+const isPublicationStarter = (tpl: TemplateOut): boolean => templatePublication(tpl) !== null;
+
+const usesFixedExample = (tpl: TemplateOut): boolean =>
+  isPublicationStarter(tpl) || (tpl.template_data.nodes ?? []).some(n => n.node_type === "selection.anton_publisher_replay");
+
 const supportsExample = (tpl: TemplateOut): boolean => {
   if (tpl.example_unavailable_reason) return false;
   const nodes = tpl.template_data?.nodes ?? [];
   return nodes.some((n) => {
-    if (n.node_type !== "data.file_load") return false;
+    if (n.node_type !== "data.file_load" && n.node_type !== "selection.anton_publisher_replay") return false;
     return (
       typeof n.example_binding?.source === "string" &&
       typeof n.example_binding.dataset_name === "string"
@@ -495,13 +537,41 @@ const currentSelectionDecisionMessage = (tpl: TemplateOut): string | null => {
       : null;
   }
   const reasons = decision.reasons.map((reason) => reason.message).filter(Boolean);
-  return reasons.length ? reasons.join(" ") : "This selection is not structurally ready.";
+  const guidance = new Set<string>();
+  for (const reason of decision.reasons) {
+    if (targetSetupCodes.includes(reason.code)) {
+      const role = Object.values(tpl.template_data.data_roles ?? {}).find(
+        (role) => role.role_type === "Y_reference" || role.role_type === "class_labels",
+      );
+      const type = role?.target_type;
+      const target = reason.code === "continuous_target_missing" || type === "continuous" ? "a numeric response"
+        : reason.code === "categorical_target_missing" || type === "categorical" ? "a class label"
+        : type === "ordinal" ? "an ordered target" : "the response column";
+      guidance.add(`In My Dataset → Targets, select ${target} for ${currentPortfolioName.value || "this selection"}, then reopen Analysis Starters.`);
+    } else {
+      const action = inputGuidance[reason.code];
+      if (action) guidance.add(action);
+    }
+  }
+  return [...reasons, ...guidance].join(" ") || "This selection is not structurally ready.";
+};
+
+// Presentation follows the compatibility decision. These hints never admit a starter.
+const targetSetupCodes = ["continuous_target_missing", "categorical_target_missing", "target_missing"];
+const inputGuidance: Record<string, string> = {
+  data_role_incompatible: "Choose a Data View with the required kind of measurements, or choose a starter compatible with this view.",
+  technique_incompatible: "Select data acquired with the required technique, or choose a starter for the current technique.",
+  ordered_samples_required: "Supply a recorded acquisition or evolution coordinate for these measurements.",
+  additional_data_source_required: "Provide the additional measurements and bind them as a separate workflow input.",
+  separate_target_required: "Bind the reference values as a separate target source aligned to the measurements.",
+  wavelength_axis_required: "Bind the wavelength coordinates for the selected spectral channels.",
+  validation_set_required: "Supply an independent validation dataset and bind it to the validation input.",
+  background_spectrum_required: "Supply the matching background measurement and bind it to the background input.",
+  sample_metadata_required: "Provide the sample metadata matched to the selected measurements.",
 };
 
 const requiresTargetSetup = (tpl: TemplateOut): boolean =>
-  (currentSelectionDecision(tpl)?.reason_codes ?? []).some((code) =>
-    ["continuous_target_missing", "categorical_target_missing", "target_missing"].includes(code),
-  );
+  (currentSelectionDecision(tpl)?.reason_codes ?? []).some((code) => targetSetupCodes.includes(code));
 
 const openDatasetReadiness = async (template?: TemplateOut): Promise<void> => {
   const binding = selectedReceiptBinding() ?? currentPrimaryDataBinding();
@@ -740,8 +810,12 @@ const currentDataButtonLabel = (tpl: TemplateOut): string => {
   return "Not Available for Current Dataset";
 };
 
+// Publication starters run on their own bundled study data, so the sheet's
+// current selection never makes them unavailable.
 const compactUnavailable = (tpl: TemplateOut): boolean =>
-  (hasCurrentData.value || !!projectDatasetChoiceError.value) && !canUseCurrentData(tpl);
+  !isPublicationStarter(tpl) &&
+  (hasCurrentData.value || !!projectDatasetChoiceError.value) &&
+  !canUseCurrentData(tpl);
 
 const unavailableReason = (tpl: TemplateOut): string => {
   const decision = currentSelectionDecisionMessage(tpl);
@@ -807,7 +881,12 @@ const loadTemplates = async () => {
     activeProjectDataset.value = null;
     projectDatasetChoiceError.value = null;
     const [templateResponse, choiceResult] = await Promise.all([
-      api.get<{ templates: TemplateOut[]; total: number }>("/workflow-templates", { signal: ticket.signal }),
+      fetchTemplateCatalog((page) =>
+        api.get<{ templates: TemplateOut[]; total: number }>("/workflow-templates", {
+          signal: ticket.signal,
+          params: page,
+        }),
+      ).then((catalog) => ({ data: catalog })),
       !receipt && projectId != null
         ? api.get<{ dataset: ActiveProjectDataset | null }>(
             `/projects/${projectId}/choices/current-dataset`, { signal: ticket.signal },
@@ -1015,11 +1094,10 @@ const onUse = async (tpl: TemplateOut, launchMode: "current" | "example") => {
 .tp-block-label { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .tp-block-label input { min-width: 8rem; padding: 4px 6px; border: 1px solid var(--ss-border-strong); border-radius: 4px; }
 .tp-row-unavailable { padding: 8px 0; }
-.tp-unavailable-summary { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; color: var(--ss-text-muted); cursor: help; }
-.tp-unavailable-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tp-unavailable-status { flex: 0 0 auto; font-size: 0.7rem; }
-.tp-unavailable-tooltip { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; padding: 10px; border-radius: 6px; background: var(--ss-panel-inset); color: var(--ss-panel-text); border: 1px solid var(--ss-border-strong); font-size: 0.8125rem; line-height: 1.4; }
-.tp-unavailable-summary:hover .tp-unavailable-tooltip, .tp-unavailable-summary:focus .tp-unavailable-tooltip { display: block; }
+.tp-unavailable-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%; min-width: 0; }
+.tp-unavailable-name { flex: 1; }
+.tp-unavailable-status { font-size: 0.7rem; color: var(--ss-text-muted); }
+.tp-unavailable-reason { flex-basis: 100%; font-size: 0.8125rem; line-height: 1.4; color: var(--ss-text-secondary); }
 
 .tp-status {
   padding: 20px 8px;
@@ -1057,6 +1135,16 @@ const onUse = async (tpl: TemplateOut, launchMode: "current" | "example") => {
 
 .tp-group {
   margin-bottom: 4px;
+}
+
+.tp-provenance {
+  margin-bottom: 0.5rem;
+}
+
+.tp-provenance-note {
+  margin: 0 0 0.5rem;
+  color: var(--text-color-secondary);
+  font-size: 0.85rem;
 }
 
 .tp-group-title {

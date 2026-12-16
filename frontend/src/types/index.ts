@@ -373,7 +373,7 @@ export type NodeExecutionStatus = "pending" | "running" | "completed" | "error" 
 export interface NodeParameterMetadata {
   name: string;
   label: string;
-  param_type: "number" | "boolean" | "select" | "text" | "string_list";
+  param_type: "number" | "boolean" | "select" | "text" | "string_list" | "json" | "model_select";
   default?: unknown;
   min_value?: number;
   max_value?: number;

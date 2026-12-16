@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { createDataset, instantiate, runWorkflow } from "./journeys";
+import { createDataset, instantiate, runWorkflow, projectLabel } from "./journeys";
 
 test("a delayed run-list response cannot restore the previous project's results", async ({
   page,
@@ -33,12 +33,12 @@ test("a delayed run-list response cannot restore the previous project's results"
     await intercepted;
     await page.locator(".project-dropdown").click();
     await page.getByRole("option", { name: new RegExp(second.project.name) }).click();
-    await expect(page.locator(".project-value")).toHaveText(second.project.name);
+    await expect(page.locator(".project-value")).toHaveText(projectLabel(second.project));
     release();
     await delivered;
     await expect(page.locator(".models-content")).not.toContainText(workflow.name);
     await page.reload();
-    await expect(page.locator(".project-value")).toHaveText(second.project.name);
+    await expect(page.locator(".project-value")).toHaveText(projectLabel(second.project));
     await expect(page.locator(".models-content")).not.toContainText(workflow.name);
   } finally {
     release();

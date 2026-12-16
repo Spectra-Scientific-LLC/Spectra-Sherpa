@@ -39,6 +39,23 @@
       <div v-if="detail.prediction_context" role="note" aria-label="Prediction scope">
         <p v-for="line in predictionScopeLines(detail.prediction_context)" :key="line">{{ line }}</p>
       </div>
+      <table v-if="publisherFoldResults.length" aria-label="Publisher-fold replay results">
+        <caption>Pooled out-of-fold R²</caption>
+        <thead><tr><th>Target</th><th>Published</th><th>Sherpa</th></tr></thead>
+        <tbody><tr v-for="row in publisherFoldResults" :key="row.target">
+          <th scope="row" :title="row.label === row.target ? undefined : `Publisher column ${row.target}`">{{ row.label }}</th><td>{{ row.published }}</td><td>{{ row.sherpa.toFixed(4) }}</td>
+        </tr></tbody>
+      </table>
+      <table v-for="cv in calibrationCvResults" :key="cv.nodeId" aria-label="Cross-validated calibration results">
+        <caption>Cross-validated calibration · {{ cv.label }}</caption>
+        <tbody>
+          <tr><th scope="row">Latent variables</th><td>{{ cv.components }} ({{ cv.rule }})</td></tr>
+          <tr><th scope="row">RMSECV</th><td>{{ cv.rmsecv }}</td></tr>
+          <tr><th scope="row">Q²</th><td>{{ cv.q2 }}</td></tr>
+          <tr><th scope="row">Fold design</th><td>{{ cv.design }}</td></tr>
+          <tr><th scope="row">Samples</th><td>{{ cv.samples }}</td></tr>
+        </tbody>
+      </table>
       <ModelSummaryCard
 :summary="modelSummary" compact display="context" :titled="!actionsInMenu"
         :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
@@ -122,12 +139,12 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
             <Button label="Download prediction trust CSV" class="p-button-text p-button-sm" @click="exportApplicationTrust(view)" />
             <div class="application-trust__scroll">
               <table>
-                <thead><tr><th>Applied dataset position</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th>Evidence note</th><th>Advisor</th></tr></thead>
+                <thead><tr><th>Applied dataset position</th><th>Prediction</th><th>Global T²/Q screen</th><th>T²</th><th>Q</th><th v-if="viewsWithRowNotes.has(view.artifactUid)">Evidence note</th><th>Advisor</th></tr></thead>
                 <tbody>
                   <tr v-for="row in view.rows.slice(0, 200)" :key="row.sampleIndex">
                     <td>{{ row.sampleIndex + 1 }}</td><td>{{ formatPrediction(row.prediction) }}</td>
                     <td>{{ trustLabel(row.status) }}</td><td>{{ row.t2 ?? '—' }}</td><td>{{ row.q ?? '—' }}</td>
-                    <td>{{ row.reason || 'Global screening is not proof of prediction correctness.' }}</td>
+                    <td v-if="viewsWithRowNotes.has(view.artifactUid)">{{ row.reason || '—' }}</td>
                     <td><Button label="Ask Sherpa" class="p-button-text p-button-sm" :disabled="!applicationAdvisorAvailable" @click="askApplicationAdvisor(view, row.sampleIndex)" /></td>
                   </tr>
                 </tbody>
@@ -373,7 +390,7 @@ import RetainedApplicationFigures from '@/components/RetainedApplicationFigures.
 import RetainedRegressionFigures from '@/components/RetainedRegressionFigures.vue';
 import { buildPlsComponentCurvePlot } from '@/utils/scientificPlots';
 import ModelSummaryCard from '@/components/ModelSummaryCard.vue';
-import { buildModelSummary, primaryModelNode, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
+import { buildModelSummary, primaryModelNode, publisherAnalyteLabel, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
 import { extractValidationLedgerRows, validationLedgerUnavailableReason, type ValidationLedgerRow } from '@/utils/validationLedger';
 import { evidenceScopeLabel, visibleEvidenceGapLabel, type EvidenceGap } from '@/utils/runEvidence';
 import { formatTimestamp } from '@/utils/format';
@@ -583,6 +600,9 @@ function downloadSamplePredictions() {
     `${detail.value?.run.name || 'run'}-${table.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`);
 }
 const applicationTrust = computed(() => applicationOutputs.value.map(applicationTrustView).filter((value): value is ApplicationTrustView => value !== null));
+const viewsWithRowNotes = computed(() => new Set(applicationTrust.value
+  .filter(view => view.rows.slice(0, 200).some(row => row.reason))
+  .map(view => view.artifactUid)));
 function applicationMetadata(artifactUid: string): Record<string, unknown> | null {
   const output = applicationOutputs.value.find(item =>
     item && typeof item === 'object' && !Array.isArray(item)
@@ -622,6 +642,39 @@ const rawOpen = ref<Record<string, boolean>>({});
 const outputMessages = ref<string[]>([]);
 const modelSummary = shallowRef<ModelSummary | null>(null);
 const retainedSummaryRecords = shallowRef<Array<{ source: SummarySource; value: unknown }>>([]);
+const publisherFoldResults = computed(() => {
+  const replay = retainedSummaryRecords.value.find(record => record.source.kind === 'publisher_fold_replay')?.value;
+  if (!replay || typeof replay !== 'object' || !('metrics' in replay) || !Array.isArray(replay.metrics)) return [];
+  return replay.metrics.flatMap(row => typeof row?.target === 'string' && Number.isFinite(row.sherpa_r2)
+    && (typeof row.published_r2 === 'number' || typeof row.published_r2 === 'string')
+    ? [{ target: row.target as string, label: publisherAnalyteLabel(row.target as string),
+      published: String(row.published_r2), sherpa: row.sherpa_r2 as number }] : []);
+});
+const CV_DESIGNS: Record<string, string> = {
+  contiguous: 'contiguous blocks', venetian: 'venetian blinds', random: 'random', leave_one_out: 'leave-one-out', group: 'whole groups',
+};
+const CV_RULES: Record<string, string> = { fixed: 'fixed', minimum: 'minimum RMSECV', one_standard_error: 'one-standard-error rule' };
+const calibrationCvResults = computed(() => retainedSummaryRecords.value.flatMap(record => {
+  const value = record.value as Record<string, unknown> | null;
+  if (record.source.kind !== 'calibration_cv' || !value || value.schema_version !== 'spectrasherpa-calibration-cv/1') return [];
+  const selected = value.selected as Record<string, unknown> | undefined;
+  const rmsecv = selected?.rmsecv; const q2 = selected?.q2;
+  if (typeof rmsecv !== 'number' || typeof q2 !== 'number' || typeof value.selected_components !== 'number') return [];
+  const method = String(value.cv_method ?? '');
+  const folds = typeof value.folds === 'number' && method !== 'leave_one_out' ? `, ${value.folds} folds` : '';
+  const repeats = typeof value.repeats === 'number' && value.repeats > 1 ? `, ${value.repeats} repeats` : '';
+  const group = typeof value.group_column === 'string' && value.group_column ? ` by ${value.group_column}` : '';
+  return [{
+    nodeId: record.source.nodeId,
+    label: nodeLabels.value[record.source.nodeId] || record.source.nodeId,
+    components: value.selected_components,
+    rule: CV_RULES[String(value.selection_rule)] ?? String(value.selection_rule ?? 'not recorded'),
+    rmsecv: rmsecv.toPrecision(4),
+    q2: q2.toFixed(4),
+    design: `${CV_DESIGNS[method] ?? method}${group}${folds}${repeats}`,
+    samples: typeof value.n_samples === 'number' ? value.n_samples : 'not recorded',
+  }];
+}));
 const summaryError = ref('');
 const populationDownloadError = ref('');
 const populationInspection = ref<{ nodeId: string; loading: boolean; value?: unknown; error?: string } | null>(null);
@@ -1205,7 +1258,7 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       if (!request.isCurrent()) return;
     }
     modelSummary.value = summary;
-    retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection"].includes(record.source.kind));
+    retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection", "publisher_fold_replay", "calibration_cv"].includes(record.source.kind));
     // The model record restores only the count; the curve's RMSEC/RMSECV, Q², CV design and
     // selection rule are still missing, so the limitation stays, stated precisely.
     if (curveMissing) {

@@ -25,19 +25,20 @@
           @change="onProjectChange"
         >
           <template #value="slotProps">
-            <span v-if="slotProps.value" class="project-value" :title="getProjectName(slotProps.value)">
-              {{ getProjectName(slotProps.value) }}
+            <span v-if="slotProps.value" class="project-value" :title="`Project ${slotProps.value} · ${getProjectName(slotProps.value)}`">
+              Project {{ slotProps.value }} · {{ getProjectName(slotProps.value) }}
             </span>
             <span v-else class="project-placeholder">No Project</span>
           </template>
           <template #option="slotProps">
             <div class="project-option">
-              <span class="project-option-name">{{ slotProps.option.name }}</span>
+              <span class="project-option-name">Project {{ slotProps.option.id }} · {{ slotProps.option.name }}</span>
               <span class="project-option-date">{{ slotProps.option.modified }}</span>
             </div>
           </template>
         </Dropdown>
       </div>
+      <span v-else-if="projectStore.currentProjectId != null" class="project-value">Project {{ projectStore.currentProjectId }}</span>
     </div>
 
     <nav v-if="projectStore.currentProjectId != null" class="topbar-center" aria-label="Workflow progress">
@@ -50,7 +51,7 @@
     </nav>
 
     <div class="topbar-right">
-      <details class="connection-status">
+      <details class="connection-status" @toggle="onReadinessToggle">
         <summary>{{ connectionLabel }}</summary>
         <div class="connection-details">
       <!-- Basic availability; detailed provenance is shown separately. -->
@@ -100,6 +101,11 @@
         >
           <span class="status-tooltip">{{ computeStatus.tooltip }}</span>
         </div>
+        <ExternalMcpLight
+          v-if="readinessOpen && appMode === 'local' && siteProfile !== 'demo' && siteProfile !== 'pro'"
+          v-slot="{ tooltip }" :project-id="projectStore.currentProjectId" :session-revision="authStore.sessionRevision" :online="backendConnected">
+          <span class="status-tooltip">{{ tooltip }}</span>
+        </ExternalMcpLight>
       </div>
         </div>
       </details>
@@ -172,6 +178,7 @@ import { useAppConfig } from "@/composables/useAppConfig";
 import { useNotifier } from "@/composables/useNotifier";
 import NotificationCenterDrawer from "./NotificationCenterDrawer.vue";
 import AboutDialog from "./AboutDialog.vue";
+import ExternalMcpLight from "./ExternalMcpLight.vue";
 
 const props = defineProps<{
   navCollapsed: boolean;
@@ -197,6 +204,8 @@ const { backendConnected } = useBackendStatus();
 const { appConfig, appMode, siteProfile, hasLLMConfigured, aiPlacement, reloadConfig } = useAppConfig();
 const notificationDrawerVisible = ref(false);
 const aboutVisible = ref(false);
+const readinessOpen = ref(false);
+function onReadinessToggle(event: Event) { readinessOpen.value = (event.currentTarget as HTMLDetailsElement).open; }
 
 // User menu. Managed-auth items (My Profile, Change Password, Sign Out)
 // are contributed at runtime by the server-provided auth module via
@@ -224,7 +233,7 @@ const userMenuItems = computed(() => [
     label: "Documentation",
     icon: "pi pi-book",
     command: () => {
-      window.open("https://docs.spectrascientific.ai", "_blank");
+      router.push("/documentation");
     },
   },
   {
@@ -731,6 +740,20 @@ const onProjectChange = async () => {
 }
 
 /* Keep project identity and switching available at narrow widths. */
+/* The expanded sidebar takes space away from the header just above 768px. */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .topbar {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .topbar-center {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
 @media (max-width: 768px) {
   .topbar {
     padding: 8px 12px;
@@ -754,7 +777,7 @@ const onProjectChange = async () => {
   }
 }
 
-@media (max-width: 540px) {
+@media (max-width: 768px) {
   .topbar {
     display: grid;
     height: auto;
@@ -787,7 +810,9 @@ const onProjectChange = async () => {
     grid-row: 3;
     grid-column: 1 / -1;
   }
+}
 
+@media (max-width: 540px) {
   .connection-status {
     display: none;
   }

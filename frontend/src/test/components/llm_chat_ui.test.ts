@@ -364,6 +364,23 @@ describe("ChatPanel", () => {
     mocks.authStore.user = { id: 7, username: "alice" };
   });
 
+  it("waits for project access and does not recommend disclosure for provider outages", async () => {
+    mocks.appMode.value = "enterprise";
+    mocks.siteProfile.value = "pro";
+    mocks.apiGet.mockImplementation(async (url: string) => ({
+      data: url.endsWith("/availability")
+        ? { write: true, chat: false, chat_privacy_configured: false, chat_configured: false }
+        : {},
+    }));
+    const wrapper = mountWithUiStubs(ChatPanel);
+    expect(wrapper.text()).toContain("Checking Advisor access");
+    expect(wrapper.text()).not.toContain("Data & Privacy");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Advisor provider unavailable");
+    expect(wrapper.text()).not.toContain("Data & Privacy");
+    wrapper.unmount();
+  });
+
   it("uses only project conversations on Pro mount and project switch", async () => {
     mocks.appMode.value = "enterprise";
     mocks.siteProfile.value = "pro";

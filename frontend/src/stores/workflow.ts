@@ -15,6 +15,7 @@ import {
   workflowDraftKey,
   workflowDraftSignature,
 } from "@/utils/workflowDraft";
+import { fetchTemplateCatalog } from "@/composables/useTemplateProvenanceFilter";
 import { useWorkbookStore } from "@/stores/workbook";
 import { registerProjectScopeReset } from "@/stores/projectScopeRegistry";
 import { useScopedRequest } from "@/composables/useScopedRequest";
@@ -887,14 +888,18 @@ export const useWorkflowStore = defineStore("workflow", () => {
     templatesLoading.value = true;
     templatesError.value = null;
     try {
-      const response = await api.get<WorkflowTemplateCatalog>("/workflow-templates", {
-        signal: request.signal,
-        params: {
-          ...(category ? { category } : {}),
-          ...(includeWip ? { include_wip: true } : {}),
-        },
-      });
-      const fetched = response.data.templates;
+      // The catalog is larger than one API page; read every page up to the reported total.
+      const catalog = await fetchTemplateCatalog((page) =>
+        api.get<WorkflowTemplateCatalog>("/workflow-templates", {
+          signal: request.signal,
+          params: {
+            ...(category ? { category } : {}),
+            ...(includeWip ? { include_wip: true } : {}),
+            ...page,
+          },
+        }),
+      );
+      const fetched = catalog.templates;
       if (request.isCurrent()) templates.value = fetched;
       return fetched;
     } catch (error: unknown) {

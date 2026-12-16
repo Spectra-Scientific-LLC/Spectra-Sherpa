@@ -27,13 +27,13 @@ describe("scientific metric report context", () => {
     expect(rows).toContainEqual(["statistics / targets[2] / metrics / rmse", "3.1 (mg/L) · Protocol: Held-out test"]);
     expect(rows.some(([, text]) => text.includes("% / mg/L"))).toBe(false);
     expect(reportGroups({ node: { rmse_per_target: [1, 2] } })[0][1])
-      .toContainEqual(["rmse_per_target[2]", "2 (units not declared) · Protocol: not declared"]);
+      .toContainEqual(["rmse_per_target[2]", "2 (units not recorded) · Protocol: not declared"]);
   });
   it("honors local target units and nearest role over parent declarations", () => {
     const rows = reportGroups({ node: { metadata: { target_units: ["%", "mg/L"], role: "held_out_test" },
       statistics: { targets: [{ target: "Moisture", units: null, metrics: { rmse: 1 } },
         { target: "Protein", units: "g/L", role: "cross_validation", metrics: { rmse: 2 } }] } } })[0][1];
-    expect(rows).toContainEqual(["statistics / targets[1] / metrics / rmse", "1 (units not declared) · Protocol: Held-out test"]);
+    expect(rows).toContainEqual(["statistics / targets[1] / metrics / rmse", "1 (units not recorded) · Protocol: Held-out test"]);
     expect(rows).toContainEqual(["statistics / targets[2] / metrics / rmse", "2 (g/L) · Protocol: Cross-validation (CV)"]);
   });
   it("qualifies every error endpoint with target units and recorded protocol without changing evidence", () => {
@@ -41,7 +41,7 @@ describe("scientific metric report context", () => {
       metrics: { rmse: 0.2, mae: 0.1, bias: 0, sep: 0.3, r2: 0.9 }, x_units: "nm" } };
     const rows = reportGroups(evidence)[0][1];
     for (const key of ["rmse", "mae", "bias", "sep"]) {
-      expect(rows.find(([path]) => path === `metrics / ${key}`)?.[1]).toContain("(units not declared) · Protocol: Held-out test");
+      expect(rows.find(([path]) => path === `metrics / ${key}`)?.[1]).toContain("(units not recorded) · Protocol: Held-out test");
     }
     expect(rows.find(([path]) => path === "metrics / r2")?.[1]).toBe("0.9");
     expect(evidence.evaluator.metadata.target_units).toEqual([null]);
@@ -51,7 +51,7 @@ describe("scientific metric report context", () => {
       .toContainEqual(["metrics / rmse", "0.2 (wt %) · Protocol: Held-out test"]);
     expect(reportGroups({ node: { metadata: { target_units: ["wt %"], role: "held_out_test" },
       metrics: { metadata: { target_units: null, role: "cross_validation" }, rmse: 0.2 } } })[0][1])
-      .toContainEqual(["metrics / rmse", "0.2 (units not declared) · Protocol: Cross-validation (CV)"]);
+      .toContainEqual(["metrics / rmse", "0.2 (units not recorded) · Protocol: Cross-validation (CV)"]);
   });
 });
 

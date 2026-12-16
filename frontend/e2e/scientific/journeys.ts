@@ -1,9 +1,17 @@
+import { fetchTemplateCatalog } from "../../src/composables/useTemplateProvenanceFilter";
 import { readFileSync } from "node:fs";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 // Execution includes fitting and durable persistence. Reuse its existing
 // budget for intercepted requests, distinct from the 15 s UI-action budget.
 export const EXECUTION_TIMEOUT_MS = 60_000;
+
+// The top bar shows the selected project as "Project <id> · <name>" so a user
+// can pair an MCP client with the right project. Options keep the name as
+// their accessible label.
+export function projectLabel(project: { id: number; name: string }): string {
+  return `Project ${project.id} · ${project.name}`;
+}
 
 export async function createDataset(
   request: APIRequestContext,
@@ -46,12 +54,13 @@ export async function instantiate(
   dataset: Awaited<ReturnType<typeof createDataset>>,
   slug: string,
 ) {
-  const response = await request.get("/api/v1/workflow-templates");
-  expect(response.ok()).toBeTruthy();
-  const template = (await response.json()).templates.find(
-    (item: { slug: string }) => item.slug === slug,
-  );
-  expect(template, `Required template ${slug}`).toBeTruthy();
+  const catalog = await fetchTemplateCatalog<{ id: number; slug: string }>(async (params) => {
+    const response = await request.get("/api/v1/workflow-templates", { params });
+    expect(response.ok()).toBeTruthy();
+    return { data: await response.json() };
+  });
+  const template = catalog.templates.find(item => item.slug === slug);
+  if (!template) throw new Error(`Required template ${slug} is missing from the catalog`);
   const preview = await request.post("/api/v1/workflow-templates/binding-compatibility-preview", {
     data: {
       project_id: dataset.project.id,

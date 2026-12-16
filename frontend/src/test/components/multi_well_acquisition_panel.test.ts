@@ -70,7 +70,7 @@ describe("MultiWellAcquisitionPanel", () => {
     } });
     await wrapper.get('button-stub[label="Refresh saved version"]').trigger("click");
     await flushPromises();
-    expect(wrapper.getComponent("#filename-pattern").attributes("model-value")).toBe("draft-{well}.csv");
+    expect(wrapper.getComponent("#filename-pattern").props("modelValue")).toBe("draft-{well}.csv");
     expect(api.put).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain("Your edits are unchanged");
     await wrapper.get('button-stub[label="Retry save"]').trigger("click");

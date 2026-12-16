@@ -83,6 +83,7 @@ export interface ComponentSelectionSummary {
   cvMethod: string | null;
   cvFolds: number | null;
   cvGroups: number | null;
+  foldAssignments?: number[];
   splitDigest: string | null;
   scaling: string;
   responses: ComponentSelectionResponse[];
@@ -185,6 +186,14 @@ export function summarySources(definition: SavedDefinition | null, contracts: Pr
   if (!definition) return [];
   const sources: SummarySource[] = [];
   for (const node of definition.nodes) {
+    if (node.node_type === "selection.anton_publisher_replay") {
+      sources.push({ nodeId: node.node_id, port: "default", kind: "publisher_fold_replay" });
+      continue;
+    }
+    if (node.node_type === "diagnostics.calibration_cv") {
+      sources.push({ nodeId: node.node_id, port: "default", kind: "calibration_cv" });
+      continue;
+    }
     if (node.node_id !== modelNodeId && !EVALUATOR.test(node.node_type)) continue;
     if (node.node_id === modelNodeId && (node.node_type === "model.fitted_pls" || node.node_type === "model.pca" || node.node_type === "classification.plsda")) {
       sources.push({ nodeId: node.node_id, port: "component_curve", kind: "component_selection" });
@@ -297,6 +306,9 @@ export function componentSelectionFromRecord(value: unknown, source: string): Co
     cvReason: cvAvailable ? null : typeof cv.reason === "string" ? cv.reason : "Cross-validation evidence was not saved.",
     cvMethod: cvAvailable && typeof cv.method === "string" ? cv.method : null,
     cvFolds: cvAvailable ? finite(cv.n_folds) : null,
+    foldAssignments: cvAvailable && Array.isArray(cv.fold_assignments) && cv.fold_assignments.length === count
+      && cv.fold_assignments.every(fold => Number.isInteger(fold) && fold >= 0 && fold < Number(cv.n_folds))
+      ? cv.fold_assignments.map(fold => fold + 1) : undefined,
     cvGroups: cvAvailable ? finite(cv.n_groups) : null,
     splitDigest: cvAvailable && typeof cv.split_digest === "string" ? cv.split_digest : null,
     scaling: typeof value.scaling === "string" ? value.scaling : "unknown",
@@ -432,7 +444,34 @@ export function buildModelSummary(
       .filter((response) => response.unit)
       .map((response) => [response.name, response.unit]),
   );
-  const qualifiedRegression = regression.map((item) => {
+  // Legacy evaluators sometimes repeat the fitted calibration as "Target 1".
+  // Never collapse responses on the strength of rounded statistics alone.
+  const comparisonRows = (item: RegressionStatistics) => {
+    const value = records.find(({ source }) => item.source === `${source.nodeId}/${source.port}`)?.value;
+    if (!isRecord(value) || !isRecord(value.statistics) || !Array.isArray(value.statistics.targets)
+      || value.statistics.targets.length !== 1 || !Array.isArray(value.data)
+      || !item.n || value.data.length !== item.n) return null;
+    return value.data;
+  };
+  const named = regression.filter((r) => r.role === "calibration" && r.source.endsWith("/calibration_comparison")
+    && r.target !== "Response" && !/^Target \d+$/.test(r.target));
+  const repeatedCalibration = (item: RegressionStatistics) => {
+    if (item.role !== "calibration" || item.target !== "Target 1" || !item.source.endsWith("/comparison")
+      || named.length !== 1 || item.target_units != null) return false;
+    const fit = named[0];
+    if (fit.rmse !== item.rmse || fit.r2 !== item.r2 || fit.bias !== item.bias
+      || fit.sep !== item.sep || fit.slope !== item.slope) return false;
+    const rows = comparisonRows(item);
+    const fitted = comparisonRows(fit);
+    return rows && fitted && rows.length === fitted.length && rows.every((row, i) => {
+      const other = fitted[i];
+      return isRecord(row) && isRecord(other) && row.sample != null && row.sample === other.sample
+        && row.target === item.target && other.target === fit.target
+        && finite(row.reference) != null && finite(row.predicted) != null
+        && row.reference === other.reference && row.predicted === other.predicted;
+    });
+  };
+  const qualifiedRegression = regression.filter((item) => !repeatedCalibration(item)).map((item) => {
     const recorded = item.target_units;
     const matched = responseUnits.get(item.target);
     return (recorded == null || recorded === "") && matched
@@ -457,4 +496,16 @@ export function rmseName(role: SummaryRole): string {
 /** Name of the coefficient of determination for each population. */
 export function r2Name(role: SummaryRole): string {
   return role === "calibration" ? "R² (calibration)" : role === "cross_validation" ? "Q² (cross-validated R²)" : "R² (test set)";
+}
+
+// Saved Anton 532 replays keep the publisher's column keys (Lange et al. 2025).
+// Show them as analyte names; the record itself is unchanged.
+const PUBLISHER_ANALYTE_NAMES: Record<string, string> = {
+  glucose: "Glucose",
+  Na_acetate: "Sodium acetate",
+  Mg_SO4: "Magnesium sulfate",
+};
+
+export function publisherAnalyteLabel(key: string): string {
+  return PUBLISHER_ANALYTE_NAMES[key] ?? key;
 }

@@ -374,7 +374,7 @@ describe("deterministic short scientific report", () => {
       node_id: "pls", source_port: i ? "comparison" : "calibration_comparison", target: "Glucose (wt %)",
       units: "wt %", role, reference_min: 0, reference_max: 30, reference_sd: 8,
       unit_context: { state: "recorded" as const, value: "wt %" },
-      metrics: { n_samples: i ? 20 : 80, r2: 0.95, rmse: 0.4321, bias: 0, sep: 0.2, slope: 1, intercept: 0 },
+      metrics: { n_samples: i ? 20 : 80, r2: i ? -0.25 : 0.95, rmse: 0.4321, bias: 0, sep: 0.2, slope: 1, intercept: 0 },
       bias_definition: "predicted_minus_reference",
     }));
     const output = generate(data).replace(/\\([()])/g, "$1");
@@ -386,6 +386,7 @@ describe("deterministic short scientific report", () => {
     expect(output).toContain("Held-out test (recorded role)");
     expect(output).toContain("RMSEC (wt %): 0.4321");
     expect(output).toContain("RMSEP (wt %): 0.4321");
+    expect(output).toContain("did not improve on predicting the held-out reference mean");
     expect(output).toContain("Bias (wt %): 0");
     expect(output).toContain("SEP (wt %): 0.2");
     for (const text of ["Reference range", "Reference SD", "0.4321", "not degrees-of-freedom-adjusted SEC", "not an ASTM E1655 compliance assessment"]) expect(output).toContain(text);

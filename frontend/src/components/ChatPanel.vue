@@ -22,8 +22,8 @@
         <p>This value belongs to the cited saved run. Reopen that run's diagnostic workbench to inspect its plot.</p>
         <button type="button" @click="diagnosticCitation = null">Close evidence</button>
       </section>
-      <p v-if="qualified" role="status">{{ advisorStatusMessage }}</p>
-      <Button v-if="qualified && availability?.write && !availability.chat_privacy_configured"
+      <p v-if="qualified && advisorStatusMessage" role="status">{{ advisorStatusMessage }}</p>
+      <Button v-if="qualified && availability?.write && availability.chat_configured && availability.chat_privacy_configured === false"
         label="Allow metadata and workflow disclosure" :loading="enablingDisclosure" @click="enableQualificationDisclosure" />
       <!-- Panel Top Bar with Tab Toggle -->
       <div class="panel-topbar">
@@ -492,7 +492,7 @@ const workflowStore = useWorkflowStore();
 const projectStore = useProjectStore();
 const authStore = useAuthStore();
 const toast = useToast();
-const { qualified, availability, error: availabilityError, refresh: refreshAvailability } = useProjectAvailability();
+const { qualified, availability, error: availabilityError, loading: checkingAccess, refresh: refreshAvailability } = useProjectAvailability();
 const enablingDisclosure = ref(false);
 async function enableQualificationDisclosure() {
   enablingDisclosure.value = true;
@@ -562,12 +562,14 @@ const hasSherpaSubscription = computed(
 );
 const advisorStatusMessage = computed(() => {
   if (availabilityError.value) return availabilityError.value;
-  if (!availability.value?.chat) {
-    return "Advisor requires project access, a configured provider, and metadata/workflow disclosure enabled in Data & Privacy.";
-  }
-  return appConfig.value?.capabilities?.governedTools
-    ? "Project advisor uses qualified project context and may propose governed tools. Scientific results remain subject to the qualification shown for each action."
-    : "Project advisor uses qualified project context. Governed numerical tools are unavailable for this deployment.";
+  if (checkingAccess.value) return "Checking Advisor access…";
+  const access = availability.value;
+  if (!access) return "Select a project to use Advisor.";
+  if (access.chat) return "";
+  if (!access.write) return "Advisor requires project write access.";
+  if (!access.chat_configured) return "Advisor provider unavailable.";
+  if (access.chat_privacy_configured === false) return "Advisor context sharing is off in Data & Privacy.";
+  return "Advisor is unavailable for this project.";
 });
 const hasExecutionResults = computed(
   () => Object.keys(workflowStore.lastExecutionResults || {}).length > 0,
