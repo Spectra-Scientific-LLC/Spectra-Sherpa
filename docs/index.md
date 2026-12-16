@@ -15,8 +15,9 @@ These guides describe **SpectraSherpa v0.7.8**. A source version alone does not
 establish availability: check [PyPI](https://pypi.org/project/spectra-sherpa/)
 for the published package and follow
 [Install and first run](onboarding/local-30-minutes.md) for the matching
-installation route. From 0.7.8, releases include signed desktop installers
-for Windows, Apple Silicon Macs and Ubuntu 24.04;
+installation route. The 0.7.8 desktop release includes signed
+installers for Windows and Apple Silicon Macs, plus an unsigned Ubuntu 24.04
+AppImage with build provenance.
 [Desktop app](support/local_install.md) explains how to find, verify and
 install them.
 
