@@ -1,9 +1,21 @@
-# Local onboarding
+# Install and first run
 
 !!! abstract "Summary"
     Install SpectraSherpa on your own computer and run a first analysis:
     install the app, run a starter PCA workflow on an example dataset, then point
     it at your own file.
+
+!!! tip "Quick install"
+    With Python 3.11.5 to 3.12, and the version you want already on PyPI:
+
+    ```bash
+    python -m pip install spectra-sherpa
+    spectra-sherpa
+    ```
+
+    Then skip to [Run an example PCA](#run-an-example-pca). The rest of
+    **Install** covers optional extras, source checkouts and reviewed wheels.
+    Prefer a desktop window? See [Desktop app](../support/local_install.md).
 
 Use this path when you want SpectraSherpa running on your own machine. You will install the app, add optional extras only if you need them, run a starter PCA workflow, and then point that workflow at your own data.
 
@@ -94,11 +106,11 @@ files. Desktop launches retain their ephemeral-port behavior.
 
 ## Application access
 
-When **Settings → API Keys** shows an App API Key field, its value must match
-the backend's `APP_API_KEY`. Use the key configured by your launcher or
-administrator; do not change it merely to match a placeholder. The browser
-stores this key locally and sends it to your Sherpa backend, not to a chat
-provider. Managed sign-in deployments do not use this local-key setup.
+The local desktop launcher handles application access. To use BYO Chat, configure
+your model provider under **Settings → API Keys**. To connect an external MCP
+client, create a project connection under **Settings → Integrations**.
+**Enable Chat Access** controls both channels. Turn off **Allow external MCP access**
+to use BYO Chat alone. Both switches default to on for new local users.
 
 ## Add Optional Extras Only If Needed
 
@@ -145,6 +157,11 @@ the matching reference entry, then choose **Import downloaded file**.
 SpectraSherpa verifies the registered size and SHA-256 before using the local
 copy. The same native readers accept ordinary supported files through the
 normal local upload path without a registry match.
+
+To let Claude, ChatGPT or another MCP client read a project, add the `mcp`
+extra. The install helper does not offer it, so name it yourself, together with
+any other extras you keep, for example `poetry install --extras "scp mcp"`.
+Then follow [Connect Claude or ChatGPT](connect-claude.md).
 
 ## Optional: Add a Chat Endpoint for Local AI Chat
 

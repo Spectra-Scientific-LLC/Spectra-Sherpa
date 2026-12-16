@@ -1,5 +1,10 @@
 # Scientific References
 
+!!! abstract "Summary"
+    Published sources behind SpectraSherpa's scientific rules, each linked to
+    the contract and tests that implement it. A citation explains a method; it
+    does not certify a dataset, model or release.
+
 Trace a scientific rule from its published rationale to Sherpa's execution
 contract and regression tests. A citation explains the method; it does not
 certify a particular dataset, model or software release.

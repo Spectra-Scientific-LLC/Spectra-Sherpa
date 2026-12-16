@@ -1,5 +1,11 @@
 # Import one measurement step with separate reference values
 
+!!! abstract "Summary"
+    Use `spectra-sherpa prepare-measurements` to join spectra, a measurement
+    table and a separate reference-response table for one measurement step into
+    a portable dataset, with the experimental unit mapped to `specimen_id` for
+    grouped validation. Preparing data does not qualify a measurement method.
+
 Use `prepare-measurements` when one spectral dataset has a separate measurement
 table and a continuous reference response. It produces a portable dataset JSON
 that you can upload through My Dataset. The existing loader, workflow nodes and

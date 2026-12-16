@@ -5,19 +5,13 @@ All notable changes to SpectraSherpa will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.7.6] - Unreleased
+## [0.7.8] - 2026-12-16
 
 ### Added
 
 - Explore recorded material, batch, step, tool and time groups in a native
   selection matrix during ZIP import and on My Dataset. Save selected rows with
   aligned spectra, targets and sample metadata; preserve specimen authority.
-
-
-## [0.7.5] - Unreleased
-
-### Added
-
 - Prepare a single measurement step with separate reference values using
   `spectra-sherpa prepare-measurements`. Exact measurement-ID joins preserve
   response units and explicitly map the chosen experimental unit to
@@ -25,16 +19,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   imports into the Workbench; this preparation does not qualify a measurement
   method or establish independent predictive performance.
 
-### Fixed
-
-- Saved PLS screening limits tolerate only platform floating-point roundoff
-  during replay. Retained limits and predictions stay unchanged; materially
-  inconsistent diagnostic state still refuses application.
-
-## [0.7.1] - Unreleased
+- `desktop-installer-rehearsal.yml` installs, launches and uninstalls the unsigned macOS DMG and the Ubuntu AppImage, checks bundle symlinks and the macOS icon, and measures the eight wheel profiles on macOS. A signed and notarized macOS install runs on `desktop-rehearsal/signed/**` branches after environment approval. It never tags or publishes.
+- Rehearse the signed and notarized macOS installer from a branch with `macos_rehearsal=true`, without a tag or release. The macOS release build now runs on `macos-26`.
+- On Windows, the ChatGPT project plugin installer runs only the Codex CLI inside the Microsoft Store package. It no longer falls back to a `codex.exe` found on `PATH`.
+- The macOS app now carries the Spectra Scientific / Spectra Sherpa logo as its icon instead of Electron's default. `desktop/create_macos_icon.py` rebuilds it from `frontend/public/logo.png`.
+- Express more published chemometric protocols directly as workflows:
+  - **Resample to Even Grid** (`preprocess.resample_grid`) puts spectra on an
+    evenly spaced grid in any axis unit, so derivatives work on instruments
+    with uneven wavelength spacing.
+  - **Band Area** (`selection.band_area`) integrates fixed windows, optionally
+    above a straight baseline between the window edges.
+  - **Calibrate per Group** (`model.group_calibration`) fits one linear, PLS or
+    PCR model per laboratory, instrument or batch and predicts each sample
+    with its own group's model.
+  - **Metadata Covariates** (`data.metadata_features`) turns numeric sample
+    metadata into features, with powers and interactions.
+  - **Weighted Band Summary** (`selection.weighted_band_summary`) gives
+    weighted reflectivity, transmissivity and absorptivity over bands.
+  - **Cross-Validated Calibration Curve** (`diagnostics.calibration_cv`)
+    refits MSC, EMSC and other preprocessing inside every fold, and offers
+    contiguous, venetian-blind, repeated random, leave-one-out and grouped
+    folds with a fixed, minimum or one-standard-error LV choice.
+  - Train/Test Split gains **Stratified by response range**
+    (`stratified_quantile`) for continuous responses.
 
 ### Changed
 
+- Corrected Raman dataset credits and source references. The Anton 532
+  report distinguishes agreement within ±0.03 from rounding to the paper's
+  printed precision (±0.005). Failed MSC fits no longer count as successful.
 - The workbench uses one sidebar for pages, sections and retained views, on
   the web and in the desktop app, which no longer adds a native menu bar.
 - Project, Data, Workflow and Runs show the active data and the next action.
@@ -42,12 +55,99 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Report separates drafting from export and keeps the generated report while
   switching between them.
 
-## [0.7.0] - Unreleased
+- Analysis starters whose bundled example is server-local (built-in prepared
+  data, synthetic or scikit-learn references) now launch with their example on
+  Demo and Pro, the same imports Data -> Example datasets already allows there.
+  Provider examples (Eigenvector) remain unavailable on hosted sites.
+- Pro qualifies ten more starters, each proven by a managed end-to-end run on
+  its bundled example: the Öland PCA starter and the Aw, beech, Chen, coffee,
+  Flanagan, homemade-soil, Kusumiyati, Peng and Samadi publication starters.
+- The New Analysis starter catalog is the same on every site. On Pro, a
+  starter whose operations are not yet qualified for managed projects is
+  listed there as pending qualification with the reason, and cannot be opened
+  or launched. Analysis Starters and MCP template listing still show only
+  starters that can be launched on the site.
+- Pro now qualifies the same runnable starters as Demo: 58 of the 61 ready
+  starters, including all 30 publication starters. The in-memory nodes they
+  use are admitted for managed projects. The three starters that need
+  `output.export` (full-data egress) stay pending qualification on Pro.
+- The EMSC Reference Correction starter takes the mean of its explicit
+  reference input. With the single reference spectrum it expects, the result
+  is identical, and managed projects accept it.
+- Clearer reference dataset names (instrument, technique and SNR spelled out)
+  and plain-language descriptions in place of internal review wording.
+- The documentation is reorganized into Get started, User guide, Methods,
+  Templates, Reference, Releases and Developers, each with an overview page.
+  New pages cover upgrading from 0.6 to 0.7, the 0.7.8 release, and every
+  `spectra-sherpa` command, option and environment variable. Every page is
+  now reachable from the navigation.
+- The code execution boundary describes opt-in custom nodes, and Current
+  capabilities describes 0.7.8.
 
-Changes for `0.7.0` are listed below. Source version and date alone do not
-establish publication or qualification; release receipts identify the exact
-source revision and artifact hashes. Desktop packaging remains paused until
-separately authorized.
+### Removed
+
+- The UVSpectra10 OES reference dataset is withdrawn from the reference
+  catalog and from the PCA, preprocessing and OES monitoring starters. A saved
+  reference to `oes:uvspectra10` fails with the existing unknown-dataset error.
+  Eigenvector `metal_etch_oes` remains the bundled OES example.
+
+### Fixed
+
+- Shorter bundled filenames prevent long Windows installation paths from
+  blocking example launches. An unreadable dataset no longer blocks other starters.
+- Workflow explanations can use permitted steps without exposing private folder paths.
+- Metadata Covariates excludes responses and evaluation assignments. Weighted
+  Band Summary requires unique sample IDs in matching order. Grouped validation
+  and per-group calibration reject missing or invalid group identities.
+- Updated frontend and desktop dependency locks to use patched semver versions.
+- Saved PLS screening limits tolerate only platform floating-point roundoff
+  during replay. Retained limits and predictions stay unchanged; materially
+  inconsistent diagnostic state still refuses application.
+
+- A Runs link to a specific run (`/runs/<id>`) opens Inspect at once instead of waiting for the project's run and model lists.
+- The Anton 532 replay summary names its analytes (Glucose, Sodium acetate, Magnesium sulfate) instead of the publisher's column keys, which stay as tooltips.
+- The node library lists the Anton 532 publisher-fold replay under Validation & Diagnostics instead of Feature Selection & Design.
+- The Spectra Scientific Synthetic Benchmark starter runs. Its component
+  library (`Library_atmospheric-9`) held molar absorption coefficients from a
+  different HITRAN binning than the mixtures, so Compare vs. Library refused
+  absorbance against L mol^-1 cm^-1, and the library's methane, carbon
+  monoxide and nitrogen dioxide shapes did not match the mixtures. The library
+  is now pure-component absorbance on the mixture grid, built from the
+  mixtures' own pure spectra at each species' benchmark maximum (1000 ppm for
+  ammonia, ozone and nitric oxide), 10 cm, 293 K and 1 atm, by
+  `scripts/build_atmospheric_benchmark_library.py`. Every mixture is the
+  concentration-weighted sum of library rows plus the recipe's 0.001 AU noise.
+- Hosted held-out calibration recognises the specimens of bundled supervised
+  reference datasets. Each dataset's curated specimen columns are recorded in
+  `specimen_identity.json`, bound to the exact bundled file. Hosted
+  preparation uses them in memory only; imported files and local workflows
+  are unchanged. 22 bundles run directly (the hosted
+  Kennard-Stone/DUPLEX/SPXY work limit is raised from 50 M to 500 M so the
+  largest fit). 23 with repeated spectra per specimen ask for a grouped split.
+  6 whose specimen structure is not recorded are refused with that reason.
+- A refused hosted calibration now says why (no specimen identity, repeated
+  specimens needing a grouped split, the specific independence rule, sample or
+  work limits) instead of one generic message.
+- The Öland reproduction starter runs on the bundled Öland dataset chosen in
+  My Dataset, and a refusal names what differs.
+- A reproduction run never reports more than its claim: a full Öland match
+  reads "Partly reproduced", as the claim does, including in MCP results.
+- The guided PLS calibration refuses data with several spectra per specimen
+  when it is started, not after the development run, and says to use
+  Cross-Validated Calibration Curve with group folds instead. It no longer
+  points to a grouped split it cannot run.
+- Runs of Cross-Validated Calibration Curve show their selected latent
+  variables, RMSECV, Q² and fold design in the run Summary.
+- Component choice reads as one sentence ("5-fold cross-validation.") and
+  missing units read "units not recorded" everywhere.
+- My Dataset shows its loading state while a dataset loads, and the Data
+  Story no longer waits indefinitely when the tab is in the background.
+- An example dataset added to My Dataset is unticked at once, so a reload does
+  not offer to add it again.
+- Publisher split bookkeeping columns (`source_partition`, `provider_phase`)
+  are no longer offered as analysis targets.
+- Every node in the workflow builder shows its category icon instead of a
+  placeholder, and the top bar keeps the project name readable at mid widths.
 
 ### Read-only local MCP
 
@@ -103,6 +203,10 @@ separately authorized.
 ### Requirements
 
 - Python 3.11.5 through 3.12.x (`>=3.11.5,<3.13`).
+
+### Known issues
+
+- Walnut moisture (Peng, Dryad doi:10.5061/dryad.xksn02vfp) identifies samples as `source-averaged-column-N`, the column of the provider's workbook each averaged spectrum came from. Kernel labels need the provider's workbook, which could not be retrieved for this release. Results and the Peng reproduction are unaffected.
 
 ## [0.6.4] - 2026-11-01
 
