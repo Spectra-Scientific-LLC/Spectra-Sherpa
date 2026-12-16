@@ -27,6 +27,10 @@ def verify(pack: Path) -> int:
     count = len(members)
     for member in members:
         name = member["name"]
+        # WindowsApps prefix (including package identity) and frozen data
+        # directory use 171 characters. Leave room for version growth.
+        if len(name) > 80:
+            failures.append(f"{name}: exceeds Windows Store reference filename budget")
         path = pack / name
         data = path.read_bytes() if path.is_file() else None
         if data is None:
