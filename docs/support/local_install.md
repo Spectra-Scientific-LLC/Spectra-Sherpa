@@ -146,7 +146,7 @@ Do not remove your data directory as a routine reinstall step.
 
 ## Updating the app
 
-Download and install a newer signed release after quitting SpectraSherpa and
+Download and install a newer verified release after quitting SpectraSherpa and
 backing up the complete data directory. There is no automatic update feed or
 in-app updater. Opening a newer version may upgrade its local database; keep
 the backup for recovery. On first launch, wait for database preparation to
