@@ -16,9 +16,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
-from spectra_sherpa.app.api.deps import get_current_user
+from spectra_sherpa.app.api.deps import get_current_user, require_local_chat_access
 from spectra_sherpa.app.contracts.capabilities import CHAT_ASSISTANT
-from spectra_sherpa.app.services import basic_chat, byok_reply
+from spectra_sherpa.app.services import basic_chat, byok_followup, byok_reply
 from spectra_sherpa.app.services.byok_evidence import InspectionRefused, WorkbenchView, read_workbench_evidence
 from spectra_sherpa.app.services.chat_providers.base import ChatOutputLimitError
 from spectra_sherpa.app.services.inspection_grants import InspectionAccessDenied
@@ -30,8 +30,40 @@ router = APIRouter(prefix="/chat")
 _chat_limiter = basic_chat.chat_limiter
 
 
+def _followup_options(user, project, config, view, evidence, metadata, continuation, message, output_tokens, options):
+    from spectra_sherpa.app.db.session import async_session
+    from spectra_sherpa.app.services.inspection_grants import _require_live_access
+
+    async def check_followup():
+        async with async_session() as session:
+            try:
+                await require_local_chat_access(user, session)
+            except HTTPException as exc:
+                raise InspectionRefused("privacy_denied") from exc
+            await _require_live_access(session, user.id, project)
+        if evidence is not None:
+            await evidence.revalidate(async_session)
+
+    options.update(expected_config=config, before_disclosure=check_followup)
+    selection = [
+        view.model_dump() if view else None,
+        evidence.facts if evidence else None,
+        evidence.prediction if evidence else None,
+        evidence.settings if evidence else None,
+        metadata if view is None else None,
+    ]
+    identity = byok_followup.scope(user.id, project, config, json.dumps(selection, sort_keys=True))
+    previous = byok_followup.recall(continuation, identity)
+    if previous and byok_reply.fits_context(
+        options.get("evidence_prompt", ""), message + "".join(previous), output_tokens
+    ):
+        options["previous_turn"] = previous
+    return identity
+
+
 @router.post(
     "/stream",
+    dependencies=[Depends(require_local_chat_access)],
     openapi_extra={
         "requestBody": {
             "required": True,
@@ -43,6 +75,9 @@ _chat_limiter = basic_chat.chat_limiter
                         "properties": {
                             "message": {"type": "string", "minLength": 1, "maxLength": basic_chat.MAX_INPUT_CHARS},
                             "metadata": {"type": ["object", "null"], "additionalProperties": True},
+                            "project_id": {"type": "integer", "minimum": 1},
+                            "interactive": {"type": "boolean"},
+                            "continuation": {"type": "string", "maxLength": 32},
                             "verbose": {"type": "boolean"},
                             "max_paragraphs": {"type": "integer", "minimum": 1, "maximum": 6},
                             "max_tokens": {"type": ["integer", "null"], "minimum": 1, "maximum": 4096},
@@ -58,7 +93,7 @@ async def chat_stream(
     request: Request,
     user=Depends(get_current_user),
 ):
-    """Stream a single-turn chat completion via the BYO endpoint.
+    """Stream a local BYOK reply with optional one-turn follow-up context.
 
     Returns 503 when the BYO chat endpoint is not configured — which is
     exactly when the ``chatAssistant`` capability is disabled in ``/config``.
@@ -119,13 +154,24 @@ async def chat_stream(
         raise HTTPException(status_code=422, detail="max_tokens must be an integer from 1 to 4096.")
     metadata = body.get("metadata", None)
 
-    config = basic_chat.get_config() if view is not None else None
+    interactive = body.get("interactive") is True
+    project = view.project_id if view else body.get("project_id")
+    if project is not None and (type(project) is not int or project < 1):
+        raise HTTPException(422, "Invalid project.")
+    continuation = body.get("continuation", "")
+    if not isinstance(continuation, str) or len(continuation) > 32:
+        raise HTTPException(422, "Invalid continuation.")
+    config = basic_chat.get_config()
+    cap = byok_reply.VERBOSE_TOKENS if verbose else byok_reply.BRIEF_TOKENS
 
     def _event(kind, **fields):
         return f"data: {json.dumps({'type': kind, **fields})}\n\n"
 
     async def _generate():
         options = {}
+        identity = None
+        answer = ""
+        evidence = None
         try:
             if view is not None:
                 from spectra_sherpa.app.db.session import async_session
@@ -144,16 +190,13 @@ async def chat_stream(
                 if evidence.facts:
                     await evidence.revalidate(async_session)
                     facts = byok_reply.reply_facts(evidence)
-                    output_tokens = min(
-                        max_tokens or byok_reply.MAX_EXPLANATION_TOKENS, byok_reply.MAX_EXPLANATION_TOKENS
-                    )
-                    prompt = byok_reply.explanation_prompt(evidence, facts, message, output_tokens)
+                    output_tokens = min(max_tokens or cap, cap)
+                    prompt = byok_reply.explanation_prompt(evidence, facts, message, output_tokens, verbose=verbose)
                     if prompt is None:
                         yield _event("facts", lines=facts)
                         yield _event("notice", text=byok_reply.CONTEXT_TOO_SMALL)
                         yield _event("done")
                         return
-                    assert config is not None
 
                     async def recheck():
                         await evidence.revalidate(async_session)
@@ -168,6 +211,13 @@ async def chat_stream(
                     output_tokens = max_tokens
             else:
                 output_tokens = max_tokens
+            if interactive:
+                options["interactive_verbose"] = verbose
+                output_tokens = min(output_tokens or cap, cap)
+                if project is not None:
+                    identity = _followup_options(
+                        user, project, config, view, evidence, metadata, continuation, message, output_tokens, options
+                    )
             async with aclosing(
                 basic_chat.stream_chat(
                     message,
@@ -180,8 +230,17 @@ async def chat_stream(
                 )
             ) as stream:
                 async for chunk in stream:
+                    if identity and len(answer) < byok_followup.MAX_CHARS:
+                        answer += chunk[: byok_followup.MAX_CHARS - len(answer)]
                     yield f"data: {json.dumps({'type': 'chunk', 'text': chunk})}\n\n"
-            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+            if identity and answer:
+                from spectra_sherpa.app.contracts.scientific_query import is_refusal
+
+                if not is_refusal(answer):
+                    token = byok_followup.remember(identity, message, answer)
+                    yield _event("done", continuation=token)
+                    return
+            yield _event("done")
         except (InspectionRefused, InspectionAccessDenied) as exc:
             detail = {
                 "privacy_denied": byok_reply.PRIVACY_BLOCKED,

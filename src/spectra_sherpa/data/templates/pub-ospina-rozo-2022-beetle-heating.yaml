@@ -1,0 +1,125 @@
+schema_version: 1
+name: Ospina-Rozo 2022 · Beetle NIR heating vs reflectance
+slug: pub-ospina-rozo-2022-beetle-heating
+description: Relate temperature rise to mean NIR reflectance of the bundled elytron spectra with a straight line.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Beetle elytron reflectance spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-dryad-beetle-reflectance-manual
+      selected_target: Temperature rise after 5 min of NIR illumination
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: band_1
+    node_type: selection.band_area
+    label: NIR Band 700–1400 nm
+    parameters:
+      windows:
+      - - 700.0
+        - 1400.0
+      baseline: none
+    position_x: 175
+    position_y: 250
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Calibration / Test Split
+    parameters:
+      split_method: random
+      test_size: 0.25
+      random_seed: 42
+    position_x: 175
+    position_y: 450
+  - node_id: model_1
+    node_type: model.fitted_linear_regression
+    label: Fit Calibration
+    parameters:
+      fit_intercept: true
+    position_x: 175
+    position_y: 650
+  - node_id: predict_1
+    node_type: model.predict_regression
+    label: Predict Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 850
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 1050
+  edges:
+  - from_node_id: data_1
+    to_node_id: band_1
+    from_output: default
+    to_input: default
+  - from_node_id: band_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: X_test
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled beetle elytron reflectance spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Temperature rise after 5 min of NIR illumination values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-dryad-beetle-reflectance-manual
+  publication:
+    dataset_id: prepared-dryad-beetle-reflectance-manual
+    status: not_reproduced
+    citation: Ospina-Rozo et al. (2022) Integrative Organismal Biology 4:obac036
+    doi: 10.1093/iob/obac036
+    protocol: ΔT5 ~ solar-weighted absorptivity (100 − R − T) + elytron size, linear model, 56 elytra.
+    result: The template regresses ΔT5 on NIR band reflectance only.
+    comparisons:
+    - metric: ΔT5 NIR model R²
+      paper: 32 %
+      sherpa: 'reflectance band only: R² −0.01'
+    reason: The bundle has reflectance but not transmittance, elytron size or the solar spectrum, which the published
+      absorptivity model needs (Weighted Band Summary can compute it once those are supplied).

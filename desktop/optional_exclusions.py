@@ -1,8 +1,8 @@
 """Explicit desktop classification of every optional Python distribution.
 
-HAPI/HAPI2 are approved for redistribution with their upstream notices and
-matching source (see hitran_bundle.py). Other extras remain excluded by
-product policy. The pip extras remain available independently.
+HAPI/HAPI2 ship with upstream notices and matching source (hitran_bundle.py).
+MCP ships for the read-only local Claude connection. Other extras remain
+excluded by product policy; pip extras remain available independently.
 """
 
 from __future__ import annotations
@@ -17,10 +17,10 @@ OPTIONAL_DISTRIBUTION_MODULES: dict[str, str] = {
     "asyncpg": "asyncpg",
     "gunicorn": "gunicorn",
     "nbconvert": "nbconvert",
-    "mcp": "mcp",
 }
 
 BUNDLED_OPTIONAL_DISTRIBUTION_MODULES: dict[str, str] = {
+    "mcp": "mcp",
     "hitran-api": "hapi",
     "hitran-api2": "hapi2",
 }
@@ -30,6 +30,9 @@ BUNDLED_OPTIONAL_DISTRIBUTION_MODULES: dict[str, str] = {
 # runtime refuses these routes (``app.core.desktop_policy``) and the bundle
 # does not carry the code that could reach a hosted service.
 HOSTED_SERVICE_MODULES: tuple[str, ...] = (
+    "spectrasherpa_server",
+    "spectra_server",
+    "spectra_ops",
     "spectra_hybrid",
     "spectra_hybrid_contracts",
     "spectra_sherpa.app.api.v1.routes.hybrid",

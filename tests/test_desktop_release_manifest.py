@@ -15,6 +15,66 @@ TAG = "spectra-sherpa-v0.6.0"
 SHA = "a" * 40
 
 
+def test_windows_rehearsal_has_no_release_tag_and_is_not_publishable(tmp_path, monkeypatch):
+    import spectra_sherpa
+
+    shell = json.loads((PACKAGE / "desktop/electron/package.json").read_text())
+    monkeypatch.setattr(spectra_sherpa, "__version__", shell["version"])
+    monkeypatch.setattr(release.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(release.platform, "machine", lambda: "AMD64")
+    monkeypatch.chdir(tmp_path)
+    installer = tmp_path / release.TARGETS["windows-x86_64"][2]
+    installer.parent.mkdir(parents=True)
+    installer.write_bytes(b"synthetic installer fixture")
+    provenance = tmp_path / "desktop/electron/out/SpectraSherpa-win32-x64/resources/backend/_internal/provenance.json"
+    provenance.parent.mkdir(parents=True)
+    provenance.write_text(
+        json.dumps({"build_commit": SHA, "version": shell["version"], "dependency_provenance": dependency_fixture()})
+    )
+    output = tmp_path / "candidate"
+    receipt = release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
+    record = json.loads(receipt.read_text())
+    assert record["tag"] is None and record["rehearsal_only"] is True
+    assert f"-rehearsal-{SHA[:12]}" in record["asset"]
+    assert record["sha256"] == release.digest(output / record["asset"])
+    with pytest.raises(ValueError, match="Incomplete"):
+        release.validate(output, "spectra-sherpa-v" + shell["version"], SHA)
+    with pytest.raises(ValueError, match="no release tag"):
+        release.prepare("windows-x86_64", TAG, SHA, output, rehearsal=True)
+    with pytest.raises(ValueError, match="no release tag"):
+        release.prepare("ubuntu-x86_64", None, SHA, output, rehearsal=True)
+
+
+def test_macos_rehearsal_has_no_release_tag_and_is_not_publishable(tmp_path, monkeypatch):
+    import spectra_sherpa
+
+    shell = json.loads((PACKAGE / "desktop/electron/package.json").read_text())
+    monkeypatch.setattr(spectra_sherpa, "__version__", shell["version"])
+    monkeypatch.setattr(release.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(release.platform, "machine", lambda: "arm64")
+    monkeypatch.chdir(tmp_path)
+    installer = tmp_path / release.TARGETS["macos-arm64"][2]
+    installer.parent.mkdir(parents=True)
+    installer.write_bytes(b"synthetic disk image fixture")
+    provenance = tmp_path / (
+        "desktop/electron/out/SpectraSherpa-darwin-arm64/SpectraSherpa.app/"
+        "Contents/Resources/backend/_internal/provenance.json"
+    )
+    provenance.parent.mkdir(parents=True)
+    provenance.write_text(
+        json.dumps({"build_commit": SHA, "version": shell["version"], "dependency_provenance": dependency_fixture()})
+    )
+    output = tmp_path / "candidate"
+    receipt = release.prepare("macos-arm64", None, SHA, output, rehearsal=True)
+    record = json.loads(receipt.read_text())
+    assert record["tag"] is None and record["rehearsal_only"] is True
+    assert record["asset"].endswith(f"-rehearsal-{SHA[:12]}.dmg")
+    with pytest.raises(ValueError, match="Incomplete"):
+        release.validate(output, "spectra-sherpa-v" + shell["version"], SHA)
+    with pytest.raises(ValueError, match="no release tag"):
+        release.prepare("macos-arm64", TAG, SHA, output, rehearsal=True)
+
+
 def dependency_fixture():
     return {
         "schema_version": 1,
@@ -102,8 +162,15 @@ def test_publication_refuses_inconsistent_candidates(tmp_path, defect):
 def test_release_lane_uses_complete_native_matrix_and_stages_draft_until_acceptance():
     text = (PACKAGE / ".github/workflows/desktop-release.yml").read_text()
     workflow = yaml.load(text, Loader=yaml.BaseLoader)
-    targets = {row["target"] for row in workflow["jobs"]["build"]["strategy"]["matrix"]["include"]}
-    assert targets | {"ubuntu-x86_64"} == set(release.TARGETS)
+    matrix = workflow["jobs"]["build"]["strategy"]["matrix"]["include"]
+    arrays = [json.loads(part.split("'", 1)[0]) for part in matrix.split("'[")[1:] for part in ["[" + part]]
+    windows_rehearsal, macos_rehearsal, complete = arrays
+    assert {row["target"] for row in complete} | {"ubuntu-x86_64"} == set(release.TARGETS)
+    assert windows_rehearsal == [{"os": "windows-2022", "target": "windows-x86_64"}]
+    assert macos_rehearsal == [{"os": "macos-26", "target": "macos-arm64"}]
+    assert {"os": "macos-26", "target": "macos-arm64"} in complete
+    assert "macos-14" not in text
+    assert "inputs.windows_rehearsal && '[" in matrix and "inputs.macos_rehearsal && '[" in matrix
     assert "--clobber" not in text
     assert 'if [ "$SOURCE_COMMIT" != "$GITHUB_SHA" ]' in text
     assert text.index("release_manifest.py validate") < text.index('gh release create "$TAG" --draft')
@@ -207,3 +274,23 @@ def test_release_retains_attested_inventory_in_bundled_provenance():
     text = (PACKAGE / ".github/workflows/desktop-release.yml").read_text()
     assert "verify_runtime_attestation.py --output desktop/runtime-provenance.json" in text
     assert '"dependency_provenance": json.loads(Path("desktop/runtime-provenance.json").read_text' in text
+
+
+def test_backend_copy_keeps_relative_symlinks():
+    # cpSync rewrites relative links to absolute build-machine paths unless
+    # verbatimSymlinks is set; codesign then rejects Python.framework.
+    text = (PACKAGE / "desktop/electron/package.cjs").read_text()
+    assert "verbatimSymlinks: true" in text
+    # The packager copies extraResource again and rewrites links into the
+    # staged folder; each packaged output must be relativized before cleanup.
+    assert "for (const output of outputs) relativizeBackendLinks(output, backend);" in text
+    assert text.index("relativizeBackendLinks(output, backend)") < text.index("fs.rmSync(staged")
+
+
+def test_macos_app_uses_the_spectra_logo_icon():
+    text = (PACKAGE / "desktop/electron/package.cjs").read_text()
+    assert "process.platform === 'darwin' ? { icon: path.join(__dirname, 'assets/logo.icns') }" in text
+    icon = PACKAGE / "desktop/electron/assets/logo.icns"
+    assert icon.read_bytes()[:4] == b"icns"
+    # Kept out of app.asar so the shell inventory audit stays unchanged.
+    assert "/^\\/assets\\/logo\\.icns$/" in text

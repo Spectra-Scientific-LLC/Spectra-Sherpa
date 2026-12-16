@@ -26,6 +26,7 @@ from . import (  # noqa: F401
     normalize_node,
     osc_node,
     penalized_baseline_node,
+    resample_grid_node,
     scale_node,
     shared_reference_scale_node,
     smooth_node,

@@ -374,15 +374,28 @@ def compatibility_display_group(decision: Mapping[str, Any]) -> CompatibilityDis
     return "needs_source"
 
 
+def requires_study_source(template: Mapping[str, Any]) -> bool:
+    """Study inputs can be bundled or prepared separately from publisher files."""
+    data = template.get("template_data")
+    return isinstance(data, Mapping) and (
+        isinstance(data.get("publication"), Mapping) or data.get("study_source_required") is True
+    )
+
+
 def build_compatibility_matrix(
     datasets: Sequence[Mapping[str, Any]],
     templates: Sequence[Mapping[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Return a deterministic total matrix for identified datasets/templates."""
+    """Return a deterministic total matrix for identified datasets/templates.
+
+    Publication starters are excluded: each runs only on its own bundled study
+    dataset, so a decision against other catalog datasets has no meaning.
+    """
 
     matrix: list[dict[str, Any]] = []
+    choosable = [template for template in templates if not requires_study_source(template)]
     for dataset in sorted(datasets, key=lambda item: str(item["dataset_id"])):
-        for template in sorted(templates, key=lambda item: str(item["slug"])):
+        for template in sorted(choosable, key=lambda item: str(item["slug"])):
             decision = evaluate_template_compatibility(dataset["analysis_profile"], template)
             readiness = template.get("runtime_readiness")
             if isinstance(readiness, Mapping) and readiness.get("ready") is False:
@@ -442,8 +455,12 @@ def build_analysis_profile_readiness(
     in My Dataset. The saved-workflow admission path independently derives the
     profile from the admitted source, so this navigation projection cannot
     weaken execution-time checks.
+
+    Publication starters are left out: each runs only on its own bundled study
+    dataset, so they are never suggested for a scientist's data.
     """
 
+    templates = [template for template in templates if not requires_study_source(template)]
     try:
         profile = normalize_analysis_profile(analysis_profile)
     except (KeyError, TypeError, ValueError):

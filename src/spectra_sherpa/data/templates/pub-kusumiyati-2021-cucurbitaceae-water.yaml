@@ -1,0 +1,118 @@
+schema_version: 1
+name: Kusumiyati 2021 · Cucurbitaceae water content (PCR)
+slug: pub-kusumiyati-2021-cucurbitaceae-water
+description: Re-run the published PCR model for fruit water content on the provider's calibration and prediction
+  sets.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Cucurbitaceae Vis-NIR spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-mendeley-cucurbitaceae-fruits-visnir
+      selected_target: Water content
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Calibration / Test Split
+    parameters:
+      split_method: sequential
+      test_size: 0.3334
+    position_x: 175
+    position_y: 250
+  - node_id: model_1
+    node_type: model.fitted_pcr
+    label: Fit Calibration
+    parameters:
+      n_components: 5
+      scale: false
+    position_x: 175
+    position_y: 450
+  - node_id: predict_1
+    node_type: model.predict_regression
+    label: Predict Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 650
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 850
+  edges:
+  - from_node_id: data_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: X_test
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled cucurbitaceae vis-nir spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Water content values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-mendeley-cucurbitaceae-fruits-visnir
+  publication:
+    dataset_id: prepared-mendeley-cucurbitaceae-fruits-visnir
+    status: reproduced
+    citation: Kusumiyati et al. (2021) Data in Brief 39:107458
+    doi: 10.1016/j.dib.2021.107458
+    protocol: 'Provider split: 200 calibration, 100 prediction samples; raw absorbance 381–1065 nm; principal component
+      regression (5 PCs; the paper does not state the count).'
+    result: Prediction-set R², RMSE and RPD match the paper's raw-spectrum model; the second-derivative model matches
+      too (R² 0.840, RMSE 0.855, RPD 2.51).
+    comparisons:
+    - metric: Water R² (prediction)
+      paper: '0.82'
+      sherpa: '0.825'
+    - metric: Water RMSE
+      paper: '0.89'
+      sherpa: '0.894'
+    - metric: RPD
+      paper: '2.40'
+      sherpa: '2.40'

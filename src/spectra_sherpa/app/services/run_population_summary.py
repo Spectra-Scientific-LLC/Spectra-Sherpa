@@ -150,7 +150,17 @@ def _counts(value: Any, node: str, parameters: Any) -> dict[str, Any]:
             decision is not None and (decision["source_digest"] != digest or set(decision["excluded_refs"]) != excluded)
         ):
             raise ValueError("Source map disagrees with retained execution parameters")
+    partitions = value.get("provider_exclusions", {})
+    if (
+        not isinstance(partitions, dict)
+        or any(
+            key not in {"val", "quarantine"} or type(count) is not int or count < 0 for key, count in partitions.items()
+        )
+        or sum(partitions.values()) > source_excluded
+    ):
+        raise ValueError("Provider exclusion counts are inconsistent")
     return {
+        **({"provider_exclusions": partitions} if partitions else {}),
         "source_digest": digest,
         "source_count": len(rows),
         "active_count": active,
@@ -254,6 +264,10 @@ def retained_population_summary(run: Any, *, definition_read: RetainedDefinition
                 f"{source['excluded_count']} excluded ({source['source_excluded_count']} in My Dataset, "
                 f"{source['workflow_excluded_count']} in workflow{'; some in both' if overlap else ''})."
             )
+            counts = source.get("provider_exclusions", {})
+            reasons = [f"{count} {label}" for label, count in counts.items() if count]
+            if reasons:
+                value += " Provider partitions excluded: " + ", ".join(reasons) + "."
             result["rows"].append(
                 {
                     "label": f"Exclusion map ({name(node)})",

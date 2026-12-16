@@ -7,6 +7,8 @@
     ".secret_key",
     ".spectrasherpa-desktop.lock",
     ".startup.lock",
+    ".workbench-port",
+    ".mcp-endpoint.json",
     "calibrations",
     "canonical_fitted_artifacts",
     "canonical_project_artifacts",

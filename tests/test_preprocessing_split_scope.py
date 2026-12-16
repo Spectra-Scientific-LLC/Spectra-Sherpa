@@ -28,6 +28,7 @@ def test_preprocessing_contract_audit_covers_the_registered_category():
             "preprocess.cosmic_ray",
             "preprocess.derivative",
             "preprocess.normalize",
+            "preprocess.resample_grid",
             "preprocess.smooth",
             "preprocess.wavenumber_align",
             "time_series.moving_window",

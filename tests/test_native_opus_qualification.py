@@ -182,7 +182,10 @@ def test_cached_dependency_downloads_cannot_supply_a_stale_project_wheel() -> No
     assert "poetry install --with dev --extras postgres --no-root" in workflow
     assert "poetry install --with dev --extras scp --no-root" in workflow
     jobs = yaml.safe_load(workflow)["jobs"]
-    for name in ("sherpa-backend", "sherpa-backend-native", "sherpa-scp-compat"):
+    required = {"sherpa-backend", "sherpa-scp-compat"}
+    assert required <= jobs.keys()
+    backend_lanes = required | {name for name in jobs if name.startswith("sherpa-backend-")}
+    for name in sorted(backend_lanes):
         commands = [step.get("run", "") for step in jobs[name]["steps"]]
         assert any(explicit_checkout_install in command for command in commands), name
 

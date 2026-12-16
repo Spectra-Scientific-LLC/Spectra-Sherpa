@@ -29,6 +29,7 @@ from spectra_sherpa.core.contract_compatibility import (
     previous_board_inspection_reader,
     saved_state_predecessor_is_compatible,
     stateless_application_predecessor_is_compatible,
+    stratified_quantile_previous_consumer,
 )
 from spectra_sherpa.execution_contract_vocabulary import NodeExecutionContract
 
@@ -70,7 +71,7 @@ CHANGED = {
     "output.export": "451603cec4b2eb60ec7a2bf7b2a4b2b1a2899e33516c00fc924f671e683d8fae",
     # Retained Training-set CV tables and plots change output presentation only.
     "output.data_table": "44353fadf9a41eb8dbc37da56e606812f3eb15ffe2accffa845cd41e3cdfae6e",
-    "output.plot": "361b5d166c2c54212d2388520167451f7a42114cd56d439370b0bfd37c5971f0",
+    "output.plot": "11fba9cd99089286b3afdc50ceeb9480631c1a14c02c7c7af26e446e5e5100a7",
     "preprocess.clip_floor": "0923a1774db6f5854c54841742684f3f69cb346c6ca30f8eebbdfc143453417d",
     "preprocess.clip_range": "07f9b5b8ee9a0b3992138e6dc86986cfbb7a6b91ed0f8653b5f174f563e8bd38",
     "preprocess.cosmic_ray": "0d06637cca6092a38af01ae56247cd210312d5419aecf18856a24082cd6010a9",
@@ -89,6 +90,18 @@ CHANGED = {
 }
 
 
+# Operations added after the pinned inspection profile; they have no predecessor.
+NEW_NODE_TYPES = {
+    "selection.anton_publisher_replay",
+    "data.metadata_features",
+    "diagnostics.calibration_cv",
+    "model.group_calibration",
+    "preprocess.resample_grid",
+    "selection.band_area",
+    "selection.weighted_band_summary",
+}
+
+
 @pytest.fixture(autouse=True)
 def types():
     if not type_registry.is_loaded:
@@ -102,7 +115,8 @@ def test_exact_contract_changes_preserve_all_scientific_declarations():
         for m in node_registry.list_nodes()
         if (c := m.resolved_execution_contract()) is not None
     }
-    assert set(live) == set(before["contracts"])
+    assert set(live) - set(before["contracts"]) == NEW_NODE_TYPES
+    live = {op: contract for op, contract in live.items() if op not in NEW_NODE_TYPES}
     assert {op: c.digest for op, c in live.items() if c.digest != before["contracts"][op]["digest"]} == CHANGED
     for op, old in before["contracts"].items():
         assert NodeExecutionContract.from_dict(old["payload"]).digest == old["digest"]
@@ -161,7 +175,22 @@ def test_direct_readers_are_closed_and_directional(entry):
 @pytest.mark.parametrize("operation", sorted(_SOURCE_HOLDOUT_CONSUMERS))
 def test_source_holdout_readers_keep_legacy_application_directional(operation):
     consumer, predecessor, archived = _SOURCE_HOLDOUT_CONSUMERS[operation]
-    current = node_registry.get_metadata(operation).resolved_execution_contract()
+    live = node_registry.get_metadata(operation).resolved_execution_contract()
+    # v0.7.8 added stratified_quantile to the shared split planner; the live contract
+    # succeeds exactly the source-holdout consumer and still reads all of its predecessors.
+    assert stratified_quantile_previous_consumer(operation, live.digest) == consumer
+    assert stateless_application_predecessor_is_compatible(operation, consumer, live.digest)
+    assert stateless_application_predecessor_is_compatible(operation, predecessor, live.digest)
+    assert not stateless_application_predecessor_is_compatible(operation, live.digest, consumer)
+    current = NodeExecutionContract.from_dict(
+        next(
+            record["previous"]["payload"]
+            for op, record in json.loads(
+                files("spectra_sherpa.core").joinpath("contract_readers_v078_stratified_quantile.json").read_text()
+            ).items()
+            if op == operation
+        )
+    )
     assert current.digest == consumer
     assert previous_board_inspection_reader(current).digest == archived
     assert stateless_application_predecessor_is_compatible(operation, predecessor, consumer)
@@ -258,3 +287,20 @@ def test_frozen_source_reader_compatibility_cannot_authorize_execution(operation
     assert not saved_state_predecessor_is_compatible(predecessor, current, operation_id=operation, serializer="unknown")
     assert context.contract(operation, predecessor).digest == predecessor
     assert operation not in context._catalog["profile"]["operations"]
+
+
+def test_response_identity_reader_is_exact_and_inspection_only():
+    from spectra_sherpa.core.contract_compatibility import (
+        _RESPONSE_IDENTITY_READERS,
+        _response_identity_inspection_reader,
+    )
+
+    for operation, (reader, original) in _RESPONSE_IDENTITY_READERS.items():
+        live = node_registry.get_metadata(operation).resolved_execution_contract()
+        assert live.digest == reader
+        prior = _response_identity_inspection_reader(live)
+        assert prior.digest == original
+        assert _response_identity_inspection_reader(prior) is prior
+        assert previous_board_inspection_reader(prior).digest == previous_board_inspection_reader(live).digest
+        assert not stateless_application_predecessor_is_compatible(operation, original, reader)
+        assert not stateless_application_predecessor_is_compatible(operation, reader, original)

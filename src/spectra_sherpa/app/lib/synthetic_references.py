@@ -44,18 +44,19 @@ SYNTHETIC_REFERENCE_CATALOG: dict[str, dict[str, Any]] = {
         "filename": "Library_atmospheric-9.npz",
         "technique": "FTIR",
         "description": (
-            "HITRAN-derived component FTIR signatures as molar absorption coefficients for the Spectra Scientific "
-            "atmospheric gas benchmark. "
+            "Pure-component FTIR absorbance references for the Spectra Scientific atmospheric gas benchmark: "
+            "each species at its benchmark maximum concentration (1000 ppm for the three species absent from "
+            "the mixtures), 10 cm path, 293 K, 1 atm, on the mixture wavenumber grid. "
             "Use this as the reference library for HQI and Compare vs. Library analysis."
         ),
         "featured": True,
         "x_title": "Wavenumber",
         "x_units": "cm^-1",
-        "data_quantity": "Molar absorption coefficient",
-        "value_units": "L mol^-1 cm^-1",
+        "data_quantity": "Absorbance",
+        "value_units": "absorbance",
         "target_type": "continuous",
-        "expected_shape": (9, 7199),
-        "expected_axis_range": (400.002619, 3999.002619),
+        "expected_shape": (9, 5401),
+        "expected_axis_range": (600.0, 3300.0),
         "target_fields": [
             "Carbon dioxide",
             "Carbon monoxide",

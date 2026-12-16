@@ -1,0 +1,76 @@
+schema_version: 1
+name: Flanagan & Glavin 2025 · Pharmaceutical Raman peak table
+slug: pub-flanagan-2025-pharmaceutical-peaks
+description: Recover the published peak positions of 31 active-ingredient and solvent Raman spectra with Sherpa's
+  peak finder.
+category: spectroscopy
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Pharmaceutical ingredient Raman spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-pharmaceutical-ingredients
+    position_x: 175
+    position_y: 50
+  - node_id: norm_1
+    node_type: preprocess.normalize
+    label: Min–Max Scale
+    parameters:
+      method: scale
+      scale_method: minmax
+    position_x: 175
+    position_y: 250
+  - node_id: peaks_1
+    node_type: analysis.peak_finding
+    label: Find Peaks
+    parameters:
+      prominence: 0.01
+      distance: 10
+    position_x: 175
+    position_y: 450
+  edges:
+  - from_node_id: data_1
+    to_node_id: norm_1
+    from_output: default
+    to_input: default
+  - from_node_id: norm_1
+    to_node_id: peaks_1
+    from_output: default
+    to_input: default
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled pharmaceutical ingredient raman spectra
+      accepted_data_roles:
+      - X_spectra
+  certified_datasets:
+  - source: builtin
+    name: prepared-pharmaceutical-ingredients
+  publication:
+    dataset_id: prepared-pharmaceutical-ingredients
+    status: reproduced
+    citation: Flanagan & Glavin (2025) Scientific Data
+    doi: 10.1038/s41597-025-04848-6
+    protocol: Unprocessed spectra scaled 0–1; peaks with prominence ≥ 0.01 and ≥ 10 points apart; matched to Tables
+      2–3 within ±3 cm⁻¹.
+    result: Running these two steps on each spectrum separately recovers 94 % of all published peaks and 97 % of
+      the published distinct peaks (matched by hand to the paper's Tables 2–3; the starter itself reports the peaks
+      found across the bundle). The paper's tetrahydrofuran row duplicates its formic-acid row; Sherpa finds tetrahydrofuran's
+      own bands.
+    comparisons:
+    - metric: Peaks matched (±3 cm⁻¹)
+      paper: 394 listed
+      sherpa: 370 / 394
+    - metric: Distinct peaks matched
+      paper: 192 listed
+      sherpa: 186 / 192

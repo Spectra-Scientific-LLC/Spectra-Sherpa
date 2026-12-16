@@ -31,6 +31,14 @@ class ChatRequest:
     system_prompt: str | None = None
     max_tokens: int | None = None
     bounded_explanation: bool = False
+    previous_turn: tuple[str, str] | None = None
+
+    def user_messages(self) -> list[dict[str, str]]:
+        messages = []
+        if self.previous_turn:
+            question, answer = self.previous_turn
+            messages.extend([{"role": "user", "content": question}, {"role": "assistant", "content": answer}])
+        return [*messages, {"role": "user", "content": self.message}]
 
 
 class ChatProvider(Protocol):

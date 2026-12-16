@@ -1,0 +1,111 @@
+schema_version: 1
+name: Klaverdijk 2025 · Yeast ethanol (EMSC + PLS)
+slug: pub-klaverdijk-2025-yeast-ethanol
+description: 'Re-run the published base model on the calibration batches: 450–1800 cm⁻¹, quadratic EMSC refitted
+  in each fold, 2-LV PLS, Venetian-blind 7-fold cross-validation.'
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Yeast bioreactor Raman spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-yeast-bioreactor-fermentation
+      selected_target: Ethanol
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: clip_1
+    node_type: preprocess.clip_range
+    label: Fingerprint 450–1800 cm⁻¹
+    parameters:
+      minimum: 450.0
+      maximum: 1800.0
+      exclude_range: false
+    position_x: 175
+    position_y: 250
+  - node_id: batches_1
+    node_type: data.filter_samples
+    label: Calibration batches B1–B3
+    parameters:
+      field: sample_table
+      sample_table_column: source_partition
+      pattern: train
+      match_mode: equals
+      case_sensitive: true
+      invert: false
+    position_x: 175
+    position_y: 450
+  - node_id: cv_1
+    node_type: diagnostics.calibration_cv
+    label: Venetian-Blind CV with Fold-Local EMSC
+    parameters:
+      preprocessing:
+      - node_type: preprocess.emsc
+        parameters:
+          reference_method: mean
+          poly_order: 2
+      cv_method: venetian
+      folds: 7
+      max_components: 4
+      selection_rule: fixed
+      n_components: 2
+    position_x: 175
+    position_y: 650
+  edges:
+  - from_node_id: data_1
+    to_node_id: clip_1
+    from_output: default
+    to_input: default
+  - from_node_id: clip_1
+    to_node_id: batches_1
+    from_output: default
+    to_input: default
+  - from_node_id: batches_1
+    to_node_id: cv_1
+    from_output: default
+    to_input: default
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled yeast bioreactor raman spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Ethanol values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-yeast-bioreactor-fermentation
+  publication:
+    dataset_id: prepared-yeast-bioreactor-fermentation
+    status: reproduced
+    citation: Klaverdijk, Ottens & Klijn (2025) Analytical and Bioanalytical Chemistry 417:1873–1884
+    doi: 10.1007/s00216-025-05768-5
+    protocol: Fingerprint 450–1800 cm⁻¹; EMSC (quadratic, mean reference); mean-centred PLS, 2 LV; three calibration
+      batches (38 samples), Venetian-blind 7-fold cross-validation; one unseen batch (13 samples) for prediction.
+    result: With EMSC refitted inside every fold, cross-validated error is within 5 % of the paper; the calibration
+      error and the unseen-batch error match exactly when the unseen batch is supplied.
+    comparisons:
+    - metric: Ethanol RMSECV (venetian 7)
+      paper: 4.34 mM
+      sherpa: 4.15 mM
+    - metric: Ethanol RMSEC
+      paper: 3.67 mM
+      sherpa: 3.67 mM
+    - metric: Ethanol RMSEP (unseen batch B4)
+      paper: 4.36 mM
+      sherpa: 4.36 mM (B4 supplied separately)

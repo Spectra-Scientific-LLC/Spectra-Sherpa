@@ -1,0 +1,125 @@
+schema_version: 1
+name: Fornasaro 2020 · Adenine SERS sAu@785 (per-lab band area)
+slug: pub-fornasaro-2020-adenine-sau
+description: 'Re-run the interlaboratory univariate calibration: 715–750 cm⁻¹ band area with a linear baseline,
+  one straight line per laboratory, applied to that laboratory''s test set.'
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Adenine SERS spectra (sAu@785)
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-adenine-solid-gold
+      selected_target: Adenine
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: band_1
+    node_type: selection.band_area
+    label: Adenine Band 715–750 cm⁻¹
+    parameters:
+      windows:
+      - - 715.0
+        - 750.0
+      baseline: linear
+    position_x: 175
+    position_y: 250
+  - node_id: cal_rows
+    node_type: data.filter_samples
+    label: Calibration rows (source_partition = train)
+    parameters:
+      field: sample_table
+      sample_table_column: source_partition
+      pattern: train
+      match_mode: equals
+      case_sensitive: true
+      invert: false
+    position_x: 175
+    position_y: 450
+  - node_id: test_rows
+    node_type: data.filter_samples
+    label: Test rows (source_partition = test)
+    parameters:
+      field: sample_table
+      sample_table_column: source_partition
+      pattern: test
+      match_mode: equals
+      case_sensitive: true
+      invert: false
+    position_x: 175
+    position_y: 650
+  - node_id: model_1
+    node_type: model.group_calibration
+    label: Straight Line per Laboratory
+    parameters:
+      group_column: laboratory
+      model: linear
+      n_components: 1
+    position_x: 175
+    position_y: 850
+  edges:
+  - from_node_id: data_1
+    to_node_id: band_1
+    from_output: default
+    to_input: default
+  - from_node_id: band_1
+    to_node_id: cal_rows
+    from_output: default
+    to_input: default
+  - from_node_id: band_1
+    to_node_id: test_rows
+    from_output: default
+    to_input: default
+  - from_node_id: cal_rows
+    to_node_id: model_1
+    from_output: default
+    to_input: calibration
+  - from_node_id: test_rows
+    to_node_id: model_1
+    from_output: default
+    to_input: default
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled adenine sers spectra (sau@785)
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Adenine values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-adenine-solid-gold
+  publication:
+    dataset_id: prepared-adenine-solid-gold
+    status: reproduced
+    citation: Fornasaro et al. (2020) Analytical Chemistry 92:4053–4064
+    doi: 10.1021/acs.analchem.9b05658
+    protocol: Integrated 715–750 cm⁻¹ band area above a linear baseline; inverse least-squares straight line per
+      laboratory on its calibration set; test predictions averaged per laboratory and level; RMSEP normalized to
+      the calibration range.
+    result: Same number of test points as the paper and an RMSEP within the interlaboratory scatter of the published
+      value. The starter outputs each laboratory's test predictions (View Data on the last step); the normalized
+      RMSEP averages them per laboratory and level and divides by that laboratory's calibration range, as in the
+      paper.
+    comparisons:
+    - metric: Normalized RMSEP
+      paper: 28 %
+      sherpa: 27.7 %
+    - metric: Test points (lab × level)
+      paper: '25'
+      sherpa: '25'

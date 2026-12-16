@@ -1,0 +1,115 @@
+schema_version: 1
+name: Samadi 2020 · Feed neutral detergent fibre (PCR)
+slug: pub-samadi-2020-feed-ndf
+description: Re-run principal component regression for NDF on the 25 bundled feed samples.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Animal feed NIR spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-mendeley-animal-feed-quality-nir
+      selected_target: Neutral detergent fiber
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Calibration / Test Split
+    parameters:
+      split_method: random
+      test_size: 0.2
+      random_seed: 42
+    position_x: 175
+    position_y: 250
+  - node_id: model_1
+    node_type: model.fitted_pcr
+    label: Fit Calibration
+    parameters:
+      n_components: 5
+      scale: false
+    position_x: 175
+    position_y: 450
+  - node_id: predict_1
+    node_type: model.predict_regression
+    label: Predict Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 650
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 850
+  edges:
+  - from_node_id: data_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: X_test
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled animal feed nir spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Neutral detergent fiber values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-mendeley-animal-feed-quality-nir
+  publication:
+    dataset_id: prepared-mendeley-animal-feed-quality-nir
+    status: not_reproduced
+    citation: Samadi, Wajizah & Munawar (2020) Data in Brief
+    doi: 10.1016/j.dib.2020.105211
+    protocol: 1000–2500 nm; PCR on raw and corrected spectra; cross-validation.
+    result: With the same 25 samples (mean, SD and range match the paper's Table 3) PCR calibration R² reaches only
+      0.45 at 10 PCs, and PLS cross-validated Q² is negative at every LV.
+    comparisons:
+    - metric: NDF R² (raw PCR)
+      paper: '0.757'
+      sherpa: ≤ 0.45 (calibration)
+    - metric: NDF RMSE
+      paper: '3.665'
+      sherpa: ≥ 4.35
+    reason: Hotelling-T² outlier removal is described but the removed samples are not listed.

@@ -15,6 +15,7 @@ from spectra_sherpa.app.lib.dataset_compatibility import (
     build_dataset_analysis_readiness,
     evaluate_template_compatibility,
     normalize_analysis_profile,
+    requires_study_source,
 )
 from spectra_sherpa.app.lib.reference_artifacts import (
     builtin_dataset_catalog,
@@ -148,7 +149,10 @@ def test_runtime_readiness_names_every_available_analysis_and_splits_missing_inp
     readiness = build_dataset_analysis_readiness(dataset, TemplateLoader().load_all())
 
     assert readiness["scope"] == "structural"
-    expected_count = len(TemplateLoader().load_all())
+    # Publication starters run only on their own bundled data and are never suggested.
+    expected_count = len([t for t in TemplateLoader().load_all() if not requires_study_source(t)])
+    assert "b7_b10_ward_partial_replication" not in {item["template_slug"] for item in readiness["decisions"]}
+    assert not any(item["template_slug"].startswith("pub-") for item in readiness["decisions"])
     assert readiness["template_count"] == expected_count
     assert sum(readiness["counts"].values()) == expected_count
     assert readiness["counts"]["compatible"] > 0
@@ -205,7 +209,7 @@ def test_one_malformed_template_is_isolated_from_other_readiness_decisions() -> 
     assert readiness["status"] == "partial"
     assert readiness["counts"]["unavailable"] == 1
     assert readiness["diagnostics"][0]["code"] == "template_contract_invalid"
-    assert len(readiness["decisions"]) == len(rest)
+    assert len(readiness["decisions"]) == len([t for t in rest if not requires_study_source(t)])
 
 
 def test_same_generic_categorical_profile_enables_classification_and_pca() -> None:
@@ -320,7 +324,8 @@ def test_efa_execution_refuses_arbitrary_sample_order_before_loading_optional_ru
 
 
 def test_registered_projection_template_matrix_is_total() -> None:
-    templates = TemplateLoader().load_all()
+    # Publication starters run only on their own bundled study dataset and are not matrix choices.
+    templates = [item for item in TemplateLoader().load_all() if not requires_study_source(item)]
     datasets = [
         {
             "dataset_id": f"{item['source']}:{item['name']}",
@@ -359,7 +364,7 @@ def test_registered_projection_template_matrix_is_total() -> None:
         "registered:public-nir-shootout-validation1-assay-v1",
         "registered:public-nir-shootout-validation2-assay-v1",
     ]
-    assert len(templates) == 36
+    assert len(templates) == 34  # The nine-lot Ward replay requires its study input.
     registered_ids = {
         f"registered:{projection.projection_id}" for projection in load_reference_artifact_registry().projections
     }
@@ -370,16 +375,13 @@ def test_registered_projection_template_matrix_is_total() -> None:
     assert {(item["dataset_id"], item["template_slug"]) for item in matrix} == expected_pairs
     assert len(matrix) == len(expected_pairs)
     legacy_cells = [item for item in matrix if item["dataset_id"] in legacy_dataset_ids]
-    assert Counter(item["status"] for item in legacy_cells if item["template_slug"] != "oland-grassland-pca") == {
-        "compatible": 346,
+    assert Counter(item["status"] for item in legacy_cells) == {
+        "compatible": 327,
         "needs_input": 254,
-        "incompatible": 206,
+        "incompatible": 199,
         "pending": 104,
     }
-    # This matrix checks structural roles. The reproduction launch separately
-    # admits the exact Öland source and population.
-    oland_cells = [item for item in legacy_cells if item["template_slug"] == "oland-grassland-pca"]
-    assert Counter(item["status"] for item in oland_cells) == {"compatible": 19, "incompatible": 7}
+    assert not any(item["template_slug"] == "oland-grassland-pca" for item in matrix)
     assert all(item["status"] in {"compatible", "needs_input", "incompatible", "pending"} for item in matrix)
     assert all(item["status"] == "compatible" or item["reason_codes"] for item in matrix)
     assert not any("unsupported_template_requirement" in item["reason_codes"] for item in matrix)
@@ -398,7 +400,8 @@ def test_family_leader_interaction_matrix_is_total(monorepo_root: Path) -> None:
             "dataset_id": f"{item['source']}:{item['name']}",
             "analysis_profile": item["analysis_profile"],
         }
-        for item in model_neutral_dataset_catalog()
+        # The retained matrix covers the governed catalog, including its hosted reference allowlist.
+        for item in model_neutral_dataset_catalog(site_profile="demo")
     ]
     leaders = specification["column_axis"]["family_leaders"]
     equivalence_classes = specification["row_axis"]["equivalence_classes"]
@@ -516,7 +519,7 @@ def test_family_leader_interaction_matrix_is_total(monorepo_root: Path) -> None:
 
 
 def test_reference_matrix_applies_current_runtime_readiness():
-    template = TemplateLoader().load_all()[0]
+    template = next(item for item in TemplateLoader().load_all() if item["slug"] == "pca")
     template = {
         **template,
         "runtime_readiness": {

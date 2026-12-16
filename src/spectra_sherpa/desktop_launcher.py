@@ -214,6 +214,16 @@ def _protect_profile_credentials(data_dir: Path) -> None:
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Start a self-contained local workbench through the established CLI."""
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments[:1] == ["mcp"]:
+        # Attach to the existing Workbench without owning its profile or DB.
+        if sys.stdin is None or sys.stdout is None:
+            raise SystemExit("MCP requires a pipe-enabled desktop backend")
+        from spectra_sherpa.cli import main as cli_main
+
+        cli_main(arguments)
+        return
+
     from spectra_sherpa import __version__
 
     parser = argparse.ArgumentParser(

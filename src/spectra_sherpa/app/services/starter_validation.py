@@ -7,6 +7,7 @@ Unknown upstream transformations are explicitly not checked, never simulated.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -25,8 +26,30 @@ from spectra_sherpa.app.services.dag.nodes.data.split_planner import (
 )
 from spectra_sherpa.app.services.dag.nodes.data.transforms import FilterSamplesNode, TrainTestSplitNode
 from spectra_sherpa.app.services.dag.supervision_binding import admit_attached_sample_table_supervision
-from spectra_sherpa.core.specimen_independence import independence_violations
+from spectra_sherpa.core.specimen_independence import IndependenceViolation, independence_violations
 from spectra_sherpa.sdk.validate import make_classification_split_plan, make_split_plan
+
+
+def starter_independence_violations(
+    table: dict[str, Any] | None, *, n_samples: int, **options: Any
+) -> tuple[IndependenceViolation, ...]:
+    """Add selection-specific guidance to the scientific authority's refusal."""
+    violations = independence_violations(table, n_samples=n_samples, **options)
+    if not violations or table is None:
+        return violations
+    issue = violations[0]
+    if issue.code not in {"groups_required", "row_selecting_method"} or issue.field is None:
+        return violations
+    count = len({str(value).strip() for value in table[issue.field]})
+    detail = f"The selection contains {n_samples} measurements but only {count} distinct {issue.field} values. "
+    instruments = table.get("instrument")
+    if instruments is not None and len(instruments) == n_samples:
+        names = list(dict.fromkeys(str(value) for value in instruments if value is not None))
+        if 1 < len(names) <= 6:
+            detail += f"Selected instruments: {', '.join(names)}. "
+            detail += "For a single-instrument calibration, select Use only on one view in My Dataset. "
+    detail += "Splitting individual measurements could put the same specimen in both training and test data. "
+    return (replace(issue, message=detail + issue.message), *violations[1:])
 
 
 def starter_classification_population_refusal(
@@ -85,7 +108,7 @@ def starter_classification_population_refusal(
         p = TrainTestSplitNode.metadata.canonicalize_parameters(node.get("parameters", {}))
         if p["split_method"] != "stratified":
             continue
-        violations = independence_violations(
+        violations = starter_independence_violations(
             sample_table,
             n_samples=n_samples,
             target_type="categorical",
@@ -297,7 +320,7 @@ async def preview_starter_validation(
                     )
                     or parameters.get("target_names", [])
                 )
-                violations = independence_violations(
+                violations = starter_independence_violations(
                     training_table,
                     n_samples=int(plan.train_indices.size),
                     target_type="continuous",
@@ -353,7 +376,7 @@ async def preview_starter_validation(
                 )["X_train"]
                 attached = admit_attached_sample_table_supervision(training)
                 training_groups = None if attached is None else attached.groups
-                violations = independence_violations(
+                violations = starter_independence_violations(
                     training.sample_axis.sample_table if training.sample_axis is not None else None,
                     n_samples=training.n_samples,
                     target_type="categorical",

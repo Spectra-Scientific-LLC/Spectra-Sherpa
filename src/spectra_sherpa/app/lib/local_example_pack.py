@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 from collections.abc import Iterator
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -164,6 +166,7 @@ def prepared_examples() -> list[PreparedExample]:
     rows = [PreparedExample.model_validate(row) for row in payload["examples"]]
     if len({row.id for row in rows}) != len(rows):
         raise ValueError("Local example IDs must be unique")
+    available = []
     for row in rows:
         names = {file.name for file in row.files}
         if len(names) != len(row.files):
@@ -171,9 +174,20 @@ def prepared_examples() -> list[PreparedExample]:
         any_folds = any(file.publisher_folds is not None for file in row.files)
         if any_folds != (row.publisher_fold_status == "verified"):
             raise ValueError(f"Publisher fold status and assignments disagree for {row.id}")
-        if any((pack_root / name).resolve().parent != pack_root or not (pack_root / name).is_file() for name in names):
-            raise ValueError(f"File missing or outside the local example pack for {row.id}")
-    return rows
+        # A missing or inaccessible member disables its whole dataset, not
+        # every starter. Manifest errors and checksum failures remain fatal.
+        try:
+            paths = [pack_root / name for name in names]
+            if any(path.resolve().parent != pack_root for path in paths):
+                raise ValueError(f"File outside the local example pack for {row.id}")
+            ready = all(path.is_file() for path in paths)
+        except OSError:
+            ready = False
+        if ready:
+            available.append(row)
+        else:
+            logging.getLogger(__name__).warning("Unavailable bundled dataset: %s", row.id)
+    return available
 
 
 def is_prepared_example(name: str | None) -> bool:
@@ -228,6 +242,84 @@ def _with_publisher_folds(filename: str, content: bytes, file: ExampleFile) -> b
     return exported["content"].encode("utf-8")
 
 
+SPECIMEN_IDENTITY_MANIFEST = (
+    Path(__file__).resolve().parents[2] / "data" / "release_reference_datasets" / "specimen_identity.json"
+)
+
+
+@lru_cache(maxsize=1)
+def _specimen_identity_manifest() -> dict[str, Any]:
+    document = json.loads(SPECIMEN_IDENTITY_MANIFEST.read_text(encoding="utf-8"))
+    if document.get("schema_version") != 1 or document.get("column") != "specimen_id":
+        raise ValueError("Unsupported specimen identity manifest")
+    return document["datasets"]
+
+
+def curated_specimen_columns(file_sha256s: list[str] | tuple[str, ...]) -> tuple[str, ...] | None:
+    """Curated specimen columns for exactly these bundled files, or None.
+
+    Every file must belong to the same curated dataset entry with established
+    columns. Unlisted, unestablished or mixed files have no curated identity.
+    This is a lookup only: imports are never rewritten, so local workflows see
+    the bundled bytes unchanged.
+    """
+    if not file_sha256s:
+        return None
+    matches = {
+        example_id
+        for example_id, entry in _specimen_identity_manifest().items()
+        if isinstance(entry, dict) and set(file_sha256s) <= set(entry.get("file_sha256", ()))
+    }
+    if len(matches) != 1:
+        return None
+    columns = _specimen_identity_manifest()[matches.pop()].get("columns")
+    return tuple(columns) if isinstance(columns, list) and columns else None
+
+
+def _is_missing(value: object) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, float) and value != value:  # NaN
+        return True
+    try:
+        import numpy as np
+
+        if isinstance(value, np.floating) and np.isnan(value):
+            return True
+    except ImportError:  # pragma: no cover - numpy is a runtime dependency
+        pass
+    return not str(value).strip()
+
+
+def _identity_part(value: object) -> str:
+    # 1 and 1.0 name the same specimen whichever way a member was parsed.
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    try:
+        import numpy as np
+
+        if isinstance(value, np.floating) and float(value).is_integer():
+            return str(int(value))
+        if isinstance(value, np.integer):
+            return str(int(value))
+    except ImportError:  # pragma: no cover
+        pass
+    return str(value).strip()
+
+
+def curated_specimen_ids(table: dict[str, Any], columns: tuple[str, ...], n_rows: int) -> list[str]:
+    """Join the curated columns of every row into one specimen identity."""
+    if any(column not in table or len(table[column]) != n_rows for column in columns):
+        raise ValueError("Curated specimen columns are missing from this source")
+    identities = []
+    for row in range(n_rows):
+        values = [table[column][row] for column in columns]
+        if any(_is_missing(value) for value in values):
+            raise ValueError("Curated specimen identity is incomplete for this source")
+        identities.append("|".join(_identity_part(value) for value in values))
+    return identities
+
+
 def materialized_example_files(name: str, *, member: int | None = None) -> Iterator[tuple[str, bytes]]:
     """Read the verified members and preserve declared publisher annotations."""
     pack_root, example = _prepared_example(name)
@@ -238,11 +330,11 @@ def materialized_example_files(name: str, *, member: int | None = None) -> Itera
         files = files[member - 1 : member]
     for file in files:
         content = verified_example_bytes(pack_root / file.name, file.sha256)
-        if file.publisher_folds is None:
-            yield file.name, content
-        else:
-            filename = file.name.removesuffix(".csv") + "-publisher-folds.csv"
-            yield filename, _with_publisher_folds(filename, content, file)
+        filename = file.name
+        if file.publisher_folds is not None:
+            filename = filename.removesuffix(".csv") + "-publisher-folds.csv"
+            content = _with_publisher_folds(filename, content, file)
+        yield filename, content
 
 
 def prepared_example_view(name: str, member: int = 1):

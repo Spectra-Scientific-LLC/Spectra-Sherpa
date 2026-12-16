@@ -98,3 +98,22 @@ def test_error_frame_bound_is_encoded_bytes(message):
 def test_non_error_oversized_frame_refused():
     with pytest.raises(DesktopProtocolError):
         DesktopSession(io.StringIO(), io.StringIO()).emit("ready", endpoint="x" * 5000)
+
+
+def test_workbench_port_survives_restart_and_handles_collision(tmp_path):
+    from contextlib import closing
+
+    from spectra_sherpa.desktop_session import bind_workbench_socket, remember_port
+
+    first, previous = bind_workbench_socket(tmp_path)
+    with closing(first):
+        assert previous is None
+        port = first.getsockname()[1]
+        remember_port(tmp_path, port)
+    restarted, previous = bind_workbench_socket(tmp_path)
+    with closing(restarted):
+        assert previous == restarted.getsockname()[1] == port
+        restarted.listen()
+        fallback, previous = bind_workbench_socket(tmp_path)
+        with closing(fallback):
+            assert previous == port and fallback.getsockname()[1] != port

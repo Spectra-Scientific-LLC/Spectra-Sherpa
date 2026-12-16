@@ -1,0 +1,162 @@
+schema_version: 1
+name: Holman 2026 · Locust rearing phase (Raman PLS-DA)
+slug: pub-holman-2026-locust-phase
+description: Re-run the published 4-LV PLS-DA for isolated vs crowded locusts on preprocessed hemolymph Raman spectra.
+category: classification
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Locust hemolymph Raman spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-locust-phase-hemolymph
+      selected_target: Rearing environment
+      target_type: categorical
+    position_x: 175
+    position_y: 50
+  - node_id: clip_1
+    node_type: preprocess.clip_range
+    label: 928–1630 cm⁻¹
+    parameters:
+      minimum: 928.0
+      maximum: 1630.0
+      exclude_range: false
+    position_x: 175
+    position_y: 250
+  - node_id: smooth_1
+    node_type: preprocess.smooth
+    label: SG Smoothing (7, 2)
+    parameters:
+      method: savitzky_golay
+      size: 7
+      order: 2
+    position_x: 175
+    position_y: 450
+  - node_id: baseline_1
+    node_type: baseline.penalized_ls
+    label: Least-Squares Baseline
+    parameters:
+      method: als
+      lam: 100000.0
+      p: 0.001
+      max_iter: 50
+      tol: 1.0e-06
+    position_x: 175
+    position_y: 650
+  - node_id: norm_1
+    node_type: preprocess.normalize
+    label: Area Normalization
+    parameters:
+      method: scale
+      scale_method: area
+    position_x: 175
+    position_y: 850
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Training / Test Split
+    parameters:
+      split_method: stratified
+      test_size: 0.5
+      random_seed: 42
+    position_x: 175
+    position_y: 1050
+  - node_id: model_1
+    node_type: classification.plsda
+    label: Fit Classifier
+    parameters:
+      n_components: 4
+      scale: false
+    position_x: 175
+    position_y: 1250
+  - node_id: predict_1
+    node_type: classification.apply_plsda
+    label: Classify Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 1450
+  - node_id: eval_1
+    node_type: diagnostics.classification_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 1650
+  edges:
+  - from_node_id: data_1
+    to_node_id: clip_1
+    from_output: default
+    to_input: default
+  - from_node_id: clip_1
+    to_node_id: smooth_1
+    from_output: default
+    to_input: default
+  - from_node_id: smooth_1
+    to_node_id: baseline_1
+    from_output: default
+    to_input: default
+  - from_node_id: baseline_1
+    to_node_id: norm_1
+    from_output: default
+    to_input: default
+  - from_node_id: norm_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: y_pred
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled locust hemolymph raman spectra
+      accepted_data_roles:
+      - X_spectra
+    class_labels:
+      role_type: class_labels
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: categorical
+      description: Published Rearing environment values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-locust-phase-hemolymph
+  publication:
+    dataset_id: prepared-locust-phase-hemolymph
+    status: not_reproduced
+    citation: Holman et al. (2026) Journal of the Royal Society Interface
+    doi: 10.1098/rsif.2026.0471
+    protocol: 928–1630 cm⁻¹; SG (7, 2); weighted-least-squares baseline; area normalization; PLS-DA 4 LV; ten 50:50
+      sample-level splits.
+    result: Macro F1 is about five points below the paper, stable across four baseline choices.
+    comparisons:
+    - metric: Macro F1 (I vs C)
+      paper: 91.6 (3.2) over 10 sample-level splits
+      sherpa: 86.6 (2.2) over 10 sample-level splits · 88.7 this spectrum-level split
+    reason: The bundle keeps 3 of the 25 technical spectra per sample and the paper's baseline penalty and bootstrap
+      LV procedure are not reported.

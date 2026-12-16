@@ -22,7 +22,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spectra_sherpa.app.api.deps import (
-    check_demo_capability,
     get_current_user,
     get_session,
 )
@@ -82,7 +81,7 @@ from spectra_sherpa.app.services.prepared_data import (
     apply_dataset_prepared_data_overrides,
     load_prepared_data_overrides_strict,
 )
-from spectra_sherpa.app.services.starter_validation import preview_starter_validation
+from spectra_sherpa.app.services.starter_validation import preview_starter_validation, starter_independence_violations
 from spectra_sherpa.app.services.template_availability import (
     active_templates,
     launch_host_template,
@@ -98,7 +97,6 @@ from spectra_sherpa.core.specimen_independence import (
     INDEPENDENT_IDENTITY_FIELDS,
     cross_block_violations,
     independence_preview,
-    independence_violations,
 )
 from spectra_sherpa.core.target_authority import TargetAuthority
 from spectra_sherpa.io.types import ParserLimits
@@ -132,6 +130,17 @@ class CompatibilityPreviewRequest(BaseModel):
     group_column: str | None = None
 
 
+def _template_listed_status_detail(template: WorkflowTemplate) -> str | None:
+    from spectra_sherpa.app.services.template_availability import (
+        MANAGED_QUALIFICATION_PENDING,
+        template_listed_status,
+    )
+
+    if template_status(template) == "ready" and template_listed_status(template) != "ready":
+        return MANAGED_QUALIFICATION_PENDING
+    return _template_status_detail(template)
+
+
 def _template_status_detail(template: WorkflowTemplate) -> str | None:
     template_data = template.template_data if isinstance(template.template_data, dict) else {}
     status = template_status(template)
@@ -155,7 +164,10 @@ def _template_modalities(template: WorkflowTemplate) -> list[DataModality]:
 
 
 def _template_to_out(template: WorkflowTemplate) -> "WorkflowTemplateOut":
-    from spectra_sherpa.app.services.template_availability import template_example_unavailable_reason
+    from spectra_sherpa.app.services.template_availability import (
+        template_example_unavailable_reason,
+        template_listed_status,
+    )
 
     return WorkflowTemplateOut(
         id=template.id,
@@ -163,8 +175,8 @@ def _template_to_out(template: WorkflowTemplate) -> "WorkflowTemplateOut":
         name=template.name,
         description=template.description,
         category=template.category,
-        status=template_status(template),
-        status_detail=_template_status_detail(template),
+        status=template_listed_status(template),
+        status_detail=_template_listed_status_detail(template),
         runtime_readiness=_template_runtime_readiness(template),
         data_modalities=_template_modalities(template),
         template_data=template.template_data,
@@ -796,11 +808,47 @@ def _assert_certified_example_reference(
     )
 
 
+def _is_pinned_anton_example(nodes: list[dict]) -> bool:
+    # The replay node verifies its own fixed, packaged reference bytes.
+    return (
+        len(nodes) == 1
+        and isinstance(nodes[0], dict)
+        and nodes[0].get("node_type") == "selection.anton_publisher_replay"
+        and _extract_example_reference(nodes[0]) == ("builtin", "prepared-bioprocess-analytes-anton-532")
+    )
+
+
 def _supports_example_mode(template_data: dict) -> bool:
+    if _is_pinned_anton_example(template_data.get("nodes", [])):
+        return True
     for node in template_data.get("nodes", []):
         if isinstance(node, dict) and node.get("node_type") == "data.file_load" and _extract_example_reference(node):
             return True
     return False
+
+
+async def _admit_prepared_example_binding(
+    session: AsyncSession, binding: "DataBindingSpec", *, user_id: int, project_id: int, source: str, name: str
+) -> "DataBindingSpec":
+    if app_config.site_profile != "demo" or source != "builtin" or not name.startswith("prepared-"):
+        return binding
+    from spectra_sherpa.app.contracts.demo_policy import issue_trial_reference_grant
+
+    # Example launches admit exactly one portable member. Use the same catalog
+    # identity and byte-checking issuer as Add to My Dataset.
+    grant = await issue_trial_reference_grant(
+        session=session,
+        user_id=user_id,
+        project_id=project_id,
+        experiment_id=binding.experiment_id,
+        reference_source=source,
+        reference_name=f"{name}.1",
+        stage=binding.stage,
+        file_id=binding.file_id,
+    )
+    if grant is None or grant.file_id is None:
+        raise HTTPException(503, "The bundled example could not be admitted for execution.")
+    return binding.model_copy(update={"experiment_id": grant.experiment_id, "file_id": grant.file_id})
 
 
 def _example_experiment_name(template: WorkflowTemplate, source_node: dict, multiple_sources: bool) -> str:
@@ -846,15 +894,17 @@ async def _materialize_example_bindings(
     created_experiment_ids: list[int],
     example_bindings: dict[str, "ExampleBindingSpec"] | None = None,
 ) -> dict[str, "DataBindingSpec"]:
-    from spectra_sherpa.app.services.template_availability import template_example_unavailable_reason
-
-    if reason := template_example_unavailable_reason(template):
-        raise HTTPException(status_code=422, detail=reason)
+    # The hosted import policy is judged on the effective references (defaults
+    # after overrides) below, not on the template's default bindings.
     example_nodes = [
         node
         for node in nodes_data
         if isinstance(node, dict) and node.get("node_type") == "data.file_load" and _extract_example_reference(node)
     ]
+    if _is_pinned_anton_example(nodes_data):
+        if example_bindings:
+            raise HTTPException(status_code=400, detail="The Anton benchmark uses its fixed publisher cohort.")
+        return {}
     if not example_nodes:
         raise HTTPException(
             status_code=400,
@@ -865,17 +915,27 @@ async def _materialize_example_bindings(
     cached_bindings: dict[tuple[str, str, str | None, TargetType | None], DataBindingSpec] = {}
     bindings_by_node: dict[str, DataBindingSpec] = {}
 
+    # Resolve every effective reference (defaults after overrides) and apply the
+    # certification and hosted import policy to all of them before any binding
+    # is reused or any example experiment is created.
+    from spectra_sherpa.app.services.template_availability import admit_effective_example_references
+
+    resolved_references: dict[str, tuple[str, str]] = {}
+    for node in example_nodes:
+        node_id = str(node["node_id"])
+        example_ref = _resolve_example_reference(node, (example_bindings or {}).get(node_id))
+        if example_ref is None:
+            continue
+        _assert_certified_example_reference(template, node_id=node_id, example_ref=example_ref)
+        resolved_references[node_id] = example_ref
+    admit_effective_example_references(list(resolved_references.values()))
+
     for node in example_nodes:
         node_id = str(node["node_id"])
         override = (example_bindings or {}).get(node_id)
-        example_ref = _resolve_example_reference(node, override)
+        example_ref = resolved_references.get(node_id)
         if example_ref is None:
             continue
-        from spectra_sherpa.app.contracts.project_access import uses_managed_project_access
-
-        if uses_managed_project_access() and example_ref[0] != "synthetic":
-            raise HTTPException(422, "Provider example import is unavailable. Select an uploaded My Dataset instead.")
-        _assert_certified_example_reference(template, node_id=node_id, example_ref=example_ref)
 
         template_binding = node.get("example_binding") if isinstance(node.get("example_binding"), dict) else {}
         selected_target = override.selected_target if override is not None else template_binding.get("selected_target")
@@ -893,7 +953,9 @@ async def _materialize_example_bindings(
                 dataset_name=dataset_name,
             )
             if existing_binding is not None:
-                exact_binding = existing_binding
+                exact_binding = await _admit_prepared_example_binding(
+                    session, existing_binding, user_id=user_id, project_id=project_id, source=source, name=dataset_name
+                )
                 if selected_target is not None or target_type is not None:
                     if not isinstance(selected_target, str) or target_type not in {"continuous", "categorical"}:
                         raise HTTPException(
@@ -965,6 +1027,14 @@ async def _materialize_example_bindings(
                 stage=files[0].stage,
                 file_id=files[0].id,
             )
+            exact_binding = await _admit_prepared_example_binding(
+                session, exact_binding, user_id=user_id, project_id=project_id, source=source, name=dataset_name
+            )
+            if exact_binding.experiment_id != experiment.id:
+                # The issuer re-admitted a previously imported copy in this project.
+                await session.delete(experiment)
+                await session.flush()
+                delete_experiment_files(experiment.id)
             if selected_target is not None or target_type is not None:
                 if not isinstance(selected_target, str) or target_type not in {"continuous", "categorical"}:
                     raise HTTPException(
@@ -1783,7 +1853,7 @@ def _require_independent_classification_group(
     if not isinstance(table, dict):
         return
     group_values = table.get(binding.group_column) if binding.group_column else None
-    violations = independence_violations(
+    violations = starter_independence_violations(
         table,
         n_samples=dataset.n_samples,
         target_type=binding.target_type,
@@ -2402,7 +2472,9 @@ async def list_templates(
         query = query.where(WorkflowTemplate.category == category)
 
     result = await session.execute(query.order_by(WorkflowTemplate.category, WorkflowTemplate.name))
-    templates = [template for template in result.scalars() if template_visible(template, include_wip=include_wip)]
+    from spectra_sherpa.app.services.template_availability import template_listed
+
+    templates = [template for template in result.scalars() if template_listed(template, include_wip=include_wip)]
 
     total = len(templates)
     templates = templates[offset : offset + limit]
@@ -2422,9 +2494,9 @@ async def list_template_categories(
     result = await session.execute(
         select(WorkflowTemplate).where(WorkflowTemplate.is_active.is_(True)).order_by(WorkflowTemplate.category)
     )
-    templates = [template for template in result.scalars().all() if template_admitted_in_profile(template)]
-    if not include_wip:
-        templates = [template for template in templates if template_status(template) == "ready"]
+    from spectra_sherpa.app.services.template_availability import template_listed
+
+    templates = [template for template in result.scalars().all() if template_listed(template, include_wip=include_wip)]
 
     categories = sorted({template.category for template in templates})
     return categories
@@ -2454,7 +2526,9 @@ async def get_reference_compatibility_matrix(
         }
         for template in templates
     ]
-    catalog = model_neutral_dataset_catalog(site_profile=app_config.site_profile)
+    from spectra_sherpa.app.lib.reference_artifacts import prepared_dataset_profiles
+
+    catalog = [*model_neutral_dataset_catalog(site_profile=app_config.site_profile), *prepared_dataset_profiles()]
     from spectra_sherpa.app.services.experiments import builtin_lavender_source_files
 
     if not builtin_lavender_source_files():
@@ -2930,6 +3004,8 @@ async def _prepare_template_bindings(
             edges=edges_data,
         )
 
+    if payload.launch_mode == "example" and _is_pinned_anton_example(nodes_data):
+        required_source_bindings = required_source_bindings - {nodes_data[0]["node_id"]}
     if payload.launch_mode != "draft":
         _require_bound_template_inputs(
             required_source_bindings, applied_bindings, required_separate_targets, injected_targets
@@ -2944,6 +3020,7 @@ async def _prepare_template_bindings(
             TEMPLATE_ID,
             oland_claim,
             oland_graph_issue,
+            oland_issue_message,
             oland_population_issue,
         )
 
@@ -2955,7 +3032,7 @@ async def _prepare_template_bindings(
             if issue:
                 raise HTTPException(
                     status_code=422,
-                    detail={"code": issue, "message": "Use the bundled Öland data and the published PCA settings."},
+                    detail={"code": issue, "message": oland_issue_message(issue)},
                 )
         await _require_starter_validation(
             nodes_data,
@@ -3010,7 +3087,7 @@ async def instantiate_template_revision(
     checks and trusted host launch remain the authorities for persistence.
     """
     from spectra_sherpa.app.services.inspection_template_validation import _prepare_definition
-    from spectra_sherpa.app.services.template_availability import active_templates, template_visible
+    from spectra_sherpa.app.services.template_availability import active_templates
     from spectra_sherpa.app.services.template_identity import template_digest
 
     await require_scientific_access(session, actor.id, arguments.project_id, "write")
@@ -3083,7 +3160,8 @@ async def _instantiate_template(
     try:
         bindings_to_apply: dict[str, DataBindingSpec]
         if payload.launch_mode == "example":
-            check_demo_capability("reference_data_import")
+            # The hosted import policy is applied in _materialize_example_bindings
+            # to the effective references (after overrides), before any import.
             if payload.data_bindings:
                 raise HTTPException(
                     status_code=400,

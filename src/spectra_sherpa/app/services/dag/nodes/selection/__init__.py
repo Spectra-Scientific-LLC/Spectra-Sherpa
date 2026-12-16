@@ -11,6 +11,7 @@ This package provides:
 
 # Import node modules to trigger @register_node decorators
 from . import (  # noqa: F401
+    anton_publisher_replay_node,
     cars_node,
     compare_selections_node,
     ipls_node,

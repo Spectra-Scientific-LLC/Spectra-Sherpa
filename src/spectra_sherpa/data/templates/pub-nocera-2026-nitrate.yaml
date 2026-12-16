@@ -1,0 +1,168 @@
+schema_version: 1
+name: Nocera 2026 · Nitrate in water (Raman band calibration)
+slug: pub-nocera-2026-nitrate
+description: 'Run the published nitrate pipeline: arPLS baseline, SNV, SG smoothing, 1000–1080 cm⁻¹ band, straight-line
+  calibration.'
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Water-quality Raman spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-water-quality-ions
+      selected_target: nitrate
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: baseline_1
+    node_type: baseline.penalized_ls
+    label: arPLS Baseline
+    parameters:
+      method: arpls
+      lam: 100000.0
+      max_iter: 50
+      tol: 1.0e-06
+    position_x: 175
+    position_y: 250
+  - node_id: snv_1
+    node_type: preprocess.normalize
+    label: SNV
+    parameters:
+      method: snv
+    position_x: 175
+    position_y: 450
+  - node_id: smooth_1
+    node_type: preprocess.smooth
+    label: SG Smoothing (5, 3)
+    parameters:
+      method: savitzky_golay
+      size: 5
+      order: 3
+    position_x: 175
+    position_y: 650
+  - node_id: band_1
+    node_type: selection.band_area
+    label: Nitrate Band 1000–1080 cm⁻¹
+    parameters:
+      windows:
+      - - 1000.0
+        - 1080.0
+      baseline: linear
+    position_x: 175
+    position_y: 850
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Calibration / Test Split
+    parameters:
+      split_method: random
+      test_size: 0.3
+      random_seed: 42
+    position_x: 175
+    position_y: 1050
+  - node_id: model_1
+    node_type: model.fitted_linear_regression
+    label: Fit Calibration
+    parameters:
+      fit_intercept: true
+    position_x: 175
+    position_y: 1250
+  - node_id: predict_1
+    node_type: model.predict_regression
+    label: Predict Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 1450
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 1650
+  edges:
+  - from_node_id: data_1
+    to_node_id: baseline_1
+    from_output: default
+    to_input: default
+  - from_node_id: baseline_1
+    to_node_id: snv_1
+    from_output: default
+    to_input: default
+  - from_node_id: snv_1
+    to_node_id: smooth_1
+    from_output: default
+    to_input: default
+  - from_node_id: smooth_1
+    to_node_id: band_1
+    from_output: default
+    to_input: default
+  - from_node_id: band_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: X_test
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled water-quality raman spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published nitrate values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-water-quality-ions
+  publication:
+    dataset_id: prepared-water-quality-ions
+    status: not_reproduced
+    citation: Nocera et al. (2026) Measurement 265:120429
+    doi: 10.1016/j.measurement.2026.120429
+    protocol: arPLS baseline; SNV; SG (5, 3); 1000–1080 cm⁻¹ fingerprint; linear model on the peak trained on single-analyte
+      solutions, tested on mixtures.
+    result: The template fits the band-area line on a random split of the 70 averaged solutions.
+    comparisons:
+    - metric: Nitrate MAPE (mixtures, averaged spectra)
+      paper: 7.5 %
+      sherpa: not comparable
+    - metric: Band-area line on a random split
+      paper: —
+      sherpa: RMSE 378 mg/L, R² 0.995
+    reason: The bundled view does not record which solutions are single-analyte and which are mixtures, so the paper's
+      train-on-singles, test-on-mixtures design cannot be formed.

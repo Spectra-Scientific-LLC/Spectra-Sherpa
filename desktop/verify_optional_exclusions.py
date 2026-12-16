@@ -42,6 +42,15 @@ def _jedi_type_stubs_only(path: Path) -> bool:
     )
 
 
+def _rendered_help_topic(path: Path) -> bool:
+    guide = path.parent.parent
+    return (
+        guide.parts[-3:] == ("spectra_sherpa", "static", "desktop-help")
+        and (path / "index.html").is_file()
+        and {entry.name for entry in path.iterdir()} == {"index.html"}
+    )
+
+
 def find_violations(root: Path) -> list[str]:
     violations: list[str] = []
     module_names = set(OPTIONAL_DISTRIBUTION_MODULES.values())
@@ -52,7 +61,7 @@ def find_violations(root: Path) -> list[str]:
         name = path.name
 
         if path.is_dir():
-            if name in module_names and not _jedi_type_stubs_only(path):
+            if name in module_names and not _jedi_type_stubs_only(path) and not _rendered_help_topic(path):
                 violations.append(f"module package present: {relative}")
                 continue
             if name.endswith((".dist-info", ".egg-info")):

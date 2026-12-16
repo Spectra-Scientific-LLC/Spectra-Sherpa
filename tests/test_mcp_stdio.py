@@ -256,7 +256,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     match = await client.call_tool("get_results", {"run_id": fits[0].id})
                     assert not match.is_error
                     comparison = match.structured_content["reproduction"]
-                    assert comparison["status"] == "Reproduced"
+                    assert comparison["status"] == "Partly reproduced"
                     assert comparison["expected"] == starter["reproduction"]
                     assert len(comparison["components"]) == 10
                     assert "PRIVATE_TEST_VALUE" not in str(match)

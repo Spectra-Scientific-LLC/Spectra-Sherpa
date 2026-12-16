@@ -29,7 +29,19 @@ MAX_TEXT_CHARS = 256
 # Settings that locate files or stored objects describe where data lives, not
 # how it was processed. They stay out of the projection.
 LOCATION_SETTINGS = frozenset(
-    {"path", "file_path", "filepath", "file", "filename", "directory", "dir", "uri", "url", "storage_key"}
+    {
+        "path",
+        "file_path",
+        "folder_path",
+        "filepath",
+        "file",
+        "filename",
+        "directory",
+        "dir",
+        "uri",
+        "url",
+        "storage_key",
+    }
 )
 
 

@@ -1,0 +1,106 @@
+schema_version: 1
+name: Li 2022 · Organic compound Raman matching (kNN)
+slug: pub-li-2022-organic-compounds
+description: Match organic-compound Raman spectra to their library class with 1-nearest-neighbour.
+category: classification
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Organic compound Raman spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-organic-compounds-raw
+      selected_target: compound_id
+      target_type: categorical
+    position_x: 175
+    position_y: 50
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Training / Test Split
+    parameters:
+      split_method: random
+      test_size: 0.2
+      random_seed: 42
+    position_x: 175
+    position_y: 250
+  - node_id: model_1
+    node_type: classification.knn
+    label: Fit Classifier
+    parameters:
+      n_neighbors: 1
+    position_x: 175
+    position_y: 450
+  - node_id: predict_1
+    node_type: classification.apply_knn
+    label: Classify Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 650
+  - node_id: eval_1
+    node_type: diagnostics.classification_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 850
+  edges:
+  - from_node_id: data_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: y_pred
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled organic compound raman spectra
+      accepted_data_roles:
+      - X_spectra
+    class_labels:
+      role_type: class_labels
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: categorical
+      description: Published compound_id values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-organic-compounds-raw
+  publication:
+    dataset_id: prepared-organic-compounds-raw
+    status: not_reproduced
+    citation: Li, Schmidt & Alstrøm (2022) Analyst 147:2238–2246
+    doi: 10.1039/d2an00403h
+    protocol: Contrastive representation learning on raw spectra; one reference spectrum per class.
+    result: The template uses a nearest-neighbour baseline instead.
+    comparisons:
+    - metric: Matching accuracy
+      paper: reported in paper (contrastive network)
+      sherpa: 55 % (1-NN, random split)
+    reason: Sherpa has no contrastive neural network, the paper's method.

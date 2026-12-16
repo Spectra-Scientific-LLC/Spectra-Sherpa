@@ -1,0 +1,72 @@
+schema_version: 1
+name: Aw 2019 · Drosophila NIR spectra (PCA)
+slug: pub-aw-2019-drosophila-nir
+description: Explore the bundled Drosophila NIR spectra with PCA.
+category: exploratory
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Drosophila NIR spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-dryad-drosophila-spc-nir-manual
+    position_x: 175
+    position_y: 50
+  - node_id: snv_1
+    node_type: preprocess.normalize
+    label: SNV
+    parameters:
+      method: snv
+    position_x: 175
+    position_y: 250
+  - node_id: model_1
+    node_type: model.pca
+    label: PCA
+    parameters:
+      n_components: '3'
+      standardized: false
+      scaled: false
+    position_x: 175
+    position_y: 450
+  edges:
+  - from_node_id: data_1
+    to_node_id: snv_1
+    from_output: default
+    to_input: default
+  - from_node_id: snv_1
+    to_node_id: model_1
+    from_output: default
+    to_input: default
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled drosophila nir spectra
+      accepted_data_roles:
+      - X_spectra
+  certified_datasets:
+  - source: builtin
+    name: prepared-dryad-drosophila-spc-nir-manual
+  publication:
+    dataset_id: prepared-dryad-drosophila-spc-nir-manual
+    status: not_reproduced
+    citation: Aw et al. (2019) Ecology and Evolution 9:1336–1343
+    doi: 10.1002/ece3.4847
+    protocol: Triglyceride PLS (R² 0.73 / 0.70) and species identification (> 80 %) with SG first-derivative spectra.
+    result: Only descriptive PCA can run on the bundled view.
+    comparisons:
+    - metric: Triglyceride R² (independent set)
+      paper: '0.70'
+      sherpa: not available
+    - metric: Species accuracy
+      paper: '> 80 %'
+      sherpa: not available
+    reason: The bundled view carries no triglyceride values or species labels.

@@ -4,6 +4,7 @@ All data source nodes attach SpectraMeta metadata for traceability.
 """
 
 from . import (  # noqa: F401
+    derived_features,
     dimension_projection,
     feature_engineering,
     file_load_node,

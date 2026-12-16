@@ -16,6 +16,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -35,6 +36,10 @@ def run(*args: str) -> str:
     # Never surface argv in exceptions: security/notarytool receive credentials.
     result = subprocess.run(args, text=True, capture_output=True)
     if result.returncode:
+        if Path(args[0]).name == "codesign":
+            # codesign reports only the target and the reason, never credentials,
+            # so name the refused file instead of leaving a blind failure.
+            print(f"codesign refused {args[-1]}:\n{result.stderr.strip()}", file=sys.stderr)
         raise RuntimeError(f"{Path(args[0]).name} failed (exit {result.returncode}); inspect signing configuration")
     return result.stdout
 
@@ -54,27 +59,49 @@ def signing_targets(app: Path) -> list[Path]:
     return sorted(targets, key=lambda p: (-len(p.parts), str(p)))
 
 
+def keychain_search_list() -> list[str]:
+    """Return the user keychain search list so it can be restored exactly."""
+    listed = run("security", "list-keychains", "-d", "user")
+    return [line.strip().strip('"') for line in listed.splitlines() if line.strip()]
+
+
+# A team's first submissions, and large apps, can take Apple over an hour.
+# Two waits (app, then DMG) must fit inside the signed job's timeout.
+NOTARY_WAIT = "2h"
+
+
+def notary(*args: str, keychain: Path) -> tuple[str, ...]:
+    return ("xcrun", "notarytool", *args, "--keychain-profile", "desktop-release", "--keychain", str(keychain))
+
+
+def notary_wait(submission: str, keychain: Path) -> int:
+    """Wait for Apple's verdict; the exit status is advisory, ``info`` decides."""
+    return subprocess.run(
+        notary("wait", submission, "--timeout", NOTARY_WAIT, keychain=keychain), text=True, capture_output=True
+    ).returncode
+
+
 def notarize(path: Path, keychain: Path, receipt: Path) -> None:
-    raw = run(
-        "xcrun",
-        "notarytool",
-        "submit",
-        str(path),
-        "--keychain-profile",
-        "desktop-release",
-        "--keychain",
-        str(keychain),
-        "--wait",
-        "--timeout",
-        "20m",
-        "--output-format",
-        "json",
-    )
-    response = json.loads(raw)
+    submitted = json.loads(run(*notary("submit", str(path), "--output-format", "json", keychain=keychain)))
+    submission = submitted.get("id")
+    if not submission:
+        raise RuntimeError("Apple notarization returned no submission id")
+    # Record the id before waiting, so a timeout still leaves a submission to look up.
+    print(f"Apple notarization submission for {path.name}: {submission}", flush=True)
+    receipt.write_text(json.dumps({"id": submission, "status": "Submitted"}, indent=2) + "\n", encoding="utf-8")
+    notary_wait(submission, keychain)
+    response = json.loads(run(*notary("info", submission, "--output-format", "json", keychain=keychain)))
     # Exit status alone is not proof of acceptance; retain the provider receipt.
     receipt.write_text(json.dumps(response, indent=2) + "\n", encoding="utf-8")
-    if response.get("status") != "Accepted":
-        raise RuntimeError("Apple notarization was not Accepted; inspect the retained receipt")
+    status = response.get("status")
+    if status == "Invalid":
+        # Apple's developer log lists each rejected file and reason; no credentials.
+        log = run(*notary("log", submission, keychain=keychain))
+        receipt.with_name(receipt.stem + "-log.json").write_text(log, encoding="utf-8")
+    if status != "Accepted":
+        raise RuntimeError(
+            f"Apple notarization was not Accepted ({status}, submission {submission}); inspect the retained receipt"
+        )
 
 
 def store_notary_credentials(root: Path, keychain: Path) -> None:
@@ -150,10 +177,14 @@ def main() -> None:
         password = secrets.token_urlsafe(32)
         certificate.write_bytes(base64.b64decode(os.environ["APPLE_CERTIFICATE_P12_BASE64"], validate=True))
         certificate.chmod(0o600)
+        searched = keychain_search_list()
         try:
             run("security", "create-keychain", "-p", password, str(keychain))
             run("security", "set-keychain-settings", "-lut", "3600", str(keychain))
             run("security", "unlock-keychain", "-p", password, str(keychain))
+            # codesign resolves the identity through the user search list even
+            # with --keychain; without this it reports "no identity found".
+            run("security", "list-keychains", "-d", "user", "-s", str(keychain), *searched)
             run(
                 "security",
                 "import",
@@ -240,8 +271,9 @@ def main() -> None:
             run("codesign", "--verify", "--strict", str(dmg))
             run("spctl", "--assess", "--type", "open", "--context", "context:primary-signature", str(dmg))
         finally:
-            # The private key is never added to the user's search list. Always
-            # delete its temporary keychain, including failed notarizations.
+            # Restore the original search list, then always delete the temporary
+            # keychain, including after failed signing or notarization.
+            run("security", "list-keychains", "-d", "user", "-s", *searched)
             if keychain.exists():
                 run("security", "delete-keychain", str(keychain))
 

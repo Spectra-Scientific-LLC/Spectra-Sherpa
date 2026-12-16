@@ -33,6 +33,9 @@ _READY_TEMPLATE_SLUGS = tuple(
         template["slug"]
         for template in TemplateLoader().load_all()
         if template["template_data"].get("status") == "ready"
+        # Publication starters run only on their own bundled study dataset; their exact
+        # example import, persistence and execution are proven in test_publication_templates.
+        and (not template["template_data"].get("publication") or template["slug"] == TEMPLATE_ID)
     )
 )
 

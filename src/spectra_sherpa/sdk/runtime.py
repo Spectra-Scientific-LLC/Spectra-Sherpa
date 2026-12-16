@@ -19,6 +19,7 @@ from typing import Any, Mapping
 import numpy as np
 
 from spectra_sherpa.app.lib.sample_identity import sample_ids
+from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
 from spectra_sherpa.app.services.dag.executor import DAGExecutor
 from spectra_sherpa.app.services.dag.executor_types import WorkflowEdge, WorkflowNode
 from spectra_sherpa.app.services.dag.spectral_capability import SpectralDatasetCapability
@@ -93,6 +94,29 @@ class _MemoryModelArtifactWriter:
         return f"memory://spectra-sherpa-sdk/{artifact_uid}"
 
 
+def _matches_bundled_input(dataset: SherpaDataset) -> bool:
+    """Recognize the exact retained scientific input; filenames alone do not establish custody."""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from spectra_sherpa.app.lib.local_example_pack import example_files, prepared_examples, verified_example_bytes
+    from spectra_sherpa.sdk.data import read
+
+    filename = dataset.meta.get("source_file")
+    if not isinstance(filename, str) or not filename.startswith("prepared-"):
+        return False
+    for example in prepared_examples():
+        if not any(member.name == filename for member in example.files):
+            continue
+        for name, path, digest in example_files(example.id):
+            if name == filename:
+                with TemporaryDirectory() as tmp:
+                    verified = Path(tmp) / name
+                    verified.write_bytes(verified_example_bytes(path, digest))
+                    return read(verified).scientific_digest == dataset.scientific_digest
+    return False
+
+
 def _bind_dataset(port: str, value: Any, *, ordinal: int) -> _DatasetBinding:
     dataset = admit_deployment_input(
         value,
@@ -103,12 +127,17 @@ def _bind_dataset(port: str, value: Any, *, ordinal: int) -> _DatasetBinding:
     capability_dataset = dataset
     dataset_ref_digest = None if supervision is None else supervision.digest
     table = getattr(dataset.sample_axis, "sample_table", None)
-    if supervision is None and isinstance(table, dict) and set(table) == {"sample_id"}:
+    if (
+        supervision is None
+        and isinstance(table, dict)
+        and (set(table) == {"sample_id"} or _matches_bundled_input(dataset))
+    ):
         # The managed capability has no annotation-table transport. A local SDK
         # call retains its typed dataset, while the capability binds the entire
         # scientific input (including these validated IDs) by reference digest.
         # This is not admission of arbitrary/unverified supervision metadata.
-        sample_ids(dataset)
+        if "sample_id" in table:
+            sample_ids(dataset)
         dataset_ref_digest = dataset.scientific_digest
         capability_dataset = dataset.copy()
         capability_axis = capability_dataset.sample_axis

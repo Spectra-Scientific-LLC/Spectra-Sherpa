@@ -1,0 +1,120 @@
+schema_version: 1
+name: Parastar 2020 · Chicken fillet fresh vs thawed (PLS-DA)
+slug: pub-parastar-2020-chicken-freshness
+description: Classify fresh and thawed chicken fillets from handheld NIR with SNV, mean-centring and 6-LV PLS-DA
+  on a DUPLEX split.
+category: classification
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Handheld NIR chicken spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-mendeley-chicken-meat-authenticity-handheld-nir
+      selected_target: Source freshness condition
+      target_type: categorical
+    position_x: 175
+    position_y: 50
+  - node_id: snv_1
+    node_type: preprocess.normalize
+    label: SNV
+    parameters:
+      method: snv
+    position_x: 175
+    position_y: 250
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Training / Test Split
+    parameters:
+      split_method: duplex
+      test_size: 0.3
+    position_x: 175
+    position_y: 450
+  - node_id: model_1
+    node_type: classification.plsda
+    label: Fit Classifier
+    parameters:
+      n_components: 6
+      scale: false
+    position_x: 175
+    position_y: 650
+  - node_id: predict_1
+    node_type: classification.apply_plsda
+    label: Classify Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 850
+  - node_id: eval_1
+    node_type: diagnostics.classification_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 1050
+  edges:
+  - from_node_id: data_1
+    to_node_id: snv_1
+    from_output: default
+    to_input: default
+  - from_node_id: snv_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: y_pred
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled handheld nir chicken spectra
+      accepted_data_roles:
+      - X_spectra
+    class_labels:
+      role_type: class_labels
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: categorical
+      description: Published Source freshness condition values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-mendeley-chicken-meat-authenticity-handheld-nir
+  publication:
+    dataset_id: prepared-mendeley-chicken-meat-authenticity-handheld-nir
+    status: not_reproduced
+    citation: Parastar et al. (2020) Food Control 112:107149
+    doi: 10.1016/j.foodcont.2020.107149
+    protocol: DUPLEX 70/30 split by fillet; SNV + mean-centring; best model random subspace discriminant ensemble
+      (RSDE).
+    result: The template runs PLS-DA, which the paper reports only for growth conditions.
+    comparisons:
+    - metric: Fresh vs thawed test accuracy
+      paper: 85.2 % (RSDE, OM)
+      sherpa: 76.6 % (PLS-DA, all modes)
+    reason: Sherpa has no random subspace discriminant ensemble, the paper's classifier; the bundled view also lacks
+      the recording-mode label.
