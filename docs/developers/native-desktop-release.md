@@ -206,8 +206,8 @@ source application before copying its entire profile, including external
 assets and database sidecars. Keep the sole original untouched.
 
 Name the release maintainer and acceptance approver. The maintainer owns weekly
-dependency review, maintenance releases and urgent security triage. Updates are
-signed installers chosen by the user or IT; the app has no update feed.
+dependency review, maintenance releases and urgent security triage. Users or IT select
+and verify the download for their platform. The app has no update feed.
 
 **Expected.** Clean-install and upgrade tests have separate recoverable test
 states. No test requires the owner's only profile or a production folder watch.

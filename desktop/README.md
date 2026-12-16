@@ -308,7 +308,7 @@ to process termination on that platform.
 ## Native signed release
 
 The Electron release lane targets Ubuntu x86-64, Windows x64 and Apple Silicon macOS, with
-manual signed-installer updates. See [the native release procedure](../docs/developers/native-desktop-release.md)
+manual updates from verified downloads. See [the native release procedure](../docs/developers/native-desktop-release.md)
 for public-repository setup, each candidate's expected outcomes and owner
 acceptance. Real signing and clean-machine receipts remain release gates.
 

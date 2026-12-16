@@ -35,7 +35,9 @@ def test_current_source_and_published_install_are_distinct():
     assert "establish availability" in index.lower() and "https://pypi.org/" in index
     # From 0.7.8 releases carry desktop installers; the download page still
     # counts an installer only when the selected release lists it.
-    assert "releases include signed desktop installers" in index
+    description = " ".join(index.split())
+    assert "includes signed installers for Windows and Apple Silicon Macs" in description
+    assert "unsigned Ubuntu 24.04 AppImage with build provenance" in description
     assert "Desktop packaging remains paused" not in index
     download = (PACKAGE_ROOT / "docs/support/local_install.md").read_text(encoding="utf-8")
     assert "has\nnot been published" in download and "ubuntu-x86_64.AppImage" in download
