@@ -527,9 +527,11 @@ type DataContentVm = {
   uploadTargetColumn: string;
   uploadTargetType: string;
   onImportSelectedDatasets: () => Promise<void>;
+  previewReferenceDataset: (dataset: ReferenceDatasetOption) => void;
   toggleRefDataset: (dataset: ReferenceDatasetOption) => void;
   selectRegisteredReferenceFile: (dataset: Record<string, unknown>) => void;
   onRegisteredReferenceSelection: (event: Event) => Promise<void>;
+  openImportedLibrary: (id: number, queued?: boolean) => Promise<void>;
   onImportSelectedLibraryDatasets: () => Promise<void>;
   loadLibrarySpectrum: (entry: Record<string, unknown>) => Promise<void>;
   addLibraryToBasket: (entry: Record<string, unknown>) => void;
@@ -1135,7 +1137,9 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     const wrapper = mountDataContent();
     await flushPromises();
 
-    await (wrapper.vm as unknown as DataContentVm).onPlotExperimentToggle(second, true);
+    const vm = wrapper.vm as unknown as DataContentVm;
+    await vm.onPlotExperimentToggle(mocks.dataStore.experiments[0], true);
+    await vm.onPlotExperimentToggle(second, true);
 
     expect(mocks.dataStore.activeExperimentId).toBe(11);
     expect(mocks.dataStore.fileInfo).toEqual(retained);
@@ -1847,7 +1851,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     returned.unmount();
   });
 
-  it("atomically replaces comparison and workflow context when the active dataset changes", async () => {
+  it.each(["row", "sole preview"])("switches both inspection and Workflow via %s", async (mode) => {
     const second = {
       id: 12,
       name: "UV spectra",
@@ -1878,7 +1882,8 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     await vm.onPlotExperimentToggle(second, true);
     expect(vm.plottedExperimentIds).toEqual([11, 12]);
 
-    await vm.onExperimentSelect(second);
+    if (mode === "row") await vm.onExperimentSelect(second);
+    else await vm.onPlotExperimentToggle(mocks.dataStore.experiments[0], false);
     await flushPromises();
 
     expect(vm.plottedExperimentIds).toEqual([12]);
@@ -2935,6 +2940,17 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     });
   });
 
+  it("never falls back to all files after explicitly clearing the last preview", async () => {
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    await vm.onPlotExperimentToggle(mocks.dataStore.experiments[0], true);
+    await vm.onPlotExperimentToggle(mocks.dataStore.experiments[0], false);
+    await vm.goToWorkflow();
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("does not turn previewed datasets into additional workflow inputs", async () => {
     const second = {
       id: 12,
@@ -3531,6 +3547,31 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       template_slug: "pca",
       imported_experiment_id: 33,
     });
+  });
+
+  it("switches Starter preview, import name and source together without reapplying the old intent", async () => {
+    const iris = { source: "sklearn", name: "iris", label: "Iris" };
+    const wine = { source: "sklearn", name: "wine", label: "Wine" };
+    mocks.dataStore.referenceCatalog.sklearn = [iris, wine];
+    window.sessionStorage.setItem("sherpa:data-entry-mode", "analysis-starter");
+    window.sessionStorage.setItem("sherpa:data-entry-project-id", "3");
+    window.sessionStorage.setItem("sherpa:data-entry-dataset-intent", JSON.stringify({
+      schema_version: "spectra-analysis-starter-dataset-intent/1", project_id: 3,
+      dataset_id: "sklearn:iris", ...iris, template_slug: "pca",
+    }));
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    expect(vm.importDatasetName).toBe("Iris");
+    vm.previewReferenceDataset(wine);
+    expect(vm.previewRefKey).toBe("sklearn::wine");
+    expect([...vm.selectedRefDatasets]).toEqual(["sklearn::wine"]);
+    await vm.onImportSelectedDatasets();
+    expect(mocks.dataStore.createExperiment).toHaveBeenCalledWith("Wine", undefined, 3, {
+      source_kind: "catalog_reference", reference_sources: ["sklearn::wine"],
+    });
+    expect(window.sessionStorage.getItem("sherpa:data-entry-dataset-intent")).toBeNull();
+    wrapper.unmount();
   });
 
   it("keeps the edited Starter import basket and name on a Data subtab round trip", async () => {
@@ -4451,6 +4492,27 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(restoredVm.selectedLibraryKeys.has("hitran:1")).toBe(true);
     expect(restoredVm.selectedLibraryRows["hitran:1"]?.compound_name).toBe("Water");
     expect(restoredVm.libraryDatasetName).toBe("Library_saved");
+  });
+
+  it.each([true, false])("replaces an older preview and URL when library import completes (queued=%s)", async queued => {
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    await vm.onPlotExperimentToggle(mocks.dataStore.experiments[0], true);
+    mocks.dataStore.experiments.push({ ...mocks.dataStore.experiments[0], id: 12, name: "CO2" });
+    mocks.dataStore.activeExperimentId = 12;
+    mocks.dataStore.experimentFiles = [
+      { ...mocks.dataStore.experimentFiles[0], id: 23, experiment_id: 12, file_path: "raw/co2.csv" },
+    ];
+    await vm.openImportedLibrary(12, queued);
+    if (queued) expect(mocks.dataStore.selectExperiment).toHaveBeenCalledWith(12);
+    await flushPromises();
+    expect(vm.plottedExperimentIds).toEqual([12]);
+    expect(vm.plotDatasetSources.map(source => source.experimentId)).toEqual([12]);
+    expect(mocks.routerReplace).toHaveBeenCalledWith(expect.objectContaining({
+      query: expect.objectContaining({ section: "my-dataset", experiment: "12" }),
+    }));
+    wrapper.unmount();
   });
 
   it("adds selected library spectra to a newly created project dataset", async () => {

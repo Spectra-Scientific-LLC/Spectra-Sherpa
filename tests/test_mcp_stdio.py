@@ -115,6 +115,23 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
         test_session.add(fit)
         await test_session.flush()
         fits.append(fit)
+    from tests.test_run_population_summary import saved_run
+
+    saved, source_map, _ = saved_run(user_id=test_user.id)
+    saved.params_snapshot["load"].update(experiment_id=343, file_ids=[1504])
+    curated = ExecutionRun(
+        user_id=test_user.id,
+        project_id=project.id,
+        workflow_id=workflow.id,
+        name="Saved input selection",
+        status="completed",
+        run_kind="data",
+        params_snapshot=saved.params_snapshot,
+        results_summary={},
+        executed_at=run.executed_at - timedelta(seconds=200),
+        evidence_completeness=saved.evidence_completeness,
+    )
+    test_session.add(curated)
     credential = await issue_inspection_credential(
         test_session, test_user, project.id, "MCP SDK 2.3.0", project_summaries=True, retained_results=True
     )
@@ -251,6 +268,18 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     steps = await client.call_tool("get_run_settings", {"run_id": run.id})
                     assert not steps.is_error
                     assert steps.structured_content["steps"][0]["settings"] == {"n_components": 4}
+                    inputs = await client.call_tool("get_run_settings", {"run_id": curated.id})
+                    loaded = inputs.structured_content["steps"][0]
+                    assert loaded["settings"]["experiment_id"] == 343
+                    assert loaded["settings"]["file_ids"] == [1504]
+                    counts = await client.call_tool("get_results", {"run_id": curated.id})
+                    population = counts.structured_content["retained_context"]["source_populations"][0]
+                    assert population["node_id"] == loaded["node_id"] == "load"
+                    assert population["source_digest"] == source_map["source_digest"]
+                    assert population["source_count"] == 6 and population["active_count"] == 4
+                    assert population["source_excluded_count"] == 1
+                    assert population["workflow_excluded_count"] == 2
+                    assert population["excluded_count"] == 2
                     metrics = await client.call_tool("get_results", {"run_id": run.id})
                     assert not metrics.is_error and metrics.structured_content["availability"] == "unavailable"
                     match = await client.call_tool("get_results", {"run_id": fits[0].id})
