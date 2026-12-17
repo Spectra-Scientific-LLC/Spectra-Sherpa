@@ -1,0 +1,34 @@
+--- a/src/spectra_sherpa/app/services/dag/nodes/modeling/pls_nodes.py
++++ b/src/spectra_sherpa/app/services/dag/nodes/modeling/pls_nodes.py
+@@ -82,6 +82,31 @@
+                 param_type="boolean",
+                 default=True,
+                 description="Apply mean centering and scaling",
++                required=False,
++                category="basic",
++            ),
++            NodeParameter(
++                name="cv_method",
++                label="Cross-Validation",
++                param_type="select",
++                default="k-fold",
++                options=["none", "k-fold", "leave-one-out"],
++                description=(
++                    "Internal cross-validation strategy for reporting "
++                    "R²_cv / RMSECV alongside the in-sample calibration fit"
++                ),
++                required=False,
++                category="basic",
++            ),
++            NodeParameter(
++                name="cv_folds",
++                label="CV Folds",
++                param_type="number",
++                default=5,
++                min_value=2,
++                max_value=20,
++                step=1,
++                description="Number of folds when cv_method='k-fold'",
+                 required=False,
+                 category="basic",
+             ),

@@ -1,0 +1,30 @@
+--- a/src/spectra_sherpa/app/services/deployment_ai_provider.py
++++ b/src/spectra_sherpa/app/services/deployment_ai_provider.py
+@@ -284,14 +284,19 @@
+             local_user_id=local_user_id,
+             project_id=project_id,
+         )
+-        async for event in stream:
+-            event_type = event.get("type")
+-            if event_type == "chunk":
+-                yield str(event.get("text", ""))
+-            elif event_type == "done":
+-                return
+-            elif event_type == "error":
+-                raise RuntimeError(str(event.get("detail", "Sherpa chat failed.")))
++        try:
++            async for event in stream:
++                event_type = event.get("type")
++                if event_type == "chunk":
++                    yield str(event.get("text", ""))
++                elif event_type == "done":
++                    return
++                elif event_type == "error":
++                    raise RuntimeError(str(event.get("detail", "Sherpa chat failed.")))
++        finally:
++            aclose = getattr(stream, "aclose", None)
++            if callable(aclose):
++                await aclose()
+ 
+     async def identify_peaks(self, *, wavenumbers: list[float], absorbance: list[float]) -> dict[str, Any]:
+         payload = await self._request_json(
