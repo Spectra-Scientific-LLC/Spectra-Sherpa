@@ -129,7 +129,7 @@ class YGradientGLSWNode(RetainedTransformPopulationProjection, Node):
                 name="alpha",
                 label="Filter strength (alpha)",
                 param_type="number",
-                default=0.01,
+                default=1e-4,  # Eigenvector's a = 0.01; equation 6 uses alpha = a².
                 min_value=1e-10,
                 max_value=1e4,
                 max_value_reason="Larger values approach the identity filter at typical absorbance scales.",

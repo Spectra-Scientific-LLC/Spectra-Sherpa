@@ -35,10 +35,10 @@ Sherpa stores `alpha` from equation 6. For a weighted difference matrix with
 singular value `s`, the multiplier in that direction is
 `1 / sqrt(1 + s² / alpha)`. The [archived GLSW function help](https://www.software.eigenvector.com/docarchive/v67/glsw.html)
 uses a parameter `a` and divides the corresponding covariance eigenvalue by
-`a²`. For the same cross-product, enter **alpha = a²**. The archived starting
-value `a = 0.01` becomes **0.0001** in Sherpa. Sherpa's existing default
-`alpha = 0.01` corresponds to `a = 0.1`. Saved workflows keep their original
-meaning. A different covariance scaling changes the effective strength.
+`a²`. For the same cross-product, enter **alpha = a²**. Sherpa's default
+`alpha = 0.0001` matches the archived starting value `a = 0.01`. Treat it as a
+starting point and select the strength on calibration folds. A different
+covariance scaling changes the effective strength.
 
 For example, in the instrument-1 tablet assay, stronger filtering reduced
 prediction error on the full test set while increasing it on a separate
@@ -625,7 +625,7 @@ No parameters.
 
 | Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <code>alpha</code> | <code>number</code> | <code>true</code> | <code>0.01</code> | — | <code>{&quot;max_value&quot;: 10000.0, &quot;min_value&quot;: 1e-10}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Smaller positive values attenuate more variation. Select on calibration folds only. Larger values approach the identity filter at typical absorbance scales. |
+| <code>alpha</code> | <code>number</code> | <code>true</code> | <code>0.0001</code> | — | <code>{&quot;max_value&quot;: 10000.0, &quot;min_value&quot;: 1e-10}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Smaller positive values attenuate more variation. Select on calibration folds only. Larger values approach the identity filter at typical absorbance scales. |
 
 ### Moving Window (`time_series.moving_window`)
 

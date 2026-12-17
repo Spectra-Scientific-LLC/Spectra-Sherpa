@@ -110,6 +110,16 @@ async def test_glsw_calibration_and_two_predictions(tmp_path):
     np.testing.assert_allclose(*observed)
 
 
+def test_default_matches_archived_glsw_starting_strength():
+    """The archived a = 0.01 is alpha = a² here. An omitted alpha must use that strength."""
+    y = np.arange(8.0) ** 2
+    calibration = dataset(np.random.default_rng(8).normal(size=(8, 5)), y)
+    omitted = node_registry.create_node("preprocess.y_gradient_glsw", "weight", {})
+    state = omitted.fit_fitted_state(calibration, y)
+    assert state["alpha"] == pytest.approx(0.01**2)
+    assert state["basis"] == node(alpha=state["alpha"]).fit_fitted_state(calibration, y)["basis"]
+
+
 def test_archived_glsw_scale_on_known_covariance():
     """Legacy GLSW help divides a covariance eigenvalue by a². Eq. 6 calls this denominator alpha."""
     # Five-point gradients of y are 1 and 2. For x = c*y the only nonzero
