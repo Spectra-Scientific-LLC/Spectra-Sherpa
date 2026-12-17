@@ -1,0 +1,25 @@
+--- a/src/spectra_sherpa/app/api/v1/routes/workflow_export.py
++++ b/src/spectra_sherpa/app/api/v1/routes/workflow_export.py
+@@ -476,9 +476,7 @@
+                     )
+                 ),
+             }
+-            for r, definition, summary, reproduction in zip(
+-                runs, saved_definitions, validation_summaries, reproductions, strict=True
+-            )
++            for r, definition, summary, reproduction in zip(runs, saved_definitions, validation_summaries, reproductions)
+         ]
+ 
+         # Compute comparison diff when 2+ runs
+--- a/src/spectra_sherpa/data/templates/oland-grassland-pca.yaml
++++ b/src/spectra_sherpa/data/templates/oland-grassland-pca.yaml
+@@ -28,8 +28,7 @@
+   edges:
+   - from_node_id: data_1
+     to_node_id: model_1
+-    from_output: default
+-    to_input: default
++    to_input: X
+   data_roles:
+     X_spectra:
+       role_type: X_spectra

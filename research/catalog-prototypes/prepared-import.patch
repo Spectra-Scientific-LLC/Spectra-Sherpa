@@ -1,0 +1,223 @@
+--- a/src/spectra_sherpa/app/lib/local_example_pack.py
++++ b/src/spectra_sherpa/app/lib/local_example_pack.py
+@@ -1,4 +1,4 @@
+-"""Checksum-verified examples mounted by Workbench or a staging operator."""
++"""Operator-mounted examples for the local Workbench."""
+ 
+ from __future__ import annotations
+ 
+@@ -53,28 +53,22 @@
+ 
+ 
+ def _pack_root() -> Path | None:
+-    if app_config.mode == "local" and app_config.site_profile == "local":
+-        location = os.environ.get("SPECTRA_LOCAL_EXAMPLE_PACK")
+-    elif app_config.site_profile == "demo" and os.environ.get("SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256"):
+-        location = os.environ.get("SPECTRA_STAGING_REFERENCE_PACK")
+-    else:
+-        location = None
+-    return Path(location).resolve() if location else None
++    location = os.environ.get("SPECTRA_LOCAL_EXAMPLE_PACK")
++    return (
++        Path(location).resolve()
++        if location and app_config.mode == "local" and app_config.site_profile == "local"
++        else None
++    )
+ 
+ 
+ def prepared_examples() -> list[PreparedExample]:
+-    pack_root = _pack_root()
+-    manifest = pack_root / "examples.json" if pack_root else None
++    root = _pack_root()
++    manifest = root / "examples.json" if root else None
+     if manifest is None or not manifest.is_file():
+         return []
+     if manifest.stat().st_size > 512_000:
+         raise ValueError("Local example manifest exceeds its size limit")
+-    manifest_bytes = manifest.read_bytes()
+-    if app_config.site_profile == "demo":
+-        expected = os.environ["SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256"]
+-        if hashlib.sha256(manifest_bytes).hexdigest() != expected:
+-            raise ValueError("Staging reference manifest differs from its recorded SHA-256")
+-    payload = json.loads(manifest_bytes)
++    payload = json.loads(manifest.read_text(encoding="utf-8"))
+     if payload.get("schema") != "spectrasherpa-local-examples/1":
+         raise ValueError("Local example manifest has an unsupported schema")
+     rows = [PreparedExample.model_validate(row) for row in payload["examples"]]
+@@ -84,39 +78,19 @@
+         names = {file.name for file in row.files}
+         if len(names) != len(row.files):
+             raise ValueError(f"Duplicate file names for local example {row.id}")
+-        if any((pack_root / name).resolve().parent != pack_root or not (pack_root / name).is_file() for name in names):
++        if any((root / name).resolve().parent != root or not (root / name).is_file() for name in names):
+             raise ValueError(f"File missing or outside the local example pack for {row.id}")
+     return rows
+ 
+ 
+-def is_prepared_example(name: str | None) -> bool:
+-    return bool(name and name.startswith("prepared-") and any(row.id == name for row in prepared_examples()))
+-
+-
+ def example_files(name: str) -> list[tuple[str, Path, str]]:
+-    pack_root = _pack_root()
+-    if pack_root is None:
++    root = _pack_root()
++    if root is None:
+         raise ValueError("Local example pack is unavailable")
+     example = next((row for row in prepared_examples() if row.id == name), None)
+     if example is None:
+         raise ValueError(f"Unknown prepared example: {name}")
+-    return [(file.name, (pack_root / file.name).resolve(), file.sha256) for file in example.files]
+-
+-
+-def prepared_example_view(name: str, member: int = 1):
+-    """Load one exact spectral grid and its retained sample annotations."""
+-    from tempfile import TemporaryDirectory
+-
+-    from spectra_sherpa.io import ingest
+-
+-    files = example_files(name)
+-    if not 1 <= member <= len(files):
+-        raise ValueError("Prepared example member is outside the mounted catalog")
+-    filename, path, digest = files[member - 1]
+-    with TemporaryDirectory() as directory:
+-        verified = Path(directory) / filename
+-        verified.write_bytes(verified_example_bytes(path, digest))
+-        return ingest(verified).assets[0].dataset
++    return [(file.name, (root / file.name).resolve(), file.sha256) for file in example.files]
+ 
+ 
+ def verified_example_bytes(path: Path, sha256: str) -> bytes:
+--- a/src/spectra_sherpa/app/api/v1/routes/builder.py
++++ b/src/spectra_sherpa/app/api/v1/routes/builder.py
+@@ -722,10 +722,15 @@
+ def _reference_dataset_as_sherpa(source: str, name: str) -> SherpaDataset:
+     if source == "builtin":
+         if name.startswith("prepared-"):
+-            from spectra_sherpa.app.lib.local_example_pack import prepared_example_view
++            from spectra_sherpa.app.lib.local_example_pack import example_files, verified_example_bytes
++            from spectra_sherpa.io import ingest
+ 
+             try:
+-                return prepared_example_view(name)
++                filename, source_path, digest = example_files(name)[0]
++                with tempfile.TemporaryDirectory() as tmp:
++                    preview = Path(tmp) / filename
++                    preview.write_bytes(verified_example_bytes(source_path, digest))
++                    return ingest(preview).assets[0].dataset
+             except (OSError, ValueError) as exc:
+                 raise HTTPException(status_code=404, detail="Prepared example is unavailable") from exc
+         return _builtin_reference_dataset_as_sherpa(name)
+@@ -1541,7 +1546,7 @@
+             if subset_artifact is None:
+                 shutil.move(str(source_path), str(destination))
+             else:
+-                destination.write_bytes(str(subset_artifact["content"]).encode("utf-8"))
++                destination.write_text(str(subset_artifact["content"]), encoding="utf-8")
+             moved.append(destination)
+ 
+             # Selected snapshots already contain the applied metadata and target;
+--- a/src/spectra_sherpa/app/api/v1/routes/experiments.py
++++ b/src/spectra_sherpa/app/api/v1/routes/experiments.py
+@@ -1228,9 +1228,7 @@
+ 
+ def _is_demo_server_reference_dataset(source: str | None, name: str | None) -> bool:
+     if source == "builtin":
+-        from spectra_sherpa.app.lib.local_example_pack import is_prepared_example
+-
+-        return name == _BUILTIN_LAVENDER_NAME or is_prepared_example(name)
++        return name == _BUILTIN_LAVENDER_NAME
+     if source == "synthetic":
+         from spectra_sherpa.app.lib.synthetic_references import SYNTHETIC_REFERENCE_CATALOG
+ 
+@@ -1331,11 +1329,6 @@
+     _enforce_reference_import_batch(payload)
+     await _enforce_reference_import_target(session, experiment_id, payload)
+     _enforce_reference_import_policy(payload)
+-    prepared_reference = len(payload.datasets) == 1 and (
+-        payload.datasets[0].source == "builtin" and payload.datasets[0].name.startswith("prepared-")
+-    )
+-    if prepared_reference and app_config.site_profile == "demo" and payload.datasets[0].overrides:
+-        raise HTTPException(400, "Staging reference metadata comes from the approved source.")
+ 
+     all_files: list[ExperimentFile] = []
+     exp_dir = experiment_dir(experiment_id)
+@@ -1402,33 +1395,21 @@
+ 
+                 dataset = payload.datasets[0]
+                 is_lavender = dataset.source == "builtin" and dataset.name == _BUILTIN_LAVENDER_NAME
+-                grant_files = all_files if prepared_reference else all_files[:1]
+-                grants = [
+-                    await issue_trial_reference_grant(
+-                        session=session,
+-                        user_id=current_user.id,
+-                        project_id=experiment.project_id,
+-                        experiment_id=experiment_id,
+-                        dataset_key=_BUILTIN_LAVENDER_TRIAL_DATASET_KEY if is_lavender else None,
+-                        reference_source=None if is_lavender else dataset.source,
+-                        reference_name=(
+-                            f"{dataset.name}.{index}" if prepared_reference else None if is_lavender else dataset.name
+-                        ),
+-                        stage="raw" if is_lavender else file_record.stage,
+-                        file_id=None if is_lavender else int(file_record.id),
+-                        asset_id="spectrum" if is_lavender else None,
+-                    )
+-                    for index, file_record in enumerate(grant_files, start=1)
+-                ]
+-                experiment_ids = {int(getattr(grant, "experiment_id", experiment_id)) for grant in grants}
+-                if len(experiment_ids) != 1:
+-                    raise HTTPException(
+-                        409, "This reference has files in different datasets. Restore one complete import."
+-                    )
+-                authoritative_experiment_id = experiment_ids.pop()
+-                authoritative_file_ids = [
+-                    int(grant.file_id) for grant in grants if getattr(grant, "file_id", None) is not None
+-                ]
++                grant = await issue_trial_reference_grant(
++                    session=session,
++                    user_id=current_user.id,
++                    project_id=experiment.project_id,
++                    experiment_id=experiment_id,
++                    dataset_key=_BUILTIN_LAVENDER_TRIAL_DATASET_KEY if is_lavender else None,
++                    reference_source=None if is_lavender else dataset.source,
++                    reference_name=None if is_lavender else dataset.name,
++                    stage="raw" if is_lavender else all_files[0].stage,
++                    file_id=None if is_lavender else int(all_files[0].id),
++                    asset_id="spectrum" if is_lavender else None,
++                )
++                authoritative_experiment_id = int(getattr(grant, "experiment_id", experiment_id))
++                grant_file_id = getattr(grant, "file_id", None)
++                authoritative_file_ids = [int(grant_file_id)] if grant_file_id is not None else []
+                 reused_existing = authoritative_experiment_id != experiment_id or bool(
+                     authoritative_file_ids
+                     and authoritative_file_ids != [int(file_record.id) for file_record in all_files]
+@@ -1459,7 +1440,7 @@
+                 files=[_experiment_file_out(existing) for existing in existing_files],
+                 experiment_id=authoritative_experiment_id,
+                 reused_existing=True,
+-                initial_file_ids=authoritative_file_ids[:1] if prepared_reference else authoritative_file_ids,
++                initial_file_ids=authoritative_file_ids,
+             )
+         # Commit all DB rows atomically
+         await session.commit()
+@@ -1499,7 +1480,19 @@
+         imported=len(all_files),
+         files=[_experiment_file_out(f) for f in all_files],
+         experiment_id=experiment_id,
+-        initial_file_ids=([int(all_files[0].id)] if all_files and (len(all_files) == 1 or prepared_reference) else []),
++        initial_file_ids=(
++            [int(all_files[0].id)]
++            if all_files
++            and (
++                len(all_files) == 1
++                or (
++                    len(payload.datasets) == 1
++                    and payload.datasets[0].source == "builtin"
++                    and payload.datasets[0].name.startswith("prepared-")
++                )
++            )
++            else []
++        ),
+     )
+ 
+ 
