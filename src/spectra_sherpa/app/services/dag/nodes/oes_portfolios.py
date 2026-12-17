@@ -92,6 +92,125 @@ class PortfolioLoadNode(Node):
 
 
 @register_node
+class PortfolioSpectraNode(Node):
+    """Materialize a bounded exact receipt, preserving original acquisitions."""
+
+    metadata = NodeMetadata(
+        node_type="data.portfolio_spectra",
+        category="data",
+        label="Load saved spectra",
+        description="Load every original acquisition in a bounded saved selection, without averaging.",
+        parameters=PIN,
+        input_types=["Any"],
+        output_type="SpectralDataset",
+        input_ports=[PortMetadata(name="default", type_ref=ANY, required=True)],
+        output_ports=[PortMetadata(name="default", type_ref=SPECTRA)],
+        policy=NodePolicy(offload_to_pool=False),
+    )
+
+    async def execute(self, default=None, **kwargs):
+        pin = _pin(self.parameters)
+        if default != {"schema_version": "spectrasherpa-partitioned-source/1", **pin}:
+            raise ValueError("Connect Load Data for the same immutable portfolio")
+        resolver = self.require_execution_runtime().require_dataset_source_resolver()
+        receipt = TimeSeriesPortfolio.model_validate(await resolver.resolve_time_series_portfolio(**pin))
+        if receipt.sha256() != pin["selection_sha256"]:
+            raise ValueError("Portfolio changed")
+        chunks, records, clocks, names = [], [], [], []
+        template = None
+        observations = {}
+        for part in receipt.partitions:
+            if part.oes_dictionary_sha256 != _digest(
+                files("spectra_sherpa").joinpath("data", "bosch_netcdf", "Dictionary_OES.nc")
+            ) or part.process_dictionary_sha256 != _digest(
+                files("spectra_sherpa").joinpath("data", "bosch_netcdf", "Dictionary_process.nc")
+            ):
+                raise ValueError("Dictionary bytes differ from the saved portfolio")
+            resolved = []
+            for file_id, expected in [(part.file_id, part.source_sha256), (part.process_file_id, part.process_sha256)]:
+                source = await resolver.resolve_experiment_file(
+                    experiment_id=part.experiment_id, file_id=file_id, stage="raw"
+                )
+                if _digest(source.path) != expected:
+                    raise ValueError("Source bytes differ from the saved portfolio")
+                resolved.append(source.path)
+            indices = [a - 1 for interval in part.intervals for a in range(interval.first, interval.last + 1)]
+            probe = builtin_registry.ingest(resolved[0], asset_id=part.asset_id, rows=(indices[0],)).assets[0].dataset
+            if (len(records) + len(indices)) * probe.n_features > 1_000_000:
+                raise ValueError("Exact peak review exceeds one million values; save an explicit smaller comparison")
+            ds = builtin_registry.ingest(resolved[0], asset_id=part.asset_id, rows=tuple(indices)).assets[0].dataset
+            process = (
+                builtin_registry.ingest(resolved[1], asset_id=f"Day_{str(part.day).replace('-','_')}_{part.asset_id}")
+                .assets[0]
+                .dataset
+            )
+            process_times = np.asarray(process.sample_axis.values)
+            alignment = None
+            if process_times.max() < 100_000_000 and float(ds.sample_axis.values[0]) > 1_000_000_000:
+                from spectra_sherpa.io.bosch_netcdf import bosch_phase_observations
+
+                from .bosch_phases import phase_projection
+
+                if resolved[0] not in observations:
+                    observations[resolved[0]] = bosch_phase_observations(resolved[0])
+                group = next(g for g in observations[resolved[0]]["groups"] if g["asset_id"] == part.asset_id)
+                _, alignment = phase_projection(group["times"], group["signal"], process)
+                process_origin = float(group["times"][0])
+            if (len(records) + ds.n_samples) * ds.n_features > 1_000_000:
+                raise ValueError("Exact peak review exceeds one million values; save an explicit smaller comparison")
+            if template is not None and not np.array_equal(template.feature_axis.values, ds.feature_axis.values):
+                raise ValueError("Portfolio wavelengths differ; explicit alignment is required")
+            template = ds
+            for i, a in enumerate(indices):
+                interval = next(v for v in part.intervals if v.first <= a + 1 <= v.last)
+                record = {key: values[i] for key, values in ds.sample_axis.sample_table.items()}
+                record.update(
+                    date=part.day.isoformat(),
+                    wafer=part.asset_id,
+                    processing_step=interval.phase,
+                    cycle=interval.cycle,
+                    experiment_id=part.experiment_id,
+                    file_id=part.file_id,
+                    source_sha256=part.source_sha256,
+                    process_sha256=part.process_sha256,
+                    portfolio_sha256=receipt.sha256(),
+                )
+                target_time = float(ds.sample_axis.values[i])
+                if alignment is not None:
+                    target_time = target_time - process_origin + alignment["process_time_at_first_oes_s"]
+                nearest = int(np.argmin(np.abs(process_times - target_time)))
+                delta = float(process_times[nearest] - target_time)
+                record["process_clock_alignment"] = "estimated gas/OES correlation" if alignment else "source clock"
+                record["process_clock_uncertainty_s"] = alignment["boundary_uncertainty_s"] if alignment else 0.0
+                record["process_time_delta_s"] = delta
+                for j, label in enumerate(process.feature_axis.labels):
+                    record[f"process__{label}"] = float(process.X[nearest, j]) if abs(delta) <= 0.3 else None
+                records.append(record)
+                clocks.append(float(ds.sample_axis.values[i]))
+                names.append(f"{part.day} / {part.asset_id} / {interval.phase} / acquisition {a+1}")
+            chunks.append(ds.X)
+            if _digest(resolved[0]) != part.source_sha256:
+                raise ValueError("Source changed during loading")
+        result = SherpaDataset(
+            X=np.concatenate(chunks),
+            feature_axis=template.feature_axis.model_copy(deep=True),
+            sample_axis=SampleAxis(
+                values=np.asarray(clocks),
+                labels=names,
+                units="s",
+                title="Acquisition time (Unix UTC seconds)",
+                sample_table={key: [r[key] for r in records] for key in records[0]},
+            ),
+            data_role="X_spectra",
+            title="Exact saved comparison spectra",
+            domain=template.domain.model_copy(deep=True),
+            units=template.units,
+        )
+        result.provenance.append("data.portfolio_spectra", pin, node_id=self.node_id)
+        return NodeResult(outputs={"default": result})
+
+
+@register_node
 class PortfolioAverageNode(Node):
     metadata = NodeMetadata(
         node_type="preprocess.portfolio_average",
@@ -396,6 +515,7 @@ from spectra_sherpa.execution_contract_vocabulary import (
 
 for _class, _lifecycle, _samples, _features in [
     (PortfolioLoadNode, LifecycleKind.DATA_SOURCE, "generates_samples", "generates_features"),
+    (PortfolioSpectraNode, LifecycleKind.DATA_SOURCE, "generates_samples", "generates_features"),
     (PortfolioAverageNode, LifecycleKind.STATELESS_TRANSFORM, "aggregates_samples", "preserves_features"),
     (WidePeakTableNode, LifecycleKind.STATELESS_TRANSFORM, "generates_samples", "generates_features"),
 ]:

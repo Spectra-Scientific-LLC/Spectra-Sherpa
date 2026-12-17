@@ -1300,9 +1300,11 @@
             <ProcessingStepFilter ref="stepFilter" v-if="stepMode && dataStore.activeExperimentId"
               :experiment-id="dataStore.activeExperimentId" :project-id="projectStore.currentProjectId"
               :files="selectedStepFiles" :file-selections="plotFileSelections" @sources="onStepFilterSources" :scope-key="JSON.stringify(dataScopeIdentity())"
-              @preview="stepFilterPreview = $event" @loading="stepFilterLoading = $event" @error="stepFilterError = $event" />
+              @boundaries-corrected="boundaryRevision++" @preview="stepFilterPreview = $event" @loading="stepFilterLoading = $event" @error="stepFilterError = $event" />
             <SelectedSpectraPlotPanel
-              :plot-datasets="[...plotDatasetSources, ...stepFilterPreview]"
+              :selected-wavelength="stepMode ? traceWavelength : null"
+              :all-spectra="stepMode"
+              :plot-datasets="comparisonPlotSources"
               :plot-dataset-count="stepMode ? new Set([...plotDatasetSources, ...stepFilterPreview].map(s => s.experimentId)).size : plottedExperimentIds.length"
               :plot-file-count="stepMode ? [...plotDatasetSources, ...stepFilterPreview].reduce((n, s) => n + s.selectedFileCount, 0) : plottedFileCount"
               :plot-datasets-loading="plotDatasetsLoading || stepFilterLoading"
@@ -1312,7 +1314,11 @@
                 dataStore.activeFilePath ? extractFileName(dataStore.activeFilePath) : null
               "
               @harmonize="goToWorkflow('preprocess.wavenumber_align')"
-            />
+              @wavelength-selected="traceWavelength = $event"
+            >
+              <template #selection-controls><BoschTransitionOffsets v-if="stepMode" :entries="stepFilter?.entries ?? []" :sources="stepFilterPreview" :scope-key="JSON.stringify(dataScopeIdentity())" @corrected="stepFilter?.boundaryCorrected($event)" /></template>
+              <BoschWavelengthTrace v-if="stepMode" :sources="comparisonPlotSources" :wavelength="traceWavelength" @wavelength-selected="traceWavelength = $event" :loading="plotDatasetsLoading || stepFilterLoading" />
+            </SelectedSpectraPlotPanel>
             <div v-once id="active-dataset-display-settings" class="dataset-display-settings-target" />
           </div>
           <DataContentsPanel
@@ -1407,6 +1413,7 @@
                 <ul class="dataset-view-list">
                   <li v-for="portfolio in (stepMode ? stepFilter?.portfolios || [] : [])" :key="`steps-${portfolio.id}`">
                     <span>{{ portfolio.name }}</span>
+                    <PortfolioReviewLink :selection-sha="portfolio.selection_sha256" />
                     <Button label="Show" class="p-button-sm p-button-text" :disabled="stepFilter?.busy" @click="stepFilter?.show(portfolio)" />
                   </li>
                   <li v-for="view in (stepMode ? [] : datasetViews)" :key="view.id">
@@ -1605,7 +1612,8 @@ import { useScopedRequest } from "@/composables/useScopedRequest";
 import { useDatasetDefinitions, type DatasetView } from "./composables/useDatasetDefinitions";
 import { useDatasetReadinessSelection, type AnalysisChoice } from "./composables/useDatasetReadinessSelection";
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
-import { ref, reactive, computed, toRaw, nextTick, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, shallowRef, reactive, computed, toRaw, nextTick, onMounted, onBeforeUnmount, watch } from "vue";
+import PortfolioReviewLink from "./PortfolioReviewLink.vue";
 import { portfolioDetail } from "@/utils/dataPortfolio";
 import { useConfirmAction } from "@/composables/useConfirmAction";
 import { formatTimestamp } from "@/utils/format";
@@ -1671,6 +1679,8 @@ import ProcessingStepFilter from "./ProcessingStepFilter.vue";
 import DataStoryCard from "./DataStoryCard.vue";
 import BoschStepComparison from "./BoschStepComparison.vue";
 import SelectedSpectraPlotPanel from "./SelectedSpectraPlotPanel.vue";
+import BoschTransitionOffsets from './BoschTransitionOffsets.vue';
+import BoschWavelengthTrace from "./BoschWavelengthTrace.vue";
 import DatasetCurationPanel from "@/components/DatasetCurationPanel.vue";
 import { savedPortfolioInclusion, type CurationSource, type SampleInclusionState } from "@/utils/datasetCuration";
 import CollectionDefinitionPanel, {
@@ -1871,7 +1881,7 @@ const dataPortfolioName = computed(
       : "Default selection"),
 );
 const dataPortfolioDetail = computed(() =>
-  stepMode.value ? `${stepFilter.value?.selections.length || 0} selected groups · Full time series` : portfolioDetail(
+  stepMode.value ? `${stepFilter.value?.selections.length || 0} selected groups · Comparison acquisitions` : portfolioDetail(
     activeSelectedFileCount.value,
     analysisChoice.value.target,
     analysisChoice.value.group,
@@ -2275,6 +2285,8 @@ const plottedExperimentIds = computed(() =>
 );
 const plotDatasetSources = ref<DatasetPlotSource[]>([]);
 const stepFilter = ref<InstanceType<typeof ProcessingStepFilter> | null>(null);
+const traceWavelength = ref<number | null>(684.387);
+const boundaryRevision = ref(0);
 const explicitlySelectedStepSources = computed(() => Object.entries(plotFileSelections.value)
   .filter(([, files]) => files?.some(file => /day_\d{4}_\d{2}_\d{2}.*\.nc$/i.test(file.file_path)))
   .map(([id]) => Number(id)));
@@ -2282,7 +2294,9 @@ const stepMode = computed(() => selectedStepFiles.value.length > 0 || explicitly
 const stepDatasetSummary = computed(() => processingStepDatasetSummary(
   stepFilter.value?.entries || [], stepFilter.value?.selections || [], stepFilter.value?.selectedPortfolio || null,
 ));
-const stepFilterPreview = ref<DatasetPlotSource[]>([]);
+const stepFilterPreview = shallowRef<DatasetPlotSource[]>([]);
+// Wavelength edits update plot geometry, never reconstruct spectral membership.
+const comparisonPlotSources = computed(() => [...plotDatasetSources.value, ...stepFilterPreview.value]);
 const stepFilterSourceIds = ref<number[]>([]);
 function onStepFilterSources(ids: number[]) {
   stepFilterSourceIds.value = ids;

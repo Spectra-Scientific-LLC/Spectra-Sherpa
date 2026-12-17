@@ -85,7 +85,49 @@ async def build_portfolio(session, user_id, project_id, selections):
             "passivation": ["passivation"],
             "gas1": ["gas1_plasma"],
             "mixed": ["mixed_plasma"],
+            "stabilization": ["stabilization"],
+            "break": ["break"],
+            "transition": ["transition"],
+            "unmapped": ["unmapped"],
         }[selection.step_id]
+        matched = None
+        if selection.acquisition_numbers is not None or any(
+            v is not None
+            for v in (selection.transition_before, selection.transition_after, selection.transition_occurrence)
+        ):
+            has_match = any(
+                v is not None
+                for v in (selection.transition_before, selection.transition_after, selection.transition_occurrence)
+            )
+            if has_match and (
+                selection.step_id != "transition"
+                or any(
+                    v is None
+                    for v in (selection.transition_before, selection.transition_after, selection.transition_occurrence)
+                )
+            ):
+                raise ValueError("A matched transition needs both neighboring phases and its occurrence")
+            from spectra_sherpa.app.services.bosch_label_corrections import apply_corrections, load_corrections
+            from spectra_sherpa.app.services.bosch_step_comparison import load_phase_catalog, matched_transition_range
+
+            retained = load_phase_catalog(daily_path.parent.parent, selection.file_id)
+            if retained["source_sha256"] != observed["source_sha256"]:
+                raise ValueError("Matched transition source changed")
+            labels = np.asarray(
+                apply_corrections(
+                    retained["_private"][selection.asset_id]["labels"],
+                    load_corrections(daily_path.parent.parent, selection.file_id, retained["source_sha256"]),
+                    selection.asset_id,
+                ),
+                dtype=object,
+            )
+            matched = (
+                matched_transition_range(
+                    labels, selection.transition_before, selection.transition_after, selection.transition_occurrence
+                )
+                if has_match
+                else None
+            )
         intervals = []
         # Split on process phase/cycle as well as recording gaps. Gaps do not increment cycles.
         cuts = (
@@ -94,6 +136,8 @@ async def build_portfolio(session, user_id, project_id, selections):
         )
         for run in np.split(np.arange(len(labels)), cuts):
             start, end = int(run[0]), int(run[-1])
+            if matched is not None and not (start >= matched[0] and end < matched[1]):
+                continue
             if (selection.step_id == "production" and production_membership[start]) or (
                 selection.step_id != "production" and labels[start] in selected_phases
             ):
@@ -104,6 +148,18 @@ async def build_portfolio(session, user_id, project_id, selections):
                 )
         if not intervals:
             raise ValueError("The selected step has no recorded spectra")
+        if selection.acquisition_numbers is not None:
+            acquisitions = selection.acquisition_numbers
+            if len(set(acquisitions)) != len(acquisitions) or any(
+                isinstance(a, bool) or a < 1 or not any(i.first <= a <= i.last for i in intervals) for a in acquisitions
+            ):
+                raise ValueError(
+                    "Snapshot acquisitions must be distinct original frames within the selected reviewed step"
+                )
+            intervals = [
+                AcquisitionInterval(first=a, last=a, phase=str(labels[a - 1]), cycle=int(cycles[a - 1]) or None)
+                for a in sorted(acquisitions)
+            ]
         import json
 
         segmentation = hashlib.sha256(
@@ -136,7 +192,17 @@ async def build_portfolio(session, user_id, project_id, selections):
                     "passivation": "BOSCH · Passivation",
                     "gas1": "Gas1-only plasma, identity unconfirmed",
                     "mixed": "Mixed plasma, unassigned",
-                }[selection.step_id],
+                    "stabilization": bosch_phases.PHASE_LABELS["stabilization"],
+                    "break": bosch_phases.PHASE_LABELS["break"],
+                    "transition": bosch_phases.PHASE_LABELS["transition"],
+                    "unmapped": bosch_phases.PHASE_LABELS["unmapped"],
+                }[selection.step_id]
+                + (
+                    f" · {selection.transition_before} → {selection.transition_after} "
+                    f"#{selection.transition_occurrence}"
+                    if matched
+                    else ""
+                ),
                 intervals=tuple(intervals),
             )
         )

@@ -41,6 +41,15 @@ function source(experimentId: number, name: string, value: SherpaDatasetDict): D
 }
 
 describe("multi-dataset spectral overlay", () => {
+  it('admits compact acquisition rows without altering their values or sample identities',()=>{
+    const row=new Float32Array([1,2.5,3]);
+    const value=dataset(['Acquisition 9'],[row as unknown as number[]],['wafer-1']);
+    const result=buildMultiDatasetOverlay([source(1,'BOSCH',value)]);
+    expect(result.error).toBeNull();
+    expect(result.displayedSpectra).toBe(1);
+    expect(result.traces[0].y).toBe(row);
+    expect(result.traces[0].name).toBe('Acquisition 9');
+  });
   it("labels phase groups without rewriting source sample identities", () => {
     const value = dataset(["acq-1", "acq-2"], [[1, 2, 3], [4, 5, 6]], ["s1", "s2"]);
     const selected = source(6, "BOSCH", value);
@@ -124,7 +133,7 @@ describe("multi-dataset spectral overlay", () => {
       "JF observations.spa",
       "ESL",
     ]);
-    expect(result.traces[2].hovertemplate).toContain("Filename: %{customdata[2]}");
+    expect(result.traces[2].hovertemplate).toContain("Filename:<br>JF observations.spa");
     expect(result.traces).toHaveLength(4);
   });
 
@@ -269,6 +278,21 @@ describe("multi-dataset spectral overlay", () => {
     expect(result.traces.filter((trace) => trace.legendgroup === "dataset-2")).toHaveLength(25);
   });
 
+  it("honors a requested population above 50 and preserves the selection box color", () => {
+    const labels = Array.from({length: 120}, (_, i) => `sample-${i}`);
+    const input = source(1, 'Gas1', dataset(labels, labels.map(() => [1,2,3]), labels));
+    input.members[0].curveGroupColor = '#123456';
+    input.members[0].curveGroupLabel = 'Wafer_04';
+    const result = buildMultiDatasetOverlay([input], 120);
+    expect(result.displayedSpectra).toBe(120);
+    expect(result.totalSpectra).toBe(120);
+    for (const trace of result.traces) {
+      expect(trace.line).toMatchObject({color:'#123456'});
+      expect(trace.customdata).toBeUndefined();
+      expect(trace.hovertemplate).toContain('Wafer_04');
+    }
+  });
+
   it("plots only the selected file members while retaining package identity", () => {
     const result = buildMultiDatasetOverlay([
       {
@@ -348,7 +372,7 @@ describe("multi-dataset spectral overlay", () => {
     ]);
     expect(result.traces[0].line).toEqual(expect.objectContaining({ width: 1.4 }));
     expect(result.traces[1].line).toEqual(expect.objectContaining({ width: 3.2 }));
-    expect(result.traces[1].hovertemplate).toContain("Filename: %{customdata[2]}");
+    expect(result.traces[1].hovertemplate).toContain("Filename:<br>EO_Lavender_001_YF_0030.spa");
   });
 });
 

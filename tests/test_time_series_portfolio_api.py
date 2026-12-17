@@ -61,7 +61,15 @@ async def test_portfolio_cannot_be_saved_into_another_users_project(auth_client,
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "step,expected", [("etch", [(1, 2)]), ("passivation", [(4, 5)]), ("production", [(1, 2), (3, 3), (4, 5)])]
+    "step,expected",
+    [
+        ("etch", [(1, 2)]),
+        ("passivation", [(4, 5)]),
+        ("production", [(1, 2), (3, 3), (4, 5)]),
+        ("transition", [(3, 3)]),
+        ("matched", [(3, 3)]),
+        ("snapshot", [(1, 1)]),
+    ],
 )
 async def test_phase_only_portfolio_preserves_exact_phase_membership(monkeypatch, step, expected):
     from pathlib import Path
@@ -104,7 +112,27 @@ async def test_phase_only_portfolio_preserves_exact_phase_membership(monkeypatch
             {"cycle_indices": [1] * 5, "production_membership": [True] * 5},
         ),
     )
-    selection = StepSelection(experiment_id=1, file_id=2, process_file_id=3, asset_id="Wafer_01", step_id=step)
+    extra = {}
+    if step in ("matched", "snapshot"):
+        from spectra_sherpa.app.services import bosch_step_comparison as comparison
+        from spectra_sherpa.app.services import bosch_label_corrections as corrections
+
+        monkeypatch.setattr(
+            comparison,
+            "load_phase_catalog",
+            lambda *args: dict(
+                source_sha256="a" * 64,
+                _private={"Wafer_01": dict(labels=["etch", "etch", "transition", "passivation", "passivation"])},
+            ),
+        )
+        monkeypatch.setattr(corrections, "load_corrections", lambda *args: [])
+        extra = (
+            dict(transition_before="etch", transition_after="passivation", transition_occurrence=1)
+            if step == "matched"
+            else dict(acquisition_numbers=[1])
+        )
+        step = "transition" if step == "matched" else "etch"
+    selection = StepSelection(experiment_id=1, file_id=2, process_file_id=3, asset_id="Wafer_01", step_id=step, **extra)
     receipt = await service.build_portfolio(None, 1, 1, [selection])
     assert receipt.partitions[0].step_id == step
     assert [(i.first, i.last) for i in receipt.partitions[0].intervals] == expected

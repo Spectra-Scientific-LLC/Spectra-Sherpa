@@ -1,0 +1,23 @@
+import {flushPromises,mount} from '@vue/test-utils';
+import {expect,it,vi} from 'vitest';
+import Timeline from '@/views/data/BoschIntervalTimeline.vue';
+import type {StepEntry} from '@/views/data/composables/useProcessingStepSelection';
+const api=vi.hoisted(()=>({post:vi.fn()}));
+vi.mock('@/api/client',()=>({default:api}));
+it('sorts retained phase intervals by acquisition and discloses gaps after production',async()=>{
+ const step=(step_id:string,label:string,first:number,last:number,start:number,end:number)=>({step_id,label,intervals:[{first_acquisition:first,last_acquisition:last,start_time:start,end_time:end,acquisition_count:last-first+1}]});
+ const entries=[{experimentId:2,file:{id:4,file_path:'raw/Day_2024_07_05.nc'},catalog:{date:'2024-07-05',wafers:[{asset_id:'Wafer_10',alignment:{boundary_uncertainty_s:.2},steps:[step('break','No active plasma',31,36,1022,1026),step('stabilization','Stabilization',11,15,1010,1014),step('gas1_plasma','Gas1 plasma',19,30,1014.3,1020),step('transition','Transition',16,18,1014.1,1014.2),step('etch','Etch',1,10,1000,1009)]}]}}] as unknown as StepEntry[];
+ const wrapper=mount(Timeline,{props:{entries,focus:{entryKey:'2:4',assetId:'Wafer_10',stepId:'gas1_plasma'}}});
+ await flushPromises();
+ const cells=wrapper.findAll('tbody tr').map(row=>row.findAll('td').map(c=>c.text()));
+ expect(cells.map(row=>row[2])).toEqual(['Etch','Gas stabilization (RF off)','Transition: Gas stabilization (RF off) → Gas1 plasma · #1','Gas1 plasma','Unrecorded time gap','No active plasma']);
+ expect(cells[3][4]).toBe('19–30');
+ expect(cells[4][4]).toBe('No spectra');
+ expect(wrapper.findAll('select')).toHaveLength(0);
+ expect(wrapper.text()).not.toContain('verification');
+ await wrapper.get('input[type="radio"]').setValue(true);
+ expect(wrapper.emitted('matchTransition')![0][0]).toEqual({before:'stabilization',after:'gas1_plasma',occurrence:1});
+ await wrapper.setProps({intervalView:'no-emission'});
+ expect(wrapper.findAll('tbody tr')).toHaveLength(2);
+ wrapper.unmount();
+});

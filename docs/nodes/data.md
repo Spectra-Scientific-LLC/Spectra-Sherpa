@@ -115,7 +115,7 @@ Reference examples are imported through Analysis Starter into an exact project f
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/data.md", "node_types": ["analysis.partitioned_peaks", "custom.catmull_rom_curve", "custom.concentration_curve", "custom.golden_grid_align", "custom.hybrid_selector", "custom.linear_calibration", "custom.noise_injection", "custom.saturation_model", "custom.system_saturation", "data.attach_target", "data.collection_load", "data.file_load", "data.filter_samples", "data.load_group", "data.nist_library", "data.portfolio_load", "data.synthetic_curve", "data.train_test_split", "data.wide_peak_table", "deploy.input", "deploy.output", "output.peak_csv", "preprocess.portfolio_average", "synthesis.blend", "synthesis.hitran_response", "synthesis.merge", "synthesis.nist_quant_ir_response", "synthesis.ppm_fraction", "synthesis.species"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/data.md", "node_types": ["analysis.partitioned_peaks", "custom.catmull_rom_curve", "custom.concentration_curve", "custom.golden_grid_align", "custom.hybrid_selector", "custom.linear_calibration", "custom.noise_injection", "custom.saturation_model", "custom.system_saturation", "data.attach_target", "data.collection_load", "data.file_load", "data.filter_samples", "data.load_group", "data.nist_library", "data.portfolio_load", "data.portfolio_spectra", "data.synthetic_curve", "data.train_test_split", "data.wide_peak_table", "deploy.input", "deploy.output", "output.peak_csv", "preprocess.portfolio_average", "synthesis.blend", "synthesis.hitran_response", "synthesis.merge", "synthesis.nist_quant_ir_response", "synthesis.ppm_fraction", "synthesis.species"]} -->
 
 ## Registry reference
 
@@ -142,6 +142,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Load Group | <code>data.load_group</code> |
 | NIST Library | <code>data.nist_library</code> |
 | Load Data · Portfolio | <code>data.portfolio_load</code> |
+| Load saved spectra | <code>data.portfolio_spectra</code> |
 | Synthetic Curve | <code>data.synthetic_curve</code> |
 | Train/Test Split | <code>data.train_test_split</code> |
 | Combine peak columns | <code>data.wide_peak_table</code> |
@@ -468,6 +469,23 @@ No input ports (source node).
 | Direction | Port | Type URI | Required | Variadic | Accepted data roles |
 | --- | --- | --- | --- | --- | --- |
 | output | <code>default</code> | <code>spectrasherpa://types/PartitionedSource/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>project_id</code> | <code>number</code> | <code>true</code> | <code>null</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | — |
+| <code>portfolio_id</code> | <code>number</code> | <code>true</code> | <code>null</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | — |
+| <code>selection_sha256</code> | <code>text</code> | <code>true</code> | <code>&quot;&quot;</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | — |
+
+### Load saved spectra (`data.portfolio_spectra`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/Any/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
 
 #### Parameters
 

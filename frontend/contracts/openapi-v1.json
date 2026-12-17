@@ -1985,6 +1985,22 @@
       },
       "BoschStepPreviewRequest": {
         "properties": {
+          "acquisition_numbers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 100000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acquisition Numbers"
+          },
           "asset_id": {
             "maxLength": 80,
             "minLength": 1,
@@ -1993,9 +2009,24 @@
           },
           "max_rows": {
             "default": 4,
-            "maximum": 16.0,
-            "minimum": 1.0,
+            "description": "Zero includes every acquisition in the selected step",
+            "maximum": 100000.0,
+            "minimum": 0.0,
             "title": "Max Rows",
+            "type": "integer"
+          },
+          "page_offset": {
+            "default": 0,
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Page Offset",
+            "type": "integer"
+          },
+          "page_size": {
+            "default": 128,
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Page Size",
             "type": "integer"
           },
           "process_file_id": {
@@ -2017,6 +2048,43 @@
             "minLength": 1,
             "title": "Step Id",
             "type": "string"
+          },
+          "transition_after": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition After"
+          },
+          "transition_before": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition Before"
+          },
+          "transition_occurrence": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition Occurrence"
           }
         },
         "required": [
@@ -2144,6 +2212,97 @@
           "refusal"
         ],
         "title": "BoschWaferStepsOut",
+        "type": "object"
+      },
+      "BoschWavelengthTraceGroup": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "channel_index": {
+            "title": "Channel Index",
+            "type": "integer"
+          },
+          "intensity": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Intensity",
+            "type": "array"
+          },
+          "phase_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Phase Labels",
+            "type": "array"
+          },
+          "times": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Times",
+            "type": "array"
+          },
+          "wavelength_nm": {
+            "title": "Wavelength Nm",
+            "type": "number"
+          }
+        },
+        "required": [
+          "asset_id",
+          "wavelength_nm",
+          "channel_index",
+          "times",
+          "intensity",
+          "phase_labels"
+        ],
+        "title": "BoschWavelengthTraceGroup",
+        "type": "object"
+      },
+      "BoschWavelengthTraceOut": {
+        "properties": {
+          "acquisition_count": {
+            "title": "Acquisition Count",
+            "type": "integer"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/BoschWavelengthTraceGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "phase_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Phase Names",
+            "type": "object"
+          },
+          "requested_wavelength_nm": {
+            "title": "Requested Wavelength Nm",
+            "type": "number"
+          },
+          "source_sha256": {
+            "title": "Source Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_sha256",
+          "requested_wavelength_nm",
+          "date",
+          "acquisition_count",
+          "groups",
+          "phase_names"
+        ],
+        "title": "BoschWavelengthTraceOut",
         "type": "object"
       },
       "BranchRequest": {
@@ -12332,6 +12491,22 @@
       "StepSelection": {
         "additionalProperties": false,
         "properties": {
+          "acquisition_numbers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 100000,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acquisition Numbers"
+          },
           "asset_id": {
             "maxLength": 80,
             "minLength": 1,
@@ -12359,10 +12534,51 @@
               "etch",
               "passivation",
               "gas1",
-              "mixed"
+              "mixed",
+              "stabilization",
+              "break",
+              "transition",
+              "unmapped"
             ],
             "title": "Step Id",
             "type": "string"
+          },
+          "transition_after": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition After"
+          },
+          "transition_before": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition Before"
+          },
+          "transition_occurrence": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transition Occurrence"
           }
         },
         "required": [
@@ -22755,6 +22971,456 @@
         ]
       }
     },
+    "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-boundary-shift": {
+      "post": {
+        "operationId": "bosch_boundary_shift_post_api_v1_experiments__experiment_id__files__file_id__bosch_boundary_shift_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "minLength": 1,
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "boundary",
+            "required": true,
+            "schema": {
+              "maximum": 100000,
+              "minimum": 2,
+              "title": "Boundary",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "frame_shift",
+            "required": true,
+            "schema": {
+              "maximum": 10000,
+              "minimum": -10000,
+              "title": "Frame Shift",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoschStepsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Bosch Boundary Shift Post",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-boundary-verification": {
+      "post": {
+        "operationId": "bosch_boundary_verification_post_api_v1_experiments__experiment_id__files__file_id__bosch_boundary_verification_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "minLength": 1,
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "boundary",
+            "required": true,
+            "schema": {
+              "maximum": 100000,
+              "minimum": 2,
+              "title": "Boundary",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Bosch Boundary Verification Post",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-label-corrections": {
+      "get": {
+        "operationId": "bosch_label_corrections_get_api_v1_experiments__experiment_id__files__file_id__bosch_label_corrections_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Bosch Label Corrections Get",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "post": {
+        "operationId": "bosch_label_corrections_post_api_v1_experiments__experiment_id__files__file_id__bosch_label_corrections_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "maxLength": 80,
+              "minLength": 1,
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "acquisition",
+            "required": true,
+            "schema": {
+              "maximum": 100000,
+              "minimum": 1,
+              "title": "Acquisition",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "label",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "minLength": 1,
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reason",
+            "required": true,
+            "schema": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Bosch Label Corrections Post",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-pca-review": {
+      "get": {
+        "operationId": "saved_bosch_pca_review_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_pca_review_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Saved Bosch Pca Review Endpoint",
+        "tags": [
+          "experiments"
+        ]
+      },
+      "post": {
+        "operationId": "bosch_pca_review_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_pca_review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Bosch Pca Review Endpoint",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
     "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-step-preview": {
       "post": {
         "operationId": "bosch_step_preview_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_step_preview_post",
@@ -22894,6 +23560,87 @@
           }
         ],
         "summary": "Bosch Steps Endpoint",
+        "tags": [
+          "experiments"
+        ]
+      }
+    },
+    "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-wavelength-trace": {
+      "get": {
+        "operationId": "bosch_wavelength_trace_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_wavelength_trace_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "title": "File Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "wavelength_nm",
+            "required": true,
+            "schema": {
+              "maximum": 885,
+              "minimum": 185,
+              "title": "Wavelength Nm",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "label_source",
+            "required": false,
+            "schema": {
+              "default": "gas",
+              "pattern": "^(gas|pca)$",
+              "title": "Label Source",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoschWavelengthTraceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Bosch Wavelength Trace Endpoint",
         "tags": [
           "experiments"
         ]

@@ -13,6 +13,10 @@ const purgeMock = vi.fn();
 const resizeMock = vi.fn();
 const observeMock = vi.fn();
 const disconnectMock = vi.fn();
+const glReactMock = vi.fn(async (element: HTMLDivElement) => {
+  (element as HTMLDivElement & { on?: typeof onMock }).on = onMock;
+});
+const glPurgeMock = vi.fn();
 let resizeObserverCallback: ResizeObserverCallback | null = null;
 
 vi.mock("plotly.js-cartesian-dist-min", () => ({
@@ -28,6 +32,11 @@ vi.mock("plotly.js-cartesian-dist-min", () => ({
   },
 }));
 
+vi.mock('plotly.js-gl2d-dist-min', () => ({
+  default: { react: glReactMock, purge: glPurgeMock, relayout: relayoutMock,
+    restyle: restyleMock, downloadImage: downloadMock, Plots: {resize: resizeMock} },
+}));
+
 import PlotlyChart from "@/components/PlotlyChart.vue";
 import { themedPlotLayout, PRINT_PLOT_THEME, PANEL_PLOT_THEME, PLOT_SURFACE } from "@/theme/plotTheme";
 
@@ -37,6 +46,17 @@ async function settle(): Promise<void> {
 }
 
 describe("PlotlyChart", () => {
+  it('uses WebGL for accelerated traces and releases its context when returning to SVG', async () => {
+    const wrapper = mount(PlotlyChart, {props:{data:[{type:'scattergl',mode:'lines',x:[1,2],y:[3,4]}]}});
+    await settle();
+    expect(glReactMock).toHaveBeenCalled();
+    expect(reactMock).not.toHaveBeenCalled();
+    await wrapper.setProps({data:[{type:'scatter',mode:'lines',x:[1,2],y:[3,4]}]});
+    await settle();
+    expect(glPurgeMock).toHaveBeenCalled();
+    expect(reactMock).toHaveBeenCalled();
+    wrapper.unmount();
+  });
   it("keeps an inherited dark panel on full render, relayout and PNG download", async () => {
     const wrapper = mount(PlotlyChart, {
       props: { data: [{ type: "scatter", x: [1, 2], y: [3, 4] }], layout: { xaxis: { title: "PC1" } } },
