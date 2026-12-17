@@ -20,11 +20,17 @@ router = APIRouter(prefix="/projects/{project_id}/time-series-portfolios")
 
 class StepSelection(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    acquisition_numbers: list[int] | None = Field(default=None, min_length=1, max_length=100_000)
+    transition_before: str | None = Field(default=None, max_length=40)
+    transition_after: str | None = Field(default=None, max_length=40)
+    transition_occurrence: int | None = Field(default=None, ge=1, le=100_000)
     experiment_id: int = Field(gt=0)
     file_id: int = Field(gt=0)
     process_file_id: int = Field(gt=0)
     asset_id: str = Field(min_length=1, max_length=80)
-    step_id: Literal["production", "etch", "passivation", "gas1", "mixed"]
+    step_id: Literal[
+        "production", "etch", "passivation", "gas1", "mixed", "stabilization", "break", "transition", "unmapped"
+    ]
 
 
 class PortfolioCreate(BaseModel):

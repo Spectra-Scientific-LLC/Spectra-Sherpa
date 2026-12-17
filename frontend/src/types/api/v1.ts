@@ -1729,6 +1729,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-boundary-shift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bosch Boundary Shift Post */
+        post: operations["bosch_boundary_shift_post_api_v1_experiments__experiment_id__files__file_id__bosch_boundary_shift_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-boundary-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bosch Boundary Verification Post */
+        post: operations["bosch_boundary_verification_post_api_v1_experiments__experiment_id__files__file_id__bosch_boundary_verification_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-label-corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bosch Label Corrections Get */
+        get: operations["bosch_label_corrections_get_api_v1_experiments__experiment_id__files__file_id__bosch_label_corrections_get"];
+        put?: never;
+        /** Bosch Label Corrections Post */
+        post: operations["bosch_label_corrections_post_api_v1_experiments__experiment_id__files__file_id__bosch_label_corrections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-pca-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved Bosch Pca Review Endpoint */
+        get: operations["saved_bosch_pca_review_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_pca_review_get"];
+        put?: never;
+        /** Bosch Pca Review Endpoint */
+        post: operations["bosch_pca_review_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_pca_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-step-preview": {
         parameters: {
             query?: never;
@@ -1755,6 +1825,23 @@ export interface paths {
         };
         /** Bosch Steps Endpoint */
         get: operations["bosch_steps_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_steps_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/experiments/{experiment_id}/files/{file_id}/bosch-wavelength-trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bosch Wavelength Trace Endpoint */
+        get: operations["bosch_wavelength_trace_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_wavelength_trace_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5157,13 +5244,26 @@ export interface components {
         };
         /** BoschStepPreviewRequest */
         BoschStepPreviewRequest: {
+            /** Acquisition Numbers */
+            acquisition_numbers?: number[] | null;
             /** Asset Id */
             asset_id: string;
             /**
              * Max Rows
+             * @description Zero includes every acquisition in the selected step
              * @default 4
              */
             max_rows?: number;
+            /**
+             * Page Offset
+             * @default 0
+             */
+            page_offset?: number;
+            /**
+             * Page Size
+             * @default 128
+             */
+            page_size?: number;
             /** Process File Id */
             process_file_id: number;
             /** Process Sha256 */
@@ -5172,6 +5272,12 @@ export interface components {
             source_sha256: string;
             /** Step Id */
             step_id: string;
+            /** Transition After */
+            transition_after?: string | null;
+            /** Transition Before */
+            transition_before?: string | null;
+            /** Transition Occurrence */
+            transition_occurrence?: number | null;
         };
         /** BoschStepsOut */
         BoschStepsOut: {
@@ -5206,6 +5312,38 @@ export interface components {
             refusal: string | null;
             /** Steps */
             steps: components["schemas"]["BoschStepOut"][];
+        };
+        /** BoschWavelengthTraceGroup */
+        BoschWavelengthTraceGroup: {
+            /** Asset Id */
+            asset_id: string;
+            /** Channel Index */
+            channel_index: number;
+            /** Intensity */
+            intensity: number[];
+            /** Phase Labels */
+            phase_labels: string[];
+            /** Times */
+            times: number[];
+            /** Wavelength Nm */
+            wavelength_nm: number;
+        };
+        /** BoschWavelengthTraceOut */
+        BoschWavelengthTraceOut: {
+            /** Acquisition Count */
+            acquisition_count: number;
+            /** Date */
+            date: string;
+            /** Groups */
+            groups: components["schemas"]["BoschWavelengthTraceGroup"][];
+            /** Phase Names */
+            phase_names: {
+                [key: string]: string;
+            };
+            /** Requested Wavelength Nm */
+            requested_wavelength_nm: number;
+            /** Source Sha256 */
+            source_sha256: string;
         };
         /** BranchRequest */
         BranchRequest: {
@@ -8768,6 +8906,8 @@ export interface components {
         };
         /** StepSelection */
         StepSelection: {
+            /** Acquisition Numbers */
+            acquisition_numbers?: number[] | null;
             /** Asset Id */
             asset_id: string;
             /** Experiment Id */
@@ -8780,7 +8920,13 @@ export interface components {
              * Step Id
              * @enum {string}
              */
-            step_id: "production" | "etch" | "passivation" | "gas1" | "mixed";
+            step_id: "production" | "etch" | "passivation" | "gas1" | "mixed" | "stabilization" | "break" | "transition" | "unmapped";
+            /** Transition After */
+            transition_after?: string | null;
+            /** Transition Before */
+            transition_before?: string | null;
+            /** Transition Occurrence */
+            transition_occurrence?: number | null;
         };
         /** SynthesisComponentInput */
         SynthesisComponentInput: {
@@ -14232,6 +14378,211 @@ export interface operations {
             };
         };
     };
+    bosch_boundary_shift_post_api_v1_experiments__experiment_id__files__file_id__bosch_boundary_shift_post: {
+        parameters: {
+            query: {
+                asset_id: string;
+                boundary: number;
+                frame_shift: number;
+                reason: string;
+            };
+            header?: never;
+            path: {
+                experiment_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoschStepsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bosch_boundary_verification_post_api_v1_experiments__experiment_id__files__file_id__bosch_boundary_verification_post: {
+        parameters: {
+            query: {
+                asset_id: string;
+                boundary: number;
+            };
+            header?: never;
+            path: {
+                experiment_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bosch_label_corrections_get_api_v1_experiments__experiment_id__files__file_id__bosch_label_corrections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bosch_label_corrections_post_api_v1_experiments__experiment_id__files__file_id__bosch_label_corrections_post: {
+        parameters: {
+            query: {
+                asset_id: string;
+                acquisition: number;
+                label: string;
+                reason: string;
+            };
+            header?: never;
+            path: {
+                experiment_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    saved_bosch_pca_review_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_pca_review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bosch_pca_review_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_pca_review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experiment_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bosch_step_preview_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_step_preview_post: {
         parameters: {
             query?: never;
@@ -14289,6 +14640,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BoschStepsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bosch_wavelength_trace_endpoint_api_v1_experiments__experiment_id__files__file_id__bosch_wavelength_trace_get: {
+        parameters: {
+            query: {
+                wavelength_nm: number;
+                label_source?: string;
+            };
+            header?: never;
+            path: {
+                experiment_id: number;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoschWavelengthTraceOut"];
                 };
             };
             /** @description Validation Error */

@@ -1,4 +1,5 @@
 import { seriesPalette } from "@/utils/colors";
+import { narrowHoverText } from "@/utils/hoverText";
 import type { DatasetPlotMember, DatasetPlotSource, SherpaDatasetDict } from "@/types";
 
 const LINE_DASHES = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"];
@@ -232,7 +233,7 @@ function admitSource(
   const rows: Array<Array<number | null>> = [];
   for (const rawRow of dataset.data) {
     if (
-      !Array.isArray(rawRow) ||
+      !(Array.isArray(rawRow) || rawRow instanceof Float32Array || rawRow instanceof Float64Array) ||
       rawRow.length !== x.length ||
       !rawRow.every(
         (value) => value === null || (typeof value === "number" && Number.isFinite(value)),
@@ -413,7 +414,7 @@ export function buildMultiDatasetOverlay(
   const identityColors = new Map<string, string>();
   const traces: Record<string, unknown>[] = [];
   let displayedSpectra = 0;
-  const boundedLimit = Math.max(1, Math.min(Math.trunc(traceLimit), 50));
+  const boundedLimit = Math.max(1, Math.trunc(traceLimit));
   // Share the display budget so the first large source cannot hide later sources.
   const rowBudgets = admitted.map(() => 0);
   let remainingBudget = boundedLimit;
@@ -439,6 +440,8 @@ export function buildMultiDatasetOverlay(
       const label = groupLabel ? `${groupLabel} · ${admittedSource.labels[rowIndex]}` : admittedSource.labels[rowIndex];
       const fileName = admittedSource.fileNames[rowIndex];
       const colorIdentity = admittedSource.colorIdentities[rowIndex];
+      const hoverText = `<b>${narrowHoverText(label)}</b><br>Dataset:<br>${narrowHoverText(admittedSource.source.name)}`
+        + `<br>Filename:<br>${narrowHoverText(fileName)}<br>Sample identity:<br>${narrowHoverText(colorIdentity)}`;
       // Only declared specimen IDs establish cross-dataset color identity.
       const colorKey = groupLabel ? `group:${admittedSource.source.experimentId}:${groupLabel}` : admittedSource.colorIdentityAuthority === "specimen_id"
         ? `specimen:${colorIdentity}`
@@ -457,7 +460,11 @@ export function buildMultiDatasetOverlay(
         name: groupLabel ?? label,
         showlegend: Boolean(groupLabel) && rowIndex === 0,
         legendgroup: groupLabel ?? `dataset-${admittedSource.source.experimentId}`,
-        customdata: admittedSource.x.map(() => [
+        hoverlabel: { align: 'left', font: { size: 12 } },
+        // Processing-group hover details are constant per spectrum and already
+        // retained in hovertemplate. Repeating them at every wavelength can
+        // exceed the browser's string/memory limit for full acquisitions.
+        customdata: groupLabel ? undefined : admittedSource.x.map(() => [
           label,
           admittedSource.source.name,
           fileName,
@@ -470,8 +477,7 @@ export function buildMultiDatasetOverlay(
         },
         opacity: 0.84,
         hovertemplate:
-          "<b>%{customdata[0]}</b><br>Dataset: %{customdata[1]}<br>" +
-          "Filename: %{customdata[2]}<br>Sample identity: %{customdata[3]}<br>" +
+          hoverText + "<br>" +
           "X: %{x}<br>Value: %{y:.15g}<extra></extra>",
       });
       displayedSpectra += 1;

@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from importlib.resources import files
@@ -486,10 +487,35 @@ class _BuiltinBoschPlugin:
 PLUGIN = _BuiltinBoschPlugin()
 
 
-def bosch_phase_observations(path: str | Path) -> dict:
+@contextmanager
+def bosch_oes_arrays(path: str | Path):
+    """Bounded, immutable native OES arrays for blockwise spectral review."""
+    from importlib.resources import as_file
+
+    limits = ParserLimits(max_source_bytes=PLUGIN.max_source_bytes)
+    with BoundedSource(path, limits=limits) as source:
+        inventory = PLUGIN.inspect(source, limits=limits)
+        if sum(a["shape"][0] for a in inventory.assets) > 1_000_000:
+            raise _fail("Spectral review supports up to one million acquisitions per daily file")
+        for asset in inventory.assets:
+            if asset["data_role"] != "X_spectra" or asset["shape"][0] > 100_000 or asset["shape"][1] > 4096:
+                raise _fail("Spectral review requires daily OES wafer groups within the native trace bounds")
+        dictionary = files("spectra_sherpa").joinpath("data", "bosch_netcdf", "Dictionary_OES.nc")
+        digest = hashlib.sha256(dictionary.read_bytes()).hexdigest()
+        if digest != "238b8a9a76f4c3ffd0355864e0415c94aca6ec8d36a7b84e13f1240d3784f2bd":
+            raise _fail("Bundled BOSCH dictionary failed its source checksum")
+        with as_file(dictionary) as dictionary_path:
+            with h5py.File(dictionary_path, "r") as lookup, h5py.File(source.snapshot_path, "r") as nc:
+                decoder = np.asarray(lookup["data"][:])
+                yield source, inventory, nc, decoder, digest
+        source.verify_unchanged()
+
+
+def bosch_phase_observations(path: str | Path, *, wavelength_nm: float | None = None) -> dict:
     """Read bounded clock-alignment observations, never an entire OES matrix.
 
-    The strongest mean channel is selected on at most 256 evenly spaced raw
+    An explicit wavelength reads its nearest measured channel at every timestamp.
+    Otherwise the strongest mean channel is selected on at most 256 evenly spaced raw
     acquisitions. Its complete trace and the original irregular times are read
     through h5py. This is an alignment probe, not a spectral average output.
     """
@@ -514,6 +540,7 @@ def bosch_phase_observations(path: str | Path) -> dict:
         from importlib.resources import as_file
 
         groups = []
+        total_rows = 0
         with as_file(dictionary) as dictionary_path:
             with h5py.File(dictionary_path, "r") as lookup, h5py.File(source.snapshot_path, "r") as nc:
                 decoder = np.asarray(lookup["data"][:])
@@ -522,6 +549,9 @@ def bosch_phase_observations(path: str | Path) -> dict:
                     if asset["data_role"] != "X_spectra" or not name.startswith("Wafer_"):
                         raise _fail("Select a daily OES file, with Process_data.nc as its companion")
                     rows, features = asset["shape"]
+                    total_rows += rows
+                    if wavelength_nm is not None and total_rows > 1_000_000:
+                        raise _fail("Daily trace exceeds the one-million-acquisition display limit")
                     if rows > 100_000 or features > 4096:
                         raise _fail("Phase alignment supports up to 100000 acquisitions and 4096 channels per wafer")
                     group = nc[name]
@@ -530,20 +560,34 @@ def bosch_phase_observations(path: str | Path) -> dict:
                     times = np.asarray(group["times"][:], dtype=np.float64)
                     if not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
                         raise _fail("Phase alignment requires finite strictly increasing acquisition times")
-                    probes = np.unique(np.linspace(0, rows - 1, min(rows, 256)).astype(int))
-                    codes = np.asarray(group["data"][probes, :])
-                    if codes.max() >= decoder.size:
-                        raise _fail("Encoded value exceeds the bundled dictionary")
-                    channel = int(np.argmax(np.mean(decoder[codes], axis=0)))
+                    wavelengths = np.asarray(group["wavelengths"][:], dtype=np.float64)
+                    if not np.isfinite(wavelengths).all() or np.any(np.diff(wavelengths) <= 0):
+                        raise _fail("OES wavelengths must be finite and strictly increasing")
+                    if wavelength_nm is None:
+                        probes = np.unique(np.linspace(0, rows - 1, min(rows, 256)).astype(int))
+                        codes = np.asarray(group["data"][probes, :])
+                        if codes.max() >= decoder.size:
+                            raise _fail("Encoded value exceeds the bundled dictionary")
+                        channel = int(np.argmax(np.mean(decoder[codes], axis=0)))
+                    else:
+                        if (
+                            not np.isfinite(wavelength_nm)
+                            or not wavelengths.min() <= wavelength_nm <= wavelengths.max()
+                        ):
+                            raise ValueError("Selected wavelength is outside the measured spectral range")
+                        channel = int(np.argmin(np.abs(wavelengths - wavelength_nm)))
                     trace_codes = np.asarray(group["data"][:, channel])
                     if trace_codes.max() >= decoder.size:
                         raise _fail("Encoded value exceeds the bundled dictionary")
+                    if not np.isfinite(decoder[trace_codes]).all():
+                        raise _fail("Selected channel has non-finite intensity values")
                     groups.append(
                         {
                             "asset_id": name,
                             "times": times,
                             "signal": decoder[trace_codes],
-                            "alignment_wavelength_nm": float(group["wavelengths"][channel]),
+                            "alignment_wavelength_nm": float(wavelengths[channel]),
+                            "channel_index": channel,
                         }
                     )
         source.verify_unchanged()

@@ -6,6 +6,24 @@ from typing import Any, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class BoschWavelengthTraceGroup(BaseModel):
+    asset_id: str
+    wavelength_nm: float
+    channel_index: int
+    times: list[float]
+    intensity: list[float]
+    phase_labels: list[str]
+
+
+class BoschWavelengthTraceOut(BaseModel):
+    source_sha256: str
+    requested_wavelength_nm: float
+    date: str
+    acquisition_count: int
+    groups: list[BoschWavelengthTraceGroup]
+    phase_names: dict[str, str]
+
+
 class ExperimentCreate(BaseModel):
     name: str = Field(..., min_length=1)
     description: Optional[str] = None
@@ -193,12 +211,20 @@ class BoschStepsOut(BaseModel):
 
 
 class BoschStepPreviewRequest(BaseModel):
+    acquisition_numbers: list[int] | None = Field(default=None, min_length=1, max_length=100_000)
+    transition_before: str | None = Field(default=None, max_length=40)
+    transition_after: str | None = Field(default=None, max_length=40)
+    transition_occurrence: int | None = Field(default=None, ge=1, le=100_000)
+    page_offset: int = Field(default=0, ge=0, le=100_000)
+    page_size: int = Field(default=128, ge=1, le=128)
     process_file_id: int
     asset_id: str = Field(min_length=1, max_length=80)
     step_id: str = Field(min_length=1, max_length=40)
     source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     process_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    max_rows: int = Field(default=4, ge=1, le=16)
+    max_rows: int = Field(
+        default=4, ge=0, le=100_000, description="Zero includes every acquisition in the selected step"
+    )
 
 
 class BoschStepPreviewOut(BaseModel):

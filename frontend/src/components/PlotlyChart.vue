@@ -62,6 +62,7 @@ const props = defineProps<{
   attentionPlotKey?: string;
   context?: string;
   sourcePopulation?: { shown: number; total: number };
+  allSpectra?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -78,7 +79,7 @@ const chartEl = ref<HTMLDivElement | null>(null);
 const displayPreferences = useDisplayPreferences();
 const plotSurface = inject(PLOT_SURFACE, "screen");
 const displayed = computed(() => displayPlot(
-  props.data || [], props.layout || {}, displayPreferences,
+  props.data || [], props.layout || {}, props.allSpectra ? { ...displayPreferences, maxRows: Math.max(displayPreferences.maxRows, props.data.length) } : displayPreferences,
   new Set(props.selectedPointIds || []),
   plotSurface,
 ));
@@ -114,6 +115,8 @@ type PlotlyElement = HTMLDivElement & {
 };
 
 let plotlyClientPromise: Promise<PlotlyClient> | null = null;
+let webglClientPromise: Promise<PlotlyClient> | null = null;
+let activePlotlyClient: PlotlyClient | null = null;
 let listenersBound = false;
 let resizeObserver: ResizeObserver | null = null;
 let resizeFrame: number | null = null;
@@ -133,10 +136,19 @@ const cloneForPlotly = <T,>(value: T): T => {
       // Vue proxies and some DOM-backed values can fail structuredClone.
     }
   }
+  // Vue-backed traces may require the JSON fallback. Clone each trace
+  // separately so a full-spectrum comparison never creates one giant string.
+  if (Array.isArray(value)) return value.map(item => cloneForPlotly(item)) as T;
   return JSON.parse(JSON.stringify(value)) as T;
 };
 
 const getPlotlyClient = async (): Promise<PlotlyClient> => {
+  if (displayed.value.data.some(trace => trace.type === 'scattergl')) {
+    webglClientPromise ??= import('plotly.js-gl2d-dist-min').then(
+      mod => ((mod as unknown as { default?: PlotlyClient }).default ?? mod) as PlotlyClient,
+    );
+    return webglClientPromise;
+  }
   if (!plotlyClientPromise) {
     plotlyClientPromise = import("plotly.js-cartesian-dist-min").then(
       (mod) =>
@@ -257,6 +269,12 @@ const render = (layoutOnly = false): Promise<boolean> => {
       if (disposed || !element || revision !== renderRevision) return false;
       const Plotly = await getPlotlyClient();
       if (disposed || chartEl.value !== element || revision !== renderRevision) return false;
+      if (activePlotlyClient && activePlotlyClient !== Plotly) {
+        activePlotlyClient.purge(element);
+        listenersBound = false;
+        needsFullRender = true;
+      }
+      activePlotlyClient = Plotly;
       if (isEmpty.value) {
         Plotly.purge(element);
         listenersBound = false;
@@ -361,9 +379,10 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(resizeFrame);
     resizeFrame = null;
   }
-  if (chartEl.value && plotlyClientPromise) {
+  const clientPromise = activePlotlyClient ? Promise.resolve(activePlotlyClient) : (webglClientPromise ?? plotlyClientPromise);
+  if (chartEl.value && clientPromise) {
     const element = chartEl.value;
-    void plotlyClientPromise.then((Plotly) => {
+    void clientPromise.then((Plotly) => {
       Plotly.purge(element);
     });
   }

@@ -75,6 +75,21 @@ function source(
 }
 
 describe("SelectedSpectraPlotPanel", () => {
+  it('links wavelength clicks and the selected channel marker without adding spectrum curves', async () => {
+    const selected=source(4,'Day',[{id:5,name:'Day.nc',dataset:dataset('Acq1')}]);
+    const wrapper=mount(SelectedSpectraPlotPanel,{props:{plotDatasets:[selected],plotDatasetCount:1,selectedWavelength:1199,allSpectra:true}});
+    const chart=wrapper.getComponent({name:'PlotlyChart'});
+    expect(chart.props('data')).toHaveLength(1);
+    const dataBefore=chart.props('data'),configBefore=chart.props('config');
+    expect(chart.props('layout').shapes[0]).toMatchObject({x0:1200,x1:1200,y0:0,y1:1,yref:'paper'});
+    chart.vm.$emit('click',{points:[{x:600}]});
+    expect(wrapper.emitted('wavelengthSelected')).toEqual([[600]]);
+    await wrapper.setProps({selectedWavelength:600});
+    expect(chart.props('data')).toBe(dataBefore);
+    expect(chart.props('config')).toBe(configBefore);
+    expect(chart.props('layout').shapes[0].x0).toBe(600);
+    expect(chart.props('data')).toHaveLength(1);
+  });
   it("matches group colors even for a single selected group and hides the legend", () => {
     const selected = source(4, "Day", [{ id: 5, name: "Day.nc", dataset: dataset("Acq1") }]);
     selected.members[0].curveGroupLabel = "Day · Wafer 1 · Cleaning";

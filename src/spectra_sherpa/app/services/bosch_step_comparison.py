@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+from collections import OrderedDict
 from functools import lru_cache
+from importlib.resources import files
 from pathlib import Path
+from threading import RLock
 
 import numpy as np
 
@@ -12,9 +16,64 @@ from spectra_sherpa.io.bosch_netcdf import bosch_phase_observations
 from spectra_sherpa.io.registry import builtin_registry
 
 
-def _identity(path: Path) -> tuple[str, int, int]:
+def _identity(path: Path) -> tuple:
     stat = path.stat()
-    return str(path), stat.st_size, stat.st_mtime_ns
+    return str(path.resolve()), stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino, stat.st_dev
+
+
+_wafer_cache = OrderedDict()
+_wafer_cache_lock = RLock()
+_wafer_cache_bytes = 512 * 1024**2
+
+
+@lru_cache(maxsize=32)
+def _verified_process(identity, expected_sha256):
+    if builtin_registry.inspect(Path(identity[0])).source_members[0].sha256 != expected_sha256:
+        raise ValueError("Process companion changed; refresh the processing-step inventory")
+    if _identity(Path(identity[0])) != identity:
+        raise ValueError("Process companion changed during verification")
+
+
+def _wafer_page(path, asset_id, expected_sha256, selected, *, cache_full=True):
+    identity = _identity(path)
+    dictionary = files("spectra_sherpa").joinpath("data", "bosch_netcdf", "Dictionary_OES.nc")
+    dictionary_sha = hashlib.sha256(dictionary.read_bytes()).hexdigest()
+    key = (identity, asset_id, expected_sha256, dictionary_sha)
+    sparse_key = (*key, tuple(int(i) for i in selected))
+    with _wafer_cache_lock:
+        dataset = _wafer_cache.get(key)
+        if dataset is None and sparse_key in _wafer_cache:
+            _wafer_cache.move_to_end(sparse_key)
+            page = _wafer_cache[sparse_key].copy()
+            if _identity(path) != identity:
+                raise ValueError("Daily source changed during preview")
+            return page
+        if dataset is None:
+            result = builtin_registry.ingest(
+                path, asset_id=asset_id, **({} if cache_full else {"rows": tuple(int(i) for i in selected)})
+            )
+            if result.source_members[0].sha256 != expected_sha256 or _identity(path) != identity:
+                raise ValueError("Daily source changed during preview")
+            dataset = result.assets[0].dataset
+            if not cache_full:
+                size = dataset.X.nbytes
+                if size <= _wafer_cache_bytes:
+                    while _wafer_cache and sum(d.X.nbytes for d in _wafer_cache.values()) + size > _wafer_cache_bytes:
+                        _wafer_cache.popitem(last=False)
+                    _wafer_cache[sparse_key] = dataset
+                return dataset.copy()
+            size = dataset.X.nbytes
+            if size <= _wafer_cache_bytes:
+                while _wafer_cache and sum(d.X.nbytes for d in _wafer_cache.values()) + size > _wafer_cache_bytes:
+                    _wafer_cache.popitem(last=False)
+                _wafer_cache[key] = dataset
+        else:
+            _wafer_cache.move_to_end(key)
+        page = dataset[selected, :]
+        page.set_extra("bosch.source_row_indices", [int(i) for i in selected])
+        if _identity(path) != identity:
+            raise ValueError("Daily source changed during preview")
+        return page
 
 
 @lru_cache(maxsize=6)
@@ -88,6 +147,27 @@ def phase_catalog(daily_path: Path, process_path: Path) -> dict:
     return _catalog(_identity(daily_path), _identity(process_path))
 
 
+def matched_transition_range(labels, before, after, occurrence):
+    """Select the nth recorded transition with exactly these neighboring phases."""
+    if before not in PHASE_LABELS or after not in PHASE_LABELS or not isinstance(occurrence, int) or occurrence < 1:
+        raise ValueError("Choose neighboring phases and a positive transition occurrence")
+    labels = np.asarray(labels, dtype=object)
+    edges = np.flatnonzero(np.r_[True, labels[1:] != labels[:-1], True])
+    runs = [(int(a), int(b), str(labels[a])) for a, b in zip(edges[:-1], edges[1:])]
+    matches = [
+        (a, b)
+        for i, (a, b, phase) in enumerate(runs)
+        if phase == "transition"
+        and i > 0
+        and i + 1 < len(runs)
+        and runs[i - 1][2] == before
+        and runs[i + 1][2] == after
+    ]
+    if occurrence > len(matches):
+        raise ValueError(f"Transition {before} → {after} #{occurrence} is not recorded ({len(matches)} available)")
+    return matches[occurrence - 1]
+
+
 def step_preview(
     daily_path: Path,
     process_path: Path,
@@ -97,29 +177,62 @@ def step_preview(
     source_sha256: str,
     process_sha256: str,
     max_rows: int = 4,
+    page_offset: int = 0,
+    page_size: int = 128,
     retained_catalog: dict | None = None,
+    transition_before: str | None = None,
+    transition_after: str | None = None,
+    transition_occurrence: int | None = None,
+    acquisition_numbers: list[int] | None = None,
 ):
-    if not 1 <= max_rows <= 16:
-        raise ValueError("Preview supports 1..16 original acquisitions per wafer/step")
+    if not 0 <= max_rows <= 100_000:
+        raise ValueError("Select zero for all acquisitions, or a positive acquisition limit")
     catalog = retained_catalog if retained_catalog is not None else phase_catalog(daily_path, process_path)
     if catalog["source_sha256"] != source_sha256 or catalog["process_sha256"] != process_sha256:
         raise ValueError("Sources changed; refresh the processing-step inventory")
-    if builtin_registry.inspect(process_path).source_members[0].sha256 != process_sha256:
-        raise ValueError("Process companion changed; refresh the processing-step inventory")
+    _verified_process(_identity(process_path), process_sha256)
     group = catalog["_private"].get(asset_id)
     if group is None or step_id not in PHASE_LABELS:
         raise ValueError("Select an aligned wafer and recorded processing step")
-    rows = np.flatnonzero(group["labels"] == step_id)
+    from spectra_sherpa.app.services.bosch_label_corrections import apply_corrections, load_corrections
+
+    corrections = load_corrections(daily_path.parent.parent, int(catalog.get("_file_id", 0)), source_sha256)
+    reviewed_labels = np.asarray(apply_corrections(group["labels"], corrections, asset_id), dtype=object)
+    rows = np.flatnonzero(reviewed_labels == step_id)
+    if any(v is not None for v in (transition_before, transition_after, transition_occurrence)):
+        if step_id != "transition" or any(
+            v is None for v in (transition_before, transition_after, transition_occurrence)
+        ):
+            raise ValueError("A matched transition needs both neighboring phases and its occurrence number")
+        start, stop = matched_transition_range(
+            reviewed_labels, transition_before, transition_after, transition_occurrence
+        )
+        rows = np.arange(start, stop)
+    if acquisition_numbers is not None:
+        requested = np.asarray(acquisition_numbers, dtype=int) - 1
+        if len(set(acquisition_numbers)) != len(acquisition_numbers) or not np.isin(requested, rows).all():
+            raise ValueError("Snapshot acquisitions are outside the selected reviewed step")
+        rows = np.sort(requested)
     if not len(rows):
         raise ValueError("The selected wafer has no acquisitions for this processing step")
-    selected = rows[np.unique(np.linspace(0, len(rows) - 1, min(max_rows, len(rows))).astype(int))]
-    result = builtin_registry.ingest(daily_path, asset_id=asset_id, rows=tuple(int(i) for i in selected))
-    if result.source_members[0].sha256 != source_sha256:
-        raise ValueError("Daily source changed during preview")
-    alignment = next(wafer["alignment"] for wafer in catalog["wafers"] if wafer["asset_id"] == asset_id)
-    dataset = apply_phase_labels(
-        result.assets[0].dataset, group["labels"][selected], alignment, node_id="upload-phase-preview"
+    selected = (
+        rows[page_offset : page_offset + page_size]
+        if max_rows == 0
+        else rows[np.unique(np.linspace(0, len(rows) - 1, min(max_rows, len(rows))).astype(int))]
     )
+    source_dataset = _wafer_page(
+        daily_path, asset_id, source_sha256, selected, cache_full=max_rows == 0 and len(rows) > 16
+    )
+    alignment = next(wafer["alignment"] for wafer in catalog["wafers"] if wafer["asset_id"] == asset_id)
+    dataset = apply_phase_labels(source_dataset, reviewed_labels[selected], alignment, node_id="upload-phase-preview")
+    if transition_occurrence is not None and max_rows == 3:
+        # Display labels name the sample position; immutable sample_id values remain intact.
+        positions = ["Beginning", "Middle", "End"] if len(selected) == 3 else [f"Frame {int(i) + 1}" for i in selected]
+        from spectra_sherpa.app.lib.axes import SampleAxis
+
+        axis = dataset.sample_axis.model_dump()
+        axis["labels"] = [f"{position} · {label}" for position, label in zip(positions, axis["labels"])]
+        dataset.sample_axis = SampleAxis(**axis)
     dataset.set_extra(
         "bosch.phase_selection",
         {
@@ -127,7 +240,11 @@ def step_preview(
             "process_sha256": process_sha256,
             "selected_acquisition_count": len(rows),
             "preview_acquisitions": len(selected),
-            "method": "Evenly spaced original acquisitions; no averaging",
+            "method": (
+                "All selected acquisitions; no averaging"
+                if max_rows == 0
+                else "Evenly spaced original acquisitions; no averaging"
+            ),
         },
     )
     return dataset, len(rows)
@@ -183,6 +300,7 @@ def load_phase_catalog(experiment_root: Path, file_id: int) -> dict:
     if digest != receipt_sha256(receipt):
         raise ValueError("Saved processing-step receipt changed")
     catalog = receipt["catalog"]
+    catalog["_file_id"] = file_id
     for group in catalog["_private"].values():
         group["labels"] = np.asarray(group["labels"], dtype=object)
     return catalog

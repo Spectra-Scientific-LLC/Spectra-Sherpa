@@ -1,16 +1,10 @@
 <template>
   <div aria-label="Processing step selection">
-    <p v-if="!hideInstructions" class="footnote">
-      Select wafer numbers by day and step. Hover or focus for acquisition times and ranges. Breaks
-      are excluded.
-    </p>
     <div class="matrix" @scroll="hover?.hide()">
       <table>
         <thead>
           <tr>
             <th>Day</th>
-            <th>Preparation</th>
-            <th>Conditioning</th>
             <th v-for="column in columns" :key="column.id">{{ column.label }}</th>
           </tr>
         </thead>
@@ -18,27 +12,19 @@
           <tr v-for="entry in entries" :key="entry.file.id">
             <th>
               {{ entry.catalog.date }}<small>{{ entry.file.file_path.split("/").pop() }}</small>
+              <small v-if="entry.catalog.lot">{{ entry.catalog.lot.conditioning_surface }} · {{ entry.catalog.lot.conditioning_repetitions }} conditioning repetition(s)</small>
             </th>
-            <td v-for="stage in ['Preparation', 'Conditioning']" :key="stage">
-              <span
-                class="unavailable"
-                :title="`${stage}: no identified source interval in these wafer recordings`"
-                >No identified interval</span
-              >
-            </td>
             <td v-for="column in columns" :key="column.id">
               <section
                 v-if="available(entry, column).length"
                 class="step-box"
                 :class="[
-                  column.id === 'production' ? 'bosch' : 'clean',
+                  ['etch','passivation'].includes(column.id) ? 'bosch' : 'clean',
                   {
                     selected: available(entry, column).some((w) => isChosen(entry, w, column)),
                   },
                 ]"
               >
-                <strong>{{ column.recipe }}</strong
-                ><small>{{ column.note }}</small>
                 <div class="wafers">
                   <div v-for="wafer in available(entry, column)" :key="wafer.asset_id" class="wafer-cell">
                   <button
@@ -55,13 +41,6 @@
                   >
                     {{ wafer.asset_id.replace("Wafer_", "") }}
                   </button>
-                  <select v-if="column.id === 'production'" class="phase-choice"
-                    :aria-label="`${entry.catalog.date}, ${wafer.asset_id}, BOSCH phase`"
-                    :value="phaseChoice(entry, wafer)" @change="choosePhase(entry, wafer, $event)">
-                    <option value="production">Both</option>
-                    <option value="etch" :disabled="!wafer.steps.some(s => s.step_id === 'etch')">Etch</option>
-                    <option value="passivation" :disabled="!wafer.steps.some(s => s.step_id === 'passivation')">Passivation</option>
-                  </select>
                   </div>
                 </div>
               </section>
@@ -75,39 +54,34 @@
   </div>
 </template>
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import PlateWellHoverCard from "@/components/PlateWellHoverCard.vue";
 import { stepSelectionKey } from "./composables/useProcessingStepSelection";
 import type { StepEntry, StepSelection } from "./composables/useProcessingStepSelection";
+import { matchesPhaseView, type PhaseView, type RecordingFocus } from '@/utils/boschPhaseTitles';
 type Entry = StepEntry;
 type Wafer = Entry["catalog"]["wafers"][number];
-const props = defineProps<{ entries: Entry[]; modelValue: StepSelection[]; groupColors?: Record<string, string>; hideInstructions?: boolean }>();
-const emit = defineEmits<{ "update:modelValue": [value: StepSelection[]] }>();
+const props = defineProps<{ entries: Entry[]; modelValue: StepSelection[]; groupColors?: Record<string, string>; hideInstructions?: boolean; intervalView?: PhaseView; focus?: RecordingFocus|null }>();
+const emit = defineEmits<{ "update:modelValue": [value: StepSelection[]]; focusRecording: [focus:RecordingFocus] }>();
 const hover = ref<InstanceType<typeof PlateWellHoverCard> | null>(null);
-const columns = [
-  {
-    id: "mixed",
-    label: "Mixed-gas plasma",
-    recipe: "Mixed flow",
-    note: "Brief gas overlap · not a validated recipe",
-    phases: ["mixed_plasma"],
-  },
-  {
-    id: "production",
-    label: "BOSCH production",
-    recipe: "BOSCH",
-    note: "SF₆ ⇄ C₄F₈ · repeated phases",
-    phases: ["etch", "passivation"],
-  },
-  {
-    id: "gas1",
-    label: "Post-production plasma",
-    recipe: "Gas1 only",
-    note: "O₂ tentative · EPD not established",
-    phases: ["gas1_plasma"],
-  },
+const plasmaColumns = [
+ {id:'etch',label:'Etch',recipe:'Etch',note:'Plasma emission',phases:['etch']},
+ {id:'passivation',label:'Passivation',recipe:'Passivation',note:'Plasma emission',phases:['passivation']},
+ {id:'gas1',label:'Gas1 plasma',recipe:'Gas1 plasma',note:'Plasma emission',phases:['gas1_plasma']},
+ {id:'mixed',label:'Mixed-gas transition',recipe:'Mixed-gas transition',note:'Overlapping gas phases',phases:['mixed_plasma']},
 ];
-type Column = (typeof columns)[number];
+const otherColumns = [
+ {id:'stabilization',label:'Gas stabilization (RF off)',recipe:'Gas stabilization',note:'No emission · RF off',phases:['stabilization']},
+ {id:'break',label:'No active plasma',recipe:'No active plasma',note:'No emission',phases:['break']},
+ {id:'transition',label:'Transitions between steps',recipe:'Transitions',note:'Named in acquisition sequence below',phases:['transition']},
+ {id:'unmapped',label:'Unassigned',recipe:'Unassigned',note:'Recorded outside process coverage',phases:['unmapped']},
+];
+const columns = computed(() => {
+ const list=[...plasmaColumns,...otherColumns].filter(c=>c.phases.some(p=>matchesPhaseView(p,props.intervalView??'all')));
+ const first=(c:Column)=>Math.min(Infinity,...props.entries.flatMap(e=>e.catalog.wafers.flatMap(w=>w.steps.filter(s=>c.phases.includes(s.step_id)).flatMap(s=>s.intervals.map(i=>i.start_time)))));
+ return list.filter(c=>props.entries.some(e=>available(e,c).length)).sort((a,b)=>first(a)-first(b));
+});
+type Column = (typeof plasmaColumns)[number];
 
 const steps = (wafer: Wafer, column: Column) =>
   wafer.steps.filter((s) => column.phases.includes(s.step_id));
@@ -121,30 +95,15 @@ const isChosen = (entry: Entry, wafer: Wafer, column: Column) =>
       s.asset_id === wafer.asset_id &&
       (column.id === "production" ? ["production", "etch", "passivation"].includes(s.step_id) : s.step_id === column.id),
   );
-type ProductionPhase = "production" | "etch" | "passivation";
-const phasePreferences = ref<Record<string, ProductionPhase>>({});
-const productionKey = (entry: Entry, wafer: Wafer) => stepSelectionKey({experiment_id:entry.experimentId, file_id:entry.file.id, asset_id:wafer.asset_id, step_id:"production"});
-function phaseChoice(entry: Entry, wafer: Wafer): ProductionPhase {
-  const selected = props.modelValue.find(s => stepSelectionKey(s) === productionKey(entry, wafer));
-  return (selected?.step_id as ProductionPhase | undefined) ?? phasePreferences.value[productionKey(entry, wafer)] ?? "production";
-}
-function choosePhase(entry: Entry, wafer: Wafer, event: Event) {
-  const phase = (event.target as HTMLSelectElement).value as ProductionPhase;
-  phasePreferences.value[productionKey(entry, wafer)] = phase;
-  if (props.modelValue.some(s => stepSelectionKey(s) === productionKey(entry, wafer)))
-    emit("update:modelValue", props.modelValue.map(s => stepSelectionKey(s) === productionKey(entry, wafer) ? {...s, step_id:phase} : s));
-}
-function displayedSteps(entry: Entry, wafer: Wafer, column: Column) {
-  const phase = phaseChoice(entry, wafer);
-  return steps(wafer, column).filter(s => column.id !== "production" || phase === "production" || s.step_id === phase);
-}
+function displayedSteps(entry:Entry,wafer:Wafer,column:Column){return steps(wafer,column);}
 function toggle(entry: Entry, wafer: Wafer, column: Column) {
+  emit('focusRecording',{entryKey:`${entry.experimentId}:${entry.file.id}`,assetId:wafer.asset_id,stepId:column.phases[0]});
   const selection: StepSelection = {
     experiment_id: entry.experimentId,
     file_id: entry.file.id,
     process_file_id: entry.catalog.process_file_id!,
     asset_id: wafer.asset_id,
-    step_id: column.id === "production" ? phaseChoice(entry, wafer) : column.id as StepSelection["step_id"],
+    step_id: column.id as StepSelection["step_id"],
   };
   emit(
     "update:modelValue",
@@ -176,37 +135,10 @@ function show(
       well_position: entry.catalog.date,
       label: `${wafer.asset_id} · ${column.label}`,
       details: [
-        { label: "Recipe / assignment", value: column.note },
-        ...(column.id === "mixed" ? [{label:"Interpretation", value:"Concurrent gas-channel activity. May be a startup overlap; not a verified preparation or conditioning step."}] : []),
-        {label:"Recorded interval duration", value:`${intervals.reduce((total, i) => total + i.end_time - i.start_time, 0).toFixed(3)} s across ${intervals.length} interval(s)`},
-        ...(column.id === "production" ? [{label:"Selected phases", value:phaseChoice(entry, wafer) === "production" ? "Etch and passivation" : phaseChoice(entry, wafer)}] : []),
-        {
-          label: "UTC start / end",
-          value: `${new Date(intervals[0].start_time * 1000).toISOString()} / ${new Date(intervals[intervals.length - 1].end_time * 1000).toISOString()}`,
-        },
-        {
-          label: "Acquisitions",
-          value:
-            intervals
-              .slice(0, 8)
-              .map((i) => `${i.first_acquisition}–${i.last_acquisition}`)
-              .join(", ") +
-            (intervals.length > 8 ? ` … (${intervals.length} separate intervals)` : ""),
-        },
-        {
-          label: "Observation count",
-          value: String(displayedSteps(entry, wafer, column).reduce((n, s) => n + s.acquisition_count, 0)),
-        },
-        {
-          label: "Cycle identity",
-          value: "Not retained in this alignment version; interval count is not a cycle count",
-        },
-        {
-          label: "Clock fit / boundary uncertainty",
-          value: `${Number(wafer.alignment?.correlation).toFixed(3)} / ±${Number(wafer.alignment?.boundary_uncertainty_s).toFixed(2)} s`,
-        },
-        { label: "Source", value: entry.file.file_path },
-        { label: "Source SHA-256", value: entry.catalog.source_sha256 },
+        {label:'Intervals',value:String(intervals.length)},
+        {label:'Acquisitions',value:String(displayedSteps(entry,wafer,column).reduce((n,s)=>n+s.acquisition_count,0))},
+        {label:'Start / end (UTC)',value:intervals.length?`${new Date(intervals[0].start_time*1000).toISOString()} / ${new Date(intervals[intervals.length-1].end_time*1000).toISOString()}`:'Not available'},
+
       ],
     },
     event,
@@ -215,6 +147,8 @@ function show(
 }
 </script>
 <style scoped>
+.interval-view { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; }
+.interval-view select { background: var(--ss-surface); color: var(--ss-text); padding: 0.4rem; border: 1px solid var(--ss-border-strong); border-radius: 4px; }
 .footnote,
 .unavailable {
   color: var(--ss-text-muted);
@@ -258,7 +192,7 @@ td {
   border: 2px solid var(--ss-border-strong);
   border-radius: 8px;
   padding: 0.75rem;
-  min-width: 200px;
+  min-width: 150px;
   transition: transform 0.15s;
 }
 .step-box.selected {
@@ -303,7 +237,7 @@ button:focus-visible {
 </style>
 
 <style scoped>
-.bosch .wafers { grid-template-columns: repeat(3, 5.2rem); }
+.bosch .wafers { grid-template-columns: repeat(5, 2rem); }
 .wafer-cell { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
 .wafer-cell button { width: 2rem; }
 .phase-choice { width: 5.2rem; font-size: 0.68rem; border: 1px solid var(--recipe-color); border-radius: 4px; background: var(--ss-surface); color: var(--ss-text); }

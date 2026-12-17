@@ -20,6 +20,8 @@
       />
     </header>
 
+    <slot name="selection-controls" />
+    <p v-if="selectedWavelength != null" class="preview-scope-note">Click the spectrum to select a wavelength · dashed line: {{ markerWavelength?.toFixed(3) }} nm</p>
     <div class="preview-controls">
     <details v-if="singleDataset && !featureTablePreview" class="display-options">
       <summary>Curve styling</summary>
@@ -127,12 +129,17 @@
         </table>
       </div>
     </div>
+    <BoschSpectraCanvas v-else-if="allSpectra && selectedWavelength != null && overlay.displayedSpectra > 200"
+      :sources="plotDatasets" :wavelength="selectedWavelength" @wavelength-selected="emit('wavelengthSelected',$event)" />
     <PlotlyChart
       v-else
       :data="plotData"
+      :all-spectra="allSpectra"
       :layout="plotLayout"
-      :config="{ displayModeBar: true, displaylogo: false }"
+      :config="spectralPlotConfig"
+      @click="onSpectrumClick"
     />
+    <slot />
   </section>
 </template>
 
@@ -140,7 +147,8 @@
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
 import { seriesPalette } from "@/utils/colors";
 import MethodHelp from "@/components/MethodHelp.vue";
-import { computed, ref, watch } from "vue";
+import { computed, markRaw, ref, watch } from "vue";
+import BoschSpectraCanvas from './BoschSpectraCanvas.vue';
 import { useDisplayPreferences, displayNumber } from "@/composables/useDisplayPreferences";
 import ProgressSpinner from "primevue/progressspinner";
 import Tag from "primevue/tag";
@@ -172,6 +180,8 @@ const props = withDefaults(
     activeExperimentId?: number | null;
     activeFileName?: string | null;
     minimumTraceCount?: number;
+    allSpectra?: boolean;
+    selectedWavelength?: number | null;
   }>(),
   {
     plotDatasets: () => [],
@@ -184,7 +194,12 @@ const props = withDefaults(
     minimumTraceCount: 0,
   },
 );
-const emit = defineEmits<{ harmonize: [] }>();
+const emit = defineEmits<{ harmonize: []; wavelengthSelected: [value: number] }>();
+const spectralPlotConfig = { displayModeBar: true, displaylogo: false };
+function onSpectrumClick(event: { points: Array<{ x: number }> }) {
+  const x = event.points[0]?.x;
+  if (typeof x === 'number' && Number.isFinite(x)) emit('wavelengthSelected', x);
+}
 
 const activeCurve = computed(() =>
   props.activeExperimentId != null && props.activeFileName
@@ -192,7 +207,7 @@ const activeCurve = computed(() =>
     : null,
 );
 const displayPreferences = useDisplayPreferences();
-const overlay = computed(() => buildMultiDatasetOverlay(props.plotDatasets, Math.max(displayPreferences.maxRows, Math.min(50, props.minimumTraceCount)), activeCurve.value));
+const overlay = computed(() => buildMultiDatasetOverlay(props.plotDatasets, props.allSpectra ? Number.MAX_SAFE_INTEGER : Math.max(displayPreferences.maxRows, props.minimumTraceCount), activeCurve.value));
 const singleSource = computed(() =>
   props.plotDatasets.length === 1 ? props.plotDatasets[0] : null,
 );
@@ -561,9 +576,14 @@ const singlePlotData = computed(() => {
       "X: %{x}<br>Value: %{y:.4f}<extra></extra>",
   }));
 });
-const plotData = computed(() =>
-  singleDataset.value ? singlePlotData.value : overlay.value.traces,
-);
+const plotData = computed(() => {
+  const traces = singleDataset.value ? singlePlotData.value : overlay.value.traces;
+  const rendered = props.allSpectra && traces.length > 200
+    ? traces.map(trace => ({ ...trace, type: 'scattergl' })) : traces;
+  // Selection replaces this projection. Deep-watching every spectral value
+  // adds millions of reactive dependencies without any editable plot data.
+  return props.allSpectra ? markRaw(rendered) : rendered;
+});
 const bounded = computed(() => overlay.value.displayedSpectra < overlay.value.totalSpectra);
 const displayError = computed(() => {
   if (props.plotDatasetsError) return props.plotDatasetsError;
@@ -580,11 +600,26 @@ const harmonizationAvailable = computed(() =>
 // included, excluded, or highlighted.  A genuinely different axis authority
 // receives a new revision and therefore a fresh viewport.
 const viewportRevision = computed(() => `${overlay.value.xAxisTitle}|${overlay.value.yAxisTitle}`);
+const markerWavelength = computed(() => {
+  const requested = props.selectedWavelength;
+  if (requested == null || !Number.isFinite(requested)) return null;
+  const axis = props.plotDatasets[0]?.members[0]?.dataset.x_axis?.data;
+  if (!axis?.length) return null;
+  return axis.reduce((nearest, value) => Math.abs(value - requested) < Math.abs(nearest - requested) ? value : nearest, axis[0]);
+});
 const plotLayout = computed(() => ({
   // Plotly retains user zoom/pan while the selected source membership or
   // active-curve emphasis changes on the same compatible axis authority.
   uirevision: viewportRevision.value,
+  ...(props.selectedWavelength != null ? {
+    hovermode: 'closest', hoverdistance: -1, spikedistance: -1,
+    shapes: markerWavelength.value == null ? [] : [{
+      type: 'line', xref: 'x', yref: 'paper', x0: markerWavelength.value, x1: markerWavelength.value,
+      y0: 0, y1: 1, line: { color: SCIENTIFIC_COLORS.referenceStrong, width: 2, dash: 'dash' },
+    }],
+  } : {}),
   xaxis: {
+    ...(props.selectedWavelength != null ? { showspikes: true, spikemode: 'across', spikesnap: 'cursor', spikethickness: 1 } : {}),
     uirevision: viewportRevision.value,
     title: singleDataset.value
       ? displayAxisTitle(featureAxisDisplay.value?.title, featureAxisDisplay.value?.units)

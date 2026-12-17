@@ -43,6 +43,7 @@ from spectra_sherpa.app.schemas.experiments import (
     BoschStepPreviewOut,
     BoschStepPreviewRequest,
     BoschStepsOut,
+    BoschWavelengthTraceOut,
     CollectionDefinitionReceipt,
     ExperimentAnalysisSelection,
     ExperimentAnalysisSelectionUpdate,
@@ -1772,6 +1773,120 @@ async def _bosch_comparison_paths(session, experiment_id, daily_id, process_id, 
 
 
 @router.get(
+    "/{experiment_id}/files/{file_id}/bosch-wavelength-trace",
+    response_model=BoschWavelengthTraceOut,
+    dependencies=[Depends(demo_guard("raw_data_export"))],
+)
+async def bosch_wavelength_trace_endpoint(
+    experiment_id: int,
+    file_id: int,
+    wavelength_nm: float = Query(..., ge=185, le=885, allow_inf_nan=False),
+    label_source: str = Query("gas", pattern="^(gas|pca)$"),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    from spectra_sherpa.app.services.bosch_step_comparison import load_phase_catalog
+    from spectra_sherpa.io.bosch_netcdf import bosch_phase_observations
+
+    # Resolve both sources through the existing owner/project and path authority.
+    await _require_experiment(session, experiment_id, current_user.id, "read")
+    try:
+        retained = load_phase_catalog(experiment_dir(experiment_id), file_id)
+        _, paths = await _bosch_comparison_paths(
+            session, experiment_id, file_id, retained["process_file_id"], current_user.id
+        )
+        observations = await asyncio.to_thread(bosch_phase_observations, paths[0], wavelength_nm=wavelength_nm)
+        if observations["source_sha256"] != retained["source_sha256"]:
+            raise ValueError("Daily source changed since import; import it again")
+        count = sum(len(group["times"]) for group in observations["groups"])
+        if count > 1_000_000:
+            raise ValueError("Daily trace exceeds the one-million-acquisition display limit")
+        review = None
+        from spectra_sherpa.app.services.bosch_label_corrections import LABELS, apply_corrections, load_corrections
+
+        corrections = load_corrections(experiment_dir(experiment_id), file_id, observations["source_sha256"])
+        if label_source == "pca":
+            from spectra_sherpa.app.services.bosch_pca_review import load_review
+
+            review = load_review(experiment_dir(experiment_id), file_id, observations["source_sha256"])
+        for group in observations["groups"]:
+            labels = retained["_private"][group["asset_id"]]["labels"]
+            if len(labels) != len(group["times"]):
+                raise ValueError("Saved step labels do not match the recorded acquisitions")
+        return BoschWavelengthTraceOut(
+            source_sha256=observations["source_sha256"],
+            date=observations["date"],
+            requested_wavelength_nm=wavelength_nm,
+            acquisition_count=count,
+            phase_names=LABELS,
+            groups=[
+                dict(
+                    asset_id=g["asset_id"],
+                    wavelength_nm=g["alignment_wavelength_nm"],
+                    channel_index=g["channel_index"],
+                    times=g["times"].tolist(),
+                    intensity=g["signal"].tolist(),
+                    phase_labels=apply_corrections(
+                        (
+                            review["groups"][g["asset_id"]]
+                            if review is not None
+                            else retained["_private"][g["asset_id"]]["labels"].tolist()
+                        ),
+                        corrections,
+                        g["asset_id"],
+                    ),
+                )
+                for g in observations["groups"]
+            ],
+        )
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, f"Wavelength trace unavailable: {exc}") from exc
+
+
+@router.get("/{experiment_id}/files/{file_id}/bosch-pca-review")
+async def saved_bosch_pca_review_endpoint(
+    experiment_id: int,
+    file_id: int,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    from spectra_sherpa.app.services.bosch_pca_review import load_review
+    from spectra_sherpa.app.services.bosch_step_comparison import load_phase_catalog
+
+    await _require_experiment(session, experiment_id, current_user.id, "read")
+    root = experiment_dir(experiment_id)
+    if not (root / ".bosch-pca" / f"{file_id}.json").is_file():
+        return None
+    try:
+        retained = load_phase_catalog(root, file_id)
+        await _bosch_comparison_paths(session, experiment_id, file_id, retained["process_file_id"], current_user.id)
+        return load_review(root, file_id, retained["source_sha256"])["summary"]
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, f"Saved PCA review unavailable: {exc}") from exc
+
+
+@router.post("/{experiment_id}/files/{file_id}/bosch-pca-review", dependencies=[Depends(demo_guard("raw_data_export"))])
+async def bosch_pca_review_endpoint(
+    experiment_id: int,
+    file_id: int,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    from spectra_sherpa.app.services.bosch_pca_review import compute_review
+    from spectra_sherpa.app.services.bosch_step_comparison import load_phase_catalog
+
+    await _require_experiment(session, experiment_id, current_user.id, "write")
+    try:
+        retained = load_phase_catalog(experiment_dir(experiment_id), file_id)
+        _, paths = await _bosch_comparison_paths(
+            session, experiment_id, file_id, retained["process_file_id"], current_user.id
+        )
+        return await asyncio.to_thread(compute_review, paths[0], retained, experiment_dir(experiment_id), file_id)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, f"PCA review unavailable: {exc}") from exc
+
+
+@router.get(
     "/{experiment_id}/files/{file_id}/bosch-steps",
     response_model=BoschStepsOut,
     dependencies=[Depends(demo_guard("raw_data_export"))],
@@ -1792,8 +1907,12 @@ async def bosch_steps_endpoint(
         result = load_phase_catalog(experiment_dir(experiment_id), file_id)
         if process_file_id is not None and process_file_id != result["process_file_id"]:
             raise ValueError("Saved processing steps use a different process companion")
-        await _bosch_comparison_paths(session, experiment_id, file_id, result["process_file_id"], current_user.id)
-        return BoschStepsOut.model_validate(result)
+        _, paths = await _bosch_comparison_paths(
+            session, experiment_id, file_id, result["process_file_id"], current_user.id
+        )
+        from spectra_sherpa.app.services.bosch_label_corrections import reviewed_catalog
+
+        return BoschStepsOut.model_validate(reviewed_catalog(result, experiment_dir(experiment_id), file_id, paths[0]))
     except (ValueError, OSError) as exc:
         raise HTTPException(status_code=409, detail=f"Processing steps unavailable: {exc}") from exc
 
@@ -1829,3 +1948,110 @@ async def bosch_step_preview_endpoint(
         )
     except (ValueError, OSError) as exc:
         raise HTTPException(status_code=400, detail=f"Processing-step preview unavailable: {exc}") from exc
+
+
+@router.get("/{experiment_id}/files/{file_id}/bosch-label-corrections")
+async def bosch_label_corrections_get(
+    experiment_id: int,
+    file_id: int,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    from spectra_sherpa.app.services.bosch_label_corrections import load_corrections
+    from spectra_sherpa.app.services.bosch_step_comparison import load_phase_catalog
+
+    await _require_experiment(session, experiment_id, current_user.id, "read")
+    try:
+        retained = load_phase_catalog(experiment_dir(experiment_id), file_id)
+        return load_corrections(experiment_dir(experiment_id), file_id, retained["source_sha256"])
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/{experiment_id}/files/{file_id}/bosch-label-corrections")
+async def bosch_label_corrections_post(
+    experiment_id: int,
+    file_id: int,
+    asset_id: str = Query(..., min_length=1, max_length=80),
+    acquisition: int = Query(..., ge=1, le=100_000),
+    label: str = Query(..., min_length=1, max_length=40),
+    reason: str = Query(..., min_length=1, max_length=2000),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    from spectra_sherpa.app.services.bosch_label_corrections import save_correction
+    from spectra_sherpa.app.services.bosch_step_comparison import load_phase_catalog
+
+    await _require_experiment(session, experiment_id, current_user.id, "write")
+    try:
+        retained = load_phase_catalog(experiment_dir(experiment_id), file_id)
+        _, paths = await _bosch_comparison_paths(
+            session, experiment_id, file_id, retained["process_file_id"], current_user.id
+        )
+        return await asyncio.to_thread(
+            save_correction,
+            paths[0],
+            retained,
+            experiment_dir(experiment_id),
+            file_id,
+            asset_id,
+            acquisition,
+            label,
+            reason,
+            current_user.id,
+        )
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/{experiment_id}/files/{file_id}/bosch-boundary-shift", response_model=BoschStepsOut)
+async def bosch_boundary_shift_post(
+    experiment_id: int,
+    file_id: int,
+    asset_id: str = Query(..., min_length=1, max_length=80),
+    boundary: int = Query(..., ge=2, le=100_000),
+    frame_shift: int = Query(..., ge=-10_000, le=10_000),
+    reason: str = Query(..., min_length=1, max_length=2000),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    from spectra_sherpa.app.services.bosch_label_corrections import reviewed_catalog, save_boundary
+    from spectra_sherpa.app.services.bosch_step_comparison import load_phase_catalog
+
+    await _require_experiment(session, experiment_id, current_user.id, "write")
+    try:
+        root = experiment_dir(experiment_id)
+        retained = load_phase_catalog(root, file_id)
+        _, paths = await _bosch_comparison_paths(
+            session, experiment_id, file_id, retained["process_file_id"], current_user.id
+        )
+        await asyncio.to_thread(
+            save_boundary, paths[0], retained, root, file_id, asset_id, boundary, frame_shift, reason, current_user.id
+        )
+        return BoschStepsOut.model_validate(reviewed_catalog(retained, root, file_id, paths[0]))
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/{experiment_id}/files/{file_id}/bosch-boundary-verification")
+async def bosch_boundary_verification_post(
+    experiment_id: int,
+    file_id: int,
+    asset_id: str = Query(..., min_length=1, max_length=80),
+    boundary: int = Query(..., ge=2, le=100_000),
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    from spectra_sherpa.app.services.bosch_boundary_verification import verify_boundary
+    from spectra_sherpa.app.services.bosch_step_comparison import load_phase_catalog
+
+    await _require_experiment(session, experiment_id, current_user.id, "write")
+    try:
+        root = experiment_dir(experiment_id)
+        retained = load_phase_catalog(root, file_id)
+        _, paths = await _bosch_comparison_paths(
+            session, experiment_id, file_id, retained["process_file_id"], current_user.id
+        )
+        return await asyncio.to_thread(verify_boundary, paths[0], retained, root, file_id, asset_id, boundary)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(409, str(exc)) from exc

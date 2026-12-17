@@ -17,6 +17,9 @@ it('opens above preview with no selection, updates on toggles and clears when th
   expect(wrapper.get('summary').text()).toContain('Steps Selection');
   expect(wrapper.find('[aria-pressed="true"]').exists()).toBe(false);
   expect(api.post).not.toHaveBeenCalled();
+  expect(wrapper.findAll('select')).toHaveLength(1);
+  expect(wrapper.findAll('input[type="radio"]')).toHaveLength(2);
+  expect(wrapper.text()).toContain('3 per group');
   await wrapper.get('button[aria-pressed]').trigger('click');
   await flushPromises();
   const selected = wrapper.emitted('preview')!.at(-1)![0] as any[];
