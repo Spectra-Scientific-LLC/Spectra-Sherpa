@@ -1,0 +1,1455 @@
+diff --git a/src/spectra_sherpa/app/services/dag/node_base.py b/src/spectra_sherpa/app/services/dag/node_base.py
+index bf8ff3d9ef9b7c545b0ab875d3c4c1b4e249f54b..af6260fa7b57ab403372ab9ef65ecdbfb73525a1 100644
+--- a/src/spectra_sherpa/app/services/dag/node_base.py
++++ b/src/spectra_sherpa/app/services/dag/node_base.py
+@@ -388,6 +388,12 @@ class Node(ABC):
+                 # Single "default" port → pass as first positional arg
+                 if list(kwargs.keys()) == ["default"]:
+                     raw = await self.execute(kwargs["default"])
++                elif "default" in kwargs and len(kwargs) > 1:
++                    # Multi-port call with a "default" port: the "default" port
++                    # maps to the first positional parameter of execute() (e.g.
++                    # ``input_data``), while the remaining ports match by name.
++                    default_val = kwargs.pop("default")
++                    raw = await self.execute(default_val, **kwargs)
+                 else:
+                     raw = await self.execute(**kwargs)
+             elif inputs:
+diff --git a/src/spectra_sherpa/app/services/dag/nodes/classification/predict_node.py b/src/spectra_sherpa/app/services/dag/nodes/classification/predict_node.py
+index 8f221952fc45fdff1e4d128d340d3d740335f969..504dbe5a60a6e187c506ade88e56b742688d5614 100644
+--- a/src/spectra_sherpa/app/services/dag/nodes/classification/predict_node.py
++++ b/src/spectra_sherpa/app/services/dag/nodes/classification/predict_node.py
+@@ -332,12 +332,6 @@ class ClassifierPredictNode(Node):
+             predictions.append(closest_class)
+             all_distances.append(sample_distances)
+ 
+-        try:
+-            if all(isinstance(c, (int, np.integer)) for c in classes):
+-                predictions = [str(int(p)) for p in predictions]
+-        except (ValueError, TypeError):
+-            pass
+-
+         logger.debug("Classified %d samples into %d classes", n_samples, len(set(predictions)))
+ 
+         return {
+diff --git a/src/spectra_sherpa/app/services/dag/nodes/diagnostics.py b/src/spectra_sherpa/app/services/dag/nodes/diagnostics.py
+index 651574edeed6368d0a27883163d717fcd2fc842e..c0f0d2ca651de511654bd913f67ae9605c3f670f 100644
+--- a/src/spectra_sherpa/app/services/dag/nodes/diagnostics.py
++++ b/src/spectra_sherpa/app/services/dag/nodes/diagnostics.py
+@@ -446,36 +446,52 @@ class CrossValidationNode(Node):
+         lines: list[str] = []
+         lines.append(f"{indent}# --- Cross-Validation Metrics ({self.node_id}) ---")
+ 
+-        # Extract y_true
++        # Extract y_true / y_pred — dtype preserved so classification
++        # string labels are not silently converted to NaN.
+         lines.append(f"{indent}_y_true_raw = {y_true_expr}")
+         lines.append(f"{indent}_y_true = np.asarray(")
+         lines.append(f"{indent}    _y_true_raw.data if hasattr(_y_true_raw, 'data') else _y_true_raw,")
+-        lines.append(f"{indent}    dtype=np.float64,")
+         lines.append(f"{indent}).ravel()")
+-
+-        # Extract y_pred
+         lines.append(f"{indent}_y_pred_raw = {y_pred_expr}")
+         lines.append(f"{indent}_y_pred = np.asarray(")
+         lines.append(f"{indent}    _y_pred_raw.data if hasattr(_y_pred_raw, 'data') else _y_pred_raw,")
+-        lines.append(f"{indent}    dtype=np.float64,")
+         lines.append(f"{indent}).ravel()")
+ 
+-        # Compute metrics
+-        lines.append(f"{indent}_ss_res = np.sum((_y_true - _y_pred) ** 2)")
+-        lines.append(f"{indent}_ss_tot = np.sum((_y_true - np.mean(_y_true)) ** 2)")
+-        lines.append(f"{indent}_r2 = 1.0 - (_ss_res / _ss_tot) if _ss_tot > 0 else np.nan")
+-        lines.append(f"{indent}_rmse = np.sqrt(np.mean((_y_true - _y_pred) ** 2))")
+-
+-        # Print summary
+-        lines.append(f'{indent}print(f"  CV Metrics (folds={cv_folds}): R²={{_r2:.6f}}  RMSE={{_rmse:.6f}}")')
+-
+-        # Store multi-port output
+-        lines.append(f"{indent}results['{self.node_id}'] = {{")
+-        lines.append(f"{indent}    'model': None,")
+-        lines.append(f"{indent}    'cv_metrics': {{'r2': _r2, 'rmse': _rmse, 'n_samples': len(_y_true)}},")
+-        lines.append(f"{indent}    'predictions': _y_pred,")
+-        lines.append(f"{indent}    'plots': {{'true_vs_pred': list(zip(_y_true.tolist(), _y_pred.tolist()))}},")
+-        lines.append(f"{indent}}}")
++        # Coerce to matching types (int vs string mismatch guard)
++        lines.append(f"{indent}if _y_true.dtype != _y_pred.dtype:")
++        lines.append(f"{indent}    _y_true = np.array([str(v) for v in _y_true], dtype=object)")
++        lines.append(f"{indent}    _y_pred = np.array([str(v) for v in _y_pred], dtype=object)")
++
++        # Detect regression vs classification
++        lines.append(f"{indent}_unique = np.unique(_y_true)")
++        lines.append(f"{indent}_is_clf = len(_unique) < min(20, len(_y_true) * 0.1)")
++        lines.append(f"{indent}if _is_clf:")
++        lines.append(f"{indent}    from sklearn.metrics import accuracy_score, confusion_matrix")
++        lines.append(f"{indent}    _acc = accuracy_score(_y_true, _y_pred)")
++        lines.append(f'{indent}    print(f"  Classification: accuracy={{_acc:.4f}}, {{len(_unique)}} classes")')
++        lines.append(f"{indent}    results['{self.node_id}'] = {{")
++        lines.append(f"{indent}        'model': None,")
++        lines.append(
++            f"{indent}        'cv_metrics': {{'accuracy': _acc, 'n_classes': len(_unique), "
++            f"'n_samples': len(_y_true)}},"
++        )
++        lines.append(f"{indent}        'predictions': _y_pred,")
++        lines.append(f"{indent}        'plots': {{'confusion_matrix': confusion_matrix(_y_true, _y_pred).tolist()}},")
++        lines.append(f"{indent}    }}")
++        lines.append(f"{indent}else:")
++        lines.append(f"{indent}    _y_true = _y_true.astype(np.float64)")
++        lines.append(f"{indent}    _y_pred = _y_pred.astype(np.float64)")
++        lines.append(f"{indent}    _ss_res = np.sum((_y_true - _y_pred) ** 2)")
++        lines.append(f"{indent}    _ss_tot = np.sum((_y_true - np.mean(_y_true)) ** 2)")
++        lines.append(f"{indent}    _r2 = 1.0 - (_ss_res / _ss_tot) if _ss_tot > 0 else np.nan")
++        lines.append(f"{indent}    _rmse = np.sqrt(np.mean((_y_true - _y_pred) ** 2))")
++        lines.append(f'{indent}    print(f"  CV Metrics (folds={cv_folds}): R²={{_r2:.6f}}  RMSE={{_rmse:.6f}}")')
++        lines.append(f"{indent}    results['{self.node_id}'] = {{")
++        lines.append(f"{indent}        'model': None,")
++        lines.append(f"{indent}        'cv_metrics': {{'r2': _r2, 'rmse': _rmse, 'n_samples': len(_y_true)}},")
++        lines.append(f"{indent}        'predictions': _y_pred,")
++        lines.append(f"{indent}        'plots': {{'true_vs_pred': list(zip(_y_true.tolist(), _y_pred.tolist()))}},")
++        lines.append(f"{indent}    }}")
+ 
+         return lines
+ 
+@@ -505,6 +521,22 @@ class CrossValidationNode(Node):
+         y_true = to_numpy_1d(_unwrap_data(y_true), name="y_true")
+         y_pred = to_numpy_1d(_unwrap_data(y_pred), name="y_pred", expected_length=y_true.shape[0])
+ 
++        # Coerce y_true and y_pred to matching types so that label
++        # comparison works correctly (e.g. int 0 vs string "0").
++        # Classification nodes normalise labels to strings via
++        # ``prepare_class_labels`` while ``sample_partition`` preserves
++        # the original dtype, causing a type mismatch.
++        if y_true.dtype != y_pred.dtype:
++            # If either side is non-numeric (object/str), cast both to str
++            _either_str = y_true.dtype.kind in ("U", "S", "O") or y_pred.dtype.kind in ("U", "S", "O")
++            if _either_str:
++                y_true = np.array([str(v) for v in y_true], dtype=object)
++                y_pred = np.array([str(v) for v in y_pred], dtype=object)
++            else:
++                # Both numeric but different precision — promote to float64
++                y_true = y_true.astype(np.float64)
++                y_pred = y_pred.astype(np.float64)
++
+         n_samples = len(y_true)
+         cv_folds = self.parameters.get("cv_folds", 5)
+         cv_method = self.parameters.get("cv_method", "auto")
+@@ -636,3 +668,291 @@ class CrossValidationNode(Node):
+         result["plots"] = {"true_vs_pred": result["data"]}
+ 
+         return result
++
++
++@register_node
++class HoldoutEvaluationNode(Node):
++    """Evaluate model predictions against a held-out test set.
++
++    Unlike cross-validation, this node reports independent test-set metrics:
++    RMSEP/R² for regression, accuracy/confusion matrix for classification.
++    The ``task_type`` parameter explicitly selects the metric family so that
++    discretised assays are not mis-scored as classification and vice versa.
++    """
++
++    metadata = NodeMetadata(
++        node_type="diagnostics.holdout_evaluation",
++        category="validation",
++        label="Holdout Evaluation",
++        description=(
++            "Compute test-set performance metrics from held-out predictions. "
++            "Regression mode reports RMSEP, R², MAE, bias, SEP, and RER. "
++            "Classification mode reports accuracy, confusion matrix, and "
++            "per-class precision/recall/F1."
++        ),
++        parameters=[
++            NodeParameter(
++                name="task_type",
++                label="Task Type",
++                param_type="select",
++                options=["regression", "classification"],
++                default="regression",
++                description="Metric family — set explicitly to avoid mis-scoring",
++                required=True,
++            ),
++        ],
++        input_ports=[
++            PortMetadata(
++                name="y_true",
++                type_ref="spectrasherpa://types/Array1D/1.0",
++                required=True,
++                label="True Values",
++                description="Ground-truth target values from the test set",
++            ),
++            PortMetadata(
++                name="y_pred",
++                type_ref="spectrasherpa://types/Array1D/1.0",
++                required=True,
++                label="Predicted Values",
++                description="Model predictions on the test set",
++            ),
++        ],
++        output_ports=[
++            PortMetadata(
++                name="metrics",
++                type_ref="spectrasherpa://types/ValidationResult/1.0",
++                required=True,
++                label="Test Metrics",
++                description="Performance metrics dict (RMSEP/R² or accuracy/confusion matrix)",
++            ),
++            PortMetadata(
++                name="predictions",
++                type_ref="spectrasherpa://types/Array1D/1.0",
++                required=True,
++                label="Predictions",
++                description="Predicted values (pass-through for downstream use)",
++            ),
++            PortMetadata(
++                name="visualization",
++                type_ref="spectrasherpa://types/Visualization/1.0",
++                required=False,
++                label="Visualization Data",
++                description="Plot-ready data (predicted-vs-actual or confusion matrix)",
++            ),
++        ],
++        input_types=["array", "array"],
++        output_type="dict",
++    )
++
++    def generate_python(
++        self,
++        inputs: dict[str, str],
++        indent: str = "    ",
++        use_scp: bool = True,
++    ) -> list[str]:
++        """Generate Python export code for holdout evaluation."""
++        params = self._resolve_params()
++        task_type = params.get("task_type", "regression")
++        y_true_expr = inputs.get("y_true", "y_true")
++        y_pred_expr = inputs.get("y_pred", "y_pred")
++
++        lines: list[str] = []
++        lines.append(f"{indent}# --- Holdout Evaluation ({self.node_id}) ---")
++
++        # Extract arrays — preserve dtype for classification labels
++        lines.append(f"{indent}_y_true_raw = {y_true_expr}")
++        lines.append(
++            f"{indent}_y_true = np.asarray("
++            f"_y_true_raw.data if hasattr(_y_true_raw, 'data') else _y_true_raw"
++            f").ravel()"
++        )
++        lines.append(f"{indent}_y_pred_raw = {y_pred_expr}")
++        lines.append(
++            f"{indent}_y_pred = np.asarray("
++            f"_y_pred_raw.data if hasattr(_y_pred_raw, 'data') else _y_pred_raw"
++            f").ravel()"
++        )
++
++        # Type coercion
++        lines.append(f"{indent}if _y_true.dtype != _y_pred.dtype:")
++        lines.append(f"{indent}    _y_true = np.array([str(v) for v in _y_true], dtype=object)")
++        lines.append(f"{indent}    _y_pred = np.array([str(v) for v in _y_pred], dtype=object)")
++
++        if task_type == "classification":
++            lines.append(f"{indent}from sklearn.metrics import accuracy_score, confusion_matrix")
++            lines.append(f"{indent}_acc = accuracy_score(_y_true, _y_pred)")
++            lines.append(f"{indent}_cm = confusion_matrix(_y_true, _y_pred)")
++            lines.append(f'{indent}print(f"  Test accuracy: {{_acc:.4f}}")')
++            lines.append(f"{indent}results['{self.node_id}'] = {{")
++            lines.append(f"{indent}    'metrics': {{'accuracy': _acc, 'n_samples': len(_y_true)}},")
++            lines.append(f"{indent}    'predictions': _y_pred,")
++            lines.append(f"{indent}    'visualization': {{'data': _cm.tolist(), 'type': 'confusion_matrix'}},")
++            lines.append(f"{indent}}}")
++        else:
++            lines.append(f"{indent}_y_true = _y_true.astype(np.float64)")
++            lines.append(f"{indent}_y_pred = _y_pred.astype(np.float64)")
++            lines.append(f"{indent}_rmsep = np.sqrt(np.mean((_y_true - _y_pred) ** 2))")
++            lines.append(f"{indent}_ss_res = np.sum((_y_true - _y_pred) ** 2)")
++            lines.append(f"{indent}_ss_tot = np.sum((_y_true - np.mean(_y_true)) ** 2)")
++            lines.append(f"{indent}_r2 = 1.0 - (_ss_res / _ss_tot) if _ss_tot > 0 else np.nan")
++            lines.append(f'{indent}print(f"  Test RMSEP: {{_rmsep:.6f}}  R²: {{_r2:.6f}}")')
++            lines.append(f"{indent}results['{self.node_id}'] = {{")
++            lines.append(f"{indent}    'metrics': {{'RMSEP': _rmsep, 'R2': _r2, 'n_samples': len(_y_true)}},")
++            lines.append(f"{indent}    'predictions': _y_pred,")
++            lines.append(
++                f"{indent}    'visualization': {{'data': list(zip(_y_true.tolist(), _y_pred.tolist())),"
++                f" 'type': 'predicted_vs_actual'}},"
++            )
++            lines.append(f"{indent}}}")
++
++        return lines
++
++    async def execute(self, y_true: Any = None, y_pred: Any = None, **kwargs: Any) -> Any:
++        """Compute held-out test-set metrics."""
++        if y_true is None or y_pred is None:
++            raise ValueError("Missing required inputs: y_true and y_pred")
++
++        y_true = to_numpy_1d(_unwrap_data(y_true), name="y_true")
++        y_pred = to_numpy_1d(_unwrap_data(y_pred), name="y_pred", expected_length=y_true.shape[0])
++
++        # Coerce to matching types (int vs string mismatch guard)
++        if y_true.dtype != y_pred.dtype:
++            _either_str = y_true.dtype.kind in ("U", "S", "O") or y_pred.dtype.kind in ("U", "S", "O")
++            if _either_str:
++                y_true = np.array([str(v) for v in y_true], dtype=object)
++                y_pred = np.array([str(v) for v in y_pred], dtype=object)
++            else:
++                y_true = y_true.astype(np.float64)
++                y_pred = y_pred.astype(np.float64)
++
++        task_type = self.parameters.get("task_type", "regression")
++        n_samples = len(y_true)
++
++        import uuid
++
++        if task_type == "classification":
++            return self._evaluate_classification(y_true, y_pred, n_samples, uuid)
++        else:
++            return self._evaluate_regression(y_true, y_pred, n_samples, uuid)
++
++    def _evaluate_regression(
++        self,
++        y_true: np.ndarray,
++        y_pred: np.ndarray,
++        n_samples: int,
++        uuid: Any,
++    ) -> dict[str, Any]:
++        from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
++
++        y_true = y_true.astype(np.float64)
++        y_pred = y_pred.astype(np.float64)
++
++        mse = mean_squared_error(y_true, y_pred)
++        rmsep = float(np.sqrt(mse))
++        mae = float(mean_absolute_error(y_true, y_pred))
++        r2 = float(r2_score(y_true, y_pred))
++        bias = float(np.mean(y_true - y_pred))
++        sep_sq = max(0.0, rmsep**2 - bias**2)
++        sep = float(np.sqrt(sep_sq))
++        y_range = float(np.ptp(y_true))
++        rer = float(y_range / rmsep) if rmsep > 1e-12 else float("inf")
++
++        metrics = {
++            "RMSEP": rmsep,
++            "R2": r2,
++            "MAE": mae,
++            "bias": bias,
++            "SEP": sep,
++            "RER": rer,
++            "n_samples": n_samples,
++            "task_type": "regression",
++        }
++
++        evaluation = EvaluationResult(
++            evaluation_id=str(uuid.uuid4()),
++            r2=r2,
++            rmse=rmsep,
++            mae=mae,
++        )
++
++        viz_data = [[float(y_true[i]), float(y_pred[i])] for i in range(n_samples)]
++
++        logger.info(
++            "Holdout evaluation (regression): RMSEP=%.4f, R²=%.4f, SEP=%.4f, RER=%.1f",
++            rmsep,
++            r2,
++            sep,
++            rer,
++        )
++
++        return {
++            "metrics": metrics,
++            "predictions": y_pred.tolist(),
++            "visualization": {
++                "data": viz_data,
++                "type": "predicted_vs_actual",
++                "metadata": {"type": "RegressionTest", **metrics},
++            },
++            "evaluation": evaluation,
++        }
++
++    def _evaluate_classification(
++        self,
++        y_true: np.ndarray,
++        y_pred: np.ndarray,
++        n_samples: int,
++        uuid: Any,
++    ) -> dict[str, Any]:
++        from sklearn.metrics import (
++            accuracy_score,
++            classification_report,
++            confusion_matrix,
++        )
++
++        accuracy = float(accuracy_score(y_true, y_pred))
++        cm = confusion_matrix(y_true, y_pred)
++        unique_classes = np.unique(np.concatenate([y_true, y_pred]))
++
++        class_report = classification_report(
++            y_true,
++            y_pred,
++            target_names=[str(c) for c in unique_classes],
++            output_dict=True,
++            zero_division=0,
++        )
++
++        metrics = {
++            "accuracy": accuracy,
++            "n_classes": len(unique_classes),
++            "classes": unique_classes.tolist(),
++            "n_samples": n_samples,
++            "task_type": "classification",
++            "classification_report": class_report,
++        }
++
++        evaluation = EvaluationResult(
++            evaluation_id=str(uuid.uuid4()),
++            accuracy=accuracy,
++            confusion_matrix=cm.tolist(),
++        )
++
++        logger.info(
++            "Holdout evaluation (classification): accuracy=%.4f, %d classes",
++            accuracy,
++            len(unique_classes),
++        )
++
++        return {
++            "metrics": metrics,
++            "predictions": y_pred.tolist() if hasattr(y_pred, "tolist") else list(y_pred),
++            "visualization": {
++                "data": cm.tolist(),
++                "type": "confusion_matrix",
++                "metadata": {
++                    "type": "ClassificationTest",
++                    **{k: v for k, v in metrics.items() if k != "classification_report"},
++                },
++            },
++            "confusion_matrix": cm.tolist(),
++            "evaluation": evaluation,
++        }
+diff --git a/src/spectra_sherpa/app/services/dag/nodes/output.py b/src/spectra_sherpa/app/services/dag/nodes/output.py
+index 9544dcda35d8e2abb6a8e4a20922af1d32641eee..9c7b8cf1e82cfe5d66b549e1e1acb87aebe52e46 100644
+--- a/src/spectra_sherpa/app/services/dag/nodes/output.py
++++ b/src/spectra_sherpa/app/services/dag/nodes/output.py
+@@ -214,22 +214,52 @@ class PlotNode(Node):
+         lines.append(f"{indent}            return {{'type': 'heatmap', **kwargs}}")
+         lines.append(f"{indent}    go = _SherpaFallbackGO()")
+         lines.append(f"{indent}_plot_input_{_nid} = {input_expr}")
+-        lines.append(f"{indent}if isinstance(_plot_input_{_nid}, dict) and 'scores' in _plot_input_{_nid}:")
++        lines.append(f"{indent}_plot_kind_{_nid} = None")
++        lines.append(f"{indent}_plot_metadata_{_nid} = {{}}")
++        lines.append(f"{indent}if isinstance(_plot_input_{_nid}, dict) and _plot_input_{_nid}.get('type') == 'predicted_vs_actual':")
++        lines.append(f"{indent}    _plot_kind_{_nid} = 'predicted_vs_actual'")
++        lines.append(f"{indent}    _plot_source_{_nid} = _plot_input_{_nid}")
++        lines.append(f"{indent}    _plot_metadata_{_nid} = _plot_input_{_nid}.get('metadata') or {{}}")
++        lines.append(f"{indent}    _plot_data_{_nid} = np.atleast_2d(np.asarray(_plot_input_{_nid}.get('data', []), dtype=np.float64))")
++        lines.append(f"{indent}elif isinstance(_plot_input_{_nid}, dict) and _plot_input_{_nid}.get('type') == 'confusion_matrix':")
++        lines.append(f"{indent}    _plot_kind_{_nid} = 'confusion_matrix'")
++        lines.append(f"{indent}    _plot_source_{_nid} = _plot_input_{_nid}")
++        lines.append(f"{indent}    _plot_metadata_{_nid} = _plot_input_{_nid}.get('metadata') or {{}}")
++        lines.append(f"{indent}    _plot_data_{_nid} = np.atleast_2d(np.asarray(_plot_input_{_nid}.get('data', []), dtype=np.float64))")
++        lines.append(f"{indent}elif isinstance(_plot_input_{_nid}, dict) and 'scores' in _plot_input_{_nid}:")
+         lines.append(f"{indent}    _plot_source_{_nid} = _plot_input_{_nid}['scores']")
++        lines.append(f"{indent}    _plot_data_{_nid} = (")
++        lines.append(f"{indent}        np.asarray(_plot_source_{_nid}.data, dtype=np.float64)")
++        lines.append(f"{indent}        if hasattr(_plot_source_{_nid}, 'data')")
++        lines.append(f"{indent}        else np.asarray(_plot_source_{_nid}, dtype=np.float64)")
++        lines.append(f"{indent}    )")
++        lines.append(f"{indent}    _plot_data_{_nid} = np.atleast_2d(_plot_data_{_nid})")
+         lines.append(f"{indent}elif isinstance(_plot_input_{_nid}, dict) and 'loadings' in _plot_input_{_nid}:")
+         lines.append(f"{indent}    _plot_source_{_nid} = _plot_input_{_nid}['loadings']")
++        lines.append(f"{indent}    _plot_data_{_nid} = (")
++        lines.append(f"{indent}        np.asarray(_plot_source_{_nid}.data, dtype=np.float64)")
++        lines.append(f"{indent}        if hasattr(_plot_source_{_nid}, 'data')")
++        lines.append(f"{indent}        else np.asarray(_plot_source_{_nid}, dtype=np.float64)")
++        lines.append(f"{indent}    )")
++        lines.append(f"{indent}    _plot_data_{_nid} = np.atleast_2d(_plot_data_{_nid})")
+         lines.append(f"{indent}else:")
+         lines.append(f"{indent}    _plot_source_{_nid} = _plot_input_{_nid}")
+-        lines.append(f"{indent}_plot_data_{_nid} = (")
+-        lines.append(f"{indent}    np.asarray(_plot_source_{_nid}.data, dtype=np.float64)")
+-        lines.append(f"{indent}    if hasattr(_plot_source_{_nid}, 'data')")
+-        lines.append(f"{indent}    else np.asarray(_plot_source_{_nid}, dtype=np.float64)")
+-        lines.append(f"{indent})")
+-        lines.append(f"{indent}_plot_data_{_nid} = np.atleast_2d(_plot_data_{_nid})")
++        lines.append(f"{indent}    _plot_data_{_nid} = (")
++        lines.append(f"{indent}        np.asarray(_plot_source_{_nid}.data, dtype=np.float64)")
++        lines.append(f"{indent}        if hasattr(_plot_source_{_nid}, 'data')")
++        lines.append(f"{indent}        else np.asarray(_plot_source_{_nid}, dtype=np.float64)")
++        lines.append(f"{indent}    )")
++        lines.append(f"{indent}    _plot_data_{_nid} = np.atleast_2d(_plot_data_{_nid})")
+         lines.append(f"{indent}_x_values_{_nid} = None")
+         lines.append(f"{indent}_x_title_{_nid} = 'Feature'")
+         lines.append(f"{indent}_x_units_{_nid} = ''")
+         lines.append(f"{indent}_y_title_{_nid} = 'Intensity'")
++        lines.append(f"{indent}if _plot_kind_{_nid} == 'predicted_vs_actual':")
++        lines.append(f"{indent}    _x_title_{_nid} = 'Actual'")
++        lines.append(f"{indent}    _y_title_{_nid} = 'Predicted'")
++        lines.append(f"{indent}elif _plot_kind_{_nid} == 'confusion_matrix':")
++        lines.append(f"{indent}    _x_title_{_nid} = 'Predicted Class'")
++        lines.append(f"{indent}    _y_title_{_nid} = 'True Class'")
+         lines.append(f"{indent}if getattr(_plot_source_{_nid}, 'feature_axis', None) is not None:")
+         lines.append(f"{indent}    _x_values_{_nid} = np.asarray(_plot_source_{_nid}.feature_axis.data)")
+         lines.append(
+@@ -247,7 +277,36 @@ class PlotNode(Node):
+             f'f"{{_x_title_{_nid}}} ({{_x_units_{_nid}}})" if _x_units_{_nid} else _x_title_{_nid}'
+         )
+ 
+-        if plot_type in ("spectra",):
++        if plot_type == "scatter":
++            lines.append(f"{indent}_fig_{_nid} = go.Figure()")
++            lines.append(f"{indent}if _plot_kind_{_nid} == 'predicted_vs_actual' and _plot_data_{_nid}.shape[1] >= 2:")
++            lines.append(
++                f"{indent}    _fig_{_nid}.add_trace(go.Scatter("
++                f"x=_plot_data_{_nid}[:, 0], y=_plot_data_{_nid}[:, 1], mode='markers', name='Predictions'))"
++            )
++            lines.append(f"{indent}    _min_v = float(np.min(_plot_data_{_nid})) if _plot_data_{_nid}.size else 0.0")
++            lines.append(f"{indent}    _max_v = float(np.max(_plot_data_{_nid})) if _plot_data_{_nid}.size else 1.0")
++            lines.append(
++                f"{indent}    _fig_{_nid}.add_trace(go.Scatter("
++                f"x=[_min_v, _max_v], y=[_min_v, _max_v], mode='lines', name='Ideal'))"
++            )
++            lines.append(
++                f"{indent}    _fig_{_nid}.update_layout("
++                f"template='plotly_white', title='Predicted vs Actual', "
++                f"xaxis_title=_x_title_{_nid}, yaxis_title=_y_title_{_nid})"
++            )
++            lines.append(f"{indent}else:")
++            lines.append(
++                f"{indent}    _fig_{_nid}.add_trace(go.Scatter("
++                f"x=_plot_data_{_nid}[:, 0], "
++                f"y=_plot_data_{_nid}[:, 1] if _plot_data_{_nid}.shape[1] > 1 else _plot_data_{_nid}[:, 0], "
++                f"mode='markers', name='Scatter'))"
++            )
++            lines.append(
++                f"{indent}    _fig_{_nid}.update_layout("
++                f"template='plotly_white', title='Scatter Plot', xaxis_title=_x_title_{_nid}, yaxis_title=_y_title_{_nid})"
++            )
++        elif plot_type in ("spectra",):
+             lines.append(f"{indent}_fig_{_nid} = go.Figure()")
+             lines.append(f"{indent}for _si in range(min(_plot_data_{_nid}.shape[0], 50)):")
+             lines.append(
+@@ -295,6 +354,16 @@ class PlotNode(Node):
+                 f"else np.arange(_plot_data_{_nid}.shape[1])"
+             )
+             lines.append(f"{indent}_yv = np.arange(_plot_data_{_nid}.shape[0])")
++            lines.append(f"{indent}if _plot_kind_{_nid} == 'confusion_matrix':")
++            lines.append(f"{indent}    _classes = _plot_metadata_{_nid}.get('classes')")
++            lines.append(
++                f"{indent}    if isinstance(_classes, list) and len(_classes) == _plot_data_{_nid}.shape[0] == _plot_data_{_nid}.shape[1]:"
++            )
++            lines.append(f"{indent}        _xv = _classes")
++            lines.append(f"{indent}        _yv = _classes")
++            lines.append(f"{indent}    else:")
++            lines.append(f"{indent}        _xv = np.arange(_plot_data_{_nid}.shape[1])")
++            lines.append(f"{indent}        _yv = np.arange(_plot_data_{_nid}.shape[0])")
+             lines.append(f"{indent}_fig_{_nid} = go.Figure(")
+             if plot_type == "contour":
+                 lines.append(f"{indent}    data=go.Contour(z=_plot_data_{_nid}, x=_xv, y=_yv, colorscale='Viridis')")
+@@ -303,7 +372,8 @@ class PlotNode(Node):
+             lines.append(f"{indent})")
+             lines.append(
+                 f"{indent}_fig_{_nid}.update_layout(template='plotly_white', title='{plot_type.title()} Plot', "
+-                f"xaxis_title=_x_label_{_nid}, yaxis_title='Sample Index')"
++                f"xaxis_title=_x_title_{_nid} if _plot_kind_{_nid} == 'confusion_matrix' else _x_label_{_nid}, "
++                f"yaxis_title=_y_title_{_nid} if _plot_kind_{_nid} == 'confusion_matrix' else 'Sample Index')"
+             )
+         else:
+             lines.append(f"{indent}_fig_{_nid} = go.Figure()")
+@@ -353,6 +423,10 @@ class PlotNode(Node):
+ 
+         # Handle dict input (e.g., from PCA node)
+         if isinstance(input_data, dict):
++            if input_data.get("type") == "predicted_vs_actual":
++                return self._plot_predicted_vs_actual(input_data)
++            if input_data.get("type") == "confusion_matrix":
++                return self._plot_confusion_matrix(input_data)
+             if "scores" in input_data:
+                 if plot_type == "biplot":
+                     return self._plot_biplot(input_data, x_axis, y_axis)
+@@ -793,6 +867,81 @@ class PlotNode(Node):
+             }
+         }
+ 
++    def _plot_predicted_vs_actual(self, data: dict) -> Dict[str, Any]:
++        """Generate a regression holdout scatter plot."""
++        pairs = np.asarray(data.get("data", []), dtype=np.float64)
++        if pairs.ndim == 1:
++            pairs = pairs.reshape(-1, 2) if pairs.size else np.zeros((0, 2))
++
++        actual = pairs[:, 0].tolist() if pairs.shape[1] >= 1 else []
++        predicted = pairs[:, 1].tolist() if pairs.shape[1] >= 2 else []
++        if actual and predicted:
++            lo = min(min(actual), min(predicted))
++            hi = max(max(actual), max(predicted))
++        else:
++            lo, hi = 0.0, 1.0
++
++        return {
++            "visualization": {
++                "plot_type": "scatter",
++                "data": [
++                    {
++                        "x": actual,
++                        "y": predicted,
++                        "type": "scatter",
++                        "mode": "markers",
++                        "name": "Predictions",
++                    },
++                    {
++                        "x": [lo, hi],
++                        "y": [lo, hi],
++                        "type": "scatter",
++                        "mode": "lines",
++                        "name": "Ideal",
++                    },
++                ],
++                "layout": {
++                    "title": "Predicted vs Actual",
++                    "xaxis": {"title": "Actual"},
++                    "yaxis": {"title": "Predicted"},
++                },
++            }
++        }
++
++    def _plot_confusion_matrix(self, data: dict) -> Dict[str, Any]:
++        """Generate a confusion-matrix heatmap."""
++        matrix = np.asarray(data.get("data", []), dtype=np.float64)
++        if matrix.ndim == 1:
++            matrix = matrix.reshape(1, -1)
++
++        x_labels = list(range(matrix.shape[1]))
++        y_labels = list(range(matrix.shape[0]))
++        metadata = data.get("metadata") or {}
++        classes = metadata.get("classes")
++        if isinstance(classes, list) and len(classes) == matrix.shape[0] == matrix.shape[1]:
++            x_labels = classes
++            y_labels = classes
++
++        return {
++            "visualization": {
++                "plot_type": "heatmap",
++                "data": [
++                    {
++                        "x": x_labels,
++                        "y": y_labels,
++                        "z": matrix.tolist(),
++                        "type": "heatmap",
++                        "colorscale": "Viridis",
++                    }
++                ],
++                "layout": {
++                    "title": "Confusion Matrix",
++                    "xaxis": {"title": "Predicted Class"},
++                    "yaxis": {"title": "True Class"},
++                },
++            }
++        }
++
+ 
+ @register_node
+ class ExportNode(Node):
+diff --git a/src/spectra_sherpa/app/services/dag/nodes/preprocessing.py b/src/spectra_sherpa/app/services/dag/nodes/preprocessing.py
+index 4970d79806a2e45693b6e51dc1dd1c5861e73595..65e70ba557933454155121f66da37a150eac3f85 100644
+--- a/src/spectra_sherpa/app/services/dag/nodes/preprocessing.py
++++ b/src/spectra_sherpa/app/services/dag/nodes/preprocessing.py
+@@ -970,14 +970,22 @@ def _scale_max_export(params, inp, node_id, indent, use_scp):
+     ] + _wrap_result_lines(node_id, "_data", inp, indent, use_scp)
+ 
+ 
+-def _center_mean_export(params, inp, node_id, indent, use_scp):
++def _center_mean_export(params, inp, node_id, indent, use_scp, reference_expr=None):
+     lines = [header_line("Mean Center", node_id, indent)]
+     lines += extract_data_lines(inp, indent)
++    ref_expr = reference_expr or inp
++    lines += [
++        f"{indent}_center_ref = {ref_expr}",
++        f"{indent}_center_ref_data = np.asarray(",
++        f"{indent}    _center_ref.data if hasattr(_center_ref, 'data') else _center_ref,",
++        f"{indent}    dtype=np.float64,",
++        f"{indent})",
++    ]
+     lines += [
+         f"{indent}if _data.ndim == 1:",
+-        f"{indent}    _data = _data - np.mean(_data)",
++        f"{indent}    _data = _data - np.mean(_center_ref_data)",
+         f"{indent}else:",
+-        f"{indent}    _data = _data - np.mean(_data, axis=0)",
++        f"{indent}    _data = _data - np.mean(_center_ref_data, axis=0)",
+     ]
+     lines += _wrap_result_lines(node_id, "_data", inp, indent, use_scp)
+     return lines
+@@ -992,14 +1000,22 @@ def _pareto_scale(data: np.ndarray, center: bool = True) -> np.ndarray:
+     return data / sf
+ 
+ 
+-def _pareto_export(params, inp, node_id, indent, use_scp):
++def _pareto_export(params, inp, node_id, indent, use_scp, reference_expr=None):
+     center = params.get("center", True)
+     lines = [header_line("Pareto Scaling", node_id, indent)]
+     lines += extract_data_lines(inp, indent)
++    ref_expr = reference_expr or inp
++    lines += [
++        f"{indent}_pareto_ref = {ref_expr}",
++        f"{indent}_pareto_ref_data = np.asarray(",
++        f"{indent}    _pareto_ref.data if hasattr(_pareto_ref, 'data') else _pareto_ref,",
++        f"{indent}    dtype=np.float64,",
++        f"{indent})",
++    ]
+     if center:
+-        lines.append(f"{indent}_data = _data - np.mean(_data, axis=0, keepdims=True)")
++        lines.append(f"{indent}_data = _data - np.mean(_pareto_ref_data, axis=0, keepdims=True)")
+     lines += [
+-        f"{indent}_std = np.std(np.array({inp}.data, dtype=np.float64), axis=0, keepdims=True)",
++        f"{indent}_std = np.std(_pareto_ref_data, axis=0, keepdims=True)",
+         f"{indent}_sf = np.sqrt(_std)",
+         f"{indent}_sf[_sf == 0] = 1.0",
+         f"{indent}_data = _data / _sf",
+@@ -1235,14 +1251,22 @@ def _autoscale(data: np.ndarray, center: bool = True) -> np.ndarray:
+     return data / std
+ 
+ 
+-def _autoscale_export(params, inp, node_id, indent, use_scp):
++def _autoscale_export(params, inp, node_id, indent, use_scp, reference_expr=None):
+     center = params.get("center", True)
+     lines = [header_line("Autoscaling", node_id, indent)]
+     lines += extract_data_lines(inp, indent)
++    ref_expr = reference_expr or inp
++    lines += [
++        f"{indent}_scale_ref = {ref_expr}",
++        f"{indent}_scale_ref_data = np.asarray(",
++        f"{indent}    _scale_ref.data if hasattr(_scale_ref, 'data') else _scale_ref,",
++        f"{indent}    dtype=np.float64,",
++        f"{indent})",
++    ]
+     if center:
+-        lines.append(f"{indent}_data = _data - np.mean(_data, axis=0, keepdims=True)")
++        lines.append(f"{indent}_data = _data - np.mean(_scale_ref_data, axis=0, keepdims=True)")
+     lines += [
+-        f"{indent}_std = np.std(np.array({inp}.data, dtype=np.float64), axis=0, keepdims=True)",
++        f"{indent}_std = np.std(_scale_ref_data, axis=0, keepdims=True)",
+         f"{indent}_std[_std == 0] = 1.0",
+         f"{indent}_data = _data / _std",
+     ]
+@@ -1963,13 +1987,24 @@ def _scale_dispatch(
+     method: str = "mean_center",
+     center: bool = True,
+     target_max: float = 1.0,
++    reference_data: np.ndarray | None = None,
+ ) -> np.ndarray:
++    ref = data if reference_data is None else reference_data
+     if method == "mean_center":
+-        return data - np.mean(data, axis=0)
++        return data - np.mean(ref, axis=0)
+     elif method == "autoscale":
+-        return _autoscale(data, center=center)
++        if center:
++            data = data - np.mean(ref, axis=0, keepdims=True)
++        std = np.std(ref, axis=0, keepdims=True)
++        std[(std == 0) | ~np.isfinite(std)] = 1.0
++        return data / std
+     elif method == "pareto":
+-        return _pareto_scale(data, center=center)
++        if center:
++            data = data - np.mean(ref, axis=0, keepdims=True)
++        std = np.std(ref, axis=0, keepdims=True)
++        sf = np.sqrt(np.maximum(std, 0))
++        sf[(sf == 0) | ~np.isfinite(sf)] = 1.0
++        return data / sf
+     elif method == "scale_max":
+         return _scale_max_transform(data, target_max=target_max)
+     raise ValueError(f"Unknown scaling method: {method}")
+@@ -2033,18 +2068,29 @@ class ScaleNode(Node):
+                 label="Input Spectra",
+                 description="Spectral data to process",
+             ),
++            PortMetadata(
++                name="reference",
++                type_ref="spectrasherpa://types/SpectralDataset/1.0",
++                required=False,
++                label="Reference Spectra",
++                description="Optional dataset used to fit centering/scaling parameters",
++            ),
+         ],
+         output_type="NDDataset",
+     )
+ 
+-    async def execute(self, input_data: Any = None, **kwargs: Any) -> Any:
++    async def execute(self, input_data: Any = None, reference: Any = None, **kwargs: Any) -> Any:
+         input_ds = coerce_to_sherpa(
+             input_data,
+             input_name="input_data",
+         )
+         params = self._resolve_params()
+         data = to_numpy_2d(input_ds, name="input_data", dtype=np.float64)
+-        scaled = _scale_dispatch(data, **params)
++        ref_data = None
++        if reference is not None:
++            reference_ds = coerce_to_sherpa(reference, input_name="reference")
++            ref_data = to_numpy_2d(reference_ds, name="reference", dtype=np.float64)
++        scaled = _scale_dispatch(data, reference_data=ref_data, **params)
+         result = build_dataset_like(scaled, input_ds)
+ 
+         method = params.get("method", "mean_center")
+@@ -2068,14 +2114,15 @@ class ScaleNode(Node):
+ 
+     def generate_python(self, inputs, indent="    ", use_scp=True):
+         inp = next(iter(inputs.values())) if inputs else "input_data"
++        reference_expr = inputs.get("reference")
+         params = self._resolve_params()
+         method = params.get("method", "mean_center")
+         if method == "mean_center":
+-            return _center_mean_export(params, inp, self.node_id, indent, use_scp)
++            return _center_mean_export(params, inp, self.node_id, indent, use_scp, reference_expr)
+         elif method == "autoscale":
+-            return _autoscale_export(params, inp, self.node_id, indent, use_scp)
++            return _autoscale_export(params, inp, self.node_id, indent, use_scp, reference_expr)
+         elif method == "pareto":
+-            return _pareto_export(params, inp, self.node_id, indent, use_scp)
++            return _pareto_export(params, inp, self.node_id, indent, use_scp, reference_expr)
+         elif method == "scale_max":
+             return _scale_max_export(params, inp, self.node_id, indent, use_scp)
+         return [f"{indent}# TODO: scale method '{method}' export not implemented"]
+diff --git a/src/spectra_sherpa/app/services/dag/nodes/selection/sample_partition_node.py b/src/spectra_sherpa/app/services/dag/nodes/selection/sample_partition_node.py
+index 445c6698a944adc22e4c7a0cdb10da7553433699..31da781f8964f9e6b59db36dada13c818254dd3d 100644
+--- a/src/spectra_sherpa/app/services/dag/nodes/selection/sample_partition_node.py
++++ b/src/spectra_sherpa/app/services/dag/nodes/selection/sample_partition_node.py
+@@ -1,10 +1,10 @@
+-"""Sample partitioning node — chemometric calibration design.
++"""Sample partitioning node — train/test splitting.
+ 
+ Registered as ``selection.sample_partition``.
+ 
+ Consolidates random, stratified, sequential, Kennard-Stone, and DUPLEX
+-splitting strategies into a single node with chemometric output semantics
+-(X_cal / X_test / y_cal / y_test / cal_indices / test_indices / diagnostics).
++splitting strategies into a single node with standard ML output semantics
++(X_train / X_test / y_train / y_test / train_indices / test_indices / diagnostics).
+ """
+ 
+ from __future__ import annotations
+@@ -24,13 +24,13 @@ logger = logging.getLogger(__name__)
+ 
+ @register_node
+ class SamplePartitionNode(Node):
+-    """Partition dataset into calibration and test sets.
++    """Partition dataset into training and test sets.
+ 
+     Supports both generic ML strategies (random, stratified, sequential)
+     and chemometric space-filling designs (Kennard-Stone, DUPLEX) that
+     ensure representative coverage of the spectral X-space.
+ 
+-    Multi-output node with calibration/test datasets, indices, and
++    Multi-output node with train/test datasets, indices, and
+     coverage diagnostics.
+     """
+ 
+@@ -38,7 +38,7 @@ class SamplePartitionNode(Node):
+         node_type="selection.sample_partition",
+         category="selection",
+         label="Sample Partition",
+-        description="Split data into calibration/test sets using chemometric or statistical designs",
++        description="Split data into train/test sets using chemometric or statistical designs",
+         parameters=[
+             NodeParameter(
+                 name="method",
+@@ -53,7 +53,7 @@ class SamplePartitionNode(Node):
+                     {"label": "SPXY (joint X+Y)", "value": "spxy"},
+                 ],
+                 default="kennard_stone",
+-                description="How to partition samples between calibration and test sets",
++                description="How to partition samples between training and test sets",
+                 required=True,
+             ),
+             NodeParameter(
+@@ -120,24 +120,24 @@ class SamplePartitionNode(Node):
+         ],
+         output_ports=[
+             PortMetadata(
+-                name="X_cal",
++                name="X_train",
+                 type_ref="spectrasherpa://types/SpectralDataset/1.0",
+                 required=True,
+-                label="Calibration Data",
+-                description="Calibration subset (training)",
++                label="Training Data",
++                description="Training subset",
+             ),
+             PortMetadata(
+                 name="X_test",
+                 type_ref="spectrasherpa://types/SpectralDataset/1.0",
+                 required=True,
+                 label="Test Data",
+-                description="Test subset (validation)",
++                description="Test subset (holdout)",
+             ),
+             PortMetadata(
+-                name="y_cal",
++                name="y_train",
+                 type_ref="spectrasherpa://types/TargetMatrix/1.0",
+                 required=False,
+-                label="Calibration Targets",
++                label="Training Targets",
+             ),
+             PortMetadata(
+                 name="y_test",
+@@ -146,11 +146,11 @@ class SamplePartitionNode(Node):
+                 label="Test Targets",
+             ),
+             PortMetadata(
+-                name="cal_indices",
++                name="train_indices",
+                 type_ref="spectrasherpa://types/Array1D/1.0",
+                 required=False,
+-                label="Calibration Indices",
+-                description="Integer indices of calibration samples in original data",
++                label="Training Indices",
++                description="Integer indices of training samples in original data",
+             ),
+             PortMetadata(
+                 name="test_indices",
+@@ -162,7 +162,7 @@ class SamplePartitionNode(Node):
+         ],
+         input_types=["NDDataset"],
+         output_type="dict",
+-        diagnostics=["n_cal", "n_test", "method", "coverage"],
++        diagnostics=["n_train", "n_test", "method", "coverage"],
+     )
+ 
+     def generate_python(
+@@ -174,6 +174,7 @@ class SamplePartitionNode(Node):
+         params = self._resolve_params()
+         method = params.get("method", "kennard_stone")
+         test_size = params.get("test_size", 0.2)
++        n_pcs = int(params.get("n_pcs", 0)) or None
+ 
+         X_expr = inputs.get("X", inputs.get("default", "input_data"))
+         y_expr = inputs.get("y")
+@@ -193,10 +194,10 @@ class SamplePartitionNode(Node):
+                 f"_X_input.target if hasattr(_X_input, 'target') and getattr(_X_input, 'target', None) is not None "
+                 f"else None)"
+             )
+-        lines.append(f"{indent}_y_data = None if _raw_y is None else np.asarray(_raw_y, dtype=np.float64)")
++        lines.append(f"{indent}_y_data = None if _raw_y is None else np.asarray(_raw_y)")
+         lines.append(f"{indent}_n = _X_data.shape[0]")
+         lines.append(f"{indent}_n_test = int(_n * {test_size})")
+-        lines.append(f"{indent}_n_cal = _n - _n_test")
++        lines.append(f"{indent}_n_train = _n - _n_test")
+ 
+         if method == "kennard_stone":
+             metric = params.get("metric", "euclidean")
+@@ -204,26 +205,35 @@ class SamplePartitionNode(Node):
+             lines.append(
+                 f"{indent}from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import kennard_stone"
+             )
+-            lines.append(f"{indent}_cal_idx = kennard_stone(_X_data, _n_cal, metric='{metric}')")
+-            lines.append(f"{indent}_test_idx = np.setdiff1d(np.arange(_n), _cal_idx)")
++            lines.append(
++                f"{indent}_train_idx = kennard_stone("
++                f"_X_data, _n_train, metric='{metric}', n_pcs={repr(n_pcs)})"
++            )
++            lines.append(f"{indent}_test_idx = np.setdiff1d(np.arange(_n), _train_idx)")
+         elif method == "duplex":
+             metric = params.get("metric", "euclidean")
+             lines.append(
+                 f"{indent}from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import duplex"
+             )
+-            lines.append(f"{indent}_cal_idx, _test_idx = duplex(_X_data, _n_cal, metric='{metric}')")
++            lines.append(
++                f"{indent}_train_idx, _test_idx = duplex("
++                f"_X_data, _n_train, metric='{metric}', n_pcs={repr(n_pcs)})"
++            )
+         elif method == "spxy":
+             metric = params.get("metric", "euclidean")
+             lines.append(f"{indent}from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import spxy")
+             lines.append(f"{indent}if _y_data is None:")
+             lines.append(f"{indent}    raise ValueError('SPXY requires target values (y)')")
+-            lines.append(f"{indent}_cal_idx, _test_idx = spxy(_X_data, _y_data, _n_cal, metric='{metric}')")
++            lines.append(
++                f"{indent}_train_idx, _test_idx = spxy("
++                f"_X_data, _y_data, _n_train, metric='{metric}', n_pcs={repr(n_pcs)})"
++            )
+         elif method == "stratified":
+             seed = int(params.get("random_seed", 42))
+             lines.append(f"{indent}from sklearn.model_selection import train_test_split")
+             lines.append(f"{indent}if _y_data is None:")
+             lines.append(f"{indent}    raise ValueError('Stratified partition requires target values (y)')")
+-            lines.append(f"{indent}_cal_idx, _test_idx = train_test_split(")
++            lines.append(f"{indent}_train_idx, _test_idx = train_test_split(")
+             lines.append(f"{indent}    np.arange(_n), test_size={test_size}, random_state={seed},")
+             lines.append(f"{indent}    stratify=_y_data, shuffle=True)")
+         else:
+@@ -232,24 +242,39 @@ class SamplePartitionNode(Node):
+             if method != "sequential":
+                 seed = int(params.get("random_seed", 42))
+                 lines.append(f"{indent}np.random.RandomState({seed}).shuffle(_indices)")
+-            lines.append(f"{indent}_cal_idx = _indices[:_n_cal]")
+-            lines.append(f"{indent}_test_idx = _indices[_n_cal:]")
++            lines.append(f"{indent}_train_idx = _indices[:_n_train]")
++            lines.append(f"{indent}_test_idx = _indices[_n_train:]")
+ 
+-        lines.append(f"{indent}_X_cal = _X_data[_cal_idx]")
++        lines.append(f"{indent}_X_train = _X_data[_train_idx]")
+         lines.append(f"{indent}_X_test = _X_data[_test_idx]")
+-        lines.append(f"{indent}_y_cal = _y_data[_cal_idx] if _y_data is not None else None")
++        lines.append(f"{indent}_y_train = _y_data[_train_idx] if _y_data is not None else None")
+         lines.append(f"{indent}_y_test = _y_data[_test_idx] if _y_data is not None else None")
+-        lines.append(f"{indent}_fa = getattr(_X_input, 'feature_axis', None)")
+-        lines.append(f"{indent}_X_cal_ds = SherpaDataset(" f"_X_cal, feature_axis=_fa, target=_y_cal)")
+-        lines.append(f"{indent}_X_test_ds = SherpaDataset(" f"_X_test, feature_axis=_fa, target=_y_test)")
+-        lines.append(f'{indent}print(f"  Partition ({method}): {{len(_cal_idx)}} cal, {{len(_test_idx)}} test")')
++
++        lines.append(f"{indent}from spectra_sherpa.app.services.dag.io_contracts import build_dataset_like")
++        lines.append(f"{indent}_X_train_ds = build_dataset_like(_X_train, _X_input)")
++        lines.append(f"{indent}_X_test_ds = build_dataset_like(_X_test, _X_input)")
++        lines.append(f"{indent}if _y_data is not None:")
++        lines.append(f"{indent}    # target=_y_train / target=_y_test preserved after row slicing")
++        lines.append(f"{indent}    _X_train_ds.target = _y_train")
++        lines.append(f"{indent}    _X_test_ds.target = _y_test")
++        lines.append(f"{indent}_src_sample_axis = getattr(_X_input, 'sample_axis', None)")
++        lines.append(f"{indent}if _src_sample_axis is not None:")
++        lines.append(
++            f"{indent}    from spectra_sherpa.app.services.dag.nodes.data._utils import slice_axis_for_indices"
++        )
++        lines.append(f"{indent}    _X_train_ds.sample_axis = slice_axis_for_indices(_src_sample_axis, _train_idx)")
++        lines.append(f"{indent}    _X_test_ds.sample_axis = slice_axis_for_indices(_src_sample_axis, _test_idx)")
++
++        lines.append(f'{indent}print(f"  Partition ({method}): {{len(_train_idx)}} train, {{len(_test_idx)}} test")')
+         lines.append(f"{indent}results['{self.node_id}'] = {{")
+-        lines.append(f"{indent}    'X_cal': _X_cal_ds, 'X_test': _X_test_ds,")
+-        lines.append(f"{indent}    'cal_indices': _cal_idx, 'test_indices': _test_idx,")
++        lines.append(f"{indent}    'X_train': _X_train_ds, 'X_test': _X_test_ds,")
++        lines.append(f"{indent}    'X_cal': _X_train_ds, 'cal_indices': _train_idx,")
++        lines.append(f"{indent}    'train_indices': _train_idx, 'test_indices': _test_idx,")
+         lines.append(f"{indent}}}")
+         lines.append(f"{indent}if _y_data is not None:")
+-        lines.append(f"{indent}    results['{self.node_id}']['y_cal'] = _y_cal")
++        lines.append(f"{indent}    results['{self.node_id}']['y_train'] = _y_train")
+         lines.append(f"{indent}    results['{self.node_id}']['y_test'] = _y_test")
++        lines.append(f"{indent}    results['{self.node_id}']['y_cal'] = _y_train")
+ 
+         return lines
+ 
+@@ -274,42 +299,42 @@ class SamplePartitionNode(Node):
+ 
+         n_samples = X_array.shape[0]
+         n_test = int(n_samples * test_size)
+-        n_cal = n_samples - n_test
++        n_train = n_samples - n_test
+ 
+-        if n_test < 1 or n_cal < 2:
++        if n_test < 1 or n_train < 2:
+             raise ValueError(
+-                f"test_size={test_size} gives {n_cal} cal / {n_test} test samples. "
+-                f"Need >= 2 calibration and >= 1 test samples."
++                f"test_size={test_size} gives {n_train} train / {n_test} test samples. "
++                f"Need >= 2 training and >= 1 test samples."
+             )
+ 
+         # --- Compute indices ---
+         if method == "kennard_stone":
+             from ._sample_algorithms import kennard_stone
+ 
+-            cal_idx = kennard_stone(X_array, n_cal, metric=metric, n_pcs=n_pcs)
+-            test_idx = np.setdiff1d(np.arange(n_samples), cal_idx)
++            train_idx = kennard_stone(X_array, n_train, metric=metric, n_pcs=n_pcs)
++            test_idx = np.setdiff1d(np.arange(n_samples), train_idx)
+ 
+         elif method == "duplex":
+             from ._sample_algorithms import duplex
+ 
+-            cal_idx, test_idx = duplex(X_array, n_cal, metric=metric, n_pcs=n_pcs)
++            train_idx, test_idx = duplex(X_array, n_train, metric=metric, n_pcs=n_pcs)
+ 
+         elif method == "spxy":
+             from ._sample_algorithms import spxy
+ 
+             if y_array is None:
+                 raise ValueError("SPXY requires target values (y). Connect a target to the y input port.")
+-            cal_idx, test_idx = spxy(X_array, y_array, n_cal, metric=metric, n_pcs=n_pcs)
++            train_idx, test_idx = spxy(X_array, y_array, n_train, metric=metric, n_pcs=n_pcs)
+ 
+         elif method == "sequential":
+-            cal_idx = np.arange(n_cal)
+-            test_idx = np.arange(n_cal, n_samples)
++            train_idx = np.arange(n_train)
++            test_idx = np.arange(n_train, n_samples)
+ 
+         elif method == "stratified" and y_array is not None:
+             from sklearn.model_selection import train_test_split
+ 
+             indices = np.arange(n_samples)
+-            cal_idx, test_idx = train_test_split(
++            train_idx, test_idx = train_test_split(
+                 indices,
+                 test_size=test_size,
+                 random_state=random_seed,
+@@ -322,17 +347,17 @@ class SamplePartitionNode(Node):
+             rng = np.random.RandomState(random_seed)
+             indices = np.arange(n_samples)
+             rng.shuffle(indices)
+-            cal_idx = indices[:n_cal]
+-            test_idx = indices[n_cal:]
++            train_idx = indices[:n_train]
++            test_idx = indices[n_train:]
+ 
+         # --- Build output datasets ---
+-        X_cal_ds = build_dataset_like(X_array[cal_idx], X_ds)
++        X_train_ds = build_dataset_like(X_array[train_idx], X_ds)
+         X_test_ds = build_dataset_like(X_array[test_idx], X_ds)
+ 
+         # Reattach sliced targets — build_dataset_like clears target when
+         # row count changes, so we must re-set it from the sliced y_array.
+         if y_array is not None:
+-            X_cal_ds.target = y_array[cal_idx]
++            X_train_ds.target = y_array[train_idx]
+             X_test_ds.target = y_array[test_idx]
+ 
+         # Slice sample axis metadata
+@@ -340,7 +365,7 @@ class SamplePartitionNode(Node):
+         if src_sample_axis is not None:
+             from ..data._utils import slice_axis_for_indices
+ 
+-            X_cal_ds.sample_axis = slice_axis_for_indices(src_sample_axis, cal_idx)  # type: ignore[assignment]
++            X_train_ds.sample_axis = slice_axis_for_indices(src_sample_axis, train_idx)  # type: ignore[assignment]
+             X_test_ds.sample_axis = slice_axis_for_indices(src_sample_axis, test_idx)  # type: ignore[assignment]
+ 
+         # Provenance
+@@ -349,42 +374,49 @@ class SamplePartitionNode(Node):
+             step_params["metric"] = metric
+             if n_pcs:
+                 step_params["n_pcs"] = n_pcs
+-        add_processing_step(X_cal_ds, "selection.sample_partition", step_params, self.node_id)
++        add_processing_step(X_train_ds, "selection.sample_partition", step_params, self.node_id)
+         add_processing_step(X_test_ds, "selection.sample_partition", step_params, self.node_id)
+ 
+         outputs: dict[str, Any] = {
+-            "X_cal": X_cal_ds,
++            "X_train": X_train_ds,
+             "X_test": X_test_ds,
+-            "cal_indices": cal_idx,
++            "train_indices": train_idx,
+             "test_indices": test_idx,
++            # Backward-compatible aliases (chemometric convention)
++            "X_cal": X_train_ds,
++            "cal_indices": train_idx,
+         }
+ 
+         if y_array is not None:
+-            outputs["y_cal"] = y_array[cal_idx]
++            outputs["y_train"] = y_array[train_idx]
+             outputs["y_test"] = y_array[test_idx]
++            outputs["y_cal"] = y_array[train_idx]  # alias
+ 
+         # --- Diagnostics ---
+         diagnostics: dict[str, Any] = {
+             "method": method,
+-            "n_cal": len(cal_idx),
++            "n_train": len(train_idx),
+             "n_test": len(test_idx),
+             "n_total": n_samples,
++            "n_cal": len(train_idx),  # alias
+         }
+ 
+         if method in ("kennard_stone", "duplex", "spxy"):
+-            # Coverage: mean nearest-neighbour distance in cal set
++            # Coverage: mean nearest-neighbour distance in training set
+             from ._sample_algorithms import _maybe_reduce, _pairwise_distances
+ 
+             X_work = _maybe_reduce(X_array, n_pcs)
+-            D_cal = _pairwise_distances(X_work[cal_idx], metric=metric)
+-            np.fill_diagonal(D_cal, np.inf)
+-            nn_dists = D_cal.min(axis=1)
++            D_train = _pairwise_distances(X_work[train_idx], metric=metric)
++            np.fill_diagonal(D_train, np.inf)
++            nn_dists = D_train.min(axis=1)
+             diagnostics["coverage"] = {
+                 "mean_nn_distance": float(np.mean(nn_dists)),
+                 "max_nn_distance": float(np.max(nn_dists)),
+                 "min_nn_distance": float(np.min(nn_dists)),
+             }
+ 
+-        logger.info(f"Sample partition ({method}): {len(cal_idx)} cal, {len(test_idx)} test " f"from {n_samples} total")
++        logger.info(
++            f"Sample partition ({method}): {len(train_idx)} train, {len(test_idx)} test " f"from {n_samples} total"
++        )
+ 
+         return NodeResult(outputs=outputs, diagnostics=diagnostics)
+diff --git a/src/spectra_sherpa/app/services/dag/nodes/selection/variable_select_node.py b/src/spectra_sherpa/app/services/dag/nodes/selection/variable_select_node.py
+index e4c97140d07d504c14c919c881efd152da25a4bc..7c2d08844cd3d7bbb814834663d563cbf81a5015 100644
+--- a/src/spectra_sherpa/app/services/dag/nodes/selection/variable_select_node.py
++++ b/src/spectra_sherpa/app/services/dag/nodes/selection/variable_select_node.py
+@@ -34,6 +34,7 @@ class VariableSelectNode(Node):
+     Methods:
+     - **interval**: Select contiguous wavenumber region(s).
+     - **peak_window**: Detect peaks and select +-window around each.
++    - **apply_mask**: Reuse an externally supplied boolean mask.
+     - **vip**: Variable Importance in Projection from a PLS model.
+     - **coef_abs**: Absolute regression coefficients from a PLS model.
+     - **selectivity_ratio**: Target-projection selectivity ratio from PLS.
+@@ -52,6 +53,7 @@ class VariableSelectNode(Node):
+                 options=[
+                     {"label": "Spectral Interval", "value": "interval"},
+                     {"label": "Peak Window", "value": "peak_window"},
++                    {"label": "Apply Existing Mask", "value": "apply_mask"},
+                     {"label": "VIP (PLS)", "value": "vip"},
+                     {"label": "Coefficient Magnitude", "value": "coef_abs"},
+                     {"label": "Selectivity Ratio", "value": "selectivity_ratio"},
+@@ -153,6 +155,13 @@ class VariableSelectNode(Node):
+                 label="PLS Model (optional)",
+                 description="Trained PLS/PLS-DA model dict for VIP, coef, or selectivity ratio methods",
+             ),
++            PortMetadata(
++                name="mask",
++                type_ref="spectrasherpa://types/Array1D/1.0",
++                required=False,
++                label="Existing Mask",
++                description="Boolean feature mask to reuse when method='apply_mask'",
++            ),
+         ],
+         output_ports=[
+             PortMetadata(
+@@ -192,6 +201,7 @@ class VariableSelectNode(Node):
+         method = params.get("method", "vip")
+         X_expr = inputs.get("X", inputs.get("default", "input_data"))
+         model_expr = inputs.get("model")
++        mask_expr = inputs.get("mask")
+ 
+         lines: list[str] = []
+         lines.append(f"{indent}# --- Variable Selection ({self.node_id}) ---")
+@@ -220,6 +230,20 @@ class VariableSelectNode(Node):
+             lines.append(f"{indent}# Interval selection: [{rs}, {re_}]")
+             lines.append(f"{indent}_lo, _hi = min({rs}, {re_}), max({rs}, {re_})")
+             lines.append(f"{indent}_mask = (_fa_vals >= _lo) & (_fa_vals <= _hi)")
++        elif method == "apply_mask":
++            lines.append(f"{indent}if {mask_expr} is None:")
++            lines.append(f"{indent}    raise ValueError('apply_mask requires a connected mask input')")
++            lines.append(
++                f"{indent}_mask = np.asarray("
++                f"{mask_expr}.data if hasattr({mask_expr}, 'data') else {mask_expr}, dtype=bool"
++                f").reshape(-1)"
++            )
++            lines.append(f"{indent}if _mask.size != _X_vs.shape[1]:")
++            lines.append(
++                f"{indent}    raise ValueError("
++                f"'Mask length mismatch: ' + str(_mask.size) + ' != ' + str(_X_vs.shape[1]))"
++            )
++            lines.append(f"{indent}_scores = _mask.astype(np.float64)")
+         elif method == "vip":
+             threshold = params.get("threshold", 1.0)
+             lines.append(f"{indent}# VIP selection: threshold={threshold}")
+@@ -322,7 +346,11 @@ class VariableSelectNode(Node):
+ 
+         lines.append(f"{indent}_X_selected = _X_vs[:, _mask]")
+         lines.append(f"{indent}_selected_target = getattr(_X_input, 'target', None)")
++        lines.append(f"{indent}from spectra_sherpa.app.services.dag.io_contracts import build_dataset_like")
+         lines.append(f"{indent}from spectra_sherpa.app.lib.axes import FeatureAxis, SpectralAxis")
++        lines.append(f"{indent}_X_selected_ds = build_dataset_like(_X_selected, _X_input)")
++        lines.append(f"{indent}if _selected_target is not None:")
++        lines.append(f"{indent}    _X_selected_ds.target = _selected_target")
+         lines.append(f"{indent}_reduced_fa = None")
+         lines.append(
+             f"{indent}if _fa_obj is not None and hasattr(_fa_obj, 'values')"
+@@ -333,10 +361,10 @@ class VariableSelectNode(Node):
+             f"{indent}    _reduced_fa = _fa_cls("
+             f"values=_fa_vals[_mask], units=getattr(_fa_obj, 'units', None), title=getattr(_fa_obj, 'title', None))"
+         )
+-        lines.append(
+-            f"{indent}_X_selected_ds = SherpaDataset("
+-            f"_X_selected, feature_axis=_reduced_fa, target=_selected_target)"
+-        )
++        lines.append(f"{indent}if _reduced_fa is not None:")
++        lines.append(f"{indent}    _X_selected_ds.feature_axis = _reduced_fa")
++        lines.append(f"{indent}if hasattr(_X_selected_ds, 'meta'):")
++        lines.append(f"{indent}    _X_selected_ds.meta['feature_mask'] = _mask.tolist()")
+         lines.append(f'{indent}print(f"  Selected {{np.sum(_mask)}} / {{len(_mask)}} variables")')
+         lines.append(f"{indent}results['{self.node_id}'] = {{")
+         lines.append(f"{indent}    'X_selected': _X_selected_ds, 'mask': _mask,")
+@@ -346,7 +374,7 @@ class VariableSelectNode(Node):
+ 
+         return lines
+ 
+-    async def execute(self, X: Any = None, model: Any = None, **kwargs: Any) -> NodeResult:
++    async def execute(self, X: Any = None, model: Any = None, mask: Any = None, **kwargs: Any) -> NodeResult:
+         params = self._resolve_params()
+         method = params.get("method", "vip")
+         invert = bool(params.get("invert", False))
+@@ -373,6 +401,14 @@ class VariableSelectNode(Node):
+         elif method == "peak_window":
+             mask, scores = self._select_peak_window(X_array, n_features, params)
+ 
++        elif method == "apply_mask":
++            if mask is None:
++                raise ValueError("apply_mask method requires a connected mask input.")
++            mask = np.asarray(mask, dtype=bool).reshape(-1)
++            if mask.size != n_features:
++                raise ValueError(f"Mask length ({mask.size}) != n_features ({n_features})")
++            scores = mask.astype(np.float64)
++
+         elif method == "vip":
+             mask, scores = self._select_vip(model, n_features, params)
+ 
+diff --git a/tests/test_bug_fixes.py b/tests/test_bug_fixes.py
+index 63b649fad0db6d0d0d8ec2a7093cc98bf2c1c87a..dcf98a0cd9261d1c7abde264453d35736f0775cb 100644
+--- a/tests/test_bug_fixes.py
++++ b/tests/test_bug_fixes.py
+@@ -102,9 +102,12 @@ class TestGeneratePythonCompleteness:
+             parameters={"method": "random", "test_size": 0.2},
+         )
+         code = "\n".join(node.generate_python({"X": "data"}))
+-        assert "_y_cal" in code
++        assert "_y_train" in code
++        assert "'y_train'" in code
++        assert "target=_y_train" in code
++        # Backward-compatible aliases also emitted
+         assert "'y_cal'" in code
+-        assert "target=_y_cal" in code
++        assert "'X_cal'" in code
+ 
+     def test_sample_partition_spxy_export(self):
+         from spectra_sherpa.app.services.dag.nodes.selection.sample_partition_node import SamplePartitionNode
+diff --git a/tests/test_no_scp_dag.py b/tests/test_no_scp_dag.py
+index 53c0ba1aeafaf5ccb691b2118b6fa42888b2848a..1172317c2627c2b18d79ebd0bc00e4517f32e569 100644
+--- a/tests/test_no_scp_dag.py
++++ b/tests/test_no_scp_dag.py
+@@ -210,6 +210,37 @@ async def test_autoscaling_execution(iris_dataset):
+     np.testing.assert_array_almost_equal(col_stds, 1.0, decimal=10)
+ 
+ 
++@pytest.mark.asyncio
++async def test_autoscaling_with_reference_uses_train_statistics(iris_dataset):
++    """Test-set scaling must reuse train-set centering and variance."""
++    train = SherpaDataset(
++        X=np.array(
++            [
++                [1.0, 2.0],
++                [3.0, 6.0],
++                [5.0, 10.0],
++            ]
++        ),
++        feature_axis=SpectralAxis(values=np.array([1000.0, 1100.0]), units="cm-1"),
++    )
++    test = SherpaDataset(
++        X=np.array(
++            [
++                [7.0, 14.0],
++                [9.0, 18.0],
++            ]
++        ),
++        feature_axis=train.feature_axis.copy(),
++    )
++    node = node_registry.create_node("preprocess.scale", "test_as_ref", {"method": "autoscale", "center": True})
++
++    output = await node.execute(input_data=test, reference=train)
++
++    expected = (test.X - np.mean(train.X, axis=0, keepdims=True)) / np.std(train.X, axis=0, keepdims=True)
++    np.testing.assert_allclose(output.X, expected)
++    assert not np.allclose(np.mean(output.X, axis=0), 0.0)
++
++
+ @pytest.mark.asyncio
+ async def test_pareto_scaling_execution(iris_dataset):
+     """ParetoScalingNode (TransformSpecNode) should scale by sqrt(std)."""
+diff --git a/tests/test_plot_node.py b/tests/test_plot_node.py
+index a3108a862e87bf571cbcc9fc5d5bcb53e01db2c8..2bd9c842f02b65f172b29286d983bffc7d7877d7 100644
+--- a/tests/test_plot_node.py
++++ b/tests/test_plot_node.py
+@@ -55,3 +55,45 @@ async def test_plot_node_biplot_falls_back_to_scores_when_loadings_missing() ->
+     assert vis["plot_type"] == "biplot"
+     assert len(vis["data"]) == 1
+     assert vis["data"][0]["name"] == "Scores"
++
++
++@pytest.mark.anyio
++async def test_plot_node_renders_predicted_vs_actual_payload() -> None:
++    node = PlotNode(node_id="plot_holdout_reg", parameters={"plot_type": "scatter"})
++
++    result = await node.execute(
++        {
++            "type": "predicted_vs_actual",
++            "data": [[1.0, 0.9], [2.0, 2.1], [3.0, 3.2]],
++            "metadata": {"task_type": "regression"},
++        }
++    )
++    vis = result["visualization"]
++
++    assert vis["plot_type"] == "scatter"
++    assert len(vis["data"]) == 2
++    assert vis["data"][0]["name"] == "Predictions"
++    assert vis["data"][1]["name"] == "Ideal"
++    assert vis["layout"]["xaxis"]["title"] == "Actual"
++    assert vis["layout"]["yaxis"]["title"] == "Predicted"
++
++
++@pytest.mark.anyio
++async def test_plot_node_renders_confusion_matrix_payload() -> None:
++    node = PlotNode(node_id="plot_holdout_cls", parameters={"plot_type": "heatmap"})
++
++    result = await node.execute(
++        {
++            "type": "confusion_matrix",
++            "data": [[8, 1], [2, 9]],
++            "metadata": {"classes": ["Class A", "Class B"]},
++        }
++    )
++    vis = result["visualization"]
++
++    assert vis["plot_type"] == "heatmap"
++    assert vis["data"][0]["type"] == "heatmap"
++    assert vis["data"][0]["x"] == ["Class A", "Class B"]
++    assert vis["data"][0]["y"] == ["Class A", "Class B"]
++    assert vis["layout"]["xaxis"]["title"] == "Predicted Class"
++    assert vis["layout"]["yaxis"]["title"] == "True Class"
+diff --git a/tests/test_selection_nodes.py b/tests/test_selection_nodes.py
+index 47736c06b029ac44810354741275bf7c0e3a51fc..5ce7aaad7930256af2e482f4db461c86852bd665 100644
+--- a/tests/test_selection_nodes.py
++++ b/tests/test_selection_nodes.py
+@@ -353,6 +353,30 @@ class TestVariableSelectNode:
+         assert result.diagnostics["n_selected"] > 0
+         assert "scores" in result.outputs
+ 
++    @pytest.mark.asyncio
++    async def test_apply_mask_selection(self, make_dataset):
++        from spectra_sherpa.app.services.dag.nodes.selection.variable_select_node import VariableSelectNode
++
++        ds = make_dataset(n_features=12)
++        node = VariableSelectNode("test_apply_mask", {"method": "apply_mask"})
++        supplied_mask = np.array([True, False, True, False, True, False, True, False, True, False, True, False])
++
++        result = await node.execute(X=ds, mask=supplied_mask)
++
++        np.testing.assert_array_equal(result.outputs["mask"], supplied_mask)
++        np.testing.assert_array_equal(result.outputs["scores"], supplied_mask.astype(np.float64))
++        assert result.outputs["X_selected"].shape[1] == int(np.sum(supplied_mask))
++
++    @pytest.mark.asyncio
++    async def test_apply_mask_requires_matching_length(self, make_dataset):
++        from spectra_sherpa.app.services.dag.nodes.selection.variable_select_node import VariableSelectNode
++
++        ds = make_dataset(n_features=12)
++        node = VariableSelectNode("test_apply_mask_bad", {"method": "apply_mask"})
++
++        with pytest.raises(ValueError, match="Mask length"):
++            await node.execute(X=ds, mask=np.array([True, False, True]))
++
+     @pytest.mark.asyncio
+     async def test_vip_requires_model(self, make_dataset):
+         from spectra_sherpa.app.services.dag.nodes.selection.variable_select_node import VariableSelectNode
+@@ -393,3 +417,19 @@ class TestVariableSelectNode:
+         n_normal = result_normal.diagnostics["n_selected"]
+         n_invert = result_invert.diagnostics["n_selected"]
+         assert n_normal + n_invert == 200
++
++
++def test_sample_partition_generate_python_preserves_export_contract():
++    from spectra_sherpa.app.services.dag.nodes.selection.sample_partition_node import SamplePartitionNode
++
++    node = SamplePartitionNode(
++        "partition_export",
++        {"method": "kennard_stone", "test_size": 0.25, "metric": "euclidean", "n_pcs": 5},
++    )
++
++    code = "\n".join(node.generate_python({"X": "input_data"}))
++
++    assert "n_pcs=5" in code
++    assert "build_dataset_like" in code
++    assert "slice_axis_for_indices" in code
++    assert "np.asarray(_raw_y)" in code

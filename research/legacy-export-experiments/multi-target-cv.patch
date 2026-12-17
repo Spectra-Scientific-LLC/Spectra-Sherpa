@@ -1,0 +1,745 @@
+diff --git a/src/spectra_sherpa/app/services/dag/nodes/diagnostics.py b/src/spectra_sherpa/app/services/dag/nodes/diagnostics.py
+index 75573032cf588a8bcf2fef670bb5e676d7b9ba52..d7fcc0f63d2fd5be2db4352d2e6e6ebf91c7045d 100644
+--- a/src/spectra_sherpa/app/services/dag/nodes/diagnostics.py
++++ b/src/spectra_sherpa/app/services/dag/nodes/diagnostics.py
+@@ -931,124 +931,244 @@ class HoldoutEvaluationNode(Node):
+         if y_true is None or y_pred is None:
+             raise ValueError("Missing required inputs: y_true and y_pred")
+ 
+-        y_true = to_numpy_1d(_unwrap_data(y_true), name="y_true")
+-        y_pred = to_numpy_1d(_unwrap_data(y_pred), name="y_pred", expected_length=y_true.shape[0])
+-
+-        # Coerce to matching types (int vs string mismatch guard)
+-        if y_true.dtype != y_pred.dtype:
+-            _either_str = y_true.dtype.kind in ("U", "S", "O") or y_pred.dtype.kind in ("U", "S", "O")
+-            if _either_str:
+-                y_true = np.array([str(v) for v in y_true], dtype=object)
+-                y_pred = np.array([str(v) for v in y_pred], dtype=object)
+-            else:
+-                y_true = y_true.astype(np.float64)
+-                y_pred = y_pred.astype(np.float64)
+-
+         task_type = self.parameters.get("task_type", "regression")
+-        n_samples = len(y_true)
+ 
+         import uuid
+ 
+-        if task_type == "classification":
+-            return self._evaluate_classification(y_true, y_pred, n_samples, uuid)
+-        else:
+-            return self._evaluate_regression(y_true, y_pred, n_samples, uuid)
++        if task_type == "regression":
++            # Preserve 2D shape for multi-target PLS2 so per-target metrics
++            # can be computed.  Previously this path force-raveled both
++            # arrays, which turned (n, k) targets into length-n*k vectors
++            # and produced a single meaningless "average across targets"
++            # row in metrics['data'].  Force dtype here because the
++            # classification string-coerce path below would corrupt numerics.
++            y_true_arr = np.asarray(_unwrap_data(y_true), dtype=np.float64)
++            y_pred_arr = np.asarray(_unwrap_data(y_pred), dtype=np.float64)
++            if y_true_arr.ndim == 0 or y_pred_arr.ndim == 0:
++                raise ValueError("y_true and y_pred must be 1D or 2D arrays")
++            if y_true_arr.ndim > 2 or y_pred_arr.ndim > 2:
++                raise ValueError(
++                    "HoldoutEvaluation accepts 1D or 2D targets, got "
++                    f"y_true.ndim={y_true_arr.ndim}, y_pred.ndim={y_pred_arr.ndim}"
++                )
++            if y_true_arr.ndim == 1:
++                y_true_arr = y_true_arr.reshape(-1, 1)
++            if y_pred_arr.ndim == 1:
++                y_pred_arr = y_pred_arr.reshape(-1, 1)
++            if y_true_arr.shape != y_pred_arr.shape:
++                raise ValueError(f"y_true shape {y_true_arr.shape} does not match " f"y_pred shape {y_pred_arr.shape}")
++
++            target_names = kwargs.get("target_names")
++            return self._evaluate_regression(y_true_arr, y_pred_arr, uuid, target_names=target_names)
++
++        # Classification path: stay 1D (multi-label classification is out of
++        # scope for this node), and keep the original dtype-coercion logic.
++        y_true_1d = to_numpy_1d(_unwrap_data(y_true), name="y_true")
++        y_pred_1d = to_numpy_1d(_unwrap_data(y_pred), name="y_pred", expected_length=y_true_1d.shape[0])
++
++        if y_true_1d.dtype != y_pred_1d.dtype:
++            _either_str = y_true_1d.dtype.kind in ("U", "S", "O") or y_pred_1d.dtype.kind in ("U", "S", "O")
++            if _either_str:
++                y_true_1d = np.array([str(v) for v in y_true_1d], dtype=object)
++                y_pred_1d = np.array([str(v) for v in y_pred_1d], dtype=object)
++            else:
++                y_true_1d = y_true_1d.astype(np.float64)
++                y_pred_1d = y_pred_1d.astype(np.float64)
++
++        return self._evaluate_classification(y_true_1d, y_pred_1d, len(y_true_1d), uuid)
+ 
+     def _evaluate_regression(
+         self,
+         y_true: np.ndarray,
+         y_pred: np.ndarray,
+-        n_samples: int,
+         uuid: Any,
++        *,
++        target_names: list[str] | None = None,
+     ) -> NodeResult:
++        """Compute holdout regression metrics for 1D or 2D targets.
++
++        Always called with 2D arrays shaped ``(n_samples, n_targets)``.  For
++        the single-target case we preserve the legacy flat metrics layout
++        (no ``target`` column in the one row) so existing consumers keep
++        working; for multi-target we emit one row per target plus aggregate
++        mean-across-targets metrics, and the visualization payload becomes a
++        per-target series (handled by PlotNode._plot_predicted_vs_actual).
++        """
+         from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+ 
+-        y_true = y_true.astype(np.float64)
+-        y_pred = y_pred.astype(np.float64)
+-        total_samples = int(n_samples)
+-
+-        finite_mask = np.isfinite(y_true) & np.isfinite(y_pred)
+-        n_valid = int(np.count_nonzero(finite_mask))
+-        n_invalid = int(total_samples - n_valid)
++        assert y_true.ndim == 2 and y_pred.ndim == 2, "execute() must pass 2D arrays"
++        n_samples, n_targets = y_true.shape
++        is_multi_target = n_targets > 1
++
++        def _score_column(col_true: np.ndarray, col_pred: np.ndarray) -> tuple[dict, int, int, str]:
++            """Return (metrics_dict, n_valid, n_invalid, status) for one target."""
++            finite = np.isfinite(col_true) & np.isfinite(col_pred)
++            n_valid = int(np.count_nonzero(finite))
++            n_invalid = int(col_true.shape[0] - n_valid)
++            status = "ok"
++            if n_invalid:
++                status = "contains_non_finite_predictions"
++
++            rmsep = mae = r2 = bias = sep = rer = float("nan")
++
++            if n_valid > 0:
++                ct = col_true[finite]
++                cp = col_pred[finite]
++                mse = mean_squared_error(ct, cp)
++                rmsep = float(np.sqrt(mse))
++                mae = float(mean_absolute_error(ct, cp))
++                if n_valid > 1:
++                    r2 = float(r2_score(ct, cp))
++                bias = float(np.mean(ct - cp))
++                sep_sq = max(0.0, rmsep**2 - bias**2)
++                sep = float(np.sqrt(sep_sq))
++                y_range = float(np.ptp(ct))
++                rer = float(y_range / rmsep) if rmsep > 1e-12 else float("inf")
++            else:
++                status = "invalid_predictions"
+ 
+-        if n_invalid:
+-            logger.warning(
+-                "Holdout evaluation (regression): dropping %d non-finite prediction(s) before scoring",
++            return (
++                {"RMSEP": rmsep, "R2": r2, "MAE": mae, "bias": bias, "SEP": sep, "RER": rer},
++                n_valid,
+                 n_invalid,
++                status,
+             )
+ 
+-        y_true_valid = y_true[finite_mask]
+-        y_pred_valid = y_pred[finite_mask]
+-
+-        rmsep = float("nan")
+-        mae = float("nan")
+-        r2 = float("nan")
+-        bias = float("nan")
+-        sep = float("nan")
+-        rer = float("nan")
+-        status = "ok"
+-
+-        if n_invalid:
+-            status = "contains_non_finite_predictions"
+-
+-        if n_valid > 0:
+-            mse = mean_squared_error(y_true_valid, y_pred_valid)
+-            rmsep = float(np.sqrt(mse))
+-            mae = float(mean_absolute_error(y_true_valid, y_pred_valid))
+-            if n_valid > 1:
+-                r2 = float(r2_score(y_true_valid, y_pred_valid))
+-            bias = float(np.mean(y_true_valid - y_pred_valid))
+-            sep_sq = max(0.0, rmsep**2 - bias**2)
+-            sep = float(np.sqrt(sep_sq))
+-            y_range = float(np.ptp(y_true_valid))
+-            rer = float(y_range / rmsep) if rmsep > 1e-12 else float("inf")
++        # Resolve target labels.  Callers that know them (PLSPredictNode via
++        # kwargs forwarding) pass ``target_names``; otherwise we fall back to
++        # generic Target_1..N so the metrics table still has a label column
++        # the user can map back to their properties.
++        if target_names and len(target_names) == n_targets:
++            target_labels = [str(n) for n in target_names]
+         else:
+-            status = "invalid_predictions"
+-
+-        metrics_row = {
+-            "RMSEP": rmsep,
+-            "R2": r2,
+-            "MAE": mae,
+-            "bias": bias,
+-            "SEP": sep,
+-            "RER": rer,
+-        }
+-        metrics = {
+-            "data": [metrics_row],
+-            "metadata": {
+-                "type": "RegressionTest",
+-                "n_samples": total_samples,
+-                "status": status,
+-            },
+-            "RMSEP": rmsep,
+-            "R2": r2,
+-            "MAE": mae,
+-            "bias": bias,
+-            "SEP": sep,
+-            "RER": rer,
+-            "n_samples": total_samples,
+-            "n_valid_samples": n_valid,
+-            "n_invalid_predictions": n_invalid,
+-            "status": status,
+-            "task_type": "regression",
++            target_labels = [f"Target_{i+1}" for i in range(n_targets)]
++
++        # Per-target scoring.
++        per_target_rows: list[dict] = []
++        per_target_valid: list[int] = []
++        per_target_invalid: list[int] = []
++        per_target_status: list[str] = []
++        for j in range(n_targets):
++            row, nv, ni, st = _score_column(y_true[:, j], y_pred[:, j])
++            labelled = {"target": target_labels[j], **row}
++            per_target_rows.append(labelled)
++            per_target_valid.append(nv)
++            per_target_invalid.append(ni)
++            per_target_status.append(st)
++
++        total_invalid = int(sum(per_target_invalid))
++        if total_invalid:
++            logger.warning(
++                "Holdout evaluation (regression): %d non-finite prediction(s) across %d target(s)",
++                total_invalid,
++                n_targets,
++            )
++
++        def _nanmean(vals: list[float]) -> float:
++            arr = np.asarray(vals, dtype=np.float64)
++            finite = arr[np.isfinite(arr)]
++            return float(np.mean(finite)) if finite.size else float("nan")
++
++        agg = {
++            "RMSEP": _nanmean([r["RMSEP"] for r in per_target_rows]),
++            "R2": _nanmean([r["R2"] for r in per_target_rows]),
++            "MAE": _nanmean([r["MAE"] for r in per_target_rows]),
++            "bias": _nanmean([r["bias"] for r in per_target_rows]),
++            "SEP": _nanmean([r["SEP"] for r in per_target_rows]),
++            "RER": _nanmean([r["RER"] for r in per_target_rows]),
+         }
+ 
++        if is_multi_target:
++            metrics: dict = {
++                "data": per_target_rows,
++                "metadata": {
++                    "type": "RegressionTest",
++                    "n_samples": int(n_samples),
++                    "n_targets": int(n_targets),
++                    "target_names": target_labels,
++                    "aggregate": "mean_across_targets",
++                    "status": "ok" if total_invalid == 0 else "contains_non_finite_predictions",
++                },
++                "per_target": per_target_rows,
++                "mean_across_targets": agg,
++                "n_samples": int(n_samples),
++                "n_targets": int(n_targets),
++                "n_valid_samples": int(min(per_target_valid)) if per_target_valid else 0,
++                "n_invalid_predictions": total_invalid,
++                "task_type": "regression",
++            }
++        else:
++            flat = {k: v for k, v in per_target_rows[0].items() if k != "target"}
++            metrics = {
++                "data": [flat],
++                "metadata": {
++                    "type": "RegressionTest",
++                    "n_samples": int(n_samples),
++                    "status": per_target_status[0],
++                },
++                **flat,
++                "n_samples": int(n_samples),
++                "n_valid_samples": per_target_valid[0],
++                "n_invalid_predictions": per_target_invalid[0],
++                "status": per_target_status[0],
++                "task_type": "regression",
++            }
++
++        # EvaluationResult stores the headline single pair.  For multi-target
++        # we record the cross-target mean so the model-list dashboards still
++        # have a numeric handle while the per-target breakdown lives in
++        # metrics['per_target'].
+         evaluation = EvaluationResult(
+             evaluation_id=str(uuid.uuid4()),
+-            r2=None if np.isnan(r2) else r2,
+-            rmse=None if np.isnan(rmsep) else rmsep,
+-            mae=None if np.isnan(mae) else mae,
++            r2=None if not np.isfinite(agg["R2"]) else agg["R2"],
++            rmse=None if not np.isfinite(agg["RMSEP"]) else agg["RMSEP"],
++            mae=None if not np.isfinite(agg["MAE"]) else agg["MAE"],
+         )
+ 
+-        viz_data = [[float(y_true_valid[i]), float(y_pred_valid[i])] for i in range(n_valid)]
++        # Visualization: single-target stays as a flat list of [actual, pred]
++        # pairs so existing PlotNode._plot_predicted_vs_actual renders
++        # unchanged.  Multi-target emits a list of per-target series that
++        # PlotNode now understands (see the plot_node.py changes).
++        if is_multi_target:
++            series = []
++            for j, label in enumerate(target_labels):
++                finite = np.isfinite(y_true[:, j]) & np.isfinite(y_pred[:, j])
++                series.append(
++                    {
++                        "name": label,
++                        "actual": y_true[finite, j].tolist(),
++                        "predicted": y_pred[finite, j].tolist(),
++                    }
++                )
++            viz_payload = {
++                "series": series,
++                "type": "predicted_vs_actual",
++                "metadata": {"type": "RegressionTest", "target_names": target_labels, **metrics},
++            }
++        else:
++            finite = np.isfinite(y_true[:, 0]) & np.isfinite(y_pred[:, 0])
++            viz_data = [[float(y_true[i, 0]), float(y_pred[i, 0])] for i in range(n_samples) if finite[i]]
++            viz_payload = {
++                "data": viz_data,
++                "type": "predicted_vs_actual",
++                "metadata": {"type": "RegressionTest", **metrics},
++            }
+ 
+-        if n_valid > 0:
++        if is_multi_target:
++            logger.info(
++                "Holdout evaluation (regression, %d targets): "
++                "mean RMSEP=%.4f, mean R²=%.4f (per-target in metrics['per_target'])",
++                n_targets,
++                agg["RMSEP"],
++                agg["R2"],
++            )
++        elif per_target_valid[0] > 0:
+             logger.info(
+                 "Holdout evaluation (regression): RMSEP=%.4f, R²=%.4f, SEP=%.4f, RER=%.1f",
+-                rmsep,
+-                r2,
+-                sep,
+-                rer,
++                per_target_rows[0]["RMSEP"],
++                per_target_rows[0]["R2"],
++                per_target_rows[0]["SEP"],
++                per_target_rows[0]["RER"],
+             )
+         else:
+             logger.warning("Holdout evaluation (regression): all predictions were non-finite; metrics undefined")
+@@ -1057,11 +1177,7 @@ class HoldoutEvaluationNode(Node):
+             outputs={
+                 "metrics": metrics,
+                 "predictions": y_pred.tolist(),
+-                "visualization": {
+-                    "data": viz_data,
+-                    "type": "predicted_vs_actual",
+-                    "metadata": {"type": "RegressionTest", **metrics},
+-                },
++                "visualization": viz_payload,
+                 "evaluation": evaluation,
+             },
+             diagnostics=metrics,
+diff --git a/src/spectra_sherpa/app/services/dag/nodes/modeling/pls_nodes.py b/src/spectra_sherpa/app/services/dag/nodes/modeling/pls_nodes.py
+index 316c44b73b9a8c1eedcf1ce3c3dd409f95611cbd..1eda3d86710cc91d4f99fc19362c2dc19d3e8f5a 100644
+--- a/src/spectra_sherpa/app/services/dag/nodes/modeling/pls_nodes.py
++++ b/src/spectra_sherpa/app/services/dag/nodes/modeling/pls_nodes.py
+@@ -85,6 +85,31 @@ class PLSNode(Node):
+                 required=False,
+                 category="basic",
+             ),
++            NodeParameter(
++                name="cv_method",
++                label="Cross-Validation",
++                param_type="select",
++                default="k-fold",
++                options=["none", "k-fold", "leave-one-out"],
++                description=(
++                    "Internal cross-validation strategy for reporting "
++                    "R²_cv / RMSECV alongside the in-sample calibration fit"
++                ),
++                required=False,
++                category="basic",
++            ),
++            NodeParameter(
++                name="cv_folds",
++                label="CV Folds",
++                param_type="number",
++                default=5,
++                min_value=2,
++                max_value=20,
++                step=1,
++                description="Number of folds when cv_method='k-fold'",
++                required=False,
++                category="basic",
++            ),
+         ],
+         input_types=["NDDataset", "array"],
+         output_type="dict",
+@@ -396,6 +421,97 @@ class PLSNode(Node):
+         except Exception:
+             logger.debug("[PLS Node] Could not compute calibration R2/RMSE from predictions", exc_info=True)
+ 
++        # -----------------------------------------------------------------
++        # Cross-validation (adds r2_cv / RMSECV alongside in-sample metrics)
++        # -----------------------------------------------------------------
++        # The in-sample r2/rmse computed above is calibration only — it
++        # tells you whether the model can memorise the training data, not
++        # whether it generalises.  For a quick generalisation estimate
++        # without an external validation set we run either k-fold or LOO
++        # CV with sklearn's PLSRegression (which SCP's PLSRegression wraps
++        # anyway, so the numerics are the same).  RMSECV / r2_cv are the
++        # metrics practitioners expect to see next to RMSEC / R²_cal.
++        cv_method = self.parameters.get("cv_method", "k-fold")
++        cv_folds_param = int(self.parameters.get("cv_folds", 5))
++        pls_r2_cv: float | None = None
++        pls_rmsecv: float | None = None
++        cv_meta: dict | None = None
++        if cv_method and cv_method != "none":
++            try:
++                from sklearn.cross_decomposition import PLSRegression as SKPLSRegression
++                from sklearn.model_selection import KFold, LeaveOneOut
++
++                X_cv = np.asarray(X_ds.X, dtype=np.float64)
++                y_cv = y_2d  # already 2D (n_samples, n_targets)
++                n_cv_samples = X_cv.shape[0]
++
++                if cv_method == "leave-one-out":
++                    splitter = LeaveOneOut()
++                    effective_folds = n_cv_samples
++                else:  # "k-fold"
++                    effective_folds = min(cv_folds_param, n_cv_samples)
++                    if effective_folds < 2:
++                        raise ValueError(f"k-fold CV needs at least 2 samples, got {n_cv_samples}")
++                    splitter = KFold(
++                        n_splits=effective_folds,
++                        shuffle=True,
++                        random_state=42,
++                    )
++
++                y_pred_cv = np.full_like(y_cv, np.nan, dtype=np.float64)
++                for train_idx, test_idx in splitter.split(X_cv):
++                    # Skip folds where the train partition is smaller than
++                    # n_components — sklearn raises before that but we
++                    # want a graceful per-fold fallback for LOO on tiny sets.
++                    if train_idx.shape[0] < n_components + 1:
++                        continue
++                    cv_model = SKPLSRegression(n_components=n_components, scale=scale)
++                    cv_model.fit(X_cv[train_idx], y_cv[train_idx])
++                    pred = np.asarray(cv_model.predict(X_cv[test_idx]), dtype=np.float64)
++                    if pred.ndim == 1:
++                        pred = pred.reshape(-1, 1)
++                    y_pred_cv[test_idx] = pred
++
++                # Per-target + mean aggregates; ignore samples that never got
++                # a prediction (can only happen if every fold containing them
++                # was skipped above).
++                finite_mask = np.isfinite(y_pred_cv).all(axis=1)
++                if finite_mask.any():
++                    y_true_fin = y_cv[finite_mask]
++                    y_pred_fin = y_pred_cv[finite_mask]
++                    residual_cv = y_true_fin - y_pred_fin
++                    ss_res_cv = np.sum(residual_cv**2, axis=0)
++                    ss_tot_cv = np.sum((y_true_fin - np.mean(y_true_fin, axis=0)) ** 2, axis=0)
++                    r2_cv_per_target = np.where(ss_tot_cv > 0, 1.0 - ss_res_cv / ss_tot_cv, np.nan)
++                    rmsecv_per_target = np.sqrt(np.mean(residual_cv**2, axis=0))
++                    pls_r2_cv = float(np.nanmean(r2_cv_per_target))
++                    pls_rmsecv = float(np.sqrt(np.mean(residual_cv**2)))
++                    cv_meta = {
++                        "cv_method": cv_method,
++                        "cv_folds": int(effective_folds),
++                        "r2_cv": pls_r2_cv,
++                        "rmsecv": pls_rmsecv,
++                        "r2_cv_per_target": [float(v) for v in r2_cv_per_target],
++                        "rmsecv_per_target": [float(v) for v in rmsecv_per_target],
++                        "n_cv_samples": int(finite_mask.sum()),
++                    }
++                    if _resolved_target_names:
++                        cv_meta["target_names"] = _resolved_target_names
++                    logger.info(
++                        "[PLS Node] CV (%s, %d folds): mean R²_cv=%.4f, RMSECV=%.4f",
++                        cv_method,
++                        effective_folds,
++                        pls_r2_cv,
++                        pls_rmsecv,
++                    )
++                else:
++                    logger.warning(
++                        "[PLS Node] Cross-validation produced no valid predictions; "
++                        "dataset may be too small for the requested n_components"
++                    )
++            except Exception as exc:
++                logger.warning("[PLS Node] Cross-validation failed: %s", exc, exc_info=True)
++
+         logger.debug("[PLS Node] PLS model fitted successfully")
+         logger.debug("  - X_scores shape: %s", X_scores_data.shape if X_scores_data is not None else "N/A")
+         logger.debug("  - Coefficients shape: %s", coef_data.shape if coef_data is not None else "N/A")
+@@ -534,7 +650,11 @@ class PLSNode(Node):
+                 node_id=self.node_id,
+             )
+ 
+-        # Store scientific metadata in X_scores SherpaDataset meta
++        # Store scientific metadata in X_scores SherpaDataset meta.  The
++        # "r2"/"rmse" keys remain calibration (in-sample) for backward
++        # compatibility with existing consumers; explicit aliases
++        # "r2_cal"/"rmse_cal" are also stored to make the semantics
++        # unambiguous alongside the new CV metrics.
+         if X_scores_dataset is not None:
+             meta_dict = {
+                 "type": "PLS",
+@@ -543,9 +663,15 @@ class PLSNode(Node):
+                 "label_categories": label_categories,
+                 "r2": pls_r2,
+                 "rmse": pls_rmse,
++                "r2_cal": pls_r2,
++                "rmse_cal": pls_rmse,
++                "r2_cv": pls_r2_cv,
++                "rmsecv": pls_rmsecv,
+             }
+             if regression_meta is not None:
+                 meta_dict.update(regression_meta)
++            if cv_meta is not None:
++                meta_dict["cv"] = cv_meta
+             X_scores_dataset.meta.update(meta_dict)
+             attach_evaluation(
+                 X_scores_dataset,
+@@ -564,8 +690,14 @@ class PLSNode(Node):
+         artifact_metrics = {}
+         if pls_r2 is not None:
+             artifact_metrics["r2"] = pls_r2
++            artifact_metrics["r2_cal"] = pls_r2
+         if pls_rmse is not None:
+             artifact_metrics["rmse"] = pls_rmse
++            artifact_metrics["rmse_cal"] = pls_rmse
++        if pls_r2_cv is not None:
++            artifact_metrics["r2_cv"] = pls_r2_cv
++        if pls_rmsecv is not None:
++            artifact_metrics["rmsecv"] = pls_rmsecv
+ 
+         return NodeResult(
+             outputs={
+@@ -586,6 +718,11 @@ class PLSNode(Node):
+             diagnostics={
+                 "r2": pls_r2,
+                 "rmse": pls_rmse,
++                "r2_cal": pls_r2,
++                "rmse_cal": pls_rmse,
++                "r2_cv": pls_r2_cv,
++                "rmsecv": pls_rmsecv,
++                "cv_method": cv_method if pls_r2_cv is not None else "none",
+                 "n_components": n_components,
+             },
+         )
+diff --git a/src/spectra_sherpa/app/services/dag/nodes/output/data_table_node.py b/src/spectra_sherpa/app/services/dag/nodes/output/data_table_node.py
+index 8fcf645ee26d9f08ab6e6edd51fa8ef0dcbb0b48..a6090863d82e6e3a5ae648acf5a40fa77667f526 100644
+--- a/src/spectra_sherpa/app/services/dag/nodes/output/data_table_node.py
++++ b/src/spectra_sherpa/app/services/dag/nodes/output/data_table_node.py
+@@ -174,8 +174,24 @@ class DataTableNode(Node):
+         """Convert dict to table format."""
+         # Handle common dict structures from modeling nodes
+         if "data" in data and isinstance(data["data"], (list, np.ndarray)):
++            payload = data["data"]
++            # Metrics payloads (e.g. HoldoutEvaluation, per-class classification
++            # reports) arrive as a list of row dicts:
++            # ``[{"RMSEP": .., "R2": .., ...}, ...]``.  ``np.array()`` on such a
++            # list yields an object array of shape ``(n,)`` and
++            # ``_table_from_array`` would emit a single cell containing the dict
++            # literal — which renders as an empty row on the frontend.  Pivot
++            # list-of-dicts into proper columns/rows before falling back.
++            if isinstance(payload, list) and payload and isinstance(payload[0], dict):
++                return self._table_from_row_dicts(
++                    payload,
++                    max_rows,
++                    transpose,
++                    show_index,
++                    metadata=data.get("metadata"),
++                )
+             # Use 'data' field (e.g., from PCA, MCR nodes)
+-            return self._table_from_array(data["data"], max_rows, transpose, show_index)
++            return self._table_from_array(payload, max_rows, transpose, show_index)
+ 
+         elif "scores" in data:
+             # PCA scores
+@@ -219,6 +235,90 @@ class DataTableNode(Node):
+             },
+         }
+ 
++    def _table_from_row_dicts(
++        self,
++        rows_in: list,
++        max_rows: int,
++        transpose: bool,
++        show_index: bool,
++        *,
++        metadata: Any = None,
++    ) -> Dict[str, Any]:
++        """Pivot a list of row dicts into the table format.
++
++        Used for metrics payloads like
++        ``{"data": [{"RMSEP": ..., "R2": ...}]}`` emitted by the
++        HoldoutEvaluation node and the per-class rows from classification
++        metrics.  Column order follows the union of keys seen across rows,
++        preserving first-seen order so the common single-row case keeps the
++        author's intended ordering.
++        """
++        columns: list[str] = []
++        seen: set[str] = set()
++        for row in rows_in:
++            if not isinstance(row, dict):
++                continue
++            for key in row.keys():
++                if key not in seen:
++                    seen.add(key)
++                    columns.append(str(key))
++
++        truncated = len(rows_in) > max_rows
++        rows_slice = rows_in[:max_rows]
++
++        def _coerce(value: Any) -> Any:
++            # Tables are rendered as JSON on the frontend; numpy scalars and
++            # arrays don't serialise cleanly, so normalise them here.
++            if isinstance(value, np.ndarray):
++                return value.tolist()
++            if isinstance(value, (np.integer,)):
++                return int(value)
++            if isinstance(value, (np.floating,)):
++                return float(value)
++            return value
++
++        rows_out: list[Dict[str, Any]] = []
++        for i, row in enumerate(rows_slice):
++            if not isinstance(row, dict):
++                continue
++            values = [_coerce(row.get(c)) for c in columns]
++            rows_out.append({"index": i, "values": values} if show_index else {"values": values})
++
++        if transpose:
++            # Flip: each original column becomes a row, each original row a column.
++            transposed_columns = [f"Row_{i+1}" for i in range(len(rows_out))]
++            transposed_rows = []
++            for ci, col in enumerate(columns):
++                vals = [r["values"][ci] for r in rows_out]
++                transposed_rows.append(
++                    {"index": ci, "values": [col, *vals]} if show_index else {"values": [col, *vals]}
++                )
++            return {
++                "columns": ["Field", *transposed_columns],
++                "rows": transposed_rows,
++                "metadata": {
++                    "type": "metrics",
++                    "n_rows": len(transposed_rows),
++                    "n_cols": len(transposed_columns) + 1,
++                    "truncated": truncated,
++                    "show_index": show_index,
++                    "source_metadata": metadata,
++                },
++            }
++
++        return {
++            "columns": columns,
++            "rows": rows_out,
++            "metadata": {
++                "type": "metrics",
++                "n_rows": len(rows_out),
++                "n_cols": len(columns),
++                "truncated": truncated,
++                "show_index": show_index,
++                "source_metadata": metadata,
++            },
++        }
++
+     def _table_from_array(self, data: Any, max_rows: int, transpose: bool, show_index: bool) -> Dict[str, Any]:
+         """Convert array to table format."""
+         arr = np.array(data)
+diff --git a/src/spectra_sherpa/app/services/dag/nodes/output/plot_node.py b/src/spectra_sherpa/app/services/dag/nodes/output/plot_node.py
+index efd9fa15e54a7d4fc91bdac89184f11127fd2560..e7df275b25ef964a38e8bb5dc5521a976e297e24 100644
+--- a/src/spectra_sherpa/app/services/dag/nodes/output/plot_node.py
++++ b/src/spectra_sherpa/app/services/dag/nodes/output/plot_node.py
+@@ -801,7 +801,75 @@ class PlotNode(Node):
+         }
+ 
+     def _plot_predicted_vs_actual(self, data: dict) -> Dict[str, Any]:
+-        """Generate a regression holdout scatter plot."""
++        """Generate a regression holdout scatter plot.
++
++        Accepts two payload shapes from HoldoutEvaluation:
++
++        * Single-target (legacy):
++          ``{"data": [[actual, predicted], ...], "type": "predicted_vs_actual"}``
++        * Multi-target PLS2:
++          ``{"series": [{"name": str, "actual": [...], "predicted": [...]}],
++             "type": "predicted_vs_actual"}``
++
++        Multi-target renders each target as its own marker series on shared
++        axes.  Targets may have different units, so the 45° ideal line is
++        drawn from the combined min/max as a visual anchor only — judge
++        goodness of fit per-series, not globally.
++        """
++        series_payload = data.get("series")
++        if isinstance(series_payload, list) and series_payload:
++            traces: list[dict] = []
++            all_actual: list[float] = []
++            all_predicted: list[float] = []
++            for s in series_payload:
++                if not isinstance(s, dict):
++                    continue
++                name = str(s.get("name", "Target"))
++                series_actual = [float(v) for v in s.get("actual", [])]
++                series_predicted = [float(v) for v in s.get("predicted", [])]
++                if not series_actual or not series_predicted:
++                    continue
++                traces.append(
++                    {
++                        "x": series_actual,
++                        "y": series_predicted,
++                        "type": "scatter",
++                        "mode": "markers",
++                        "name": name,
++                    }
++                )
++                all_actual.extend(series_actual)
++                all_predicted.extend(series_predicted)
++
++            if all_actual and all_predicted:
++                lo = min(min(all_actual), min(all_predicted))
++                hi = max(max(all_actual), max(all_predicted))
++            else:
++                lo, hi = 0.0, 1.0
++            traces.append(
++                {
++                    "x": [lo, hi],
++                    "y": [lo, hi],
++                    "type": "scatter",
++                    "mode": "lines",
++                    "name": "Ideal",
++                    "line": {"dash": "dash", "color": "#888"},
++                }
++            )
++
++            return {
++                "visualization": {
++                    "plot_type": "scatter",
++                    "data": traces,
++                    "layout": {
++                        "title": "Predicted vs Actual (per target)",
++                        "xaxis": {"title": "Actual"},
++                        "yaxis": {"title": "Predicted"},
++                    },
++                }
++            }
++
++        # Legacy single-target path.
+         pairs = np.asarray(data.get("data", []), dtype=np.float64)
+         if pairs.ndim == 1:
+             pairs = pairs.reshape(-1, 2) if pairs.size else np.zeros((0, 2))
