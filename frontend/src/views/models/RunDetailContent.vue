@@ -17,7 +17,8 @@
     <Teleport v-else :to="primaryActionsTarget || 'body'" :disabled="!primaryActionsTarget">
       <ContextualActions :show-error="false" :context="runActionContext" />
     </Teleport>
-    <PersonalPcrDialog v-if="personalOpen && personalRequest" :source="personalRequest.body"
+    <PersonalPcrDialog
+      v-if="personalOpen && personalRequest" :source="personalRequest.body"
       :workflow="personalRequest.workflow" @close="personalOpen = false" @created="openPersonalSheet" />
     <p v-if="variantError" role="alert">{{ variantError }}</p>
     <p v-if="contextualError" role="alert">{{ contextualError }}</p>
@@ -71,7 +72,8 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
         <button type="button" @click="populationRequests.invalidate()">Close exclusions</button>
         <p v-if="populationInspection.loading" role="status">Loading saved exclusions…</p>
         <p v-else-if="populationInspection.error" role="alert">{{ populationInspection.error }}</p>
-        <RetainedPopulationMap v-else :key="populationInspection.nodeId" :value="populationInspection.value"
+        <RetainedPopulationMap
+          v-else :key="populationInspection.nodeId" :value="populationInspection.value"
           :node-id="populationInspection.nodeId" :node-label="nodeLabels[populationInspection.nodeId]" />
       </section>
       <p v-if="populationDownloadError" role="status">{{ populationDownloadError }}</p>
@@ -101,7 +103,8 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
             </section>
           </template>
         </RetainedRegressionFigures>
-        <p v-if="runRole === 'Development' && modelSummary?.componentSelection?.cvStatus === 'available'
+        <p
+          v-if="runRole === 'Development' && modelSummary?.componentSelection?.cvStatus === 'available'
           && !retainedPlsCv && summaryRegression?.role !== 'cross_validation'" role="note">
           Sample-level cross-validation predictions were not retained for this run.
         </p>

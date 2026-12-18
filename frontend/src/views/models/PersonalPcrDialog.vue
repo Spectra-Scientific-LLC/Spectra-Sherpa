@@ -1,5 +1,6 @@
 <template>
-  <Dialog visible modal header="Use PCR settings on my data" :draggable="false" :closable="!saving"
+  <Dialog
+    visible modal header="Use PCR settings on my data" :draggable="false" :closable="!saving"
     :style="{ width: '29rem', maxWidth: '95vw' }" @update:visible="close">
     <form class="personal-pcr" @submit.prevent="create">
       <p>Use raw NIR absorbance on the study grid (381–1065 nm), with one row per specimen_id and Water content (%).</p>
