@@ -16,6 +16,7 @@ import uvicorn
 from fastapi import FastAPI
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from scripts.qualify_mcp_install import verify_catalog
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from spectra_sherpa.app.api.v1.routes import inspection as routes
@@ -205,26 +206,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     guidance = await client.get_prompt("sherpa_calibration_journey")
                     assert "validate_template_request" in guidance.messages[0].content.text
                     listing = await client.list_tools()
-                    assert {tool.name for tool in listing.tools} == {
-                        "list_node_types",
-                        "describe_node_type",
-                        "get_template",
-                        "list_templates",
-                        "validate_template_request",
-                        "describe_dataset",
-                        "list_workflows",
-                        "list_models",
-                        "inspect_model",
-                        "inspect_workflow",
-                        "list_runs",
-                        "get_run",
-                        "get_run_settings",
-                        "get_results",
-                        "get_diagnostics",
-                        "compare_runs",
-                        "compare_models",
-                    }
-                    assert listing.tools[0].annotations.read_only_hint is True
+                    verify_catalog(listing.tools)
                     result = await client.call_tool("list_node_types", {"limit": 1})
                     assert not result.is_error and len(result.structured_content["items"]) == 1
                     node = await client.call_tool("describe_node_type", {"node_type": "model.pca"})
@@ -478,7 +460,7 @@ async def test_managed_stdio_restart_and_live_project_selection(
             ):
                 await client.initialize()
                 tools = (await client.list_tools()).tools
-                assert len(tools) == 18 and all(t.annotations.read_only_hint for t in tools)
+                verify_catalog(tools, managed=True)
                 assert "project_id" in next(t for t in tools if t.name == "list_workflows").input_schema["required"]
                 assert (await client.call_tool("list_workflows", {})).is_error
                 if not restart:
@@ -499,3 +481,28 @@ async def test_managed_stdio_restart_and_live_project_selection(
         server.should_exit = True
         await serving
         sock.close()
+
+
+def test_qualification_rejects_catalog_drift():
+    from types import SimpleNamespace
+
+    from scripts.qualify_mcp_install import FIXED_READS
+
+    def tool(name, read=True):
+        return SimpleNamespace(name=name, annotations=SimpleNamespace(read_only_hint=read))
+
+    fixed = [tool(name) for name in sorted(FIXED_READS)]
+    verify_catalog(fixed)
+    for changed in (
+        fixed[:-1],
+        [*fixed, fixed[0]],
+        [*fixed, tool("run_workflow")],
+        [*fixed, tool("list_projects")],
+        [*fixed[:-1], tool(fixed[-1].name, False)],
+        [*fixed[:-1], SimpleNamespace(name=fixed[-1].name, annotations=None)],
+    ):
+        with pytest.raises(AssertionError):
+            verify_catalog(changed)
+    with pytest.raises(AssertionError):
+        verify_catalog(fixed, managed=True)
+    verify_catalog([*fixed, tool("list_projects")], managed=True)
