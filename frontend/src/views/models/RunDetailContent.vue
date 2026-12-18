@@ -17,6 +17,7 @@
     <Teleport v-else :to="primaryActionsTarget || 'body'" :disabled="!primaryActionsTarget">
       <ContextualActions :show-error="false" :context="runActionContext" />
     </Teleport>
+    <p v-if="variantError" role="alert">{{ variantError }}</p>
     <p v-if="contextualError" role="alert">{{ contextualError }}</p>
     <WorkspaceState v-if="error" kind="error" variant="page" :message="error">
       <Button icon="pi pi-refresh" label="Retry" class="p-button-text p-button-sm" @click="loadRun()" />
@@ -157,6 +158,10 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
         <slot name="provenance" />
         <dl>
           <dt>Executed</dt><dd :title="detail.run.executed_at">{{ formatTimestamp(detail.run.executed_at) }}</dd>
+          <template v-if="definition?.variant_origin">
+            <dt>Exploratory PLS baseline</dt>
+            <dd>PCR run #{{ definition.variant_origin.parent_run_id }} · Sheet #{{ definition.variant_origin.parent_workflow_id }} · {{ definition.variant_origin.model_node_id }}</dd>
+          </template>
           <dt>Recorded run name</dt><dd>{{ detail.run.name }}</dd>
           <dt>Kind</dt><dd>{{ detail.run.run_kind }}</dd>
           <dt v-if="detail.evidence.reason">Evidence note</dt><dd v-if="detail.evidence.reason">{{ detail.evidence.reason }}</dd>
@@ -406,6 +411,7 @@ interface Evidence {
   sha256?: string;
 }
 interface Definition {
+  variant_origin?: { parent_run_id: number; parent_workflow_id: number; model_node_id: string };
   nodes: Array<{
     node_id: string;
     node_type: string;
@@ -480,6 +486,10 @@ const headerActions = computed<RunAction[]>(() => {
   const run = detail.value?.run;
   if (!run || loading.value || error.value) return actions;
   if (run.workflow_id && run.project_id) actions.push({ label: 'Workflow', icon: 'pi pi-sitemap', title: run.workflow_name || 'Source workflow', ariaLabel: run.workflow_name ? `Workflow: ${run.workflow_name}` : 'Workflow', command: openWorkflow });
+  if (variantRequest.value) actions.push({
+    label: 'Create exploratory PLS sheet', icon: 'pi pi-copy', disabled: creatingVariant.value,
+    command: createVariant,
+  });
   if (run.workflow_id) actions.push({ label: 'Report', icon: 'pi pi-file', command: openReport });
   if (run.status === 'completed' && run.source_type !== 'paired_evaluation') actions.push({ label: 'Open Deploy', icon: 'pi pi-send', command: () => { void router.push({ path: '/deploy', query: { run: run.id, project: run.project_id, application: `run:${run.id}` } }); } });
   const artifacts = run.produced_artifact_uids || [];
@@ -904,6 +914,7 @@ function clearRunEvidence() {
   nameRequests.invalidate();
   releaseSavedRun();
   cache = new Map();
+  variantError.value = '';
   detail.value = null; definition.value = null; error.value = ''; definitionError.value = '';
   application.value = null; applicationOutputs.value = []; applicationIdentity.value = null; applicationError.value = '';
   modelSummary.value = null; retainedSummaryRecords.value = []; summaryError.value = ''; loading.value = false;
@@ -964,6 +975,43 @@ function backToRuns() {
   query.section = 'run_history';
   void router.push({ path: '/runs', query });
 }
+const variantError = ref('');
+const creatingVariant = ref(false);
+const variantRequest = computed(() => {
+  const saved = detail.value;
+  const identity = retainedIdentity.value;
+  const digest = saved?.evidence.outputs.__workflow__?.definition?.sha256;
+  const nodes = definition.value?.nodes ?? [];
+  const models = nodes.filter(node => node.node_type === 'model.fitted_pcr');
+  if (!identity || !saved?.run.workflow_id || !digest || saved.run.status !== 'completed'
+      || saved.run.source_type !== 'auto' || saved.evidence.qualification !== 'qualified'
+      || models.length !== 1 || !nodes.some(node => node.node_type === 'data.train_test_split')) return null;
+  return {
+    workflow: saved.run.workflow_id,
+    body: { method: 'manual_pls', project_id: identity.projectId, run_id: identity.runId,
+      model_node_id: models[0].node_id, definition_sha256: digest },
+  };
+});
+
+async function createVariant() {
+  const request = variantRequest.value;
+  const owner = activeRunTicket;
+  if (!request || !owner?.isCurrent() || creatingVariant.value) return;
+  creatingVariant.value = true;
+  variantError.value = '';
+  try {
+    const { data } = await api.post<{ id: number; project_id: number }>(
+      `/workflows/${request.workflow}/pls-variant`, request.body,
+    );
+    if (!owner.isCurrent() || data.project_id !== request.body.project_id) return;
+    await router.push({ path: '/workflow', query: { project_id: data.project_id, workflow_id: data.id } });
+  } catch (err) {
+    if (owner.isCurrent()) variantError.value = failure(err);
+  } finally {
+    creatingVariant.value = false;
+  }
+}
+
 function openWorkflow() {
   if (!detail.value?.run.workflow_id || !detail.value.run.project_id) return;
   void router.push({ path: '/workflow', query: {

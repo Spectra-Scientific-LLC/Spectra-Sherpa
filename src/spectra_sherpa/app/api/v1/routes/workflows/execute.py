@@ -965,11 +965,24 @@ async def _execute_saved_workflow(
     )
     if latest_version is not None:
         await session.refresh(workflow, attribute_names=["data_source_links"])
-    wf_version_id = (
-        latest_version.id
-        if latest_version is not None and latest_version.snapshot == build_workflow_version_snapshot(workflow)
-        else None
-    )
+    wf_version_id = None
+    if latest_version is not None:
+        # The origin belongs to the version, never to the editable canvas.
+        # Compare every editable field, and carry origin only on an exact replay.
+        version_state = dict(latest_version.snapshot)
+        origin = version_state.pop("variant_origin", None)
+        if version_state == build_workflow_version_snapshot(workflow):
+            wf_version_id = latest_version.id
+            if (
+                isinstance(origin, dict)
+                and origin.get("schema_version") == "spectrasherpa-pls-variant/1"
+                and origin.get("project_id") == wf_project_id
+                and origin.get("workflow_id") == workflow_id
+                and batch_binding is None
+                and not payload.initial_data
+                and not payload.node_id
+            ):
+                wf_definition_snapshot["variant_origin"] = origin
     wf_data_selection_revisions = (
         []
         if batch_binding is not None

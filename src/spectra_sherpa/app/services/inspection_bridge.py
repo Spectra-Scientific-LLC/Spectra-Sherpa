@@ -140,7 +140,7 @@ async def authorize_inspection_result(session, identity, operation, parsed, resu
     elif isinstance(parsed, ScientificArguments):
         await authorize_scientific_reader(session, identity, parsed, result)
     elif isinstance(parsed, RunSettingsArguments):
-        await authorize_run_settings(session, identity, parsed)
+        await authorize_run_settings(session, identity, parsed, result)
     elif isinstance(parsed, (RunArguments, RunListArguments)):
         await authorize_run_reader(session, identity, parsed, result)
     elif isinstance(parsed, ValidateTemplateArguments):

@@ -76,6 +76,7 @@ class SettingDifference(ClosedModel):
 class RunSettings(ClosedModel):
     run_id: int
     workflow_id: int | None
+    variant_parent_run_id: int | None = None
     steps: list[Step]
     limitations: list[str]
 
@@ -365,7 +366,20 @@ def _project(run_id: int, row: dict[str, Any]) -> dict[str, Any]:
     if len(nodes) > MAX_WORKFLOW_NODES:
         raise ValueError("Run has more steps than the inspection limit")
     steps = project_steps(nodes, edges, effective, limitations)
+    origin = (definition or {}).get("variant_origin")
+    parent_id = None
+    if (
+        isinstance(origin, dict)
+        and origin.get("schema_version") == "spectrasherpa-pls-variant/1"
+        and origin.get("workflow_id") == row["workflow_id"]
+        and origin.get("project_id") == row.get("project_id")
+        and type(origin.get("parent_run_id")) is int
+        and origin["parent_run_id"] > 0
+    ):
+        parent_id = origin["parent_run_id"]
+        limitations.append("Exploratory sheet origin only. Use compare_runs to verify the evaluation populations.")
     return RunSettings(
+        variant_parent_run_id=parent_id,
         run_id=run_id,
         workflow_id=row["workflow_id"],
         steps=steps,
@@ -377,11 +391,27 @@ async def read_run_settings(sessions, identity, arguments: RunSettingsArguments)
     async with sessions() as session:
         await authorize_run_reader(session, identity, RunArguments(run_id=arguments.run_id))
         row = await _run_row(session, identity, arguments.run_id)
-    return await asyncio.to_thread(_project, arguments.run_id, row)
+        row["project_id"] = identity.project_id
+    result = await asyncio.to_thread(_project, arguments.run_id, row)
+    parent = result.get("variant_parent_run_id")
+    if parent is not None:
+        async with sessions() as session:
+            visible = await session.scalar(
+                select(ExecutionRun.id).where(
+                    ExecutionRun.id == parent,
+                    ExecutionRun.project_id == identity.project_id,
+                    ExecutionRun.user_id == identity.actor_id,
+                )
+            )
+            if visible is None:
+                result["variant_parent_run_id"] = None
+    return result
 
 
-async def authorize_run_settings(session, identity, arguments: RunSettingsArguments):
+async def authorize_run_settings(session, identity, arguments: RunSettingsArguments, result=None):
     await authorize_run_reader(session, identity, RunArguments(run_id=arguments.run_id))
+    if result and result.get("variant_parent_run_id"):
+        await authorize_run_reader(session, identity, RunArguments(run_id=result["variant_parent_run_id"]))
 
 
 async def get_run_settings(run_id, *, sessions, identity):

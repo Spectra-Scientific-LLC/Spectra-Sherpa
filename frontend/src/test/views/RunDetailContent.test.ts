@@ -12,13 +12,13 @@ import RunDetailContent from '@/views/models/RunDetailContent.vue';
 import { registerContextualActions, removeContextualActions } from '@/composables/useContextualActions';
 import { runProjectScopeResets } from '@/stores/projectScopeRegistry';
 
-const { get, patch, switchScope, downloadJson, downloadCsv } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), switchScope: vi.fn().mockResolvedValue(null), downloadJson: vi.fn(), downloadCsv: vi.fn() }));
+const { get, post, patch, switchScope, downloadJson, downloadCsv } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn(), switchScope: vi.fn().mockResolvedValue(null), downloadJson: vi.fn(), downloadCsv: vi.fn() }));
 vi.mock('plotly.js-cartesian-dist-min', () => ({ default: {
   react: vi.fn().mockResolvedValue(undefined), relayout: vi.fn().mockResolvedValue(undefined),
   restyle: vi.fn().mockResolvedValue(undefined), purge: vi.fn(), Plots: { resize: vi.fn() },
 } }));
 vi.mock("@/utils/download", () => ({ downloadJson, downloadCsv }));
-vi.mock('@/api/client', () => ({ default: { get, patch } }));
+vi.mock('@/api/client', () => ({ default: { get, post, patch } }));
 vi.mock('@/stores/advisor', () => ({ useAdvisorStore: () => ({ switchScope }) }));
 const project = reactive({
   currentProjectId: 1 as number | null,
@@ -43,6 +43,7 @@ beforeEach(() => {
   project.selectProject.mockReset().mockImplementation(async (id: number) => { project.currentProjectId = id; });
   auth.user = { id: 1 }; auth.token = 'session-A';
   get.mockReset();
+  post.mockReset();
   patch.mockReset().mockImplementation(async (_url: string, payload: { name: string }) => ({ data: { name: payload.name } }));
   switchScope.mockClear();
   downloadCsv.mockClear();
@@ -55,7 +56,7 @@ beforeEach(() => {
 });
 afterEach(() => { for (const wrapper of mounted) wrapper.unmount(); mounted = []; });
 async function open(query = '?project=1&view=Results&node=pca&offset=50', realContext = false, realPlot = false, realChart = false) {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/runs/:runId', component: RunDetailContent }, { path: '/runs', component: { template: '<div />' } }, { path: '/report', component: { template: '<div />' } }] });
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/runs/:runId', component: RunDetailContent }, { path: '/runs', component: { template: '<div />' } }, { path: '/workflow', component: { template: '<div />' } }, { path: '/report', component: { template: '<div />' } }] });
   await router.push(`/runs/42${query}`);
   await router.isReady();
   const wrapper = mount(RunDetailContent, { global: { plugins: realPlot ? [router, PrimeVue] : [router], stubs: {
@@ -1719,4 +1720,54 @@ it.each([null, 'mg/g'])('reopens MP5 predictions with specimen row identity and 
     params: expect.objectContaining({ projection: 'application_identity' }),
   }));
   wrapper.unmount();
+});
+
+describe('controlled PCR variant', () => {
+  function installBaseline() {
+    const original = get.getMockImplementation()!;
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/evidence')) {
+        const saved = runEvidence(42);
+        Object.assign(saved.data.run, { source_type: 'auto' });
+        Object.assign(saved.data.evidence.outputs.__workflow__.definition, { sha256: 'a'.repeat(64) });
+        return saved;
+      }
+      if (url.endsWith('/__workflow__/definition')) return { data: { value: {
+        schema_version: 1, edges: [], nodes: [
+          { node_id: 'split', node_type: 'data.train_test_split', parameters: {} },
+          { node_id: 'pca', node_type: 'model.fitted_pcr', parameters: { n_components: 5 } },
+        ],
+      } } };
+      return original(url);
+    });
+  }
+  it('creates one unexecuted sheet scoped to the retained model and definition', async () => {
+    installBaseline();
+    const { wrapper, router } = await open();
+    const response = deferred<unknown>();
+    post.mockReturnValue(response.promise);
+    const button = wrapper.findAll('button').find(b => b.text() === 'Create exploratory PLS sheet')!;
+    await button.trigger('click');
+    await button.trigger('click');
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith('/workflows/7/pls-variant', {
+      method: 'manual_pls', run_id: 42, model_node_id: 'pca', project_id: 1, definition_sha256: 'a'.repeat(64),
+    });
+    response.resolve({ data: { id: 8, project_id: 1 } });
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/workflow');
+    expect(router.currentRoute.value.query).toEqual({ project_id: '1', workflow_id: '8' });
+  });
+  it('does not navigate on a late response after switching projects', async () => {
+    installBaseline();
+    const { wrapper, router } = await open();
+    const response = deferred<unknown>();
+    post.mockReturnValue(response.promise);
+    await wrapper.findAll('button').find(b => b.text() === 'Create exploratory PLS sheet')!.trigger('click');
+    project.currentProjectId = 2;
+    runProjectScopeResets();
+    response.resolve({ data: { id: 8, project_id: 1 } });
+    await flushPromises();
+    expect(router.currentRoute.value.path).not.toBe('/workflow');
+  });
 });

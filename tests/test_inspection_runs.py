@@ -191,3 +191,22 @@ def test_project_context_run_interfaces_do_not_leak_into_provider_catalogs():
         assert {definition.name for definition in catalog.list_definitions()} == {"list_runs", "get_run"}
     assert tool_registry.get("list_runs") is None and tool_registry.get("get_run") is None
     assert tool_registry.to_openai_tools() == before
+
+
+async def test_variant_origin_rechecks_parent_scope(run_facts, monkeypatch):
+    from spectra_sherpa.app.services import inspection_settings as settings
+
+    sessions, grant, runs, _ = run_facts
+    parent, child = runs[:2]
+    arguments = settings.RunSettingsArguments(run_id=child.id)
+    monkeypatch.setattr(settings, "_project", lambda *_: {"variant_parent_run_id": parent.id})
+    projected = await settings.read_run_settings(sessions, grant.identity, arguments)
+    assert projected["variant_parent_run_id"] == parent.id
+    async with sessions() as session:
+        moved = await session.get(ExecutionRun, parent.id)
+        moved.project_id = None
+        await session.commit()
+    async with sessions() as session:
+        with pytest.raises(InspectionRefused, match="object_unavailable"):
+            await settings.authorize_run_settings(session, grant.identity, arguments, projected)
+    assert (await settings.read_run_settings(sessions, grant.identity, arguments))["variant_parent_run_id"] is None

@@ -8878,6 +8878,47 @@
         "title": "OutputEvidence",
         "type": "object"
       },
+      "PLSVariantRequest": {
+        "additionalProperties": false,
+        "description": "Bind the one permitted method change to the selected saved definition.",
+        "properties": {
+          "definition_sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Definition Sha256",
+            "type": "string"
+          },
+          "method": {
+            "const": "manual_pls",
+            "title": "Method",
+            "type": "string"
+          },
+          "model_node_id": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Model Node Id",
+            "type": "string"
+          },
+          "project_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "run_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Run Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "method",
+          "project_id",
+          "run_id",
+          "model_node_id",
+          "definition_sha256"
+        ],
+        "title": "PLSVariantRequest",
+        "type": "object"
+      },
       "PackGraphBinding": {
         "additionalProperties": false,
         "properties": {
@@ -33766,6 +33807,67 @@
         "summary": "Get Report Data",
         "tags": [
           "workflow-export"
+        ]
+      }
+    },
+    "/api/v1/workflows/{workflow_id}/pls-variant": {
+      "post": {
+        "description": "Copy a saved PCR baseline into a separate, unexecuted exploratory PLS sheet.",
+        "operationId": "create_pls_variant_api_v1_workflows__workflow_id__pls_variant_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workflow_id",
+            "required": true,
+            "schema": {
+              "title": "Workflow Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PLSVariantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Create Pls Variant",
+        "tags": [
+          "workflows"
         ]
       }
     },

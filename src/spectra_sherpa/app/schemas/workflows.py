@@ -171,6 +171,17 @@ class WorkflowCreate(WorkflowBase):
     primary_data_source_id: int | None = Field(None, description="Primary project data source for this workflow")
 
 
+class PLSVariantRequest(BaseModel):
+    """Bind the one permitted method change to the selected saved definition."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    method: Literal["manual_pls"]
+    project_id: int = Field(gt=0)
+    run_id: int = Field(gt=0)
+    model_node_id: str = Field(min_length=1, max_length=255)
+    definition_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class WorkflowUpdate(BaseModel):
     """Schema for updating a workflow."""
 

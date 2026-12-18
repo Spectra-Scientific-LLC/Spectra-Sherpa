@@ -36,6 +36,7 @@ from spectra_sherpa.app.schemas.projects import AdvisorChannelOut
 from spectra_sherpa.app.schemas.workflows import (
     AIForkRequest,
     AIForkResponse,
+    PLSVariantRequest,
     ReorderSheetsRequest,
     WorkflowCreate,
     WorkflowDagSpecEdge,
@@ -828,6 +829,23 @@ async def duplicate_workflow(
     current_user: User = Depends(get_current_user),
 ) -> WorkflowDetail:
     """Clone a workflow as a new project sheet without copying runs or version history."""
+    return await _copy_sheet(workflow_id, session, current_user)
+
+
+@router.post("/{workflow_id}/pls-variant", response_model=WorkflowDetail, status_code=201)
+async def create_pls_variant(
+    workflow_id: int,
+    variant: PLSVariantRequest,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> WorkflowDetail:
+    """Copy a saved PCR baseline into a separate, unexecuted exploratory PLS sheet."""
+    return await _copy_sheet(workflow_id, session, current_user, variant)
+
+
+async def _copy_sheet(
+    workflow_id: int, session: AsyncSession, current_user: User, variant: PLSVariantRequest | None = None
+) -> WorkflowDetail:
     from spectra_sherpa.app.contracts.saved_workflow_access import require_saved_workflow_operation
 
     user_id = current_user.id
@@ -866,6 +884,14 @@ async def duplicate_workflow(
         }
         for edge in source.edges
     ]
+    await require_project(source.project_id, user_id, session)
+    await require_saved_workflow_operation(session, user_id, source, "copy")
+    lineage = None
+    if variant is not None:
+        from spectra_sherpa.app.services.pls_variant import prepare_pls_variant
+
+        await require_scientific_access(session, user_id, source.project_id, "write", resource_owner_id=source.user_id)
+        lineage = await prepare_pls_variant(session, source, variant, node_dicts, edge_dicts)
     binding = require_stored_pack_binding(node_dicts, source.pack_binding)
     await authorize_project_packs(session, user_id, source.project_id, binding.required)
     try:
@@ -873,34 +899,37 @@ async def duplicate_workflow(
     except SavedGraphAdmissionError as exc:
         raise HTTPException(status_code=409, detail=f"Saved workflow graph is not current: {exc}") from exc
 
-    await require_project(source.project_id, user_id, session)
-    await require_saved_workflow_operation(session, user_id, source, "copy")
     max_order = await session.scalar(
         select(func.max(Workflow.sheet_order)).where(
             Workflow.project_id == source.project_id,
             Workflow.user_id == user_id,
         )
     )
-    copy_name = await _unique_copy_name(source.name, source.project_id, user_id, session)
+    title = f"Exploratory PLS from run #{variant.run_id}" if variant else source.name
+    copy_name = await _unique_copy_name(title, source.project_id, user_id, session)
 
     duplicate = Workflow(
         pack_binding=copy.deepcopy(source.pack_binding),
         user_id=user_id,
         project_id=source.project_id,
         name=copy_name,
-        description=source.description,
+        description=(
+            f"Exploratory PLS from PCR run #{variant.run_id}. The prediction set has already been used."
+            if variant
+            else source.description
+        ),
         status=source.status,
         purpose=source.purpose,
         canvas_state=source.canvas_state,
-        notes=source.notes,
+        notes=None if variant else source.notes,
         technique=source.technique,
         sample_type=source.sample_type,
         tab_color=source.tab_color,
         tab_color_override=source.tab_color_override,
         color_source=source.color_source,
-        created_from_template_id=source.created_from_template_id,
-        created_from_template_name=source.created_from_template_name,
-        created_from_template_version=source.created_from_template_version,
+        created_from_template_id=None if variant else source.created_from_template_id,
+        created_from_template_name=None if variant else source.created_from_template_name,
+        created_from_template_version=None if variant else source.created_from_template_version,
         data_origin=source.data_origin,
         # A copy of a campaign-candidate sheet keeps the same validation scope.
         fold_validation_plan=source.fold_validation_plan,
@@ -941,6 +970,20 @@ async def duplicate_workflow(
     await session.flush()
     await sync_workflow_data_sources(duplicate, session, duplicate.nodes)
     await ensure_sheet_advisor_channel(duplicate, session, duplicate.tab_color)
+    if lineage:
+        await session.flush()
+        await session.refresh(duplicate, ["data_source_links"])
+        snapshot = build_workflow_version_snapshot(duplicate)
+        snapshot["variant_origin"] = {**lineage, "workflow_id": duplicate.id}
+        session.add(
+            WorkflowVersion(
+                workflow_id=duplicate.id,
+                version_number=1,
+                created_by=user_id,
+                change_description=duplicate.description,
+                snapshot=snapshot,
+            )
+        )
     await session.commit()
 
     query = (

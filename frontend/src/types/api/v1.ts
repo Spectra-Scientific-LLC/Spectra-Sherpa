@@ -4436,6 +4436,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflows/{workflow_id}/pls-variant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Pls Variant
+         * @description Copy a saved PCR baseline into a separate, unexecuted exploratory PLS sheet.
+         */
+        post: operations["create_pls_variant_api_v1_workflows__workflow_id__pls_variant_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflows/{workflow_id}/preflight": {
         parameters: {
             query?: never;
@@ -7811,6 +7831,25 @@ export interface components {
             state?: "exact" | "reduced" | "missing" | "unverified";
             /** Storage */
             storage?: "file" | null;
+        };
+        /**
+         * PLSVariantRequest
+         * @description Bind the one permitted method change to the selected saved definition.
+         */
+        PLSVariantRequest: {
+            /** Definition Sha256 */
+            definition_sha256: string;
+            /**
+             * Method
+             * @constant
+             */
+            method: "manual_pls";
+            /** Model Node Id */
+            model_node_id: string;
+            /** Project Id */
+            project_id: number;
+            /** Run Id */
+            run_id: number;
         };
         /** PackGraphBinding */
         PackGraphBinding: {
@@ -20300,6 +20339,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_pls_variant_api_v1_workflows__workflow_id__pls_variant_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PLSVariantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDetail"];
                 };
             };
             /** @description Validation Error */
