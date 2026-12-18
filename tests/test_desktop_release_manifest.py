@@ -32,11 +32,22 @@ def test_windows_rehearsal_has_no_release_tag_and_is_not_publishable(tmp_path, m
         json.dumps({"build_commit": SHA, "version": shell["version"], "dependency_provenance": dependency_fixture()})
     )
     output = tmp_path / "candidate"
+    signatures = tmp_path / "desktop/signing-evidence"
+    signatures.mkdir()
+    proof = signatures / "windows-installer-signatures.json"
+    proof.write_text(json.dumps({"installer": {"sha256": release.digest(installer)}}))
     receipt = release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
     record = json.loads(receipt.read_text())
     assert record["tag"] is None and record["rehearsal_only"] is True
     assert f"-rehearsal-{SHA[:12]}" in record["asset"]
     assert record["sha256"] == release.digest(output / record["asset"])
+    installer.write_bytes(b"unverified replacement")
+    with pytest.raises(ValueError, match="differs from signed bytes"):
+        release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
+    assert record["sha256"] == release.digest(output / record["asset"])
+    proof.unlink()
+    with pytest.raises(FileNotFoundError):
+        release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
     with pytest.raises(ValueError, match="Incomplete"):
         release.validate(output, "spectra-sherpa-v" + shell["version"], SHA)
     with pytest.raises(ValueError, match="no release tag"):
@@ -65,10 +76,21 @@ def test_macos_rehearsal_has_no_release_tag_and_is_not_publishable(tmp_path, mon
         json.dumps({"build_commit": SHA, "version": shell["version"], "dependency_provenance": dependency_fixture()})
     )
     output = tmp_path / "candidate"
+    signatures = tmp_path / "desktop/signing-evidence"
+    signatures.mkdir()
+    proof = signatures / "macos-stapled-image.json"
+    proof.write_text(json.dumps({"schema_version": 1, "source_commit": SHA, "sha256": release.digest(installer)}))
     receipt = release.prepare("macos-arm64", None, SHA, output, rehearsal=True)
     record = json.loads(receipt.read_text())
     assert record["tag"] is None and record["rehearsal_only"] is True
     assert record["asset"].endswith(f"-rehearsal-{SHA[:12]}.dmg")
+    installer.write_bytes(b"unverified replacement")
+    with pytest.raises(ValueError, match="differs from signed bytes"):
+        release.prepare("macos-arm64", None, SHA, output, rehearsal=True)
+    assert record["sha256"] == release.digest(output / record["asset"])
+    proof.unlink()
+    with pytest.raises(FileNotFoundError):
+        release.prepare("macos-arm64", None, SHA, output, rehearsal=True)
     with pytest.raises(ValueError, match="Incomplete"):
         release.validate(output, "spectra-sherpa-v" + shell["version"], SHA)
     with pytest.raises(ValueError, match="no release tag"):

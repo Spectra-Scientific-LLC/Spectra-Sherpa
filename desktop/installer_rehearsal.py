@@ -309,14 +309,16 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
             artifact = options.dmg.resolve()
             team = getattr(options, "expect_team", None)
             if team:
+                original_digest = sha256(artifact)
                 verify_signed_dmg(artifact)
             else:
                 build_unsigned_dmg(options.app.resolve(), artifact)
+                original_digest = sha256(artifact)
             app = install_from_dmg(artifact, install_root)
+            installed.append(app)
             receipt["identity"] = macos_identity(app, version)
             receipt["identity"]["portable_symlinks"] = portable_symlinks(app)
             executable = app / "Contents/MacOS/SpectraSherpa"
-            installed.append(app)
             if team:
                 receipt["signature"] = signed_identity(app, team)
                 receipt["signed"] = receipt["notarized"] = True
@@ -325,20 +327,25 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
                 receipt["installer"] = "unsigned UDZO DMG, drag-install to per-user Applications"
         else:
             artifact = options.appimage.resolve()
+            original_digest = sha256(artifact)
             applications = home / ".local/share/applications"
             roots.append(applications)
             executable, entry = install_appimage(artifact, install_root, applications)
             installed.extend([executable, entry])
+            if sha256(executable) != original_digest:
+                raise RuntimeError("Installed AppImage differs from candidate")
             receipt["identity"] = {"desktop_entry": DESKTOP_ENTRY_NAME, "version": version}
             receipt["installer"] = "per-user AppImage with desktop entry"
             if options.install_sandbox_policy:
                 policy.install(executable)
                 receipt["sandbox_policy_preexisting"] = policy.previous is not None
             receipt["sandbox_policy_installed"] = policy.installed
-        receipt["artifact"] = {"name": artifact.name, "bytes": artifact.stat().st_size, "sha256": sha256(artifact)}
+        receipt["artifact"] = {"name": artifact.name, "bytes": artifact.stat().st_size, "sha256": original_digest}
 
         smoke_data = options.work_dir.resolve() / "installed-profile"
         hardened_smoke(executable, smoke_data)
+        if options.target == "linux" and sha256(executable) != original_digest:
+            raise RuntimeError("Installed AppImage changed during rehearsal")
         receipt["installed_smoke"] = "passed"
         before = tree_digest(smoke_data)
         if not before:
@@ -352,6 +359,8 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
             raise RuntimeError("Uninstall changed persisted workflow data")
         if sentinel.read_text(encoding="utf-8").strip() != sentinel_value:
             raise RuntimeError("Uninstall removed or modified the default profile")
+        if sha256(artifact) != original_digest:
+            raise RuntimeError("Installer changed during rehearsal")
         receipt.update(
             {
                 "application_removed": True,

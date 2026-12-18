@@ -9,6 +9,7 @@ import json
 import platform
 import re
 import shutil
+import tempfile
 from pathlib import Path
 
 TARGETS = {
@@ -65,7 +66,9 @@ def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsa
     shell = json.loads((Path(__file__).parent / "electron/package.json").read_text(encoding="utf-8"))
     if rehearsal:
         if tag is not None or target not in REHEARSAL_TARGETS or not re.fullmatch(r"[0-9a-f]{40}", commit):
-            raise ValueError("A signed platform rehearsal requires a Windows or macOS target, an exact commit and no release tag")
+            raise ValueError(
+                "A signed platform rehearsal requires a Windows or macOS target, an exact commit and no release tag"
+            )
         version = shell["version"]
     else:
         version = identity(tag, commit)
@@ -99,7 +102,27 @@ def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsa
     output.mkdir(parents=True, exist_ok=True)
     suffix = f"-rehearsal-{commit[:12]}" if rehearsal else ""
     asset = output / f"SpectraSherpa-{version}-{target}{suffix}{extension}"
-    shutil.copyfile(path, asset)
+    # The native verification step runs before staging. Check the copied
+    # bytes against that evidence before minting a release manifest.
+    expected = None
+    evidence = Path("desktop/signing-evidence")
+    if target == "macos-arm64":
+        signed = json.loads((evidence / "macos-stapled-image.json").read_text(encoding="utf-8"))
+        if signed.get("schema_version") != 1 or signed.get("source_commit") != commit:
+            raise ValueError("Signed DMG source differs from release candidate")
+        expected = signed["sha256"]
+    elif target == "windows-x86_64":
+        signed = json.loads((evidence / "windows-installer-signatures.json").read_text(encoding="utf-8-sig"))
+        expected = signed["installer"]["sha256"]
+    if target in REHEARSAL_TARGETS and (not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected)):
+        raise ValueError("Missing signed installer checksum")
+    with tempfile.TemporaryDirectory(dir=output) as staging:
+        candidate = Path(staging) / asset.name
+        shutil.copyfile(path, candidate)
+        checksum = digest(candidate)
+        if expected is not None and checksum != expected:
+            raise ValueError("Staged installer differs from signed bytes")
+        candidate.replace(asset)
     manifest = {
         "schema_version": 2,
         "shell": "electron",
@@ -111,7 +134,7 @@ def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsa
         "tag": tag,
         "source_commit": commit,
         "asset": asset.name,
-        "sha256": digest(asset),
+        "sha256": checksum,
         "size": asset.stat().st_size,
     }
     receipt = output / f"{target}.manifest.json"
