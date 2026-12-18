@@ -8,7 +8,8 @@ import asyncio
 import copy
 import hashlib
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath
@@ -993,27 +994,8 @@ async def _materialize_example_bindings(
                 },
             )
             created_experiment_ids.append(experiment.id)
-            try:
+            with _example_import_errors():
                 files = await import_reference_dataset(session, experiment.id, source, dataset_name)
-            except ValueError as exc:
-                raise HTTPException(
-                    status_code=400,
-                    detail=validation_or_storage_detail(
-                        exc,
-                        fallback="Example files could not be read. Ask the operator to check storage access.",
-                        logger=logger,
-                    ),
-                ) from exc
-            except OSError as exc:
-                logger.warning("Template example import storage failure", exc_info=True)
-                raise HTTPException(
-                    status_code=404 if isinstance(exc, FileNotFoundError) else 503,
-                    detail=(
-                        "Example files are unavailable. "
-                        "Ask the operator to check the dataset installation and storage access."
-                    ),
-                ) from exc
-
             if len(files) != 1:
                 raise HTTPException(
                     status_code=400,
@@ -1169,6 +1151,55 @@ async def _issue_file_target_authority(
     )
 
 
+@contextmanager
+def _example_import_errors() -> Iterator[None]:
+    try:
+        yield
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=validation_or_storage_detail(
+                exc,
+                fallback="Example files could not be read. Ask the operator to check storage access.",
+                logger=logger,
+            ),
+        ) from exc
+    except OSError as exc:
+        logger.warning("Template example import storage failure", exc_info=True)
+        raise HTTPException(
+            status_code=404 if isinstance(exc, FileNotFoundError) else 503,
+            detail=(
+                "Example files are unavailable. "
+                "Ask the operator to check the dataset installation and storage access."
+            ),
+        ) from exc
+
+
+def _prepared_member_identity(name: str) -> tuple[str, int, str]:
+    """Compare the actual portable member, including any publisher fold annotations."""
+    from spectra_sherpa.app.lib.local_example_pack import materialized_example_files
+
+    ((filename, content),) = materialized_example_files(name)
+    return filename, len(content), hashlib.sha256(content).hexdigest()
+
+
+def _matches_prepared_member(path: Path, expected: tuple[str, int, str]) -> bool:
+    filename, size, digest = expected
+    try:
+        return (
+            path.name == filename
+            and not path.is_symlink()
+            and path.is_file()
+            and path.stat().st_size == size
+            and _sha256_path(path) == digest
+            and read_registered_reference_sidecar(path) is None
+            and load_prepared_data_overrides_strict(file_path=str(path)).is_empty()
+        )
+    except (OSError, ValueError):
+        # Preserve the project copy. It cannot stand in for an unmodified example.
+        return False
+
+
 async def _find_existing_example_binding(
     session: AsyncSession,
     *,
@@ -1189,6 +1220,7 @@ async def _find_existing_example_binding(
     experiment_result = await session.execute(experiment_query)
     experiments = list(experiment_result.scalars().all())
 
+    expected = None
     for experiment in experiments:
         metadata: dict[str, object] = {}
         try:
@@ -1223,6 +1255,13 @@ async def _find_existing_example_binding(
 
         if len(files) != 1:
             continue
+        if source == "builtin" and dataset_name.startswith("prepared-"):
+            if expected is None:
+                with _example_import_errors():
+                    expected = await asyncio.to_thread(_prepared_member_identity, dataset_name)
+            path = experiment_dir(experiment.id) / files[0].file_path
+            if not await asyncio.to_thread(_matches_prepared_member, path, expected):
+                continue
         return DataBindingSpec(
             source="experiment",
             experiment_id=experiment.id,
