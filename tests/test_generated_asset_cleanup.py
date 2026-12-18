@@ -117,6 +117,8 @@ def test_publication_postgres_proof_is_required_in_existing_linux_lane():
     assert "matrix.os == 'ubuntu-latest' && matrix.install_profile == 'postgres'" in backend
     assert "PUBLICATION_TEST_POSTGRES_URL:" in backend
     assert "REQUIRE_PUBLICATION_POSTGRES:" in backend
+    admission = 'export SPECTRA_ADMISSION_TEST_DATABASE_URL="$PUBLICATION_TEST_POSTGRES_URL"'
+    assert backend.index(admission) < backend.index("poetry run python scripts/run_public_tests.py")
     assert "'1' || '0'" in backend
 
 

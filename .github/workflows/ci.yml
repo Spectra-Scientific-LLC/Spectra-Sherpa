@@ -187,6 +187,7 @@ jobs:
           REQUIRE_PUBLICATION_POSTGRES: ${{ matrix.os == 'ubuntu-latest' && matrix.install_profile == 'postgres' && '1' || '0' }}
         run: |
           set -o pipefail
+          export SPECTRA_ADMISSION_TEST_DATABASE_URL="$PUBLICATION_TEST_POSTGRES_URL"
           mkdir -p ci-test-timings
           # Measured December 8 timing profile. Complementary keyword filters
           # preserve the complete standalone test selection across both lanes.
