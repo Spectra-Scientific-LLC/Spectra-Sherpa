@@ -26,3 +26,22 @@ Run `make evidence-check`; generation is never proof of qualification.
   `make node-scaffold NAME=...` and [adding a node](docs/developers/adding-a-node.md).
 - Maintainer changes shared with the monorepo need linked OSS/monorepo PRs.
   Keep unrelated worktrees untouched. Do not merge without explicit approval.
+
+## GUI design and review
+
+- Start with the scientist's next decision. Inspect the current view and a
+  comparable page. Reuse controls, placement and terminology. Preserve
+  capabilities and keyboard access.
+- Prefer fixing selection, defaults and available actions over adding copy.
+  If the plot shows dataset A, Build workflow must use A. Keep units, genuine
+  scientific restrictions and actionable errors visible. Core decisions must
+  work offline with AI disconnected.
+- Proceed with routine fixes. Ask the owner when a change entails an unresolved
+  interaction, capability tradeoff, scientific interpretation or persistent
+  explanation. Describe the choices and their consequences.
+- Exercise the primary action and reopen the result at desktop and narrow
+  widths. Check the displayed source against the saved result and report any
+  unverified paths. See the [workspace contract](docs/developers/gui-workspace-design.md).
+- For recurring mistakes, extend an existing rule or regression test. Include
+  a counterexample where a restriction must remain visible, such as refusing
+  to tune on held-out samples.
