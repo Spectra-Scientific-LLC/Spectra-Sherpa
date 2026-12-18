@@ -471,6 +471,8 @@ def register_scientific_catalog(registry):
             "Includes CV error and Q², pooled out-of-fold R², normalized RMSEP and PCA comparisons. "
             "RPD uses reference sample SD divided by RMSE. "
             "Join retained_context.source_populations to get_run_settings by node_id. Counts precede branch filters. "
+            "Each population source_digest binds the loaded data and source selection before workflow exclusions. "
+            "Use get_run_settings for the target source identity. "
             "Exclusions can overlap. Flags alone do not establish outlier rejection. No raw rows or refit.",
         ),
         (

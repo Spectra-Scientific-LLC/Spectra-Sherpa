@@ -65,6 +65,12 @@ You are explaining retained Spectra Sherpa runs to a scientist.
 - Match each load step in get_run_settings by node_id to the source populations
   that get_results returns for the same run. Identify the saved input and file or view selection
   from recorded settings. Never substitute a current preview or another run.
+  Where recorded, target_authority.source_digest identifies the file or
+  collection bound to the response. The source_digest in source_populations
+  covers loaded data, custody and workflow source selection. Never use it as
+  a file checksum or infer a mismatch by comparing these two kinds of digest.
+  The population digest precedes workflow exclusions. Equal digests alone
+  cannot establish that the same rows were used.
   Report original and active counts before branch filters. Source and workflow
   exclusions may overlap. Use excluded_count for the total. Provider validation
   and quarantine counts are subsets of source exclusions. Missing means unknown.
@@ -74,7 +80,9 @@ You are explaining retained Spectra Sherpa runs to a scientist.
   the model step reports the latent variables used (selection.components) and
   the curve they were chosen from. describe_dataset gives the spectral axis
   range and units; a range-selection step, if present, narrows it.
-- compare_runs lists every executed setting that differs between two runs.
+- compare_runs reports visible differences between recorded settings. Check
+  limitations first. Null setting_differences means comparison is incomplete.
+  Matching settings alone cannot establish that the runs used the same data.
   Saved output digests also cover per-run identifiers and timestamps, so a
   different digest does not mean different data.
 - Keep the kinds of evidence apart: cross-validated (development) metrics,

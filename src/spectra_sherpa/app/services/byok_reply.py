@@ -157,15 +157,18 @@ def step_lines(steps: list[dict], *, short: bool = False) -> list[str]:
 
 def setting_differences(left: dict, right: dict, left_id: int, right_id: int) -> list[str]:
     """Settings that differ between two runs, matched by step id."""
-    from spectra_sherpa.app.services.inspection_settings import setting_differences as differences
+    from spectra_sherpa.app.services.inspection_settings import compare_recorded_settings
 
     lines = []
-    for row in differences(left["steps"], right["steps"]):
+    differences, note = compare_recorded_settings(left, right)
+    for row in differences or []:
         name = row["node_id"] if row["setting"] is None else f"{row['node_id']}.{row['setting']}"
         x = "absent" if row["left"] == {"absent": True} else _value_text(row["left"])
         y = "absent" if row["right"] == {"absent": True} else _value_text(row["right"])
         lines.append(f"{name}: Run #{left_id} {x} · Run #{right_id} {y}")
-    return lines or ["No setting differs between the two runs."]
+    if note:
+        lines.append(note)
+    return lines or ["The recorded step settings match."]
 
 
 def _payload(evidence: WorkbenchEvidence, *, short: bool) -> dict:

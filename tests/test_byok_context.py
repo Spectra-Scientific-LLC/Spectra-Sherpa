@@ -289,13 +289,17 @@ def test_comparison_lists_only_the_settings_that_differ():
     def run(scale):
         return {
             "steps": [
-                {"node_id": "model", "settings": {"n_components": 3, "scale": scale}},
-                {"node_id": "split", "settings": {"split_method": "kennard_stone"}},
+                {"node_id": "model", "node_type": "model.fitted_pls", "settings": {"n_components": 3, "scale": scale}},
+                {
+                    "node_id": "split",
+                    "node_type": "data.train_test_split",
+                    "settings": {"split_method": "kennard_stone"},
+                },
             ]
         }
 
     assert byok_reply.setting_differences(run(False), run(True), 1, 2) == ["model.scale: Run #1 false · Run #2 true"]
-    assert byok_reply.setting_differences(run(False), run(False), 1, 2) == ["No setting differs between the two runs."]
+    assert byok_reply.setting_differences(run(False), run(False), 1, 2) == ["The recorded step settings match."]
 
 
 def test_followup_is_short_single_use_and_bound_to_selection_and_destination(local, monkeypatch):
@@ -471,3 +475,22 @@ async def test_context_rejection_is_distinct_and_redacted(local, monkeypatch, st
     assert reply[-1]["type"] == "error"
     assert (reply[-1]["detail"] == byok_reply.PROVIDER_CONTEXT_EXCEEDED) is (status != 401)
     assert "private payload" not in str(reply)
+
+
+def test_incomplete_settings_do_not_imply_equality_or_hide_known_changes():
+    def run(count):
+        return {
+            "steps": [
+                {
+                    "node_id": "load",
+                    "node_type": "data.file_load",
+                    "settings": {"source": {"path": {"omitted": "location"}}, "count": count},
+                }
+            ]
+        }
+
+    assert "incomplete" in byok_reply.setting_differences(run(1), run(1), 1, 2)[0]
+    lines = byok_reply.setting_differences(run(1), run(2), 1, 2)
+    assert "load.count" in lines[0] and "incomplete" in lines[-1]
+    missing = {"steps": [], "limitations": ["The run's saved workflow definition is unavailable."]}
+    assert "incomplete" in byok_reply.setting_differences(missing, missing, 1, 2)[0]

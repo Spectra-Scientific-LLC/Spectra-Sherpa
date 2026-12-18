@@ -141,3 +141,23 @@ def test_setting_differences_match_steps_and_include_unused_values():
     assert settings.setting_differences(run(False), run(False, extra=extra)) == [
         {"node_id": "smooth", "setting": None, "left": {"absent": True}, "right": "preprocess.sg"}
     ]
+
+
+def test_partial_comparison_keeps_only_verified_changes():
+    def run(mask, scale):
+        return {"steps": [{"node_id": "a", "node_type": "data.file_load", "settings": {"mask": mask, "scale": scale}}]}
+
+    changes, note = settings.compare_recorded_settings(run({"omitted": "too_large"}, True), run([1, 2], False))
+    assert changes == [{"node_id": "a", "setting": "scale", "left": True, "right": False}]
+    assert "incomplete" in note
+    saved = run([], True)
+    saved["steps"][0]["settings_source"] = "saved"
+    assert settings.compare_recorded_settings(saved, saved)[0] is None
+
+
+def test_ambiguous_step_ids_cannot_establish_equality():
+    step = {"node_id": "load", "node_type": "data.file_load", "settings": {"file_id": 1}}
+    complete = {"steps": [step]}
+    assert settings.compare_recorded_settings(complete, complete) == ([], None)
+    for steps in ([], [step, step], [{**step, "node_type": None}]):
+        assert settings.compare_recorded_settings(complete, {"steps": steps})[0] is None

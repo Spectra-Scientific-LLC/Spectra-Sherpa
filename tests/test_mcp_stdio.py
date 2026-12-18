@@ -207,6 +207,11 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     assert "validate_template_request" in guidance.messages[0].content.text
                     listing = await client.list_tools()
                     verify_catalog(listing.tools)
+                    evidence = await client.get_prompt("sherpa_reading_run_evidence")
+                    descriptions = {tool.name: tool.description for tool in listing.tools}
+                    assert "target_authority.source_digest" in descriptions["get_run_settings"]
+                    assert "population source_digest" in descriptions["get_results"]
+                    assert "file checksum" in evidence.messages[0].content.text
                     result = await client.call_tool("list_node_types", {"limit": 1})
                     assert not result.is_error and len(result.structured_content["items"]) == 1
                     node = await client.call_tool("describe_node_type", {"node_type": "model.pca"})

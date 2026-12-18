@@ -276,6 +276,35 @@ def setting_differences(left: list[dict[str, Any]], right: list[dict[str, Any]])
     return differences
 
 
+def _has_omission(value: Any) -> bool:
+    if isinstance(value, list):
+        return any(_has_omission(item) for item in value)
+    if isinstance(value, dict):
+        return "omitted" in value or any(_has_omission(item) for item in value.values())
+    return False
+
+
+def compare_recorded_settings(left: dict, right: dict) -> tuple[list[dict] | None, str | None]:
+    """Compare only disclosed values. Matching omission markers cannot prove equality."""
+    for run in (left, right):
+        steps = run["steps"]
+        if (
+            not steps
+            or any(not step.get("node_type") for step in steps)
+            or len({step["node_id"] for step in steps}) != len(steps)
+        ):
+            return None, "Settings comparison is incomplete because a saved step definition is missing or ambiguous."
+    changes = setting_differences(left["steps"], right["steps"])
+    steps = left["steps"] + right["steps"]
+    if any(_has_omission(step) or step.get("settings_source") == "saved" for step in steps):
+        visible = [row for row in changes if not _has_omission(row)]
+        return visible or None, (
+            "Settings comparison is incomplete. Only visible differences are listed. "
+            "Some values were omitted or taken from the saved workflow."
+        )
+    return changes, None
+
+
 def _ordered(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> list[str]:
     """Kahn order, stable on definition order, so steps read in execution order."""
     position = {node["node_id"]: index for index, node in enumerate(nodes)}
@@ -427,7 +456,8 @@ def register_settings_catalog(registry):
             name="get_run_settings",
             description=(
                 "Read every step a retained run executed, in order, with each step's id, node type, inputs and "
-                "all the settings it ran with, defaults resolved; no data values."
+                "recorded settings. For a file load, target_authority.source_digest identifies the file. "
+                "For a collection it identifies the scientific collection or its manifest. Locations are omitted."
             ),
             category=ToolCategory.workflow,
             requires_user=True,
