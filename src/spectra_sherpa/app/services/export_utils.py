@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+import tempfile
 import zipfile
 from datetime import datetime
 from typing import Any
@@ -76,10 +78,35 @@ def write_array_artifact(path_stem: str, value: Any) -> None:
 # ── Artifact export ───────────────────────────────────────────────
 
 
+def _save_figure(value: Any, stem: str) -> bool:
+    """Only figures supplied by this workflow belong to its archive."""
+    if hasattr(value, "to_plotly_json"):
+        value.write_html(f"{stem}.html")
+        save_json(f"{stem}.json", value.to_plotly_json())
+        return True
+    # Matplotlib is optional. A live figure already has its class loaded.
+    figure = getattr(sys.modules.get("matplotlib.figure"), "Figure", None)
+    if figure is not None and isinstance(value, figure):
+        value.savefig(f"{stem}.png", dpi=150, bbox_inches="tight")
+        return True
+    return False
+
+
+def _result_name(value: str) -> str:
+    if (
+        not isinstance(value, str)
+        or not value
+        or value in {".", ".."}
+        or any(c in value for c in ("/", "\\", ":", "\x00"))
+    ):
+        raise ValueError("Export node and port names must be single filename components")
+    return value
+
+
 def export_artifacts(results: dict, workflow_name: str = "workflow") -> str:
     """Save all workflow results to individual files and create a zip archive.
 
-    Handles SherpaDataset objects, numpy arrays, Plotly figures,
+    Handles SherpaDataset objects, numpy arrays, explicit Plotly and Matplotlib figures,
     scikit-learn-style model objects, and plain dicts/scalars.
 
     Output location is controlled by the ``SPECTRA_SHERPA_EXPORT_DIR`` env var;
@@ -95,11 +122,15 @@ def export_artifacts(results: dict, workflow_name: str = "workflow") -> str:
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     export_root = os.environ.get("SPECTRA_SHERPA_EXPORT_DIR", "exports")
-    out_dir = os.path.join(export_root, f"{workflow_name}_{timestamp}")
-    os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(export_root, exist_ok=True)
+    name = workflow_name.replace("/", "_").replace("\\", "_").replace(":", "_")
+    out_dir = tempfile.mkdtemp(prefix=f"{name}_{timestamp}_", dir=export_root)
     print(f"\nExporting artifacts to {out_dir}/")
 
     for key, value in results.items():
+        key = _result_name(key)
+        if _save_figure(value, os.path.join(out_dir, key)):
+            continue
         if isinstance(value, SherpaDataset):
             write_array_artifact(os.path.join(out_dir, f"{key}_data"), value.data)
             meta = {"shape": list(np.asarray(value.data).shape)}
@@ -112,7 +143,7 @@ def export_artifacts(results: dict, workflow_name: str = "workflow") -> str:
         elif isinstance(value, dict):
             summary: dict[str, Any] = {}
             for sub_key, sub_val in value.items():
-                fname = f"{key}_{sub_key}"
+                fname = _result_name(f"{key}_{sub_key}")
                 if sub_key == "artifact":
                     artifact = verify_export_artifact(sub_val)
                     destination = materialize_export_artifact(artifact, out_dir)
@@ -134,9 +165,8 @@ def export_artifacts(results: dict, workflow_name: str = "workflow") -> str:
                     write_array_artifact(os.path.join(out_dir, fname), sub_val.data)
                 elif isinstance(sub_val, np.ndarray):
                     write_array_artifact(os.path.join(out_dir, fname), sub_val)
-                elif hasattr(sub_val, "to_plotly_json"):
-                    sub_val.write_html(os.path.join(out_dir, f"{fname}.html"))
-                    save_json(os.path.join(out_dir, f"{fname}.json"), sub_val.to_plotly_json())
+                elif _save_figure(sub_val, os.path.join(out_dir, fname)):
+                    continue
                 elif hasattr(sub_val, "predict"):  # model object
                     with open(os.path.join(out_dir, f"{fname}.pkl"), "wb") as f:
                         pickle.dump(sub_val, f)
@@ -150,26 +180,9 @@ def export_artifacts(results: dict, workflow_name: str = "workflow") -> str:
         else:
             save_json(os.path.join(out_dir, f"{key}.json"), to_jsonable(value))
 
-    # Save top-level Plotly or matplotlib figures
-    for key, value in results.items():
-        if hasattr(value, "to_plotly_json"):
-            value.write_html(os.path.join(out_dir, f"{key}.html"))
-            save_json(os.path.join(out_dir, f"{key}.json"), value.to_plotly_json())
-    try:
-        import matplotlib.pyplot as _plt
-
-        for i, fig in enumerate(_plt.get_fignums()):
-            _plt.figure(fig).savefig(
-                os.path.join(out_dir, f"figure_{i + 1}.png"),
-                dpi=150,
-                bbox_inches="tight",
-            )
-    except Exception:
-        pass
-
     # Zip everything
     zip_name = f"{out_dir}.zip"
-    with zipfile.ZipFile(zip_name, "w", zipfile.ZIP_DEFLATED) as zf:
+    with zipfile.ZipFile(zip_name, "x", zipfile.ZIP_DEFLATED) as zf:
         for root, _dirs, files in os.walk(out_dir):
             for file in files:
                 fpath = os.path.join(root, file)
