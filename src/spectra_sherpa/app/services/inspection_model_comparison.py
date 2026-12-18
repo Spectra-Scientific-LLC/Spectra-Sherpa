@@ -89,7 +89,7 @@ def _resolve(model, run):
     kinds = [n["node_type"] for n in graph["nodes"] if n["node_id"] == node]
     if kinds != ["model.fitted_" + model["model_type"]]:
         raise InspectionRefused("model_origin_unavailable")
-    evaluators = heldout_regression_evaluator_nodes(graph, node)
+    evaluators = heldout_regression_evaluator_nodes(graph, node, exact)
     evaluator = evaluators[0] if len(evaluators) == 1 else None
     outputs = {(node, "calibration_comparison"): "calibration"}
     if evaluator:
