@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+import math
+from collections.abc import Callable
+from decimal import Decimal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from spectra_sherpa.app.schemas.run_evidence import OutputEvidence
-from spectra_sherpa.app.services.reproduction_evidence import TEMPLATE_ID, oland_record
+from spectra_sherpa.app.services.reproduction_evidence import TEMPLATE_ID, oland_record, reference_plot_digest
 from spectra_sherpa.app.services.run_output_retention import read_output
 
 Text = Annotated[str, Field(min_length=1, max_length=256)]
@@ -101,20 +104,62 @@ def expected_reproduction(slug: str) -> ExpectedReproduction | None:
     )
 
 
-def retained_reproduction(user_id: int, item: OutputEvidence | None) -> RetainedReproduction | None:
-    if item is None:
-        return None
+def _check_measurements(result: RetainedReproduction, claim: dict[str, Any]) -> None:
+    rows = result.components
+    for row in rows:
+        # The observation and signed delta were independently serialized as floats.
+        # Allow conversion error only for their sum, never for the published limit.
+        delta = Decimal(str(row.difference_pp))
+        error = Decimal(str(row.observed_percent)) - Decimal(row.published_value) - delta
+        rounding = math.ulp(row.observed_percent) + math.ulp(row.difference_pp)
+        if abs(error) > Decimal.from_float(rounding) or row.within_tolerance != (
+            abs(delta) <= Decimal(row.absolute_tolerance)
+        ):
+            raise ValueError("Inconsistent published comparison")
+
+    if result.status == "Unverified":
+        missed = result.reason == "outside_published_tolerance"
+        if missed != bool(rows) or (missed and all(row.within_tolerance for row in rows)):
+            raise ValueError("Inconsistent tolerance failure")
+
+    pca = result.pca
+    if pca is None:  # Earlier reports did not retain the spectrum.
+        return
+    population = result.expected.population
+    total = population.spectral_bands * population.samples / (population.samples - 1)
+    if (
+        pca.total_variance != total
+        or pca.eigenvalues != sorted(pca.eigenvalues, reverse=True)
+        or pca.plot_order_sha256 != reference_plot_digest(claim)
+        or not rows
+        or any(
+            not math.isclose(value / total, row.observed_percent / 100, rel_tol=1e-9)
+            for value, row in zip(pca.eigenvalues, rows, strict=True)
+        )
+    ):
+        raise ValueError("Inconsistent retained PCA spectrum")
+
+
+def read_checked_comparison(
+    user_id: int, item: OutputEvidence, reader: Callable[[int, OutputEvidence], Any]
+) -> tuple[RetainedReproduction, dict[str, Any] | None]:
+    """Apply one scope and consistency check to both projections of retained bytes."""
+    _, claim = oland_record()
+    report = None
     expected = expected_reproduction(TEMPLATE_ID)
     assert expected is not None
     try:
         if item.state != "exact" or item.byte_count is None or not 0 < item.byte_count <= 16 * 1024:
             raise ValueError("Retained reproduction comparison exceeds its read budget")
-        report = read_output(user_id, item)
+        report = reader(user_id, item)
         if (
             report["schema_version"] != 1
             or report["claim_id"] != expected.claim_id
             or report["claim_revision"] != expected.revision
             or report["population"] != expected.population.model_dump()
+            or any(
+                key in report and report[key] != claim[key] for key in ("publication", "source", "template", "settings")
+            )
         ):
             raise ValueError("Unexpected reproduction claim and revision")
         components = report["components"]
@@ -124,7 +169,7 @@ def retained_reproduction(user_id: int, item: OutputEvidence | None) -> Retained
 
         # Reports retained before the cap was applied still read at the claim's level.
         status = report["status"]
-        if status in {"Reproduced", "Partly reproduced"}:
+        if status == "Reproduced":
             status = capped_reproduction_status(True, expected.status)
         result = RetainedReproduction(
             expected=expected,
@@ -148,8 +193,32 @@ def retained_reproduction(user_id: int, item: OutputEvidence | None) -> Retained
             or not all(row.within_tolerance for row in result.components)
         ):
             raise ValueError("Incomplete reproduced comparison")
-        return result
+        _check_measurements(result, claim)
+        return result, {**report, "status": result.status, "publication": claim["publication"]}
     except (KeyError, TypeError, ValueError, OSError):
-        return RetainedReproduction(
+        unavailable = RetainedReproduction(
             expected=expected, status="Unverified", reason="retained_comparison_unavailable", components=[]
         )
+        # Do not attach today's citation to an unknown historical claim.
+        if (
+            not isinstance(report, dict)
+            or report.get("claim_id") != expected.claim_id
+            or report.get("claim_revision") != expected.revision
+        ):
+            return unavailable, None
+        return unavailable, {
+            "schema_version": 1,
+            "claim_id": expected.claim_id,
+            "claim_revision": expected.revision,
+            "publication": claim["publication"],
+            "population": expected.population.model_dump(),
+            "status": unavailable.status,
+            "reason": unavailable.reason,
+            "components": [],
+        }
+
+
+def retained_reproduction(user_id: int, item: OutputEvidence | None) -> RetainedReproduction | None:
+    if item is None:
+        return None
+    return read_checked_comparison(user_id, item, read_output)[0]

@@ -267,3 +267,73 @@ def test_invalid_spectrum_cannot_match(fault):
         ratios[0] += 0.00001
     with pytest.raises(ValueError, match="Inconsistent PCA spectrum"):
         _pca_evidence(source, scores, {"eigenvalues": eigenvalues, "explained_variance": ratios})
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["legacy", "miss", "delta", "observed", "pass_flag", "source", "settings", "total", "order", "spectrum", "valid"],
+)
+def test_saved_report_and_inspection_agree(case, tmp_path, monkeypatch):
+    from copy import deepcopy
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.api.v1.routes.workflow_export import _saved_report_reproduction
+    from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+    from spectra_sherpa.app.services import run_output_retention as retention
+    from spectra_sherpa.app.services.inspection_reproduction import retained_reproduction
+    from spectra_sherpa.app.services.run_population_summary import RetainedDefinitionRead
+
+    monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
+    claim = deepcopy(oland_claim())
+    ratios = [float(Decimal(row["published_value"]) / 100) for row in claim["metric"]["components"]]
+    ratios[0] = 0.6545 if case != "miss" else 0.65449
+    report = {
+        "schema_version": 1,
+        "claim_id": claim["id"],
+        "claim_revision": claim["revision"],
+        **{key: claim[key] for key in ("publication", "population", "source", "template", "settings")},
+        "status": "Unverified" if case == "miss" else "Reproduced",
+        "reason": "outside_published_tolerance" if case == "miss" else None,
+        "components": _variance_comparison(claim, ratios),
+    }
+    row = report["components"][0]
+    if case == "delta":
+        row["difference_pp"] = 0.0
+    elif case == "observed":
+        row["observed_percent"] = 52.0
+    elif case == "pass_flag":
+        row.update(observed_percent=65.4, difference_pp=-0.1, within_tolerance=True)
+    elif case == "source":
+        report["source"]["sha256"] = "a" * 64
+    elif case == "settings":
+        report["settings"]["n_components"] = 9
+    elif case in {"total", "order", "spectrum", "valid"}:
+        from spectra_sherpa.app.services.reproduction_evidence import reference_plot_digest
+
+        total = 317 * 104 / 103
+        eigenvalues = [ratio * total for ratio in ratios]
+        if case == "spectrum":
+            eigenvalues[0] *= 0.99
+        report["pca"] = dict(
+            plot_order_sha256="a" * 64 if case == "order" else reference_plot_digest(claim),
+            band_sd_ddof=0,
+            covariance_ddof=1,
+            total_variance=1.0 if case == "total" else total,
+            eigenvalues=eigenvalues,
+        )
+    raw = retention.retain_run_outputs(1, {"__workflow__": {"reproduction": report}}, {})
+    run = SimpleNamespace(user_id=1, evidence_completeness=raw)
+    item = RunEvidence.model_validate(raw).outputs["__workflow__"]["reproduction"]
+    saved = _saved_report_reproduction(run, RetainedDefinitionRead())
+    inspected = retained_reproduction(1, item)
+    assert saved["status"] == inspected.status == ("Partly reproduced" if case in {"legacy", "valid"} else "Unverified")
+    assert saved["reason"] == inspected.reason
+    assert saved["components"] == [row.model_dump() for row in inspected.components]
+    if case in {"legacy", "miss", "valid"}:
+        assert saved["components"] == report["components"]
+        assert saved["reason"] == report["reason"]
+    else:
+        assert saved["reason"] == "retained_comparison_unavailable"
+        assert not saved["components"] and "pca" not in saved and inspected.pca is None
+    assert retention.read_output(1, item) == report

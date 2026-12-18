@@ -133,6 +133,16 @@ def _plots(dataset):
     return list(zip(ids, table["producer_label"], table["source_position"], strict=True))
 
 
+def _plot_digest(plots) -> str:
+    return hashlib.sha256(json.dumps(plots, separators=(",", ":")).encode()).hexdigest()
+
+
+def reference_plot_digest(claim: dict[str, Any]) -> str:
+    source = claim["source"]
+    plots, _, _ = _reference_matrix(source["bundled_file"], source["sha256"])
+    return _plot_digest(plots)
+
+
 def _pca_evidence(source, scores, model):
     eigenvalues = np.asarray(model.get("eigenvalues"), dtype=float)
     ratios = np.asarray(model.get("explained_variance"), dtype=float)
@@ -149,7 +159,7 @@ def _pca_evidence(source, scores, model):
     ):
         raise ValueError("Inconsistent PCA spectrum")
     return {
-        "plot_order_sha256": hashlib.sha256(json.dumps(_plots(source), separators=(",", ":")).encode()).hexdigest(),
+        "plot_order_sha256": _plot_digest(_plots(source)),
         "band_sd_ddof": 0,
         "covariance_ddof": 1,
         "total_variance": total,
