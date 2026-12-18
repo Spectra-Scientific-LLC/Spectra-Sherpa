@@ -1859,6 +1859,7 @@ def saved_state_predecessor_is_compatible(
             *_v076_native_response_saved_state_compatibilities(),
             *_v071_merge_saved_state_compatibilities(),
             *_rpd_saved_state_compatibilities(),
+            *_preflight_saved_state_compatibilities(),
         )
         if entry.predecessor_digest == predecessor
         and entry.consumer_digest == consumer
@@ -2431,6 +2432,89 @@ _RPD_READERS = {
 }
 
 
+# The direct PCR preflight extracted the existing dimension check from the
+# shared regression module. Only these exact contracts share that source change.
+_PCR_PREFLIGHT_READERS = {
+    "model.apply_fitted_linear_regression": (
+        "f698039a791c453bdbb66764d3fa44ff1615dedcbefa7230b9aaaecfd2bfcb12",
+        "3b93136e49afdc6a778852c19ca067ce610c7e1fc57dd9355c02026bf645804e",
+    ),
+    "model.apply_fitted_pcr": (
+        "b769bd6ce09e03dd700137853518aec16169c693c0bf59c549aae903419a0b24",
+        "f693ede50f059cd7e54e5966662c5d89d6795ffd02b3bb5de686629a8b8e4f48",
+    ),
+    "model.apply_fitted_svr": (
+        "9cb43d114d37046a374c91705884015547429d6bd554ad8fbd9ff05ef34d04ae",
+        "c24a14580454f8e0d2fd4534da9c4e5f6ed6d161e302a795d03e0c36209ae351",
+    ),
+    "model.fitted_linear_regression": (
+        "0f4ab73e747dd555ca8d027574dc2d954a41fdbcbf80e1dbc26a7a769ba9095a",
+        "5f9070de8c50b67314a999ef4b6a4957b1b5e5a05a1e16e19fd14ed6f2cea6c1",
+    ),
+    "model.fitted_pcr": (
+        "77089d625740a45739d3f29efd43229d7a43e234a1622e326b55e10adfeddc8f",
+        "1c1fd61046e7a42e89afd727dae997f0a317933066d974882c4e4be104ba13a9",
+    ),
+    "model.fitted_svr": (
+        "1e7d15f09f28e3a0af2caaf5c0ed7fd73b3472fec2d5feb53994eaf888c6c3ee",
+        "0a8b05aa349138a0243f5264860464dc531251439bf0f7b99e7962f4121e722b",
+    ),
+    "model.linear_regression": (
+        "a55d63c60bba89d9ab52d9e48b112e70f96e41a1a66ebb7658181e21214caa55",
+        "df73eaef62cac50a176c35c59058cbc31b5caf46ccaf714b21f910307b483c12",
+    ),
+    "model.pcr": (
+        "1e3ef5f49270366ff8a7cd548c768532607f22a7908fa0731a5d672acbd31fdd",
+        "e976b5bfbcc478a019a8954c536a45c000546d4fd7e3bdec72a3c77435b7f574",
+    ),
+    "model.predict_regression": (
+        "f7db9524ca2802f9e76fc4733e650cf1d93959a327f30102f7692ebba2ef7ba9",
+        "a27b597a61bb9f62343ce84a914963264357899d4e8b0be015e63ad3e2e5a2c7",
+    ),
+    "model.svr": (
+        "19af8cfff3b75c05faf7be139c6728a6d2a079a9c05b4ff6e779330a8164a1fa",
+        "342c43cb286578882662e66c84d105cd95e90ba2f7fa051e08c93ea0be4e74fb",
+    ),
+}
+
+
+def _preflight_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    pair = _PCR_PREFLIGHT_READERS.get(current.payload["operation_id"])
+    if pair is None or current.digest != pair[0]:
+        return current
+    if not isinstance(current, NodeExecutionContract):
+        raise ValueError("historical inspection requires a validated execution contract")
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.app.services.dag.nodes.modeling.regression_nodes":
+            component["digest"] = "5cf8b0f55bcc5d8a1ff9b1df582229644d3d1e78ac73ae1d27d2025a0b4db15d"
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("PCR preflight inspection predecessor identity mismatch")
+    return previous
+
+
+def _preflight_saved_state_compatibilities() -> tuple[SavedStateCompatibility, ...]:
+    """Application-only registrations for the three unchanged fitted-state formats."""
+    pairs = []
+    for operation in ("model.fitted_pcr", "model.fitted_linear_regression", "model.fitted_svr"):
+        consumer, published = _PCR_PREFLIGHT_READERS[operation]
+        serializer = f"spectrasherpa.{operation}/1"
+        sources = [
+            entry.predecessor_digest
+            for entry in _CV_LEDGER_APPLICATION_PREDECESSORS
+            if entry.operation_id == operation and entry.consumer_digest == published and entry.serializer == serializer
+        ]
+        pairs.extend(
+            SavedStateCompatibility(operation, source, consumer, serializer) for source in [*sources, published]
+        )
+    return tuple(pairs)
+
+
 def _rpd_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     pair = _RPD_READERS.get(current.payload["operation_id"])
     if pair is None or current.digest != pair[0]:
@@ -2466,6 +2550,7 @@ def _rpd_saved_state_compatibilities() -> tuple[SavedStateCompatibility, ...]:
 
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     """Keep historical inspection on its exact preceding consumer identity."""
+    current = _preflight_inspection_reader(current)
     current = _rpd_inspection_reader(current)
     current = _publisher_fold_csv_inspection_reader(current)
     current = _csv_streaming_source_inspection_reader(current)

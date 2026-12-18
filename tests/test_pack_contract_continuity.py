@@ -19,6 +19,7 @@ from spectra_sherpa.core.contract_compatibility import (
     _CV_LEDGER_FITTED_READERS,
     _PACK_RETENTION_APPLICATION_PREDECESSORS,
     _SOURCE_HOLDOUT_CONSUMERS,
+    _preflight_inspection_reader,
     _rpd_inspection_reader,
     _v071_merge_bindings,
     _v071_merge_saved_state_compatibilities,
@@ -143,6 +144,7 @@ def test_exact_contract_changes_preserve_all_scientific_declarations():
 )
 def test_direct_readers_are_closed_and_directional(entry):
     current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()
+    current = _preflight_inspection_reader(current)
     current = _rpd_inspection_reader(current)
     # A contract merged from two reviewed parents keeps each parent's exact registrations.
     merge_reader = _v071_merge_bindings()["readers"].get(entry.operation_id)
@@ -311,3 +313,34 @@ def test_response_identity_reader_is_exact_and_inspection_only():
         assert previous_board_inspection_reader(prior).digest == previous_board_inspection_reader(live).digest
         assert not stateless_application_predecessor_is_compatible(operation, original, reader)
         assert not stateless_application_predecessor_is_compatible(operation, reader, original)
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "model.fitted_linear_regression",
+        "model.fitted_svr",
+        "model.fitted_pcr",
+        "model.apply_fitted_linear_regression",
+        "model.apply_fitted_svr",
+        "model.apply_fitted_pcr",
+        "model.pcr",
+        "model.svr",
+        "model.linear_regression",
+        "model.predict_regression",
+    ],
+)
+def test_preflight_extraction_preserves_inspection_and_only_three_fitted_readers(operation):
+    from spectra_sherpa.core.contract_compatibility import _PCR_PREFLIGHT_READERS
+
+    live = node_registry.get_metadata(operation).resolved_execution_contract()
+    current, released = _PCR_PREFLIGHT_READERS[operation]
+    assert live.digest == current
+    prior = _preflight_inspection_reader(live)
+    assert prior.digest == released
+    assert _preflight_inspection_reader(prior).digest == released
+    assert saved_state_predecessor_is_compatible(released, current, operation_id=operation) == operation.startswith(
+        "model.fitted_"
+    )
+    assert not saved_state_predecessor_is_compatible(current, released, operation_id=operation)
+    assert not saved_state_predecessor_is_compatible(released, current, operation_id=operation, serializer="foreign")
