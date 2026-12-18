@@ -6091,6 +6091,14 @@ onMounted(async () => {
   if (!ticket.isCurrent()) return;
   if (tabChoiceCurrent() && pendingAnalysisStarterIntent()) await catalogsReady;
   if (!ticket.isCurrent()) return;
+  // A deep link may be newer than the last persisted draft. Keep an overlay
+  // only when it includes the requested dataset, preserving its file subset.
+  const linkedId = queryNumber(entryQuery.experimentId ?? entryQuery.experiment);
+  if (linkedId != null && dataStore.experiments.some(item => item.id === linkedId) &&
+      !hasExperimentPlotSelection(linkedId) && plottedExperimentIds.value.length) {
+    plotFileSelections.value = {};
+    restoredInspection = null;
+  }
   await dataStore.restoreActiveExperimentForCurrentProject();
   if (!ticket.isCurrent()) return;
   syncGuidedExampleSession();
@@ -7013,6 +7021,8 @@ async function onExperimentSelect(
   activateDataTab(TAB_MY_DATASET, tabChoiceCurrent);
   await showExperimentContents(exp.id);
   if (!ticket.isCurrent() || dataStore.activeExperimentId !== exp.id) return;
+  // Commit the preview before changing the URL. A reload can beat the draft timer.
+  persistDataDraftNow();
   const queryWithoutFile = { ...route.query };
   delete queryWithoutFile.fileId;
   // Normalize legacy aliases: experimentId would otherwise beat the new experiment.

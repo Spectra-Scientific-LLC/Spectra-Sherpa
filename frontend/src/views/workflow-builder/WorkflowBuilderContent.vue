@@ -153,7 +153,8 @@
       <Button
         label="Analysis Starter"
         data-action="open_analysis_starters"
-        :data-guidance-ready="!templatePickerVisible ? 'open_analysis_starters' : undefined"
+        :disabled="workflowContextLoading"
+        :data-guidance-ready="!workflowContextLoading && !templatePickerVisible ? 'open_analysis_starters' : undefined"
         icon="pi pi-sparkles"
         class="p-button-sm p-button-outlined"
         @click="openTemplatePicker"
