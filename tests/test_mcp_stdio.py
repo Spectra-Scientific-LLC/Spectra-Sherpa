@@ -511,3 +511,17 @@ def test_qualification_rejects_catalog_drift():
     with pytest.raises(AssertionError):
         verify_catalog(fixed, managed=True)
     verify_catalog([*fixed, tool("list_projects")], managed=True)
+
+
+def test_native_removal_is_windows_ci_only(monkeypatch):
+    from scripts.qualify_mcp_install import windows_actions
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("RUNNER_OS", "Windows")
+    for platform in ("linux", "darwin"):
+        monkeypatch.setattr(sys, "platform", platform)
+        assert not windows_actions()
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert windows_actions()
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    assert not windows_actions()

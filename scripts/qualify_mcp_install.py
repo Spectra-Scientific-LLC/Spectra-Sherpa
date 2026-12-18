@@ -2,7 +2,8 @@
 """Exercise an installed wheel through real Workbench HTTP and MCP stdio.
 
 Run with the interpreter into which the exact wheel[mcp] was installed. This
-probe creates an isolated local profile; it never uses a scientist's database.
+probe uses an isolated local profile. The Windows Actions job also creates
+and removes a disposable pairing in the runner's Credential Manager.
 """
 
 from __future__ import annotations
@@ -68,6 +69,97 @@ def stop(process: subprocess.Popen) -> None:
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait(timeout=5)
+
+
+def windows_actions() -> bool:
+    return (
+        sys.platform == "win32"
+        and os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("RUNNER_OS") == "Windows"
+    )
+
+
+async def verify_windows_storage(http, headers, root, env):
+    """Exercise only the pairing created in this temporary Workbench."""
+    if not windows_actions():
+        raise RuntimeError("Disposable Windows runner required")
+    from spectra_sherpa.mcp import managed_connection as vault
+    from spectra_sherpa.mcp.refusals import refusal_text
+
+    projects = []
+    for name in ("First grant", "Second grant", "Refused grant"):
+        response = await http.post("/projects", json={"name": name})
+        response.raise_for_status()
+        projects.append(response.json()["id"])
+    first, second, third = projects
+
+    async def grant(project, pair=None):
+        return await http.post(
+            f"/projects/{project}/inspection-pairings",
+            headers=headers,
+            json=dict(
+                assistant="Claude", pairing_id=pair, access="results", ttl_seconds=900, confirm_external_provider=True
+            ),
+        )
+
+    created = await grant(first)
+    created.raise_for_status()
+    pair = created.json()["pairing_id"]
+    try:
+        added = await grant(second, pair)
+        added.raise_for_status()
+        assert added.json()["pairing_id"] == pair
+        args = ["-m", "spectra_sherpa.cli", "mcp", "--pairing-id", pair]
+        params = StdioServerParameters(command=sys.executable, args=args, cwd=root, env=env)
+        async with asyncio.timeout(120), stdio_client(params) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            verify_catalog((await client.list_tools()).tools, managed=True)
+
+            async def discover():
+                result = await client.call_tool("list_projects", {})
+                assert not result.is_error
+                assert {p["project_id"] for p in result.structured_content["items"]} == {first, second}
+
+            await discover()
+            removed = await asyncio.to_thread(vault.forget, pair)
+            assert removed
+            restarted = await asyncio.to_thread(
+                subprocess.run,
+                [sys.executable, *args],
+                cwd=root,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=30,
+            )
+            assert restarted.returncode == 1 and not restarted.stdout
+            assert restarted.stderr.strip().endswith(b"Invalid inspection connection configuration")
+            assert b"ssmcp_" not in restarted.stderr
+            denied = await grant(third, pair)
+            assert denied.status_code == 503 and denied.json() == {"detail": "Protected assistant storage unavailable"}
+            absent = await http.get(f"/projects/{third}/inspection-clients", headers=headers)
+            absent.raise_for_status()
+            assert absent.json() == []
+            await discover()
+            disconnected = await http.delete(f"/inspection-pairings/{pair}", headers=headers)
+            disconnected.raise_for_status()
+            assert disconnected.json() == {"credential_removed": True}
+            for operation, arguments in (
+                ("list_projects", {}),
+                ("list_workflows", {"project_id": first}),
+                ("list_workflows", {"project_id": second}),
+            ):
+                refused = await client.call_tool(operation, arguments)
+                assert refused.is_error and refused.structured_content is None
+                assert len(refused.content) == 1 and refused.content[0].text == refusal_text("access_denied")
+            for project in (first, second):
+                records = await http.get(f"/projects/{project}/inspection-clients", headers=headers)
+                records.raise_for_status()
+                (record,) = records.json()
+                assert record["revoked_at"] is not None
+    finally:
+        if not vault.forget(pair):
+            raise RuntimeError("Disposable Windows pairing cleanup failed")
 
 
 async def qualify(root: Path) -> dict:
@@ -297,6 +389,19 @@ async def qualify(root: Path) -> dict:
                     history.raise_for_status()
                     assert len(history.json()) >= 3
                     assert connection["credential"] not in history.text
+            native_checks = ()
+            if windows_actions():
+                await verify_windows_storage(http, headers, root, env)
+                stop(process)
+                process = await start()
+                remaining = await http.get("/inspection-pairings", headers=headers)
+                remaining.raise_for_status()
+                assert remaining.json() == []
+                native_checks = (
+                    "windows_credential_removal",
+                    "managed_restart_refusal",
+                    "managed_disconnect_two_projects",
+                )
         return {
             "client": "MCP Python SDK",
             "client_version": importlib.metadata.version("mcp"),
@@ -329,6 +434,7 @@ async def qualify(root: Path) -> dict:
                     "read_after_restart",
                     "revocation_after_restart",
                     "payload_free_local_history",
+                    *native_checks,
                 )
             },
         }
