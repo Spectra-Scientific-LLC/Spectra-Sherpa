@@ -105,6 +105,11 @@ async def test_oland_workbench_replay(auth_client, test_session, monkeypatch):
 
     report = await request("GET", f"workflows/{workflow['id']}/export/report-data", params={"run_ids": run["run_id"]})
     assert report["runs"][0]["reproduction"] == comparison
+    # Fresh examples can have a bound source without a separate selection revision.
+    selection = report["runs"][0]["selection_provenance"]
+    assert selection["workflow_version_id"] is not None
+    assert selection["state"] == "unavailable" and selection["revisions"] == []
+    assert selection["reason"] == "No sheet-specific data selection revision was recorded for this run."
     definition = report["runs"][0]["saved_definition"]
     binding = definition["study_binding"]
     assert binding["template_id"] == claim["template"]["id"]

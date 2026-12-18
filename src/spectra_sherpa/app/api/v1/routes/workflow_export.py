@@ -447,7 +447,7 @@ async def get_report_data(
                     "reason": (
                         None
                         if (r.source_metadata or {}).get("data_selection_revisions")
-                        else "This run predates sheet-specific data-selection revisions."
+                        else "No sheet-specific data selection revision was recorded for this run."
                     ),
                     "revisions": (r.source_metadata or {}).get("data_selection_revisions", []),
                     "scientific_receipts": (r.source_metadata or {}).get("dataset_scientific_receipts", []),
