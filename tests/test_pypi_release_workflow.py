@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -204,14 +205,24 @@ def test_protected_helper_survives_product_tag_checkout(tmp_path: Path, workflow
     release_gate.write_text("protected-main release gate\n", encoding="utf-8")
     temporary = tmp_path / "runner temp"
     temporary.mkdir()
+    output = tmp_path / "digests"
     result = subprocess.run(
         [workflow_bash, "-c", capture["run"]],
         cwd=tmp_path,
-        env={**os.environ, "RUNNER_TEMP": temporary.as_posix(), "GITHUB_SHA": "a" * 40},
+        env={
+            **os.environ,
+            "RUNNER_TEMP": temporary.as_posix(),
+            "GITHUB_SHA": "a" * 40,
+            "GITHUB_OUTPUT": output.as_posix(),
+        },
         text=True,
         capture_output=True,
         check=True,
     )
+    assert dict(row.split("=", 1) for row in output.read_text().splitlines()) == {
+        "helper_sha256": hashlib.sha256(helper.read_bytes()).hexdigest(),
+        "gate_sha256": hashlib.sha256(release_gate.read_bytes()).hexdigest(),
+    }
     helper.write_text("older-tag helper\n", encoding="utf-8")
     assert (temporary / helper.name).read_text() == "protected-main helper\n"
     release_gate.write_text("older-tag release gate\n", encoding="utf-8")

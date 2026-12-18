@@ -39,6 +39,9 @@ jobs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
       source_commit: ${{ steps.release.outputs.source_commit }}
       version: ${{ steps.release.outputs.version }}
+      helper_sha256: ${{ steps.helpers.outputs.helper_sha256 }}
+      gate_sha256: ${{ steps.helpers.outputs.gate_sha256 }}
+      manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
     steps:
       - name: Confirm manual publication request
         env:
@@ -79,12 +82,16 @@ jobs:
       # Qualification belongs to this protected workflow revision. Preserve it
       # before checkout so an older immutable product tag can be requalified.
       - name: Preserve protected-main qualification helper
+        id: helpers
         run: |
           set -euo pipefail
           cp scripts/verify_release_ci.py "$RUNNER_TEMP/verify_release_ci.py"
           cp scripts/qualify_release_artifacts.py "$RUNNER_TEMP/qualify_release_artifacts.py"
           echo "Qualification workflow commit: $GITHUB_SHA"
-          sha256sum "$RUNNER_TEMP/qualify_release_artifacts.py"
+          {
+            echo "helper_sha256=$(sha256sum "$RUNNER_TEMP/qualify_release_artifacts.py" | cut -d' ' -f1)"
+            echo "gate_sha256=$(sha256sum "$RUNNER_TEMP/verify_release_ci.py" | cut -d' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Resolve and check out the exact tag ref
         id: release
@@ -158,6 +165,12 @@ jobs:
             --source-commit "${{ steps.release.outputs.source_commit }}"
           cp "$RUNNER_TEMP/qualify_release_artifacts.py" release/
           cp "$RUNNER_TEMP/verify_release_ci.py" release/
+
+      - name: Record the manifest digest independently of the download
+        id: manifest
+        run: |
+          set -euo pipefail
+          echo "manifest_sha256=$(sha256sum release/artifact-manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Upload the only artifact eligible for qualification and publication
         id: upload
@@ -267,12 +280,41 @@ jobs:
           path: release
           merge-multiple: true
 
+      - name: Verify approved inputs before executing downloaded helpers
+        env:
+          HELPER_SHA256: ${{ needs.build.outputs.helper_sha256 }}
+          GATE_SHA256: ${{ needs.build.outputs.gate_sha256 }}
+          MANIFEST_SHA256: ${{ needs.build.outputs.manifest_sha256 }}
+          EXPECTED_COMMIT: ${{ needs.build.outputs.source_commit }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PYTHON'
+          import hashlib, json, os
+          from pathlib import Path
+
+          root = Path("release")
+          for name, key in (
+              ("qualify_release_artifacts.py", "HELPER_SHA256"),
+              ("verify_release_ci.py", "GATE_SHA256"),
+              ("artifact-manifest.json", "MANIFEST_SHA256"),
+          ):
+              path = root / name
+              if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != os.environ[key]:
+                  raise SystemExit(f"Unexpected release input: {name}")
+          manifest = json.loads((root / "artifact-manifest.json").read_bytes())
+          if manifest["release_tag"] != os.environ["RELEASE_TAG"] or manifest["source_commit"] != os.environ["EXPECTED_COMMIT"]:
+              raise SystemExit("Manifest differs from the qualified tag or commit")
+          PYTHON
+          python3 -I release/qualify_release_artifacts.py verify-manifest \
+            --dist release/dist --manifest release/artifact-manifest.json
+
       - name: Recheck exact-commit CI after approval
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           SOURCE_COMMIT: ${{ needs.build.outputs.source_commit }}
-        run: python3 release/verify_release_ci.py --repository "$REPOSITORY" --sha "$SOURCE_COMMIT"
+        run: python3 -I release/verify_release_ci.py --repository "$REPOSITORY" --sha "$SOURCE_COMMIT"
 
       - name: Publish to PyPI with attestations (fail loudly on duplicates)
         uses: pypa/gh-action-pypi-publish@release/v1
