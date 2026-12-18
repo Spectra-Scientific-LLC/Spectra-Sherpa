@@ -1,5 +1,7 @@
 """Workbench-only method variants preserve the saved run and its partition."""
 
+import hashlib
+
 import numpy as np
 import pytest
 import pytest_asyncio
@@ -19,6 +21,7 @@ from spectra_sherpa.app.models.workflow import Workflow
 from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
 from spectra_sherpa.app.services.experiments import experiment_dir
 from spectra_sherpa.app.types import ensure_type_registry_loaded
+from spectra_sherpa.core.target_authority import admit_target_authority
 
 
 @pytest_asyncio.fixture
@@ -289,7 +292,8 @@ def personal_file(
 
 
 @pytest.mark.asyncio
-async def test_transfer_to_personal_data(auth_client, test_session, test_user, saved_water_pcr):
+@pytest.mark.parametrize("crlf", [False, True], ids=["original", "windows"])
+async def test_transfer_to_personal_data(auth_client, test_session, test_user, saved_water_pcr, crlf):
     request, project, sheet, base, _, _, run, path, original, digest = saved_water_pcr
     experiment = Experiment(
         user_id=test_user.id, project_id=project, name="New water study", description="", metadata_path="{}"
@@ -319,7 +323,9 @@ async def test_transfer_to_personal_data(auth_client, test_session, test_user, s
 
     def install(**kwargs):
         artifact = personal_file(**kwargs)
-        dest.write_text(artifact["content"], encoding="utf-8")
+        # Preserve exactly the bytes covered by the portable export digest on every OS.
+        dest.write_bytes(artifact["content"].encode("utf-8"))
+        assert hashlib.sha256(dest.read_bytes()).hexdigest() == artifact["content_sha256"]
         payload["target_authority"] = dict(
             column="Water content",
             target_type="continuous",
@@ -347,6 +353,14 @@ async def test_transfer_to_personal_data(auth_client, test_session, test_user, s
     ]:
         refusal = await auth_client.post(f"/api/v1/{endpoint}", json={**payload, **change})
         assert refusal.status_code == status, refusal.text
+    # Windows text-mode translation changes the source after target selection.
+    original_bytes = dest.read_bytes()
+    translated = original_bytes.replace(b"\n", b"\r\n")
+    assert translated != original_bytes
+    dest.write_bytes(translated)
+    refusal = await auth_client.post(f"/api/v1/{endpoint}", json=payload)
+    assert refusal.status_code == 400, refusal.text
+    assert "could not be admitted" in refusal.json()["detail"]
     for options in [
         {"shift": 1},
         {"units": None},
@@ -361,7 +375,13 @@ async def test_transfer_to_personal_data(auth_client, test_session, test_user, s
         install(**options)
         refusal = await auth_client.post(f"/api/v1/{endpoint}", json=payload)
         assert refusal.status_code == 422, (options, refusal.text)
+    # Select either encoding explicitly. A later replacement must invalidate the selection.
     install()
+    selected, replacement = (translated, original_bytes) if crlf else (original_bytes, translated)
+    dest.write_bytes(selected)
+    payload["target_authority"]["source_digest"] = hashlib.sha256(selected).hexdigest()
+    expected = admit_target_authority(payload["target_authority"], optional=False)
+    assert expected is not None
     assert await test_session.scalar(select(Workflow.id).where(Workflow.name == payload["name"])) is None
     result = await request("POST", endpoint, json=payload)
     assert await test_session.scalar(select(ExecutionRun.id).where(ExecutionRun.workflow_id == result["id"])) is None
@@ -371,9 +391,20 @@ async def test_transfer_to_personal_data(auth_client, test_session, test_user, s
     assert params["data.train_test_split"] == {"split_method": "random", "test_size": 0.25, "random_seed": 17}
     assert params["data.file_load"]["file_id"] == file.id
     assert not result.get("template_origin") and not result.get("variant_origin")
+    dest.write_bytes(replacement)
+    rejected = await request("POST", f"workflows/{result['id']}/execute", json={})
+    assert rejected["status"] == "error", rejected["error"]
+    assert "selected target no longer matches" in rejected["error"]
+    assert rejected["run_id"] is not None
+    assert (
+        await test_session.scalar(select(ModelArtifact.id).where(ModelArtifact.source_run_id == rejected["run_id"]))
+        is None
+    )
+    dest.write_bytes(selected)
     new_run = (await request("POST", f"workflows/{result['id']}/execute", json={}))["run_id"]
     saved = await request("GET", f"runs/{new_run}/evidence?project_id={project}")
     assert saved["run"]["status"] == "completed"
+    assert saved["params_snapshot"]["data_1"]["target_authority"] == expected.canonical_dict()
     definition = (await request("GET", f"runs/{new_run}/outputs/__workflow__/definition?project_id={project}"))["value"]
     assert all(not definition.get(k) for k in ("variant_origin", "template_origin", "study_binding"))
     assert saved["params_snapshot"]["model_1"] == original["params_snapshot"]["model_1"]
