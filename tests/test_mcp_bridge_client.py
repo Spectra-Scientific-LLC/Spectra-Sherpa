@@ -55,6 +55,7 @@ async def test_bounded_request_and_redirect_refusal(monkeypatch):
     with pytest.raises(module.BridgeUnavailable) as error:
         await module.inspect(connection, "list_node_types", {})
     assert len(seen) == 1
+    assert seen[0].headers["X-Sherpa-Inspection-Schema"] == "2"
     assert TOKEN not in str(error.value)
 
 

@@ -61,6 +61,7 @@ from spectra_sherpa.app.services.inspection_templates import (
 )
 from spectra_sherpa.app.services.inspection_workbook import WorkbookArguments, list_workflows
 from spectra_sherpa.app.services.tools.builtin.runs import RunArguments, RunListArguments
+from spectra_sherpa.mcp.response_contract import legacy_response
 
 MAX_RESPONSE_BYTES = 64 * 1024
 MAX_CATALOG_NODES = 4096
@@ -203,6 +204,7 @@ class InspectionBridge:
         operation: str,
         arguments: dict[str, Any],
         routed: bool = False,
+        legacy_schema: bool = False,
     ) -> dict[str, Any]:
         async with sessions() as session:
             identity = await authenticate_inspection_client(
@@ -243,8 +245,9 @@ class InspectionBridge:
             except Exception as exc:
                 raise InspectionRefused("inspection_failed") from exc
             try:
-                encoded = json.dumps(result, allow_nan=False, ensure_ascii=False).encode()
-            except (TypeError, ValueError, UnicodeError) as exc:
+                response = legacy_response(operation, result) if legacy_schema else result
+                encoded = json.dumps(response, allow_nan=False, ensure_ascii=False).encode()
+            except (KeyError, AttributeError, TypeError, ValueError, UnicodeError) as exc:
                 raise InspectionRefused("invalid_response") from exc
             if len(encoded) > MAX_RESPONSE_BYTES:
                 raise InspectionRefused("response_limit")
@@ -275,7 +278,7 @@ class InspectionBridge:
                     raise InspectionAccessDenied("Inspection access denied")
                 if data_types:
                     await authorize_policy(session, final, data_types)
-            return result
+            return response
         except (InspectionRefused, InspectionAccessDenied) as exc:
             code = exc.code if isinstance(exc, InspectionRefused) else "access_denied"
             async with sessions() as session:
