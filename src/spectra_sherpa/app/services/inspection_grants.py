@@ -41,6 +41,7 @@ class InspectionIdentity:
     disclosures: frozenset[str]
     project_summaries: bool = False
     retained_results: bool = False
+    routed: bool = False
 
 
 @dataclass(frozen=True)
@@ -137,15 +138,19 @@ async def issue_inspection_credential(
     )
 
 
-async def authenticate_inspection_client(
-    session: AsyncSession, token: str, *, client_id: str, project_id: int
-) -> InspectionIdentity:
-    """Resolve the registered client; never infer authority from a client name."""
+def inspection_token_digest(token: str) -> str:
     if not isinstance(token, str) or not token.startswith(_TOKEN_PREFIX) or len(token) != len(_TOKEN_PREFIX) + 43:
         raise InspectionAccessDenied("Inspection access denied")
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+async def authenticate_inspection_client(
+    session: AsyncSession, token: str, *, client_id: str, project_id: int, routed: bool = False
+) -> InspectionIdentity:
+    """Resolve the registered client; never infer authority from a client name."""
+    digest = inspection_token_digest(token)
     if type(project_id) is not int or project_id < 1 or project_id > 2**53 - 1:
         raise InspectionAccessDenied("Inspection access denied")
-    digest = hashlib.sha256(token.encode()).hexdigest()
     grant = await session.scalar(
         select(InspectionGrant).where(InspectionGrant.token_digest == digest).execution_options(populate_existing=True)
     )
@@ -165,11 +170,12 @@ async def authenticate_inspection_client(
             )
             .execution_options(populate_existing=True)
         )
-    elif grant.id != client_id:
+    elif routed or grant.id != client_id:
         raise InspectionAccessDenied("Inspection access denied")
     if (
         grant is None
         or grant.project_id != project_id
+        or (routed and not grant.project_summaries)
         or grant.revoked_at is not None
         or _utc(grant.expires_at) <= datetime.now(timezone.utc)
         or not frozenset(grant.disclosures) <= DEFAULT_DISCLOSURES
@@ -184,6 +190,7 @@ async def authenticate_inspection_client(
         frozenset(grant.disclosures),
         grant.project_summaries,
         grant.retained_results,
+        routed=routed,
     )
 
 

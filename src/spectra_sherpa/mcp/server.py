@@ -14,11 +14,12 @@ def create_server(connection: Connection):
     from mcp.server import Server
 
     from spectra_sherpa import __version__
-    from spectra_sherpa.mcp.catalog import read_catalog
+    from spectra_sherpa.mcp.catalog import paired_registry, read_catalog
 
     # Run readers require a trusted project context absent from ordinary
     # provider ToolContext; the shared catalog keeps them out of that registry.
-    tools = [tool for _, tool in read_catalog()]
+    registry = paired_registry() if connection.discover else None
+    tools = [tool for _, tool in read_catalog(registry=registry)]
 
     listed_once = False
 

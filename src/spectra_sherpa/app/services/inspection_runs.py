@@ -18,7 +18,7 @@ async def authorize_run_reader(session, identity, arguments, result=None):
     ids = [arguments.run_id] if isinstance(arguments, RunArguments) else []
     if isinstance(arguments, RunListArguments) and result is not None:
         ids = [run["id"] for run in result["runs"]]
-        if arguments.workflow_id is not None and ids:
+        if arguments.workflow_id is not None and (ids or identity.routed):
             from spectra_sherpa.app.services.inspection_workbook import workbook_query
 
             sheet = await session.scalar(

@@ -315,11 +315,24 @@ within the chosen disclosure level and lifetime. Use separate pairings for
 different assistants. Existing shared JSON credentials must be revoked and
 replaced explicitly to obtain independent control.
 
-Under **MCP Connections**, open the protected adapter setup for a granted
-project. A stdio launch uses the installed command with
-`mcp --pairing-id PAIRING_ID --project-id PROJECT_ID`. This first adapter
-binding still targets one project at launch. The same protected identity can
-have several grants. The configuration contains no bearer secret. The
+Under **MCP Connections**, open the assistant’s protected adapter setup.
+The generated command uses `mcp --pairing-id PAIRING_ID`. This managed local
+catalog adds one read operation, `list_projects`. It returns a live page of
+project IDs and names (default 10, maximum 25) ordered by ID. Methods-only
+grants do not appear. Adding or revoking a project requires no client edit.
+A disconnected pairing or one without a live grant cannot read the catalog.
+
+Supply the selected integer `project_id` on every project operation, including
+`list_workflows`, `list_runs` and template validation. Only node and template
+catalog reads are independent of project selection. A name, current tab or
+previous read cannot select a project. The local pairing endpoint checks
+the grant again before releasing evidence. The communications log records
+discovery against the returned grants without storing their names or results.
+
+Older `--pairing-id PAIRING_ID --project-id PROJECT_ID` launches stay fixed.
+To opt into discovery, replace the old adapter entry with the protected
+configuration once. Fixed JSON credentials cannot discover other projects.
+The managed configuration contains no bearer secret. The
 adapter reads the credential and original destination from the operating
 system store. The local browser binding needs its original port. Desktop
 profiles rediscover the pinned loopback TLS endpoint on each request.

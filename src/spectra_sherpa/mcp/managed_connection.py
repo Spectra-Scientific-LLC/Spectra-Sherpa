@@ -62,7 +62,7 @@ def store(pairing_id: str, token: str, origin: str, profile: Path | None) -> Non
         raise ProtectionUnavailable() from None
 
 
-def load(pairing_id: str, project_id: int) -> Connection:
+def load(pairing_id: str, project_id: int | None = None) -> Connection:
     try:
         service = _service(pairing_id)
         data = json.loads(_vault().get_password(service, pairing_id))
@@ -73,6 +73,8 @@ def load(pairing_id: str, project_id: int) -> Connection:
             raise ProtectionUnavailable()
         if getattr(sys, "frozen", False) and profile is None:
             raise ProtectionUnavailable()
-        return Connection(data["origin"], project_id, pairing_id, data["token"], desktop_profile=profile)
+        return Connection(
+            data["origin"], project_id, pairing_id, data["token"], desktop_profile=profile, discover=project_id is None
+        )
     except Exception:
         raise ProtectionUnavailable() from None

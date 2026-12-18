@@ -445,6 +445,8 @@ def _serve_inspection(args: argparse.Namespace) -> None:
     from spectra_sherpa.mcp.bridge_client import Connection
 
     try:
+        if not args.pairing_id and args.project_id is None:
+            raise ValueError("Fixed connections require a project")
         if args.pairing_id:
             from spectra_sherpa.mcp.managed_connection import load
 
@@ -535,7 +537,9 @@ def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] |
     mcp_parser = subparsers.add_parser("mcp", help="Serve read-only inspection over stdio (requires the mcp extra)")
     mcp_parser.add_argument("--desktop-profile", help="Discover the running desktop MCP endpoint in this profile")
     mcp_parser.add_argument("--workbench-url", default="http://127.0.0.1:8000")
-    mcp_parser.add_argument("--project-id", type=int, required=True)
+    mcp_parser.add_argument(
+        "--project-id", type=int, help="Required for fixed connections. Omit for managed discovery."
+    )
     identity = mcp_parser.add_mutually_exclusive_group(required=True)
     identity.add_argument("--client-id")
     identity.add_argument("--pairing-id", help="Use a Workbench pairing from protected storage")

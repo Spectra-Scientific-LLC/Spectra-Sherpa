@@ -129,14 +129,14 @@ class DesktopAccess:
         port = scope.get("server", (None, None))[1]
         authority = f"127.0.0.1:{port}".encode("ascii")
         tokens = headers.get(AUTH_HEADER, [])
-        # This one read-only route validates its own project-bound, expiring
+        # These read-only routes validate their own expiring
         # credential. External clients never receive Electron's session token.
         # No browser, control route, WebSocket or other API gains access.
         inspection = (
             kind == "http"
             and scope.get("method") == "POST"
             and re.fullmatch(
-                r"/api/v1/inspection/[1-9][0-9]*/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/call",
+                r"/api/v1/inspection/(?:[1-9][0-9]*/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/call",
                 scope.get("path", ""),
             )
             is not None

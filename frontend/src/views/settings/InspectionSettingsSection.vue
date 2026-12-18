@@ -158,17 +158,17 @@ v-if="confirmDisconnect !== pair.pairing_id" :disabled="busy" label="Disconnect"
           <Button label="Disconnect from all projects" :disabled="busy" class="p-button-danger p-button-sm" @click="disconnect(pair)" />
           <Button label="Cancel" :disabled="busy" class="p-button-text p-button-sm" @click="confirmDisconnect = ''" />
         </template>
+          <details v-if="setup && setupEnabled">
+            <summary>Protected adapter setup</summary>
+            <pre data-snippet="protected"><code>{{ protectedConfig(pair.pairing_id) }}</code></pre>
+            <Button label="Copy adapter configuration" class="p-button-outlined p-button-sm" @click="copy(protectedConfig(pair.pairing_id), 'Adapter configuration')" />
+          </details>
       </div>
       <article v-for="item in directory" :key="item.id">
         <h4>{{ item.name }} · Project {{ item.id }}</h4>
         <p v-if="!item.connections.length">No MCP connections.</p>
         <ul v-else><li v-for="connection in item.connections" :key="connection.client_id">
           <strong>{{ connection.client_label }}</strong> · {{ status(connection) }} · {{ accessSummary(connection) }}<br>
-          <details v-if="connection.pairing_id && !connection.revoked_at && setup && setupEnabled">
-            <summary>Protected adapter setup · {{ shortId(connection.pairing_id) }}</summary>
-            <pre data-snippet="protected"><code>{{ protectedConfig(connection.pairing_id, item.id) }}</code></pre>
-            <Button label="Copy adapter configuration" class="p-button-outlined p-button-sm" @click="copy(protectedConfig(connection.pairing_id, item.id), 'Adapter configuration')" />
-          </details>
           Client <code>{{ connection.client_id }}</code> · Expires {{ localTime(connection.expires_at) }}
           · Last successful request {{ localTime(connection.last_success) }}
           <Button
@@ -301,10 +301,10 @@ const mergeExample = computed(() => JSON.stringify({
     [serverName.value]: { command: 'your Sherpa executable', args: ['your generated arguments'], env: { SPECTRA_INSPECTION_CREDENTIAL: 'your generated credential' } },
   },
 }, null, 2));
-function protectedConfig(id: string, projectId: number) {
+function protectedConfig(id: string) {
   if (!setup.value) return '';
-  const args = [...setup.value.args, '--pairing-id', id, '--project-id', String(projectId)];
-  return JSON.stringify({ mcpServers: { [`sherpa-${shortId(id)}-${projectId}`]: { command: setup.value.command, args } } }, null, 2);
+  const args = [...setup.value.args, '--pairing-id', id];
+  return JSON.stringify({ mcpServers: { [`sherpa-${shortId(id)}`]: { command: setup.value.command, args } } }, null, 2);
 }
 watch([pairChoice, target], () => { issued.value = null; access.value = null; message.value = ''; error.value = ''; });
 watch(client, () => {

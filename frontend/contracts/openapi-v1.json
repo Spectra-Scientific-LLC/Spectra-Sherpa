@@ -24821,6 +24821,65 @@
         ]
       }
     },
+    "/api/v1/inspection/{client_id}/call": {
+      "post": {
+        "operationId": "inspect_pairing_api_v1_inspection__client_id__call_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "client_id",
+            "required": true,
+            "schema": {
+              "title": "Client Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectionCallRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Inspect Pairing Api V1 Inspection  Client Id  Call Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Inspect Pairing",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
     "/api/v1/inspection/{project_id}/{client_id}/call": {
       "post": {
         "operationId": "inspect_api_v1_inspection__project_id___client_id__call_post",

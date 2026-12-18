@@ -1,7 +1,7 @@
 # Connect Claude or ChatGPT to a Local Project
 
 !!! abstract "Summary"
-    Let Claude Desktop, Claude Code or ChatGPT read one local project through a
+    Let Claude Desktop, Claude Code or ChatGPT read granted local projects through a
     read-only MCP connection: install the `mcp` extra, create a connection in
     **Settings → Integrations**, paste the generated configuration, restart and
     ask. The AI can list and compare runs but cannot run, change or delete anything.
@@ -38,7 +38,20 @@ python -m pip install "spectra-sherpa[mcp]"
 
 ## 2. Create a connection
 
-Select the project first. Then choose what Claude can read:
+For a managed connection, choose **Pair a new Claude with protected storage**,
+select the project, access and expiry, then confirm. Under **MCP Connections**,
+open **Protected adapter setup** for that assistant. Copy its configuration
+once into your stdio client. For each additional project, select the existing
+pairing in Sherpa and grant access. Use a separate pairing for each assistant.
+
+Ask the assistant to list the projects it can read, then choose a project
+and ask for its saved workflow sheets. If names repeat, use the project ID.
+Each grant covers the project's current and future sheets at the chosen
+access level. Revoking a project leaves the other grants in place.
+Methods-only access reveals no project names or IDs.
+
+If you use **Single-project setup**, select the project first. The remaining
+steps describe this fixed connection. Choose what Claude can read:
 
 | Choice | Claude can read |
 |---|---|

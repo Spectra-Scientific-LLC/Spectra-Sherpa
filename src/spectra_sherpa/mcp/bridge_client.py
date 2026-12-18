@@ -47,11 +47,12 @@ class DesktopRestarting(BridgeUnavailable):
 @dataclass(frozen=True)
 class Connection:
     base_url: str
-    project_id: int
+    project_id: int | None
     client_id: str
     credential: str = field(repr=False)
 
     desktop_profile: Path | None = None
+    discover: bool = False
 
     def __post_init__(self) -> None:
         parsed = urlsplit(self.base_url)
@@ -70,13 +71,16 @@ class Connection:
             valid_client = str(UUID(self.client_id)) == self.client_id
         except (ValueError, TypeError, AttributeError) as exc:
             raise ValueError("Invalid inspection connection") from exc
-        if port == 0 or not valid_client or type(self.project_id) is not int or self.project_id < 1:
+        fixed = type(self.project_id) is int and 1 <= self.project_id < 2**53
+        if port == 0 or not valid_client or not (self.project_id is None if self.discover else fixed):
             raise ValueError("Invalid inspection connection")
         if not re.fullmatch(r"ssmcp_[A-Za-z0-9_-]{43}", self.credential):
             raise ValueError("Invalid inspection credential")
 
     @property
     def call_url(self) -> str:
+        if self.discover:
+            return f"{self.base_url.rstrip('/')}/api/v1/inspection/{self.client_id}/call"
         return f"{self.base_url.rstrip('/')}/api/v1/inspection/{self.project_id}/{self.client_id}/call"
 
 
@@ -85,7 +89,7 @@ async def inspect(connection: Connection, operation: str, arguments: dict[str, A
     # authoritative and independently rejects unregistered or disallowed calls.
     from spectra_sherpa.app.services.inspection_bridge import OPERATIONS
 
-    if operation not in OPERATIONS:
+    if operation not in OPERATIONS and not (connection.discover and operation == "list_projects"):
         raise BridgeUnavailable(refusal_text("unsupported_operation"))
     try:
         payload = json.dumps({"operation": operation, "arguments": arguments}, allow_nan=False).encode()

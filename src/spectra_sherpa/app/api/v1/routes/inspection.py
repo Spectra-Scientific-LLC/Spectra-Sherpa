@@ -294,6 +294,21 @@ async def inspect(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
     sessions: async_sessionmaker[AsyncSession] = Depends(inspection_sessions),
 ) -> dict[str, Any]:
+    return await _dispatch(request, sessions, credentials, client_id, body, project_id)
+
+
+@router.post("/inspection/{client_id}/call")
+async def inspect_pairing(
+    client_id: str,
+    body: InspectionCallRequest,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    sessions: async_sessionmaker[AsyncSession] = Depends(inspection_sessions),
+) -> dict[str, Any]:
+    return await _dispatch(request, sessions, credentials, client_id, body, None)
+
+
+async def _dispatch(request, sessions, credentials, client_id, body, project_id):
     _local_only(request)
     if credentials is None:
         raise HTTPException(401, "Inspection access denied")
@@ -302,6 +317,17 @@ async def inspect(
         bridge = request.app.state.inspection_bridge = InspectionBridge()
     try:
         async with asyncio.timeout(20):
+            if project_id is None:
+                from spectra_sherpa.app.services.inspection_projects import paired_call
+
+                return await paired_call(
+                    bridge,
+                    sessions,
+                    token=credentials.credentials,
+                    client_id=client_id,
+                    operation=body.operation,
+                    arguments=body.arguments,
+                )
             return await bridge.call(
                 sessions,
                 token=credentials.credentials,

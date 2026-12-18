@@ -225,8 +225,8 @@ describe('Managed project grants', () => {
       assistant: 'Claude', pairing_id: null, access: 'results', ttl_seconds: 86400, confirm_external_provider: true,
     }, expect.anything());
     const config = JSON.parse(wrapper.get('[data-snippet="protected"]').text());
-    expect(config.mcpServers['sherpa-12345678-2']).toEqual({
-      command: setup.command, args: [...setup.args, '--pairing-id', pair.pairing_id, '--project-id', '2'],
+    expect(config.mcpServers['sherpa-12345678']).toEqual({
+      command: setup.command, args: [...setup.args, '--pairing-id', pair.pairing_id],
     });
     expect(wrapper.html()).not.toContain(connection.credential);
     await wrapper.get('[aria-label="Grant project"]').setValue('1');

@@ -393,3 +393,104 @@ def test_template_digest_binds_scientific_changes_and_ignores_presentation():
     science = deepcopy(original)
     science["governed_procedure"]["tunable"] = {}
     assert template_digest(template["slug"], science) != template_digest(template["slug"], original)
+
+
+async def test_managed_stdio_restart_and_live_project_selection(
+    test_session, test_engine, test_user, monkeypatch, tmp_path
+):
+    """Exercise the real CLI and desktop boundary with an isolated, in-memory test keyring."""
+    import json
+    import secrets
+
+    import httpx
+
+    from spectra_sherpa.app.core import security
+    from spectra_sherpa.app.core.config import app_config
+    from spectra_sherpa.app.models.data_egress import UserEgressDefaults
+    from spectra_sherpa.app.models.workflow import Workflow
+    from spectra_sherpa.app.services.dag import node_registry
+    from spectra_sherpa.app.services.inspection_grants import grant_inspection_project, pair_inspection_client
+    from spectra_sherpa.desktop_session import DesktopAccess
+
+    assert node_registry.list_catalog_nodes()
+    monkeypatch.setattr(app_config, "mode", "local")
+    monkeypatch.setattr(security, "is_egress_enabled", lambda: True)
+    test_session.add(UserEgressDefaults(user_id=test_user.id, allow_llm_context=True, allow_llm_chat=True))
+    a, b = [Project(name="Repeated", user_id=test_user.id) for _ in range(2)]
+    test_session.add_all([a, b])
+    await test_session.flush()
+    sheets = [Workflow(name="Baseline", project_id=p.id, user_id=test_user.id, sheet_order=0) for p in (a, b)]
+    test_session.add_all(sheets)
+    pair = await pair_inspection_client(test_session, test_user, "Claude")
+    grant = await grant_inspection_project(test_session, test_user, pair.pairing_id, a.id, project_summaries=True)
+    await test_session.commit()
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    app = FastAPI(**fastapi_telemetry_options())
+    app.include_router(routes.router, prefix="/api/v1")
+    app.dependency_overrides[routes.inspection_sessions] = lambda: sessions
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    base = f"http://127.0.0.1:{sock.getsockname()[1]}"
+    server = uvicorn.Server(
+        uvicorn.Config(DesktopAccess(app, secrets.token_urlsafe(32)), log_level="error", lifespan="off")
+    )
+    serving = asyncio.create_task(server.serve(sockets=[sock]))
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=[
+            "-c",
+            "import os,types; from spectra_sherpa.mcp import managed_connection as v; "
+            "v._vault=lambda:types.SimpleNamespace(get_password=lambda *_:os.environ['TEST_RECORD']); "
+            "from spectra_sherpa.cli import main; main()",
+            "mcp",
+            "--pairing-id",
+            pair.pairing_id,
+        ],
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+            "DATA_DIR": str(tmp_path),
+            "TEST_RECORD": json.dumps({"origin": base, "id": pair.pairing_id, "token": pair.token, "profile": None}),
+        },
+    )
+    try:
+        async with asyncio.timeout(10):
+            while not server.started:
+                if serving.done():
+                    await serving
+                await asyncio.sleep(0.01)
+        async with httpx.AsyncClient(base_url=base, trust_env=False) as probe:
+            path = f"/api/v1/inspection/{pair.pairing_id}/call"
+            headers = {"Authorization": f"Bearer {pair.token}"}
+            assert (await probe.post(path, headers={**headers, "Origin": base})).status_code == 403
+            assert (await probe.post("/api/v1/inspection-pairings", headers=headers)).status_code == 403
+            assert (await probe.get(path, headers=headers)).status_code == 403
+        for restart in (False, True):
+            async with (
+                asyncio.timeout(40),
+                stdio_client(params) as (reader, writer),
+                ClientSession(reader, writer) as client,
+            ):
+                await client.initialize()
+                tools = (await client.list_tools()).tools
+                assert len(tools) == 15 and all(t.annotations.read_only_hint for t in tools)
+                assert "project_id" in next(t for t in tools if t.name == "list_workflows").input_schema["required"]
+                assert (await client.call_tool("list_workflows", {})).is_error
+                if not restart:
+                    before = await client.call_tool("list_projects", {})
+                    assert before.structured_content["items"] == [{"name": "Repeated", "project_id": a.id}]
+                    async with sessions.begin() as db:
+                        await grant_inspection_project(db, test_user, pair.pairing_id, b.id, project_summaries=True)
+                    for p, sheet in zip((a, b), sheets, strict=True):
+                        result = await client.call_tool("list_workflows", {"project_id": p.id})
+                        assert result.structured_content["items"][0]["workflow_id"] == sheet.id
+                    async with sessions.begin() as db:
+                        await revoke_inspection_credential(db, test_user, grant.client_id)
+                page = await client.call_tool("list_projects", {})
+                assert page.structured_content["items"] == [{"name": "Repeated", "project_id": b.id}]
+                assert (await client.call_tool("list_workflows", {"project_id": a.id})).is_error
+                assert not (await client.call_tool("list_workflows", {"project_id": b.id})).is_error
+    finally:
+        server.should_exit = True
+        await serving
+        sock.close()
