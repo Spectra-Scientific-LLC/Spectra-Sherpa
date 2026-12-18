@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
+from spectra_sherpa.app.api.v1.routes import inspection
 from spectra_sherpa.app.core.config import app_config
 from spectra_sherpa.app.models.inspection_grant import InspectionGrant, InspectionPairing
 from spectra_sherpa.app.models.project import Project
@@ -14,9 +15,19 @@ from tests.test_inspection_routes import CONTROL, endpoint  # noqa: F401
 PAIR = {"assistant": "Claude", "access": "results", "ttl_seconds": 3600, "confirm_external_provider": True}
 
 
+def adapter_available(monkeypatch, available):
+    # Isolate the optional SDK probe to this route. The protected store is a test double.
+    def find_spec(name):
+        assert name == "mcp"
+        return object() if available else None
+
+    monkeypatch.setattr(inspection, "importlib", SimpleNamespace(util=SimpleNamespace(find_spec=find_spec)))
+
+
 @pytest.fixture
 def protected(monkeypatch):
     monkeypatch.setattr(app_config, "mode", "local")
+    adapter_available(monkeypatch, True)
     entries = {}
     backend = SimpleNamespace(
         set_password=lambda s, u, v: entries.__setitem__((s, u), v),
@@ -25,6 +36,16 @@ def protected(monkeypatch):
     )
     monkeypatch.setattr(vault, "_vault", lambda: backend)
     return entries, backend
+
+
+async def test_missing_adapter_refuses_pairing(endpoint, protected, monkeypatch):  # noqa: F811
+    client, project = endpoint
+    adapter_available(monkeypatch, False)
+    issued = await client.post(f"/projects/{project}/inspection-pairings", json=PAIR, headers=CONTROL)
+    assert issued.status_code == 503
+    assert issued.json() == {"detail": "Install the local MCP adapter"}
+    assert protected[0] == {}
+    assert (await client.get("/inspection-pairings", headers=CONTROL)).json() == []
 
 
 async def test_pairing_lifecycle_and_restart(endpoint, protected, test_session, test_user, monkeypatch):  # noqa: F811

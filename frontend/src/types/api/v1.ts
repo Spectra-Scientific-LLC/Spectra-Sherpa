@@ -5370,8 +5370,8 @@ export interface components {
         };
         /** Body_import_registered_reference_endpoint_api_v1_experiments__experiment_id__import_registered_reference_post */
         Body_import_registered_reference_endpoint_api_v1_experiments__experiment_id__import_registered_reference_post: {
-            /** Files */
-            files: string[];
+            /** File */
+            file: string[];
             /** Package Id */
             package_id?: string | null;
             /** Projection Id */
@@ -10077,6 +10077,10 @@ export interface components {
         };
         /** ValidationError */
         ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
             /** Location */
             loc: (string | number)[];
             /** Message */
