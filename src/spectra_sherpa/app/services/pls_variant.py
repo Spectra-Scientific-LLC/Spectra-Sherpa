@@ -94,8 +94,13 @@ def _prepare(run, request, nodes, edges):
     parent_claim = None
     if "fruit_comparison" in evidence.outputs["__workflow__"]:
         from spectra_sherpa.app.services.fruit_evidence import FruitComparison
+        from spectra_sherpa.app.services.run_validation_summary import validation_summary
 
-        receipt = FruitComparison.model_validate(read("__workflow__", "fruit_comparison"))
+        # Only carry the claim that the saved report can still substantiate.
+        checked = validation_summary(run, saved)["fruit_comparison"]
+        if checked is None:
+            raise ValueError("Unverified parent comparison")
+        receipt = FruitComparison.model_validate(checked)
         if receipt.partition_digest != held[0].population.partition_digest:
             raise ValueError("Parent claim partition changed")
         parent_claim = {"id": receipt.claim_id, "revision": receipt.claim_revision}

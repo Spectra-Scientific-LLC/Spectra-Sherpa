@@ -410,3 +410,40 @@ async def test_fruit_claim_requires_retained_populations(saved_water_pcr, test_s
         assert inspected["retained_context"]["study_binding"] is None, case
         if case in ("missing_train", "training", "prediction"):
             assert any(row["node_id"] == "eval_1" for row in inspected["regression_results"]), case
+
+
+@pytest.mark.asyncio
+async def test_inconsistent_fruit_receipt_cannot_authorize_a_new_sheet(auth_client, saved_water_pcr, test_session):
+    """A matching partition cannot rescue an unsupported published comparison."""
+    from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+    from spectra_sherpa.app.services.run_output_retention import read_output, retain_output
+
+    _, project, sheet, base, _, _, run_id, _, _, digest = saved_water_pcr
+    run = await test_session.get(ExecutionRun, run_id)
+    evidence = RunEvidence.model_validate(run.evidence_completeness)
+    outputs = evidence.outputs["__workflow__"]
+    receipt = read_output(run.user_id, outputs["fruit_comparison"])
+    receipt["rmsep_percent"]["observed"] += 1
+    outputs["fruit_comparison"] = retain_output(run.user_id, receipt, role="fruit_comparison")
+    run.evidence_completeness = evidence.model_dump(mode="json")
+    await test_session.commit()
+
+    parent = dict(project_id=project, run_id=run_id, model_node_id="model_1", definition_sha256=digest)
+    pls = await auth_client.post(f"/api/v1/{base}/pls-variant", json={**parent, "method": "manual_pls"})
+    personal = await auth_client.post(
+        f"/api/v1/{base}/personal-pcr",
+        json=dict(
+            **parent,
+            experiment_id=999999,
+            file_id=999999,
+            name="Fresh PCR",
+            split_method="random",
+            test_size=0.25,
+            random_seed=17,
+            target_authority=dict(column="Water content", target_type="continuous", units="%", source_digest="a" * 64),
+        ),
+    )
+    # Both routes must reject the parent before looking up any personal data.
+    assert (pls.status_code, personal.status_code) == (409, 409)
+    sheets = await test_session.scalars(select(Workflow.id).where(Workflow.project_id == project))
+    assert sheets.all() == [sheet["id"]]
