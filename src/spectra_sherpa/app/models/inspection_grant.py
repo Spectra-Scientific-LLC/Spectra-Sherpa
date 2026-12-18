@@ -36,3 +36,26 @@ class InspectionCall(Base):
     outcome: Mapped[str] = mapped_column(String(32))
     response_bytes: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class InspectionPairing(Base):
+    """An assistant installation. Pairing alone confers no project access."""
+
+    __tablename__ = "inspection_pairing"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
+    client_label: Mapped[str] = mapped_column(String(80))
+    token_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class InspectionProjectLink(Base):
+    """One current grant per pairing and project. Calls retain their original grant ID."""
+
+    __tablename__ = "inspection_project_link"
+
+    pairing_id: Mapped[str] = mapped_column(ForeignKey("inspection_pairing.id", ondelete="CASCADE"), primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("project.id", ondelete="CASCADE"), primary_key=True)
+    grant_id: Mapped[str] = mapped_column(ForeignKey("inspection_grant.id", ondelete="CASCADE"), unique=True)

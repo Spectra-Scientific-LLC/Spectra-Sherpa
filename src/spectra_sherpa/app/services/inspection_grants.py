@@ -20,7 +20,7 @@ from spectra_sherpa.app.contracts.actors import CurrentActor
 from spectra_sherpa.app.contracts.project_access import project_access_allowed
 from spectra_sherpa.app.core.mode_policy import is_local
 from spectra_sherpa.app.models.data_egress import UserEgressDefaults
-from spectra_sherpa.app.models.inspection_grant import InspectionGrant
+from spectra_sherpa.app.models.inspection_grant import InspectionGrant, InspectionPairing, InspectionProjectLink
 from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.models.user import User
 
@@ -80,6 +80,13 @@ async def _require_external_mcp(session: AsyncSession, actor_id: int) -> None:
             raise InspectionAccessDenied("External MCP access is disabled")
 
 
+def _validate_label(client_label: str) -> None:
+    if not isinstance(client_label, str) or not 1 <= len(client_label.strip()) <= 80:
+        raise ValueError("Client label must contain 1 to 80 characters")
+    if any(ord(char) < 32 or ord(char) == 127 for char in client_label):
+        raise ValueError("Client label contains control characters")
+
+
 async def issue_inspection_credential(
     session: AsyncSession,
     actor: CurrentActor,
@@ -100,10 +107,7 @@ async def issue_inspection_credential(
         raise ValueError("Invalid project summary consent")
     if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= MAX_TTL_SECONDS:
         raise ValueError("Invalid inspection credential lifetime")
-    if not isinstance(client_label, str) or not 1 <= len(client_label.strip()) <= 80:
-        raise ValueError("Client label must contain 1 to 80 characters")
-    if any(ord(char) < 32 or ord(char) == 127 for char in client_label):
-        raise ValueError("Client label contains control characters")
+    _validate_label(client_label)
     if not disclosures <= DEFAULT_DISCLOSURES:
         raise ValueError("Unsupported inspection disclosure")
     if not actor.is_active:
@@ -139,14 +143,32 @@ async def authenticate_inspection_client(
     """Resolve the registered client; never infer authority from a client name."""
     if not isinstance(token, str) or not token.startswith(_TOKEN_PREFIX) or len(token) != len(_TOKEN_PREFIX) + 43:
         raise InspectionAccessDenied("Inspection access denied")
+    if type(project_id) is not int or project_id < 1 or project_id > 2**53 - 1:
+        raise InspectionAccessDenied("Inspection access denied")
+    digest = hashlib.sha256(token.encode()).hexdigest()
     grant = await session.scalar(
-        select(InspectionGrant)
-        .where(InspectionGrant.token_digest == hashlib.sha256(token.encode()).hexdigest())
-        .execution_options(populate_existing=True)
+        select(InspectionGrant).where(InspectionGrant.token_digest == digest).execution_options(populate_existing=True)
     )
+    if grant is None:
+        if not is_local():
+            raise InspectionAccessDenied("Inspection access denied")
+        grant = await session.scalar(
+            select(InspectionGrant)
+            .join(InspectionProjectLink, InspectionProjectLink.grant_id == InspectionGrant.id)
+            .join(InspectionPairing, InspectionPairing.id == InspectionProjectLink.pairing_id)
+            .where(
+                InspectionPairing.id == client_id,
+                InspectionPairing.token_digest == digest,
+                InspectionPairing.revoked_at.is_(None),
+                InspectionPairing.user_id == InspectionGrant.user_id,
+                InspectionProjectLink.project_id == project_id,
+            )
+            .execution_options(populate_existing=True)
+        )
+    elif grant.id != client_id:
+        raise InspectionAccessDenied("Inspection access denied")
     if (
         grant is None
-        or grant.id != client_id
         or grant.project_id != project_id
         or grant.revoked_at is not None
         or _utc(grant.expires_at) <= datetime.now(timezone.utc)
@@ -198,3 +220,109 @@ async def revoke_inspection_credential(session: AsyncSession, actor: CurrentActo
     if grant.revoked_at is None:
         grant.revoked_at = datetime.now(timezone.utc)
         await session.flush()
+
+
+@dataclass(frozen=True)
+class IssuedPairing:
+    pairing_id: str
+    token: str = field(repr=False)
+
+
+async def pair_inspection_client(session: AsyncSession, actor: CurrentActor, client_label: str) -> IssuedPairing:
+    """Trusted local Workbench only. Commit only after protected storage succeeds."""
+    _validate_label(client_label)
+    if not is_local() or not actor.is_active:
+        raise InspectionAccessDenied("Inspection access denied")
+    await _require_external_mcp(session, actor.id)
+    token = _TOKEN_PREFIX + secrets.token_urlsafe(32)
+    pair = InspectionPairing(
+        id=str(uuid.uuid4()),
+        user_id=actor.id,
+        client_label=client_label.strip(),
+        token_digest=hashlib.sha256(token.encode()).hexdigest(),
+        created_at=datetime.now(timezone.utc),
+    )
+    session.add(pair)
+    await session.flush()
+    return IssuedPairing(pair.id, token)
+
+
+async def grant_inspection_project(
+    session: AsyncSession,
+    actor: CurrentActor,
+    pairing_id: str,
+    project_id: int,
+    *,
+    ttl_seconds: int = 86400,
+    disclosures: frozenset[str] = DEFAULT_DISCLOSURES,
+    project_summaries: bool = False,
+    retained_results: bool = False,
+) -> InspectionIdentity:
+    """Bind a new project grant. Never import a legacy credential by ID or label."""
+    if not is_local() or not actor.is_active or type(project_id) is not int or not 1 <= project_id < 2**53:
+        raise InspectionAccessDenied("Inspection access denied")
+    # Serialize changes with disconnect, including on SQLite where FOR UPDATE is ignored.
+    pair = await session.scalar(
+        update(InspectionPairing)
+        .where(
+            InspectionPairing.id == pairing_id,
+            InspectionPairing.user_id == actor.id,
+            InspectionPairing.revoked_at.is_(None),
+        )
+        .values(client_label=InspectionPairing.client_label)
+        .returning(InspectionPairing)
+        .execution_options(populate_existing=True)
+    )
+    if pair is None:
+        raise InspectionAccessDenied("Inspection access denied")
+    link = await session.get(InspectionProjectLink, (pairing_id, project_id), populate_existing=True)
+    if link is not None:
+        previous = await session.get(InspectionGrant, link.grant_id, populate_existing=True)
+        if previous is None or previous.revoked_at is None:
+            raise InspectionAccessDenied("Inspection access denied")
+    # Reuse grant policy and audit IDs. The per-grant secret is discarded immediately.
+    identity = (
+        await issue_inspection_credential(
+            session,
+            actor,
+            project_id,
+            pair.client_label,
+            ttl_seconds=ttl_seconds,
+            disclosures=disclosures,
+            project_summaries=project_summaries,
+            retained_results=retained_results,
+        )
+    ).identity
+    if link is None:
+        session.add(InspectionProjectLink(pairing_id=pairing_id, project_id=project_id, grant_id=identity.client_id))
+    else:
+        link.grant_id = identity.client_id
+    await session.flush()
+    return identity
+
+
+async def disconnect_inspection_client(session: AsyncSession, actor: CurrentActor, pairing_id: str) -> None:
+    """Revoke all linked grants even after project access or external MCP was disabled."""
+    if not is_local() or not actor.is_active:
+        raise InspectionAccessDenied("Inspection access denied")
+    now = datetime.now(timezone.utc)
+    found = await session.scalar(
+        update(InspectionPairing)
+        .where(
+            InspectionPairing.id == pairing_id,
+            InspectionPairing.user_id == actor.id,
+            InspectionPairing.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+        .returning(InspectionPairing.id)
+    )
+    if found is None:
+        raise InspectionAccessDenied("Inspection access denied")
+    linked = select(InspectionProjectLink.grant_id).where(InspectionProjectLink.pairing_id == pairing_id)
+    await session.execute(
+        update(InspectionGrant)
+        .where(
+            InspectionGrant.id.in_(linked), InspectionGrant.user_id == actor.id, InspectionGrant.revoked_at.is_(None)
+        )
+        .values(revoked_at=now)
+    )
