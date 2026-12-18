@@ -1,5 +1,7 @@
 """Workbench-only method variants preserve the saved run and its partition."""
 
+import hashlib
+
 import numpy as np
 import pytest
 import pytest_asyncio
@@ -294,7 +296,9 @@ async def test_transfer_to_personal_data(auth_client, test_session, test_user, s
 
     def install(**kwargs):
         artifact = personal_file(**kwargs)
-        dest.write_text(artifact["content"], encoding="utf-8")
+        # Preserve exactly the bytes covered by the portable export digest on every OS.
+        dest.write_bytes(artifact["content"].encode("utf-8"))
+        assert hashlib.sha256(dest.read_bytes()).hexdigest() == artifact["content_sha256"]
         payload["target_authority"] = dict(
             column="Water content",
             target_type="continuous",
@@ -322,6 +326,14 @@ async def test_transfer_to_personal_data(auth_client, test_session, test_user, s
     ]:
         refusal = await auth_client.post(f"/api/v1/{endpoint}", json={**payload, **change})
         assert refusal.status_code == status, refusal.text
+    # Windows text-mode translation changes the source after target selection.
+    original_bytes = dest.read_bytes()
+    translated = original_bytes.replace(b"\n", b"\r\n")
+    assert translated != original_bytes
+    dest.write_bytes(translated)
+    refusal = await auth_client.post(f"/api/v1/{endpoint}", json=payload)
+    assert refusal.status_code == 400, refusal.text
+    assert "could not be admitted" in refusal.json()["detail"]
     for options in [
         {"shift": 1},
         {"units": None},
