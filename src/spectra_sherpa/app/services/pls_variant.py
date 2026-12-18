@@ -12,6 +12,7 @@ from spectra_sherpa.app.models.execution_run import ExecutionRun
 from spectra_sherpa.app.schemas.run_evidence import RunEvidence
 from spectra_sherpa.app.services.dag.integrity import compute_workflow_hash
 from spectra_sherpa.app.services.heldout_history import _governed_elsewhere
+from spectra_sherpa.app.services.pcr_holdout import direct_pcr_path
 from spectra_sherpa.app.services.retained_regression_comparison import (
     _BoundedOutputReader,
     retained_regression_evidence,
@@ -59,7 +60,7 @@ def _prepare(run, request, nodes, edges):
         == compute_workflow_hash(nodes, edges)
     ):
         raise ValueError("Graph changed")
-    model, source_id = _baseline_path(nodes, edges, request.model_node_id)
+    model, source_id = direct_pcr_path(nodes, edges, request.model_node_id)
     model_id = model["node_id"]
     records, _, complete = retained_regression_evidence(run)
     held = [record for record in records if record.role == "held_out"]
@@ -76,6 +77,14 @@ def _prepare(run, request, nodes, edges):
         annotation=None,
     )
     after = build_effective_params_snapshot([SimpleNamespace(**model)])[model_id]
+    parent_claim = None
+    if "fruit_comparison" in evidence.outputs["__workflow__"]:
+        from spectra_sherpa.app.services.fruit_evidence import FruitComparison
+
+        receipt = FruitComparison.model_validate(read("__workflow__", "fruit_comparison"))
+        if receipt.partition_digest != held[0].population.partition_digest:
+            raise ValueError("Parent claim partition changed")
+        parent_claim = {"id": receipt.claim_id, "revision": receipt.claim_revision}
     return {
         "schema_version": "spectrasherpa-pls-variant/1",
         "purpose": "exploratory",
@@ -85,41 +94,10 @@ def _prepare(run, request, nodes, edges):
         "parent_evidence_revision": run_evidence_reference(run).revision,
         "parent_definition_sha256": item.sha256,
         "parent_template": saved.get("template_origin"),
+        "parent_claim": parent_claim,
         "source_digest": read(source_id, "exclusions")["source_digest"],
         "partition_digest": held[0].population.partition_digest,
         "model_node_id": model_id,
         "before": {"node_type": "model.fitted_pcr", "settings": before},
         "after": {"node_type": "model.fitted_pls", "settings": after},
     }
-
-
-def _baseline_path(nodes, edges, model_id):
-    # Scope this first method change to a single direct holdout. Refuse
-    # extra consumers, alternative targets or disconnected evaluation paths.
-    steps = {node["node_type"]: node for node in nodes}
-    if len(steps) != len(nodes) or set(steps) != {
-        "data.file_load",
-        "data.train_test_split",
-        "model.fitted_pcr",
-        "model.predict_regression",
-        "diagnostics.labeled_regression_evaluator",
-    }:
-        raise ValueError("Expected a single direct PCR evaluation")
-    model = steps["model.fitted_pcr"]
-    source = steps["data.file_load"]["node_id"]
-    split = steps["data.train_test_split"]["node_id"]
-    predict = steps["model.predict_regression"]["node_id"]
-    evaluate = steps["diagnostics.labeled_regression_evaluator"]["node_id"]
-    expected = {
-        (source, "default", split, "X"),
-        (split, "X_train", model_id, "default"),
-        (model_id, "fitted_state", predict, "fitted_state"),
-        (split, "X_test", predict, "default"),
-        (predict, "default", evaluate, "default"),
-        (split, "y_test", evaluate, "y_true"),
-        (split, "X_test", evaluate, "sample_context"),
-    }
-    actual = {(e["from_node_id"], e["from_output"], e["to_node_id"], e["to_input"]) for e in edges}
-    if model["node_id"] != model_id or actual != expected or len(actual) != len(edges):
-        raise ValueError("Different model or evaluation bindings")
-    return model, source

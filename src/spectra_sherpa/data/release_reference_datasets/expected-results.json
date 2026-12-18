@@ -102,6 +102,63 @@
       "reproduction_status": "Fold replay only",
       "claims": [],
       "scope": "Five publisher folds replayed over all 270 spectra from 54 original wells. Two of three reported PLS R² values matched the printed precision."
+    },
+    {
+      "dataset_id": "prepared-mendeley-cucurbitaceae-fruits-visnir",
+      "reproduction_status": "Partly reproduced",
+      "claims": [
+        {
+          "id": "kusumiyati-2021-raw-water-pcr",
+          "revision": 1,
+          "source": {
+            "doi": "10.17632/k55b8mvs84.1",
+            "version": "1",
+            "bundled_file": "prepared-mendeley-cucurbitaceae-fruits-visnir-01-a425b87b4959.csv",
+            "sha256": "a425b87b4959261f9054559aec45e7bc76a09e9ee65579fe28299848b2f4e783",
+            "workbook_sha256": "5628596fd506b3f334951455ab4889f877d37f3b0165a355c1e09ebc86d51ead",
+            "project_sha256": "728df4703f9c43f6dd01572eb79a0b112f51d43aa1116119b8e948a09fa4e40d",
+            "calibration": "_result/3729863835064.xml",
+            "prediction": "_result/2231555283354.xml",
+            "predictions_float32_le_sha256": "3b446313eaa5f0bd63e5e2e019548dc9182c8b05fefe41fbe4d867252d1b2849",
+            "correlation": 0.9089453816413879
+          },
+          "publication": {
+            "doi": "10.1016/j.dib.2021.107458",
+            "result_locator": "Table 1, Water content, RAW",
+            "method_locator": "Section 2.4 and provider RAW_PRED_WC"
+          },
+          "template": {
+            "id": "pub-kusumiyati-2021-cucurbitaceae-water",
+            "revision": 1,
+            "name": "Kusumiyati 2021 · Cucurbitaceae water content (PCR)"
+          },
+          "population": {
+            "role": "held_out_test",
+            "training": 200,
+            "prediction": 100,
+            "bands": 229,
+            "train_ids_sha256": "72665fb395065bfe0968d9f0845ef9d68376917d1c42302007e1eca53782da90",
+            "test_ids_sha256": "d24a30a7d0697ad6b24f205a4be051b4eed592ed782e6060b7281b61cf0fe881",
+            "partition_digest": "94b2917f2643b94dae5406a3ddb1dbfb562cb5094f51732ce4aa6613ffa011ef"
+          },
+          "settings": {
+            "method": "model.fitted_pcr",
+            "n_components": 5,
+            "scale": false,
+            "target": "Water content",
+            "units": "%"
+          },
+          "printed": {
+            "r2": "0.82",
+            "rmsep": "0.89",
+            "rpd": "2.40",
+            "correlation": "0.90"
+          },
+          "rounding": "ROUND_HALF_UP",
+          "rpd_convention": "unresolved"
+        }
+      ],
+      "scope": "Raw water PCR matches printed R² and RMSE. The RPD formula is unresolved and the provider correlation rounds to 0.91 versus 0.90 in Table 1."
     }
   ]
 }

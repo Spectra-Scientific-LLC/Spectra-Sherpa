@@ -1,6 +1,6 @@
 {
   "schema": "spectrasherpa-local-examples/1",
-  "expected_results_sha256": "74647bf86c677a62d1d558f0303799d44829341c48af1452887128928d4c6fea",
+  "expected_results_sha256": "eed51b3f6088be19bc52f6bd094e8092afe04e1a69dcf0386679227805be4e00",
   "examples": [
     {
       "id": "prepared-dryad-avocado-oo-benchtop-snv-nir-manual",

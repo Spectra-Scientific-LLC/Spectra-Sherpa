@@ -287,42 +287,22 @@ def validation_summary(
         )
         for label, detail in details:
             add(label, detail)
-        for result in regression_results:
-            label = f"{result['role']} ({result['node_id']}/{result['source_port']}; {result['target']})"
-            add(f"Regression population {label}", f"{result['metrics']['n_samples']} samples; units: {result['units']}")
-            add(f"Reference range {label}", f"{result['reference_min']} to {result['reference_max']}")
-            if result.get("reference_mean") is not None:
-                add(f"Reference mean {label}", result["reference_mean"])
-            add(f"Reference SD {label}", result["reference_sd"])
-            if result.get("prediction_rpd") is not None:
-                add(f"RPD (sample SD / RMSEP) {label}", result["prediction_rpd"])
-            for observation in result.get("observations", []):
-                add(
-                    f"Observation {observation['sample']} — {label}",
-                    f"Reference: {observation['reference']}; predicted: {observation['predicted']}",
-                    row_level=True,
-                )
-            for key, value in result["metrics"].items():
-                if key != "registry_version" and value is not None:
-                    add(f"{key} {label}", value)
-        if regression_results:
-            add(
-                "Regression definitions",
-                "RMSE uses n; it is not SEC adjusted for model degrees of freedom. "
-                "Bias is predicted minus reference; SEP is bias-corrected residual SD with n-1 denominator. "
-                "Reference replicate weighting, bias significance and ASTM compliance are not established.",
-            )
+        _add_regression_rows(regression_results, add)
     except (ValueError, TypeError, KeyError, AttributeError, OSError):
         add(
             "Detailed validation evidence",
             "Unavailable or unverified; no missing count, plot or independence claim is inferred.",
             summary=True,
         )
+    from spectra_sherpa.app.services.fruit_evidence import retained_fruit_comparison
     from spectra_sherpa.app.services.retained_study_metrics import retained_study_metrics
 
     study_metrics = retained_study_metrics(run, definition)
     _add_study_rows(study_metrics, add)
+    fruit = retained_fruit_comparison(run, regression_results)
+    _add_fruit_rows(fruit, add)
     return {
+        "fruit_comparison": fruit,
         "study_metrics": study_metrics,
         "schema_version": "spectrasherpa-readable-validation/1",
         "run_id": run.id,
@@ -331,6 +311,57 @@ def validation_summary(
         "figures": figures,
         "regression_results": regression_results,
     }
+
+
+def _add_regression_rows(regression_results, add):
+    for result in regression_results:
+        label = f"{result['role']} ({result['node_id']}/{result['source_port']}; {result['target']})"
+        add(f"Regression population {label}", f"{result['metrics']['n_samples']} samples; units: {result['units']}")
+        add(f"Reference range {label}", f"{result['reference_min']} to {result['reference_max']}")
+        if result.get("reference_mean") is not None:
+            add(f"Reference mean {label}", result["reference_mean"])
+        add(f"Reference SD {label}", result["reference_sd"])
+        if result.get("prediction_rpd") is not None:
+            add(f"RPD (sample SD / RMSEP) {label}", result["prediction_rpd"])
+        for observation in result.get("observations", []):
+            add(
+                f"Observation {observation['sample']} — {label}",
+                f"Reference: {observation['reference']}; predicted: {observation['predicted']}",
+                row_level=True,
+            )
+        for key, value in result["metrics"].items():
+            if key != "registry_version" and value is not None:
+                add(f"{key} {label}", value)
+    if regression_results:
+        add(
+            "Regression definitions",
+            "RMSE uses n; it is not SEC adjusted for model degrees of freedom. "
+            "Bias is predicted minus reference; SEP is bias-corrected residual SD with n-1 denominator. "
+            "Reference replicate weighting, bias significance and ASTM compliance are not established.",
+        )
+
+
+def _add_fruit_rows(fruit, add):
+    if fruit:
+        add(
+            "Fruit water PCR",
+            f"Table 1 · {fruit['publication_doi']} · claim revision {fruit['claim_revision']}",
+            summary=True,
+        )
+        for key, label in (
+            ("prediction_r2", "Prediction R²"),
+            ("rmsep_percent", "RMSEP (%)"),
+            ("sample_sd_over_rmsep", "RPD (sample SD / RMSEP)"),
+            ("provider_correlation", "Provider correlation"),
+        ):
+            item = fruit[key]
+            outcome = {
+                "printed_match": "printed match",
+                "different": "differs",
+                "formula_unresolved": "paper formula unresolved",
+            }[item["outcome"]]
+            source = "Provider project" if key == "provider_correlation" else "Saved run"
+            add(label, f"{source} {item['observed']:.6f} · paper {item['printed']} · {outcome}", summary=True)
 
 
 def _add_study_rows(study_metrics, add):

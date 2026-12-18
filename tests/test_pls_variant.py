@@ -64,10 +64,17 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, monk
     assert origin["before"]["settings"] == original["params_snapshot"]["model_1"]
     assert origin["after"]["settings"]["component_fit_mode"] == "manual"
     assert origin["parent_template"]["revision"]
+    assert origin["parent_claim"] == {"id": "kusumiyati-2021-raw-water-pcr", "revision": 1}
+    receipt = (await request("GET", f"runs/{run}/outputs/__workflow__/fruit_comparison?project_id={project}"))["value"]
+    assert receipt["prediction_r2"]["outcome"] == "printed_match"
+    assert receipt["rmsep_percent"]["outcome"] == "printed_match"
+    assert receipt["sample_sd_over_rmsep"]["outcome"] == "formula_unresolved"
+    assert receipt["provider_correlation"]["outcome"] == "different"
     result = await request("POST", f"{child}/execute", json={})
     assert result["status"] == "completed"
     evidence = await request("GET", f"runs/{result['run_id']}/evidence?project_id={project}")
     assert evidence["run"]["workflow_version_id"] == version["id"]
+    assert "fruit_comparison" not in evidence["evidence"]["outputs"]["__workflow__"]
     saved = await request("GET", f"runs/{result['run_id']}/outputs/__workflow__/definition?project_id={project}")
     assert saved["value"]["variant_origin"] == origin
     paired = await request("POST", f"runs/compare?project_id={project}", json={"run_ids": [run, result["run_id"]]})

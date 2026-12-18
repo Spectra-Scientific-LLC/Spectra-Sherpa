@@ -14,6 +14,7 @@ from sqlalchemy import JSON, String, cast, func, select
 from spectra_sherpa.app.models.data_egress import DataType
 from spectra_sherpa.app.models.execution_run import ExecutionRun
 from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+from spectra_sherpa.app.services.fruit_evidence import FruitComparison
 from spectra_sherpa.app.services.inspection_evidence import (
     ClassificationFact,
     ReadGap,
@@ -80,6 +81,7 @@ class MetricSummary(ClosedModel):
     retained_context: RetainedContext
     study_metrics: list[StudyMetric] = Field(default_factory=list, max_length=48)
     reproduction: RetainedReproduction | None = None
+    fruit_comparison: FruitComparison | None = None
     limitations: list[str]
 
 
@@ -226,6 +228,7 @@ def _metrics(run, digest):
             availability="available" if available else "unavailable",
             reason=None if available else "No supported qualified statistics were retained.",
             reproduction=reproduction,
+            fruit_comparison=summary.get("fruit_comparison"),
             study_metrics=study_metrics,
             regression_results=records,
             classification_results=classification,

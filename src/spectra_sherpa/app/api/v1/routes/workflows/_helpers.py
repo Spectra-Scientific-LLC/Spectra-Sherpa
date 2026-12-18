@@ -858,12 +858,15 @@ async def _auto_persist_run(
                         "sample_review": review_provenance,
                     }
 
+                from spectra_sherpa.app.services.fruit_evidence import capture_fruit_comparison
                 from spectra_sherpa.app.services.reproduction_evidence import capture_oland_comparison
 
                 reproduction = capture_oland_comparison(
                     definition_for_retention, raw_outputs_for_retention, final_status
                 )
+                fruit = capture_fruit_comparison(definition_for_retention, raw_outputs_for_retention, final_status)
                 retained_outputs["__workflow__"] = {
+                    **({"fruit_comparison": fruit} if fruit is not None else {}),
                     **({"reproduction": reproduction} if reproduction is not None else {}),
                     "definition": definition_for_retention,
                     "sample_review_provenance": review_provenance,
