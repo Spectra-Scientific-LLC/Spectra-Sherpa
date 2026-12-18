@@ -281,6 +281,45 @@ def errors(y, pred):
     return np.sqrt(mse), 1 - mse / np.var(y)
 
 
+def verify_yeast_predictions(outputs):
+    """Recompute the seven training references and all predictions independently of the graph executor."""
+    from sklearn.cross_decomposition import PLSRegression
+
+    cv = outputs["cv_1.default"]
+    dataset = outputs["batches_1.default"]
+    x, y = np.asarray(dataset["data"]), np.ravel(dataset["target"])
+    axis = np.asarray(dataset["x_axis"]["data"])
+    np.testing.assert_array_equal(axis, np.arange(450, 1801))
+    np.testing.assert_array_equal(y, cv["observations"])
+    folds = np.asarray(cv["held_out_fold"])
+    np.testing.assert_array_equal(folds, np.arange(38) % 7 + 1)
+    z = (axis - axis.mean()) / axis.std()
+    baseline = np.column_stack((np.ones_like(z), z, z**2))
+
+    def predict(train, query):
+        design = np.column_stack((baseline, x[train].mean(axis=0)))
+
+        def correct(rows):
+            weights = np.linalg.lstsq(design, rows.T, rcond=None)[0]
+            return ((rows.T - baseline @ weights[:3]) / weights[3]).T
+
+        model = PLSRegression(n_components=2, scale=False).fit(correct(x[train]), y[train])
+        return model.predict(correct(query)).ravel()
+
+    held = np.empty(len(y))
+    for fold in range(1, 8):
+        held[folds == fold] = predict(folds != fold, x[folds == fold])
+    np.testing.assert_allclose(held, cv["out_of_fold_predictions"], atol=1e-7, rtol=0)
+    np.testing.assert_allclose(predict(slice(None), x), np.ravel(outputs["calibration_fit.default"]), atol=1e-7, rtol=0)
+    b4 = outputs["b4_source.default"]
+    bands = np.asarray(b4["x_axis"]["data"])
+    keep = (bands >= 450) & (bands <= 1800)
+    np.testing.assert_array_equal(bands[keep], axis)
+    external = predict(slice(None), np.asarray(b4["data"])[:, keep])
+    np.testing.assert_allclose(external, np.ravel(outputs["b4_predict.default"]), atol=1e-7, rtol=0)
+    assert errors(b4["target"], external)[0] == pytest.approx(outputs["b4_score.default"]["rmse"], abs=1e-7)
+
+
 def verify(case, slug, outputs):
     if case == "oland-grassland":
         claim = outputs["__workflow__.reproduction"]
@@ -344,7 +383,9 @@ def verify(case, slug, outputs):
             assert set(t["sample_id"]).isdisjoint(b4["sample_id"])
             score = outputs["b4_score.default"]
             assert score["n_samples"] == 13 and score["rmse"] == pytest.approx(4.358173, abs=1e-5)
-            assert abs(fit - 3.67) <= 0.367 and abs(rmse - 4.34) <= 0.434
+            verify_yeast_predictions(outputs)
+            assert round(float(fit), 2) == 3.67
+            assert round(float(rmse), 2) == 4.15  # Reconstructed folds differ from the paper's 4.34 mM.
         else:
             assert cv["folds"] == len(y) == 70 and cv["n_features"] == 803
             if case in ERASMUS_ARMS:

@@ -95,6 +95,54 @@ def _check_panel(definition, node, data, exact):
         raise ValueError("Laboratory cells differ from retained predictions")
 
 
+def _check_cv(data):
+    """Check a saved calibration curve without refitting a model or assigning historical folds."""
+    import numpy as np
+
+    from spectra_sherpa.app.services.dag.nodes.modeling.calibration_cv_node import _q2
+
+    n, folds, repeats, selected = (data[k] for k in ("n_samples", "folds", "repeats", "selected_components"))
+    if any(type(v) is not int or v < 1 for v in (n, folds, repeats, selected)) or not 2 <= folds <= n:
+        raise ValueError("Invalid calibration design")
+    row = data["selected"]
+    if selected > len(data["curve"]) or row["components"] != selected or data["curve"][selected - 1] != row:
+        raise ValueError("Selected score differs from the saved curve")
+
+    def vector(key):
+        values = data[key]
+        if (
+            not isinstance(values, list)
+            or len(values) != n
+            or any(type(v) not in (int, float) or not isfinite(v) for v in values)
+        ):
+            raise ValueError("Incomplete calibration observations or predictions")
+        return np.asarray(values, dtype=float)
+
+    y, predictions = vector("observations"), vector("out_of_fold_predictions")
+    if repeats > 1:
+        # The curve averages repeat scores, whereas the output vector averages predictions.
+        if data["cv_method"] != "random" or "held_out_fold" in data:
+            raise ValueError("Unexpected repeat design")
+        return
+    if "held_out_fold" in data:
+        assignment = data["held_out_fold"]
+        if (
+            not isinstance(assignment, list)
+            or len(assignment) != n
+            or any(type(v) is not int or not 1 <= v <= folds for v in assignment)
+            or len(set(assignment)) != folds
+        ):
+            raise ValueError("Invalid held-out fold membership")
+        if data["cv_method"] == "venetian" and any(v != i % folds + 1 for i, v in enumerate(assignment)):
+            raise ValueError("Unexpected Venetian fold order")
+    rmsecv = float(np.sqrt(np.mean((predictions - y) ** 2)))
+    q2 = _q2(y, predictions)
+    if not np.isclose(row["rmsecv"], rmsecv, rtol=1e-12, atol=1e-12) or (
+        (row["q2"] is None) != (q2 is None) or q2 is not None and not np.isclose(row["q2"], q2, rtol=1e-12, atol=1e-12)
+    ):
+        raise ValueError("Calibration metrics disagree with out-of-fold predictions")
+
+
 def _facts(node, kind, data):
     def fact(metric, value, count, population, target=None):
         if type(value) not in (int, float) or not isfinite(value):
@@ -104,6 +152,7 @@ def _facts(node, kind, data):
         ).model_dump()
 
     if kind == "diagnostics.calibration_cv":
+        _check_cv(data)
         row = data["selected"]
         return [
             fact(label, row[key], data["n_samples"], "calibration samples")

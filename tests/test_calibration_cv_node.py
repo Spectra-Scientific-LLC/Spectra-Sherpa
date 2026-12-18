@@ -59,6 +59,19 @@ def test_contiguous_curve_matches_independent_sklearn_pls():
     np.testing.assert_allclose([row["rmsecv"] for row in result["curve"]], expected, rtol=1e-8)
 
 
+def test_actual_held_out_folds_follow_prediction_order(monkeypatch):
+    from spectra_sherpa.app.services.dag.nodes.modeling import calibration_cv_node as module
+
+    dataset, _, _ = _dataset(n=11)
+    original = module.iter_fold_plan
+    # Nonstandard iteration order distinguishes execution evidence from a later reconstruction.
+    monkeypatch.setattr(module, "iter_fold_plan", lambda *a, **kw: reversed(list(original(*a, **kw))))
+    result = _run(dataset, cv_method="venetian", folds=3, max_components=2)
+    assert result["held_out_fold"] == [3, 2, 1, 3, 2, 1, 3, 2, 1, 3, 2]
+    repeated = _run(dataset, cv_method="random", folds=3, repeats=2, max_components=2)
+    assert "held_out_fold" not in repeated
+
+
 def test_fold_designs():
     venetian = fold_plan(10, method="venetian", folds=3)
     assert [test.tolist() for _, test in venetian] == [[0, 3, 6, 9], [1, 4, 7], [2, 5, 8]]

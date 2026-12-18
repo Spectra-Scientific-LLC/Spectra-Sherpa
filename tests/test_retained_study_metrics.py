@@ -153,3 +153,44 @@ def test_adenine_withholds_inconsistent_retained_panel(issue):
     elif issue == "changed_target":
         outputs["rows"]["default"]["target"][0] = 1.0
     assert retained_study_metrics(retained(outputs), definition) == []
+
+
+@pytest.mark.parametrize(
+    "change", ["none", "legacy", "repeat", "fold", "shape", "observed", "rmsecv", "q2", "selected"]
+)
+def test_cv_projection_requires_consistent_saved_evidence(change):
+    # Two folds with one unit of error on every row. The mean prediction of
+    # several repeats cannot be used to reconstruct their mean RMSECV.
+    selected = {"components": 2, "rmsecv": 1.0, "q2": 0.2}
+    raw = dict(
+        n_samples=4,
+        selected_components=2,
+        selected=selected,
+        curve=[{}, dict(selected)],
+        cv_method="venetian",
+        folds=2,
+        repeats=1,
+        held_out_fold=[1, 2, 1, 2],
+        observations=[1, 2, 3, 4],
+        out_of_fold_predictions=[2, 3, 4, 5],
+    )
+    if change in {"legacy", "repeat"}:
+        del raw["held_out_fold"]
+    if change == "repeat":
+        raw.update(repeats=2, cv_method="random", out_of_fold_predictions=[1, 2, 3, 4])
+    elif change == "fold":
+        raw["held_out_fold"] = [1, 1, 2, 2]
+    elif change == "shape":
+        raw["out_of_fold_predictions"].pop()
+    elif change == "observed":
+        raw["observations"][0] = 10
+    elif change in {"rmsecv", "q2"}:
+        selected[change] = raw["curve"][1][change] = 0.0
+    elif change == "selected":
+        selected["components"] = 1
+    definition = {"nodes": [{"node_id": "cv", "node_type": "diagnostics.calibration_cv"}]}
+    result = retained_study_metrics(retained({"cv": {"default": raw}}), definition)
+    if change in {"none", "legacy", "repeat"}:
+        assert [row["value"] for row in result] == [1.0, 0.2]
+    else:
+        assert result == []
