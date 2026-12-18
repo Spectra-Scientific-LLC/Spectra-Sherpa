@@ -51,6 +51,7 @@ from spectra_sherpa.app.services.inspection_templates import (
     get_template,
     list_templates,
 )
+from spectra_sherpa.app.services.inspection_workbook import WorkbookArguments, list_workflows
 from spectra_sherpa.app.services.tools.builtin.runs import RunArguments, RunListArguments
 
 MAX_RESPONSE_BYTES = 64 * 1024
@@ -72,6 +73,7 @@ ARGUMENT_MODELS = {
     "get_template": GetTemplateArguments,
     "validate_template_request": ValidateTemplateArguments,
     "describe_dataset": DatasetArguments,
+    "list_workflows": WorkbookArguments,
     "inspect_workflow": WorkflowArguments,
     "list_runs": RunListArguments,
     "get_run": RunArguments,
@@ -105,6 +107,9 @@ async def read_inspection(sessions, identity, operation, parsed):
         return await asyncio.to_thread(_node_page, parsed)
     if isinstance(parsed, NodeDescriptionArguments):
         return await asyncio.to_thread(read_node_description, parsed.node_type)
+    if isinstance(parsed, WorkbookArguments):
+        async with sessions() as session:
+            return await list_workflows(session, identity, parsed)
     if isinstance(parsed, ListTemplateArguments):
         async with sessions() as session:
             return await list_templates(session, parsed)
@@ -126,7 +131,11 @@ async def read_inspection(sessions, identity, operation, parsed):
 
 async def authorize_inspection_result(session, identity, operation, parsed, result):
     """Recheck canonical disclosure policy on freshly admitted reader authority."""
-    if isinstance(parsed, ComparisonArguments):
+    if isinstance(parsed, WorkbookArguments):
+        # Recheck the complete bounded page, including its continuation, after moves or edits.
+        if await list_workflows(session, identity, parsed) != result:
+            raise InspectionRefused("object_unavailable")
+    elif isinstance(parsed, ComparisonArguments):
         await authorize_comparison(session, identity, parsed, result)
     elif isinstance(parsed, ScientificArguments):
         await authorize_scientific_reader(session, identity, parsed, result)

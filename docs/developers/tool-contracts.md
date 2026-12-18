@@ -81,7 +81,7 @@ integration steps.
 
 ## Read-only navigation contract
 
-The shared inspection registry currently exposes 13 operations. Each requires
+The shared inspection registry currently exposes 14 operations. Each requires
 a live project binding and metadata permission. The table gives the additional
 authority used by each reader. A client label conveys no access.
 
@@ -89,12 +89,16 @@ authority used by each reader. A client label conveys no access.
 | --- | --- |
 | `list_node_types`, `describe_node_type`, `list_templates`, `get_template` | Installed methods and template definitions only |
 | `validate_template_request` | Bound project. Data bindings also require project summaries, statistics and current data policy |
+| `list_workflows` | Project summaries and workflow policy. Saved analysis sheets only, without run counts |
 | `describe_dataset`, `inspect_workflow` | Project summaries, ownership and applicable data policy. Only the bounded project projection is available |
 | `list_runs`, `get_run`, `get_run_settings` | Retained results and current metadata, workflow and model policy |
 | `get_results`, `get_diagnostics`, `compare_runs` | Retained results, metrics and statistics with current spectra policy. Both runs must be admitted for comparison |
 
-`inspection_navigation.py` defines the next discovery responses. No new
-discovery operation is enabled by these types. Each `sherpa-navigation/1`
+`list_workflows` returns saved analysis sheets in tab order, including unexecuted
+sheets. Temporary trial tabs and internal candidate authorities are excluded.
+Names can repeat. Select a sheet by project and workflow ID, asking for clarification
+when necessary. A null revision means the mutable graph has no verified pointer to
+an exact snapshot. Never infer it from the latest run. Each `sherpa-navigation/1`
 page contains up to 25 items and a next offset or null. The bridge also
 enforces its 64 KiB response limit. Resolve each reference again under the
 live grant. A page describes the workbook when read and may change after edits.
@@ -214,6 +218,8 @@ only operations in the tested closed catalog are callable. Navigation reads are:
 
 - `list_runs`: newest-first navigation, with an ID tie-breaker, `limit` 1–25
   (default 10), and `offset` 0–4,096. The response has `runs` and `next_offset`.
+  Optional `workflow_id` filters before pagination within the granted workbook.
+  Missing, inaccessible and unexecuted sheets yield the same empty page.
 - `get_run`: one `run_id` returns the same canonical navigation object as the
   Workbench Runs list. It does not return result values or diagnostics.
 - `get_run_settings`: one `run_id` returns every step the run executed, in

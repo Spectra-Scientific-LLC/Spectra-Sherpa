@@ -203,6 +203,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                         "list_templates",
                         "validate_template_request",
                         "describe_dataset",
+                        "list_workflows",
                         "inspect_workflow",
                         "list_runs",
                         "get_run",
@@ -259,6 +260,10 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     assert validation.structured_content["data_admission"] == "not_assessed"
                     dataset = await client.call_tool("describe_dataset", {"dataset_id": handle})
                     assert not dataset.is_error and dataset.structured_content["structured"]["shape"] == [3, 4]
+                    sheets = await client.call_tool("list_workflows", {})
+                    assert [item["workflow_id"] for item in sheets.structured_content["items"]] == [workflow.id]
+                    filtered = await client.call_tool("list_runs", {"workflow_id": workflow.id})
+                    assert filtered.structured_content["runs"][0]["workflow_id"] == workflow.id
                     summary = await client.call_tool("inspect_workflow", {"workflow_id": workflow.id})
                     assert not summary.is_error and summary.structured_content["node_count"] == 0
                     page = await client.call_tool("list_runs", {"limit": 1})

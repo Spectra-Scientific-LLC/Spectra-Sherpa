@@ -26,11 +26,13 @@ def build_inspection_registry() -> MCPRegistry:
     from spectra_sherpa.app.services.inspection_settings import register_settings_catalog
     from spectra_sherpa.app.services.inspection_template_validation import register_template_validation_catalog
     from spectra_sherpa.app.services.inspection_templates import register_template_catalog
+    from spectra_sherpa.app.services.inspection_workbook import register_workbook_catalog
     from spectra_sherpa.app.services.tools import builtin  # noqa: F401
     from spectra_sherpa.app.services.tools.builtin.runs import inspection_run_catalog
     from spectra_sherpa.app.services.tools.registry import tool_registry
 
     definitions = inspection_run_catalog()
+    register_workbook_catalog(definitions)
     register_scientific_catalog(definitions)
     register_settings_catalog(definitions)
     register_comparison_catalog(definitions)

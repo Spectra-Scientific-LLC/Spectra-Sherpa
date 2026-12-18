@@ -18,6 +18,14 @@ async def authorize_run_reader(session, identity, arguments, result=None):
     ids = [arguments.run_id] if isinstance(arguments, RunArguments) else []
     if isinstance(arguments, RunListArguments) and result is not None:
         ids = [run["id"] for run in result["runs"]]
+        if arguments.workflow_id is not None and ids:
+            from spectra_sherpa.app.services.inspection_workbook import workbook_query
+
+            sheet = await session.scalar(
+                workbook_query(identity.actor_id, identity.project_id).where(Workflow.id == arguments.workflow_id)
+            )
+            if sheet is None or any(row["workflow_id"] != sheet for row in result["runs"]):
+                raise InspectionRefused("object_unavailable")
     if ids:
         current_runs = dict(
             (
@@ -58,4 +66,4 @@ async def read_run_facts(sessions, identity, arguments):
         context = dict(session=session, user=user, project_id=identity.project_id)
         if isinstance(arguments, RunArguments):
             return await get_run(arguments.run_id, **context)
-        return await list_runs(arguments.offset, arguments.limit, **context)
+        return await list_runs(arguments.offset, arguments.limit, workflow_id=arguments.workflow_id, **context)
