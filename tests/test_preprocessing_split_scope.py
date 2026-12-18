@@ -22,6 +22,7 @@ def test_preprocessing_contract_audit_covers_the_registered_category():
     expected = {
         "stateless_transform": {
             "baseline.rubberband",
+            "baseline.endpoint",
             "baseline.penalized_ls",
             "preprocess.clip_floor",
             "preprocess.clip_range",
@@ -40,6 +41,7 @@ def test_preprocessing_contract_audit_covers_the_registered_category():
             "preprocess.msc",
             "preprocess.emsc",
             "preprocess.osc",
+            "preprocess.y_gradient_glsw",
             "transfer.ds",
             "transfer.pds",
             "transfer.sws",

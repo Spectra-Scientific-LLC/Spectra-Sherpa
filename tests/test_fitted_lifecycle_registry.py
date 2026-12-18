@@ -261,6 +261,7 @@ _CASES: dict[str, LifecycleCase] = {
     "preprocess.emsc": LifecycleCase({"reference_method": "mean", "poly_order": 1}, _preprocess_inputs, "default"),
     "preprocess.msc": LifecycleCase({"reference_method": "mean"}, _preprocess_inputs, "default"),
     "preprocess.osc": LifecycleCase({"n_components": 1}, lambda: _preprocess_inputs(supervised=True), "default"),
+    "preprocess.y_gradient_glsw": LifecycleCase({"alpha": 0.01}, _pls_inputs, "default"),
     "preprocess.scale": LifecycleCase({"method": "autoscale", "center": True}, _preprocess_inputs, "default"),
     "preprocess.shared_reference_scale": LifecycleCase(
         {"method": "autoscale", "center": True}, _shared_scale_inputs, "default"

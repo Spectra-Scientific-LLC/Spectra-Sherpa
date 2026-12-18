@@ -58,6 +58,7 @@ PIPELINE_STATE = {
     "preprocess.osc",
     "preprocess.scale",
     "preprocess.shared_reference_scale",
+    "preprocess.y_gradient_glsw",
     "transfer.ds",
     "transfer.pds",
     "transfer.sws",

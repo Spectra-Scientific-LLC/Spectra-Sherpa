@@ -104,8 +104,7 @@ template_data:
     doi: 10.1016/j.dib.2021.107458
     protocol: 'Provider split: 200 calibration, 100 prediction samples; raw absorbance 381–1065 nm; principal component
       regression (5 PCs; the paper does not state the count).'
-    result: Prediction-set R², RMSE and RPD match the paper's raw-spectrum model; the second-derivative model matches
-      too (R² 0.840, RMSE 0.855, RPD 2.51).
+    result: Raw-spectrum PCR gives prediction R² 0.825 and RMSE 0.894. Sherpa computes RPD using prediction sample SD divided by RMSE.
     comparisons:
     - metric: Water R² (prediction)
       paper: '0.82'
@@ -113,6 +112,6 @@ template_data:
     - metric: Water RMSE
       paper: '0.89'
       sherpa: '0.894'
-    - metric: RPD
+    - metric: RPD (sample SD / RMSE)
       paper: '2.40'
       sherpa: '2.40'
