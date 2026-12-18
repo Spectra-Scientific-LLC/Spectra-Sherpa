@@ -67,7 +67,16 @@ class ExpectedReproduction(ClosedModel):
     components: list[ExpectedComponent] = Field(min_length=10, max_length=10)
 
 
+class RetainedPCA(ClosedModel):
+    plot_order_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    band_sd_ddof: Literal[0]
+    covariance_ddof: Literal[1]
+    total_variance: float = Field(gt=0)
+    eigenvalues: list[Annotated[float, Field(gt=0)]] = Field(min_length=10, max_length=10)
+
+
 class RetainedReproduction(ClosedModel):
+    pca: RetainedPCA | None = None
     expected: ExpectedReproduction
     status: Literal["Reproduced", "Partly reproduced", "Unverified"]
     reason: ComparisonReason | None
@@ -120,6 +129,7 @@ def retained_reproduction(user_id: int, item: OutputEvidence | None) -> Retained
         result = RetainedReproduction(
             expected=expected,
             status=status,
+            pca=report.get("pca"),
             reason=report["reason"],
             components=[ObservedComponent.model_validate(row) for row in components],
         )

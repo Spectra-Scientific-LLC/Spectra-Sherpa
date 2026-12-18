@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import csv
+import hashlib
+import json
 from decimal import Decimal
 from functools import lru_cache
 from typing import Any
@@ -9,7 +12,8 @@ from typing import Any
 import numpy as np
 import sklearn
 
-from spectra_sherpa.app.lib.local_example_pack import expected_reproduction_datasets
+from spectra_sherpa.app.lib.local_example_pack import BUNDLED_PACK, expected_reproduction_datasets
+from spectra_sherpa.app.lib.sample_identity import sample_ids
 from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
 from spectra_sherpa.app.services.audit.reproducibility import get_environment_snapshot
 
@@ -109,6 +113,50 @@ def oland_graph_issue(definition: dict[str, Any], claim: dict[str, Any]) -> str 
     return None
 
 
+@lru_cache(maxsize=1)
+def _reference_matrix(filename, digest):
+    raw = (BUNDLED_PACK / filename).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("Öland reference changed")
+    header, *rows = csv.reader(raw.decode().splitlines()[1:])
+    if header[-3:] != ["sample_meta.producer_label", "sample_meta.sample_id", "sample_meta.source_position"]:
+        raise ValueError("Unexpected plot columns")
+    plots = [(row[-2], row[-3], int(row[-1])) for row in rows]
+    return plots, np.array(header[1:-3], dtype=float), np.array([row[1:-3] for row in rows], dtype=float)
+
+
+def _plots(dataset):
+    ids = sample_ids(dataset)
+    if not ids:
+        raise ValueError("Missing plot IDs")
+    table = dataset.sample_axis.sample_table
+    return list(zip(ids, table["producer_label"], table["source_position"], strict=True))
+
+
+def _pca_evidence(source, scores, model):
+    eigenvalues = np.asarray(model.get("eigenvalues"), dtype=float)
+    ratios = np.asarray(model.get("explained_variance"), dtype=float)
+    # StandardScaler uses population SD. PCA reports sample covariance eigenvalues.
+    total = source.n_features * source.n_samples / (source.n_samples - 1)
+    if (
+        eigenvalues.shape != (scores.shape[1],)
+        or ratios.shape != eigenvalues.shape
+        or not np.isfinite(eigenvalues).all()
+        or np.any(eigenvalues <= 0)
+        or np.any(np.diff(eigenvalues) > 0)
+        or not np.allclose(scores.X.var(axis=0, ddof=1), eigenvalues, rtol=1e-9, atol=0)
+        or not np.allclose(eigenvalues / total, ratios, rtol=1e-9, atol=0)
+    ):
+        raise ValueError("Inconsistent PCA spectrum")
+    return {
+        "plot_order_sha256": hashlib.sha256(json.dumps(_plots(source), separators=(",", ":")).encode()).hexdigest(),
+        "band_sd_ddof": 0,
+        "covariance_ddof": 1,
+        "total_variance": total,
+        "eigenvalues": eigenvalues.tolist(),
+    }
+
+
 def oland_population_issue(source: Any, claim: dict[str, Any]) -> str | None:
     """Check the native ingestion receipt and the actual fitted population."""
     if not isinstance(source, SherpaDataset):
@@ -119,6 +167,18 @@ def oland_population_issue(source: Any, claim: dict[str, Any]) -> str | None:
         return "source_mismatch"
     population = claim["population"]
     if source.shape != (population["samples"], population["spectral_bands"]):
+        return "population_mismatch"
+    try:
+        plots, axis, matrix = _reference_matrix(claim["source"]["bundled_file"], claim["source"]["sha256"])
+        if (
+            _plots(source) != plots
+            or source.feature_axis is None
+            or source.feature_axis.units != "nm"
+            or not np.array_equal(source.feature_axis.data, axis)
+            or not np.array_equal(source.X, matrix)
+        ):
+            return "population_mismatch"
+    except (ValueError, KeyError, TypeError, IndexError, OSError, csv.Error):
         return "population_mismatch"
     return None
 
@@ -162,6 +222,12 @@ def capture_oland_comparison(
     if not isinstance(scores, SherpaDataset) or scores.shape != (source.n_samples, claim["settings"]["n_components"]):
         return {**report, "reason": "population_mismatch"}
     try:
+        if _plots(scores) != _plots(source):
+            return {**report, "reason": "population_mismatch"}
+    except (ValueError, KeyError, TypeError):
+        return {**report, "reason": "population_mismatch"}
+    try:
+        spectrum = _pca_evidence(source, scores, model)
         rows = _variance_comparison(claim, model.get("explained_variance"))
     except (TypeError, ValueError):
         return {**report, "reason": "invalid_variance_shares"}
@@ -171,4 +237,5 @@ def capture_oland_comparison(
         "status": capped_reproduction_status(matched, oland_record()[0]["reproduction_status"]),
         "reason": None if matched else "outside_published_tolerance",
         "components": rows,
+        "pca": spectrum,
     }

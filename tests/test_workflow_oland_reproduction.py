@@ -81,6 +81,21 @@ async def test_oland_workbench_replay(auth_client, test_session, monkeypatch):
     assert comparison["status"] == "Partly reproduced", comparison
     assert len(comparison["components"]) == 10
     assert comparison["population"] == claim["population"]
+    pca = comparison["pca"]
+    assert pca["band_sd_ddof"] == 0 and pca["covariance_ddof"] == 1
+    # Independently diagonalize the sample Gram matrix from all 317 CSV columns.
+    x = np.loadtxt(BUNDLED_PACK / claim["source"]["bundled_file"], delimiter=",", skiprows=2, usecols=range(1, 318))
+    z = (x - x.mean(axis=0)) / x.std(axis=0)
+    gram = z @ z.T / (len(z) - 1)
+    eigenvalues = np.linalg.eigvalsh(gram)[::-1][:10]
+    np.testing.assert_allclose(pca["eigenvalues"], eigenvalues, rtol=1e-9, atol=0)
+    assert pca["total_variance"] == pytest.approx(np.trace(gram))
+    np.testing.assert_allclose(
+        [row["observed_percent"] for row in comparison["components"]],
+        eigenvalues * 100 / np.trace(gram),
+        rtol=1e-9,
+        atol=0,
+    )
     for row, expected in zip(comparison["components"], claim["metric"]["components"], strict=True):
         assert row["component"] == expected["component"]
         assert row["published_value"] == expected["published_value"]
@@ -176,3 +191,70 @@ def test_a_selection_with_more_than_the_oland_member_is_refused_with_a_reason():
     assert oland_graph_issue(collection_graph, claim) is None
     collection_graph["nodes"].append({"node_id": "extra", "node_type": "preprocess.normalize", "parameters": {}})
     assert oland_graph_issue(collection_graph, claim) == "settings_mismatch"
+
+
+@pytest.mark.parametrize("change", ["plot", "sample_id", "position", "spectrum", "wavelength", "units"])
+def test_same_shape_does_not_establish_plot_identity(change):
+    from spectra_sherpa.app.lib.io import load_csv_as_sherpa
+
+    claim = oland_claim()
+    ds = load_csv_as_sherpa(BUNDLED_PACK / claim["source"]["bundled_file"])
+    ds.set_extra("ingestion.authority", {"source_members": [{"sha256": claim["source"]["sha256"]}]})
+    assert oland_population_issue(ds, claim) is None
+    if change == "spectrum":
+        ds.X[[0, 1]] = ds.X[[1, 0]]
+    elif change == "wavelength":
+        axis = ds.feature_axis
+        axis.data[2] += 0.001
+        ds.feature_axis = axis
+    elif change == "units":
+        axis = ds.feature_axis
+        axis.units = "um"
+        ds.feature_axis = axis
+    else:
+        field = {"plot": "producer_label", "position": "source_position"}.get(change, change)
+        axis = ds.sample_axis
+        column = axis.sample_table[field]
+        column[0], column[1] = column[1], column[0]
+        ds.sample_axis = axis
+    assert oland_population_issue(ds, claim) == "population_mismatch"
+
+
+def test_oland_limits_follow_each_printed_digit_and_include_both_endpoints():
+    claim = oland_claim()
+    components = claim["metric"]["components"]
+    assert [row["component"] for row in components] == list(range(1, 11))
+    for sign in (-1, 1):
+        for excess in (Decimal(0), Decimal("0.0000001")):
+            ratios = []
+            for row in components:
+                value = Decimal(row["published_value"])
+                half = Decimal(1).scaleb(value.as_tuple().exponent) / 2
+                assert Decimal(row["absolute_tolerance"]) == half
+                ratios.append(float((value + sign * (half + excess)) / 100))
+            rows = _variance_comparison(claim, ratios)
+            assert all(row["within_tolerance"] == (excess == 0) for row in rows)
+
+
+@pytest.mark.parametrize("fault", ["reordered", "missing", "nonfinite", "wrong_ratio", "wrong_scores"])
+def test_invalid_spectrum_cannot_match(fault):
+    from spectra_sherpa.app.services.reproduction_evidence import _pca_evidence
+
+    source = SherpaDataset(X=np.zeros((104, 317)))
+    scores = SherpaDataset(X=np.eye(104, 10))
+    eigenvalues = np.arange(10, 0, -1, dtype=float)
+    scores.X[:] *= np.sqrt(104 * eigenvalues)
+    if fault == "reordered":
+        eigenvalues = eigenvalues[::-1]
+        scores.X[:] = scores.X[:, ::-1]
+    elif fault == "missing":
+        eigenvalues = eigenvalues[:-1]
+    elif fault == "nonfinite":
+        eigenvalues[1] = np.nan
+    elif fault == "wrong_scores":
+        scores.X[0, 0] = 0
+    ratios = eigenvalues / (317 * 104 / 103)
+    if fault == "wrong_ratio":
+        ratios[0] += 0.00001
+    with pytest.raises(ValueError, match="Inconsistent PCA spectrum"):
+        _pca_evidence(source, scores, {"eigenvalues": eigenvalues, "explained_variance": ratios})

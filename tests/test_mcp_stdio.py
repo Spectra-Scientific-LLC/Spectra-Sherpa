@@ -79,19 +79,28 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
         **definitions["oland-grassland-pca"]["template_data"],
         "template_origin": {"name": "Öland Grassland PCA", "revision": "1"},
     }
+    from spectra_sherpa.app.lib.io import load_csv_as_sherpa
+    from spectra_sherpa.app.lib.local_example_pack import BUNDLED_PACK
+
     fits = []
     for samples in (104, 103):
-        source = SherpaDataset(X=np.zeros((samples, 317)))
+        source = load_csv_as_sherpa(BUNDLED_PACK / claim["source"]["bundled_file"])
+        if samples != 104:
+            source = SherpaDataset(X=np.zeros((samples, 317)))
+        matrix = source.X
+        z = (matrix - matrix.mean(axis=0)) / matrix.std(axis=0) if samples == 104 else matrix
+        u, singular, _ = np.linalg.svd(z, full_matrices=False)
+        scores = SherpaDataset(X=u[:, :10] * singular[:10], sample_axis=source.sample_axis)
+
         source.set_extra("ingestion.authority", {"source_members": [{"sha256": claim["source"]["sha256"]}]})
         comparison = capture_oland_comparison(
             oland_definition,
             {
                 "data_1": {"default": source},
                 "model_1": {
-                    "scores": SherpaDataset(X=np.zeros((samples, 10))),
-                    "explained_variance": [
-                        float(row["published_value"]) / 100 for row in claim["metric"]["components"]
-                    ],
+                    "scores": scores,
+                    "eigenvalues": singular[:10] ** 2 / (samples - 1),
+                    "explained_variance": singular[:10] ** 2 / max(1, np.sum(singular**2)),
                 },
             },
             "completed",
@@ -293,6 +302,8 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     assert comparison["status"] == "Partly reproduced"
                     assert comparison["expected"] == starter["reproduction"]
                     assert len(comparison["components"]) == 10
+                    assert len(comparison["pca"]["eigenvalues"]) == 10
+                    assert comparison["pca"]["total_variance"] == pytest.approx(317 * 104 / 103)
                     assert "PRIVATE_TEST_VALUE" not in str(match)
                     mismatch = await client.call_tool("get_results", {"run_id": fits[1].id})
                     assert not mismatch.is_error
