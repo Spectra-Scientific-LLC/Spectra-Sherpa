@@ -20,7 +20,7 @@ from spectra_sherpa.app.api.deps import get_current_user, require_local_chat_acc
 from spectra_sherpa.app.contracts.capabilities import CHAT_ASSISTANT
 from spectra_sherpa.app.services import basic_chat, byok_followup, byok_reply
 from spectra_sherpa.app.services.byok_evidence import InspectionRefused, WorkbenchView, read_workbench_evidence
-from spectra_sherpa.app.services.chat_providers.base import ChatOutputLimitError
+from spectra_sherpa.app.services.chat_providers.base import ChatContextLimitError, ChatOutputLimitError
 from spectra_sherpa.app.services.inspection_grants import InspectionAccessDenied
 
 logger = logging.getLogger(__name__)
@@ -59,6 +59,13 @@ def _followup_options(user, project, config, view, evidence, metadata, continuat
     ):
         options["previous_turn"] = previous
     return identity
+
+
+def _paragraph_limit(body: dict) -> int:
+    try:
+        return max(1, min(6, int(body.get("max_paragraphs", 2))))
+    except (TypeError, ValueError):
+        return 2
 
 
 @router.post(
@@ -143,10 +150,7 @@ async def chat_stream(
             detail="Chat message is too long.",
         )
     verbose = bool(body.get("verbose", True))
-    try:
-        max_paragraphs = max(1, min(6, int(body.get("max_paragraphs", 2))))
-    except (TypeError, ValueError):
-        max_paragraphs = 2
+    max_paragraphs = _paragraph_limit(body)
     max_tokens = body.get("max_tokens")
     if max_tokens is not None and (
         isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or not 1 <= max_tokens <= 4096
@@ -172,6 +176,7 @@ async def chat_stream(
         identity = None
         answer = ""
         evidence = None
+        output_tokens = max_tokens
         try:
             if view is not None:
                 from spectra_sherpa.app.db.session import async_session
@@ -207,10 +212,6 @@ async def chat_stream(
                         "before_disclosure": recheck,
                     }
                     yield _event("facts", lines=facts, provider=config.provider, model=config.model)
-                else:
-                    output_tokens = max_tokens
-            else:
-                output_tokens = max_tokens
             if interactive:
                 options["interactive_verbose"] = verbose
                 output_tokens = min(output_tokens or cap, cap)
@@ -248,6 +249,8 @@ async def chat_stream(
             }.get(getattr(exc, "code", None), byok_reply.SCOPE_UNAVAILABLE)
             yield _event("notice", text=detail)
             yield _event("done")
+        except ChatContextLimitError:
+            yield _event("error", detail=byok_reply.PROVIDER_CONTEXT_EXCEEDED)
         except ChatOutputLimitError:
             detail = "The model stopped at its output limit. Regenerate or ask a narrower question."
             yield f"data: {json.dumps({'type': 'error', 'detail': detail})}\n\n"

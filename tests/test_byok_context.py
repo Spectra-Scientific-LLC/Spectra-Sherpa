@@ -345,3 +345,127 @@ async def test_interactive_followup_rechecks_access_and_uses_only_previous_compl
     access.side_effect = chat.InspectionAccessDenied("denied")
     refused = await events({**next_body, "continuation": second[-1]["continuation"]})
     assert refused[0]["type"] == "notice" and len(sent) == 2
+
+
+@pytest.mark.parametrize("verbose", [True, False])
+async def test_eight_step_workflow_keeps_scientific_context_with_unknown_capacity(local, monkeypatch, verbose):
+    nodes = [
+        (
+            "source",
+            "data.source",
+            [],
+            {
+                "role": "calibration",
+                "unit": "mg/L",
+                "target": "aqueous concentration",
+                "sample_id_column": "specimen",
+                "spectral_axis": "wavenumber",
+            },
+        ),
+        ("range", "selection.range", ["source"], {"unit": "cm⁻¹", "lower": 900, "upper": 1800}),
+        (
+            "split",
+            "data.train_test_split",
+            ["range"],
+            {"test_size": 0.2, "split_method": "kennard_stone", "group_column": "specimen", "random_state": 42},
+        ),
+        (
+            "smooth",
+            "preprocess.smooth",
+            ["split"],
+            {"window": 11, "polynomial_order": 2, "derivative": 1, "boundary": "interpolate"},
+        ),
+        ("scale", "preprocess.scale", ["smooth"], {"method": "center"}),
+        (
+            "model",
+            "model.fitted_pls",
+            ["scale"],
+            {"n_components": 5, "max_iter": 500, "scale": False, "tolerance": 1e-6, "algorithm": "nipals"},
+        ),
+        (
+            "cv",
+            "validation.cross_validation",
+            ["model", "scale"],
+            {"folds": 7, "validation_method": "group_k_fold", "group_column": "specimen", "refit_preprocessing": True},
+        ),
+        (
+            "predict",
+            "model.predict",
+            ["model", "split"],
+            {"role": "held-out test", "target": "aqueous concentration", "response_units": "mg/L"},
+        ),
+    ]
+    steps = [
+        dict(
+            node_id=node,
+            node_type=kind,
+            inputs=inputs,
+            settings=settings,
+            label=f"Step {i} of the synthetic concentration calibration for aqueous samples",
+        )
+        for i, (node, kind, inputs, settings) in enumerate(nodes)
+    ]
+    view = reading("workflow", workflow_id=3)
+    workflow = {"steps": steps, "limitations": ["No external validation recorded."]}
+    evidence = SimpleNamespace(
+        view=WorkbenchView.model_validate(view),
+        facts={"inspect_workflow": workflow},
+        prediction={},
+        settings={},
+        revalidate=AsyncMock(),
+    )
+    monkeypatch.setattr(chat, "read_workbench_evidence", AsyncMock(return_value=evidence))
+    captured = []
+
+    async def handler(request):
+        captured.append(json.loads(request.content))
+        return httpx.Response(
+            200, text='data: {"choices":[{"delta":{"content":"Check validation."}}]}\n\ndata: [DONE]\n\n'
+        )
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(handler), **kw))
+    question = "How can I improve this PLS workflow? 请说明交叉验证和预测误差的区别。"
+    body = dict(workbench_view=view, message=question, verbose=verbose)
+    await events(body)
+    assert len(captured) == 1
+    sent = captured[0]
+    prompt = sent["messages"][0]["content"]
+    assert sent["messages"][-1]["content"] == question
+    assert ("plain language" in prompt) is verbose
+    assert "predict · model.predict" in prompt and "← model, split" in prompt
+    assert all(
+        x in prompt
+        for x in ("n_components=5", "folds=7", "held-out test", "mg/L", "cm⁻¹", "No external validation recorded.")
+    )
+    if verbose:
+        assert len((prompt + question).encode()) + 600 + 128 > 4096
+    monkeypatch.setenv("SPECTRA_BYOK_CONTEXT_TOKENS", "256")
+    assert (await events(body))[1]["text"] == byok_reply.CONTEXT_TOO_SMALL
+    assert len(captured) == 1
+
+
+@pytest.mark.parametrize(
+    "status, error",
+    [
+        (400, {"code": "context_length_exceeded", "message": "private payload"}),
+        (200, {"type": "invalid_request_error", "message": "prompt is too long: private payload"}),
+        (401, {"message": "private payload"}),
+    ],
+)
+@pytest.mark.parametrize("provider", ["ollama", "anthropic"])
+async def test_context_rejection_is_distinct_and_redacted(local, monkeypatch, status, error, provider):
+    config = ChatEndpointConfig(provider, local.url, "test-only", "fixture", True)
+    monkeypatch.setattr(basic_chat, "get_config", lambda: config)
+
+    async def handler(request):
+        if status == 200:
+            return httpx.Response(status, text="data: " + json.dumps({"error": error}) + "\n\n")
+        return httpx.Response(status, json={"error": error})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(handler), **kw))
+    reply = await events({"message": "Explain calibration"})
+    assert reply[-1]["type"] == "error"
+    assert (reply[-1]["detail"] == byok_reply.PROVIDER_CONTEXT_EXCEEDED) is (status != 401)
+    assert "private payload" not in str(reply)

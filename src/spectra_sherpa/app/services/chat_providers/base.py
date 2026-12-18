@@ -2,9 +2,40 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Protocol
+
+
+class ChatContextLimitError(ValueError):
+    """The endpoint explicitly reported an input context overflow."""
+
+
+def check_provider_error(payload: object) -> None:
+    """Classify structured HTTP and stream errors without exposing provider text."""
+    if not isinstance(payload, dict) or not payload.get("error"):
+        return
+    error = payload["error"]
+    if isinstance(error, dict):
+        message = str(error.get("message", "")).lower()
+        if (
+            error.get("code") == "context_length_exceeded"
+            or error.get("type") == "context_length_exceeded"
+            or message.startswith(("prompt is too long", "this model's maximum context length"))
+        ):
+            raise ChatContextLimitError("Provider context window exceeded")
+    raise ValueError("Chat provider reported an error")
+
+
+def check_http_context(status: int, content: bytes) -> None:
+    if status not in (400, 413, 422):
+        return
+    try:
+        payload = json.loads(content)
+    except (ValueError, RecursionError):
+        return
+    check_provider_error(payload)
 
 
 class ChatOutputLimitError(ValueError):

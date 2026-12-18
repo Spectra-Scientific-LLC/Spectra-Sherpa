@@ -13,9 +13,10 @@ PRIVACY_BLOCKED = "To ask about this view, allow AI context in Settings › Data
 SCOPE_UNAVAILABLE = "The selected Workbench evidence is unavailable. No project evidence was sent."
 DATASET_NOT_READY = "Open a file or dataset in My Dataset, wait for its contents to load, then ask again."
 CONFIG_CHANGED = "BYO Chat settings changed. Send your message again. No project evidence was sent."
-CONTEXT_TOO_SMALL = (
-    "The model's context budget is too small to add an explanation. "
-    "For a model with a larger context window, set SPECTRA_BYOK_CONTEXT_TOKENS to its effective limit."
+CONTEXT_TOO_SMALL = "The configured local context budget cannot fit this explanation. No project evidence was sent."
+PROVIDER_CONTEXT_EXCEEDED = (
+    "The provider rejected this request because it exceeded its context window. "
+    "Try a smaller selection or a model with a larger context window."
 )
 _COMPARISON_REQUEST = re.compile(
     r"(?i)\b(?:compar\w*|rank\w*|better|worse|improv\w*|versus|vs\.?)\b"
@@ -47,7 +48,6 @@ BEGINNER_STYLE = (
     "Explain unfamiliar terms in plain language and suggest one practical next check when useful. "
     "Avoid judging an error gap, model quality or suitability without evidence of scale, tolerance and validation."
 )
-_CONTEXT_DEFAULT = 4096
 _CONTEXT_OVERHEAD = 128
 
 
@@ -176,7 +176,6 @@ def _payload(evidence: WorkbenchEvidence, *, short: bool) -> dict:
     if "inspect_workflow" in evidence.facts:
         workflow = dict(evidence.facts["inspect_workflow"])
         steps = workflow.pop("steps", None)
-        workflow.pop("limitations", None)
         payload["workflow"] = workflow
         if steps is not None:
             payload["workflow_steps"] = step_lines(steps, short=short)
@@ -223,11 +222,15 @@ def _prompt(evidence: WorkbenchEvidence, facts: list[str], *, short: bool, verbo
 
 
 def fits_context(prompt: str, message: str, output_tokens: int) -> bool:
+    # A destination name does not establish the deployed context window.
+    # Without a local ceiling the provider owns admission, including framing.
+    raw = os.getenv("SPECTRA_BYOK_CONTEXT_TOKENS", "").strip()
+    if not raw:
+        return True
     try:
-        context_limit = int(os.getenv("SPECTRA_BYOK_CONTEXT_TOKENS", str(_CONTEXT_DEFAULT)))
+        context_limit = int(raw)
     except ValueError:
-        context_limit = _CONTEXT_DEFAULT
-    if context_limit <= 0:
-        context_limit = _CONTEXT_DEFAULT
-    # A byte per token plus framing allowance is conservative for unknown tokenizers.
+        return False
+    # Respect an explicit hard ceiling even without a local model tokenizer.
+    # This upper bound is only for an operator-configured disclosure limit.
     return len((prompt + message).encode()) + output_tokens + _CONTEXT_OVERHEAD <= context_limit

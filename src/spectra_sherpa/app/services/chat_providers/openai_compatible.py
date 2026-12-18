@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator
 
 import httpx
 
-from .base import ChatEndpointConfig, ChatOutputLimitError, ChatRequest
+from .base import ChatEndpointConfig, ChatOutputLimitError, ChatRequest, check_http_context, check_provider_error
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +83,7 @@ class OpenAICompatibleProvider:
                         response.status_code,
                         len(content),
                     )
+                    check_http_context(response.status_code, content)
                     raise ValueError(f"Chat endpoint error (HTTP {response.status_code})")
                 output_chars = 0
                 async for line in response.aiter_lines():
@@ -95,6 +96,7 @@ class OpenAICompatibleProvider:
                         chunk = json.loads(data)
                     except json.JSONDecodeError:
                         continue
+                    check_provider_error(chunk)
                     observe_usage(chunk.get("usage"))
                     choices = chunk.get("choices") or [{}]
                     self._check_finish_reason(choices[0])
