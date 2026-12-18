@@ -172,7 +172,7 @@ def verified_heldout_classification(value: object) -> bool:
 
 
 def heldout_regression_evaluator_nodes(snapshot: object, model_node_id: str | None) -> list[str]:
-    """Find the default PLS starter's evaluator bound to this fit and split."""
+    """Find evaluators bound to this exact PCR or PLS fit and split."""
     graph = _mapping(snapshot)
     if not model_node_id or not isinstance(graph.get("nodes"), list) or not isinstance(graph.get("edges"), list):
         return []
@@ -181,7 +181,7 @@ def heldout_regression_evaluator_nodes(snapshot: object, model_node_id: str | No
         for node in graph["nodes"]
         if isinstance(node, dict) and isinstance(node.get("node_id"), str)
     }
-    if node_types.get(model_node_id) != "model.fitted_pls":
+    if node_types.get(model_node_id) not in {"model.fitted_pls", "model.fitted_pcr"}:
         return []
     inputs: dict[tuple[str, str], set[tuple[str, str | None]]] = {}
     for edge in graph["edges"]:

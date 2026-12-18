@@ -150,3 +150,35 @@ async def test_only_verified_model_and_matching_qualification_history(navigation
     refused = await nav.read("ClaudeA", "inspect_model", artifact_uid=model.artifact_uid)
     assert not refused["storage_verified"]
     assert refused["latest_qualification_event"] is None and refused["responses"] is None
+
+
+async def test_comparison_requires_consent_and_exact_origin(navigation):  # noqa: F811
+    nav = navigation
+    first, second, *_, foreign = [m.artifact_uid for m in nav.artifacts]
+    for client, pair, reason in [
+        ("SummaryA", [first, second], "disclosure_denied"),
+        ("ClaudeA", [foreign, second], "object_unavailable"),
+        ("ClaudeA", [first, second], "model_origin_unavailable"),
+    ]:
+        with pytest.raises(bridge.InspectionRefused, match=reason):
+            await nav.read(client, "compare_models", artifact_uids=pair)
+    with pytest.raises(bridge.InspectionRefused):
+        await nav.read("ClaudeA", "compare_models", artifact_uids=[first, first])
+
+
+async def test_model_comparison_requires_units(navigation, monkeypatch):  # noqa: F811
+    from spectra_sherpa.app.services import inspection_models
+
+    def manifest(model):
+        return dict(
+            artifact_uid=model.artifact_uid,
+            node_id=model.node_id,
+            model_type=model.model_type,
+            response_identity={"names": ["Moisture"], "units": [None]},
+        )
+
+    monkeypatch.setattr(inspection_models, "verified_model_manifest", manifest)
+    with pytest.raises(bridge.InspectionRefused, match="model_response_unavailable"):
+        await navigation.read(
+            "ClaudeA", "compare_models", artifact_uids=[m.artifact_uid for m in navigation.artifacts[:2]]
+        )

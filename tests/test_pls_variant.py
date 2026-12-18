@@ -12,7 +12,7 @@ from spectra_sherpa.app.types import ensure_type_registry_loaded
 
 
 @pytest.mark.asyncio
-async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, monkeypatch):
+async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, test_user, monkeypatch):
     ensure_type_registry_loaded()
     monkeypatch.delenv("SPECTRA_LOCAL_EXAMPLE_PACK", raising=False)
     monkeypatch.setattr(db_session, "async_session", async_sessionmaker(test_session.bind, expire_on_commit=False))
@@ -94,6 +94,24 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, monk
     assert rejected.status_code == 404
     # Changing the source since the saved run must never silently fork a different method.
     next(n for n in sheet["nodes"] if n["node_id"] == "model_1")["parameters"]["n_components"] = 3
+    # Two branches share one run and partition but use three and five components.
+    duplicate = {"model_1": "model_2", "predict_1": "predict_2", "eval_1": "eval_2"}
+    for node in list(sheet["nodes"]):
+        if node["node_id"] in duplicate:
+            extra = dict(node, node_id=duplicate[node["node_id"]])
+            extra.pop("id", None)
+            if extra["node_id"] == "model_2":
+                extra["parameters"] = dict(node["parameters"], n_components=5)
+            sheet["nodes"].append(extra)
+    for edge in list(sheet["edges"]):
+        if edge["to_node_id"] in duplicate:
+            extra = dict(
+                edge,
+                to_node_id=duplicate[edge["to_node_id"]],
+                from_node_id=duplicate.get(edge["from_node_id"], edge["from_node_id"]),
+            )
+            extra.pop("id", None)
+            sheet["edges"].append(extra)
     await request("PUT", base, json={"nodes": sheet["nodes"], "edges": sheet["edges"]})
     refused = await auth_client.post(f"/api/v1/{base}/pls-variant", json=payload)
     assert refused.status_code == 409
@@ -110,3 +128,66 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, monk
         revision,
         "model_1",
     )
+
+    # Resolve both fits after the original sheet has changed.
+    from spectra_sherpa.app.core import security
+    from spectra_sherpa.app.models.data_egress import UserEgressDefaults
+    from spectra_sherpa.app.services.inspection_bridge import InspectionBridge
+    from spectra_sherpa.app.services.inspection_grants import issue_inspection_credential
+
+    monkeypatch.setattr(security, "is_egress_enabled", lambda: True)
+    test_session.add(UserEgressDefaults(user_id=test_user.id, allow_llm_chat=True, allow_llm_context=True))
+    other = (
+        await test_session.scalars(select(ModelArtifact).where(ModelArtifact.source_run_id == result["run_id"]))
+    ).one()
+    uids = [artifact.artifact_uid, other.artifact_uid]
+    grant = await issue_inspection_credential(
+        test_session, test_user, project, "Claude", project_summaries=True, retained_results=True
+    )
+    await test_session.commit()
+    by_model = await InspectionBridge().call(
+        db_session.async_session,
+        token=grant.token,
+        client_id=grant.identity.client_id,
+        project_id=project,
+        operation="compare_models",
+        arguments={"artifact_uids": uids},
+    )
+    assert [item["model"]["artifact_uid"] for item in by_model["models"]] == uids
+    held = next(x for x in by_model["sections"] if x["role"] == "held_out")
+    expected = next(x for x in comparison["pairs"][0]["sections"] if x["role"] == "held_out")
+    assert held["state"] == "comparable"
+    assert held["metric_values"]["rmse"] == expected["metric_values"]["rmse"]
+
+    siblings = (
+        await test_session.scalars(
+            select(ModelArtifact).where(ModelArtifact.source_run_id == edited).order_by(ModelArtifact.node_id)
+        )
+    ).all()
+    assert len(siblings) == 2
+    same_run = await InspectionBridge().call(
+        db_session.async_session,
+        token=grant.token,
+        client_id=grant.identity.client_id,
+        project_id=project,
+        operation="compare_models",
+        arguments={"artifact_uids": [m.artifact_uid for m in siblings]},
+    )
+    assert [m["evaluator_node_id"] for m in same_run["models"]] == ["eval_1", "eval_2"]
+    scores = next(x for x in same_run["sections"] if x["role"] == "held_out")["metric_values"]["rmse"]
+    assert scores["right"] == pytest.approx(held["metric_values"]["rmse"]["left"])
+    assert scores["left"] != pytest.approx(scores["right"])
+
+    from spectra_sherpa.app.services import inspection_model_comparison
+
+    monkeypatch.setattr(inspection_model_comparison, "heldout_regression_evaluator_nodes", lambda *_: ["a", "b"])
+    ambiguous = await InspectionBridge().call(
+        db_session.async_session,
+        token=grant.token,
+        client_id=grant.identity.client_id,
+        project_id=project,
+        operation="compare_models",
+        arguments={"artifact_uids": uids},
+    )
+    missing = next(x for x in ambiguous["sections"] if x["role"] == "held_out")
+    assert missing["state"] == "unavailable" and missing["metric_values"] == {}

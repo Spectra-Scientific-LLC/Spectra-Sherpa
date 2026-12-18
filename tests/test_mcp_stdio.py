@@ -222,6 +222,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                         "get_results",
                         "get_diagnostics",
                         "compare_runs",
+                        "compare_models",
                     }
                     assert listing.tools[0].annotations.read_only_hint is True
                     result = await client.call_tool("list_node_types", {"limit": 1})
@@ -477,7 +478,7 @@ async def test_managed_stdio_restart_and_live_project_selection(
             ):
                 await client.initialize()
                 tools = (await client.list_tools()).tools
-                assert len(tools) == 17 and all(t.annotations.read_only_hint for t in tools)
+                assert len(tools) == 18 and all(t.annotations.read_only_hint for t in tools)
                 assert "project_id" in next(t for t in tools if t.name == "list_workflows").input_schema["required"]
                 assert (await client.call_tool("list_workflows", {})).is_error
                 if not restart:

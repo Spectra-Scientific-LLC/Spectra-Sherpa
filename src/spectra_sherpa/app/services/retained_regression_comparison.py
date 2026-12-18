@@ -289,7 +289,9 @@ def _source_binding(dataset, split, plan, standalone, nodes, edges, exact, file_
     return file_sources[split]
 
 
-def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ...], PopulationSummary, bool]:
+def retained_regression_evidence(
+    run: Any, *, selected_outputs: dict[tuple[str, str], str] | None = None
+) -> tuple[tuple[EvaluationEvidence, ...], PopulationSummary, bool]:
     evidence = RunEvidence.model_validate(run.evidence_completeness)
     if evidence.qualification != "qualified":
         return (), PopulationSummary(), False
@@ -323,7 +325,11 @@ def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ..
         try:
             metadata = value.get("metadata", {})
             role = metadata.get("role")
-            if role not in {"calibration", "held_out_test"} or metadata.get("n_targets") != 1:
+            if (
+                role not in {"calibration", "held_out_test"}
+                or metadata.get("n_targets") != 1
+                or (selected_outputs is not None and selected_outputs.get((node, port)) != role)
+            ):
                 continue
             authority = metadata.get("population_authority", {})
             dataset = None

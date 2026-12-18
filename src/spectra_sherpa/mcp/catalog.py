@@ -21,6 +21,7 @@ def build_inspection_registry(*, paired: bool = False) -> MCPRegistry:
     """Create a canonical registry that a hosted application can extend."""
     from spectra_sherpa.app.services.inspection_bridge import ARGUMENT_MODELS
     from spectra_sherpa.app.services.inspection_comparison import register_comparison_catalog
+    from spectra_sherpa.app.services.inspection_model_comparison import register_model_comparison_catalog
     from spectra_sherpa.app.services.inspection_models import register_model_catalog
     from spectra_sherpa.app.services.inspection_nodes import register_node_description_catalog
     from spectra_sherpa.app.services.inspection_science import register_scientific_catalog
@@ -35,6 +36,7 @@ def build_inspection_registry(*, paired: bool = False) -> MCPRegistry:
     definitions = inspection_run_catalog()
     register_workbook_catalog(definitions)
     register_model_catalog(definitions)
+    register_model_comparison_catalog(definitions)
     register_scientific_catalog(definitions)
     register_settings_catalog(definitions)
     register_comparison_catalog(definitions)

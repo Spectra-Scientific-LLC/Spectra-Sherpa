@@ -44,6 +44,7 @@ def test_oss_tool_and_disclosure_snapshot():
         "get_results": science,
         "get_diagnostics": science,
         "compare_runs": science,
+        "compare_models": science,
     }
     registry = build_inspection_registry()
     assert registry.operation_names() == OPERATIONS == set(ARGUMENT_MODELS) == set(expected)

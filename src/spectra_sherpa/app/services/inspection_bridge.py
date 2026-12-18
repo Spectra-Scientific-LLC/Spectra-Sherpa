@@ -22,6 +22,11 @@ from spectra_sherpa.app.services.inspection_grants import (
     InspectionIdentity,
     authenticate_inspection_client,
 )
+from spectra_sherpa.app.services.inspection_model_comparison import (
+    ModelComparisonArguments,
+    authorize_model_comparison,
+    read_model_comparison,
+)
 from spectra_sherpa.app.services.inspection_models import ModelArguments, ModelListArguments, read_models
 from spectra_sherpa.app.services.inspection_nodes import NodeDescriptionArguments, read_node_description
 from spectra_sherpa.app.services.inspection_readers import (
@@ -85,6 +90,7 @@ ARGUMENT_MODELS = {
     "get_results": ScientificArguments,
     "get_diagnostics": DiagnosticArguments,
     "compare_runs": ComparisonArguments,
+    "compare_models": ModelComparisonArguments,
 }
 OPERATIONS = frozenset(ARGUMENT_MODELS)
 
@@ -125,6 +131,8 @@ async def read_inspection(sessions, identity, operation, parsed):
     if isinstance(parsed, GetTemplateArguments):
         async with sessions() as session:
             return await get_template(session, parsed)
+    if isinstance(parsed, ModelComparisonArguments):
+        return await read_model_comparison(sessions, identity, parsed)
     if isinstance(parsed, ComparisonArguments):
         return await read_comparison(sessions, identity, parsed)
     if isinstance(parsed, ScientificArguments):
@@ -145,6 +153,8 @@ async def authorize_inspection_result(session, identity, operation, parsed, resu
         # Recheck the complete bounded page, including its continuation, after moves or edits.
         if await list_workflows(session, identity, parsed) != result:
             raise InspectionRefused("object_unavailable")
+    elif isinstance(parsed, ModelComparisonArguments):
+        await authorize_model_comparison(session, identity, parsed, result)
     elif isinstance(parsed, ComparisonArguments):
         await authorize_comparison(session, identity, parsed, result)
     elif isinstance(parsed, ScientificArguments):

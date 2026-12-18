@@ -18,8 +18,20 @@ REFUSALS: dict[str, tuple[str, str]] = {
         "The arguments do not match this tool's input schema.",
         "Check the tool's input schema and retry.",
     ),
+    "model_consent_required": (
+        "Model inspection requires project summaries and retained results.",
+        "Review both permissions for this project in Workbench Settings.",
+    ),
+    "model_origin_unavailable": (
+        "A saved model or its exact training output could not be verified.",
+        "Check the model and its retained source run in Workbench.",
+    ),
+    "model_response_unavailable": (
+        "Model comparison requires a single verified PCR or PLS response with consistent units.",
+        "Inspect each model and its response in Workbench.",
+    ),
     "object_unavailable": (
-        "That dataset, workflow or run is not available in this connection's project.",
+        "That dataset, workflow, model or run is not available in this connection's project.",
         "Use list_runs, get_run or inspect_workflow to find identifiers in this project.",
     ),
     "privacy_denied": (

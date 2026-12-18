@@ -81,7 +81,7 @@ integration steps.
 
 ## Read-only navigation contract
 
-The shared inspection registry currently exposes 16 operations. Each requires
+The shared inspection registry currently exposes 17 operations. Each requires
 a live project binding and metadata permission. The table gives the additional
 authority used by each reader. A client label conveys no access.
 
@@ -91,6 +91,7 @@ authority used by each reader. A client label conveys no access.
 | `validate_template_request` | Bound project. Data bindings also require project summaries, statistics and current data policy |
 | `list_workflows` | Project summaries and workflow policy. Saved analysis sheets only, without run counts |
 | `describe_dataset`, `inspect_workflow` | Project summaries, ownership and applicable data policy. Only the bounded project projection is available |
+| `compare_models` | Project summaries and retained results plus scientific read access and metadata, metrics and statistics disclosure |
 | `list_models`, `inspect_model` | Both project summaries and retained results, with current metadata, workflow and model policy |
 | `list_runs`, `get_run`, `get_run_settings` | Retained results and current metadata, workflow and model policy |
 | `get_results`, `get_diagnostics`, `compare_runs` | Retained results, metrics and statistics with current spectra policy. Both runs must be admitted for comparison |
@@ -117,6 +118,13 @@ Use `list_models` with an optional `workflow_id` or producing `run_id`.
 Only active saved models with canonical artifact UIDs appear. A training
 reference requires the same UID in the run's products and the retained
 node output. A saved revision also requires that node in the recorded graph.
+Use `compare_models` with two distinct `artifact_uids` in one project. Left and
+right follow input order. Sherpa checks each retained graph, fit and response.
+Single-response PCR and PLS with recorded units support calibration and uniquely linked held-out
+evaluation. Missing or incompatible evidence yields no paired metrics. Check
+fold evidence separately with `compare_runs`. Neither tool runs a workflow,
+ranks models or qualifies a fit.
+
 Use `inspect_model` with the exact `artifact_uid` for model type and verified
 response names and units. Missing storage or unknown responses yield null
 response metadata. An assessment or decision event records history only.
