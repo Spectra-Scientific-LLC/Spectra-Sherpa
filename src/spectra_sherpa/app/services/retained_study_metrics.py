@@ -1,6 +1,7 @@
 """Bounded scientific summaries for reports and read-only inspection."""
 
 from math import isfinite
+from types import SimpleNamespace
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,6 +20,81 @@ class StudyMetric(BaseModel):
     population: Literal["calibration samples", "spectra", "laboratory-level cells"]
 
 
+def _panel_rows(dataset, role):
+    from spectra_sherpa.app.lib.sample_identity import sample_ids
+
+    axis = dataset["y_axis"]
+    table = axis["sample_table"]
+    count = dataset["n_samples"]
+    if type(count) is not int or count <= 0 or len(table["laboratory"]) != count:
+        raise ValueError("Invalid laboratory row count")
+    if "source_partition" in table and table["source_partition"] != [role] * count:
+        raise ValueError("Unexpected source partition")
+    for key in ("x_axis", "y_axis"):
+        mask = (dataset.get(key) or {}).get("include_mask")
+        if mask is not None and not all(flag is True for flag in mask):
+            raise ValueError("Excluded rows or variables in the retained panel")
+    context = SimpleNamespace(
+        n_samples=count, sample_axis=SimpleNamespace(sample_table=table), target=dataset["target"]
+    )
+    ids = sample_ids(context)
+    if not ids:
+        raise ValueError("Missing laboratory sample IDs")
+    return context, ids
+
+
+def _check_panel(definition, node, data, exact):
+    """Check the retained evaluator against its own inputs without refitting any model."""
+    from spectra_sherpa.app.services.dag.nodes.modeling.group_normalized_rmsep_node import normalized_rmsep
+
+    def source(dest, name):
+        (edge,) = (edge for edge in definition["edges"] if edge["to_node_id"] == dest and edge["to_input"] == name)
+        return edge["from_node_id"], edge["from_output"]
+
+    key = node["node_id"]
+    model, port = source(key, "default")
+    application = source(key, "application")
+    (producer,) = (n for n in definition["nodes"] if n["node_id"] == model)
+    if (
+        producer["node_type"] != "model.group_calibration"
+        or port != "default"
+        or source(key, "fits") != (model, "group_models")
+        or source(model, "default") != application
+    ):
+        raise ValueError("Unmatched laboratory predictions and fits")
+    test, test_ids = _panel_rows(exact(*application), "test")
+    train, train_ids = _panel_rows(exact(*source(model, "calibration")), "train")
+    if not set(train_ids).isdisjoint(test_ids):
+        raise ValueError("Calibration and test samples overlap")
+    fits = exact(model, "group_models")
+    ranges = {}
+    for lab, value in zip(train.sample_axis.sample_table["laboratory"], train.target, strict=True):
+        if isinstance(value, list):
+            (value,) = value
+        if type(value) not in (int, float) or not isfinite(value):
+            raise ValueError("Invalid calibration reference")
+        ranges.setdefault(lab, []).append(value)
+    for lab, fit in fits["groups"].items():
+        values = ranges[lab]
+        if fit["n_calibration"] != len(values) or fit["calibration_range"] != [min(values), max(values)]:
+            raise ValueError("Calibration range differs from retained rows")
+    replicates = node.get("parameters", {}).get("replicates", 3)
+    if type(replicates) is not int or data["replicates"] != replicates:
+        raise ValueError("Unexpected replicate design")
+    table = test.sample_axis.sample_table
+    if "source_batch" in table and "source_replica" in table:
+        identities = zip(
+            table["laboratory"], table["source_sample"], table["source_batch"], table["source_replica"], strict=True
+        )
+        if len(set(identities)) != len(test_ids):
+            raise ValueError("Duplicate laboratory replicate")
+    if any(fit["n_application"] != 5 * replicates for fit in fits["groups"].values()):
+        raise ValueError("Application count differs from replicate design")
+    checked = normalized_rmsep(exact(model, port), test, fits, replicates=replicates)
+    if any(data[k] != v for k, v in checked.items()):
+        raise ValueError("Laboratory cells differ from retained predictions")
+
+
 def _facts(node, kind, data):
     def fact(metric, value, count, population, target=None):
         if type(value) not in (int, float) or not isfinite(value):
@@ -35,8 +111,6 @@ def _facts(node, kind, data):
             if row.get(key) is not None
         ]
     if kind == "diagnostics.group_normalized_rmsep":
-        if len(data["cells"]) != 25:
-            return []
         return [fact("Normalized RMSEP (%)", data["normalized_rmsep_percent"], 25, "laboratory-level cells")]
     if (
         len(data["metrics"]) != 3
@@ -68,15 +142,22 @@ def retained_study_metrics(run, definition, *, publisher_folds=None):
     except (AttributeError, ValueError):
         return []
     budget = 4 * 1024 * 1024
+
+    def exact(key, port):
+        nonlocal budget
+        item = evidence.outputs[key][port]
+        if item.state != "exact" or not item.byte_count or not 0 < item.byte_count <= budget:
+            raise ValueError("Missing or oversized study evidence")
+        budget -= item.byte_count
+        return read_output(run.user_id, item)
+
     facts = []
     for node in nodes:
         try:
             key = node["node_id"]
-            item = evidence.outputs[key]["default"]
-            if item.state != "exact" or not item.byte_count or not 0 < item.byte_count <= budget:
-                continue
-            budget -= item.byte_count
-            data = read_output(run.user_id, item)
+            data = exact(key, "default")
+            if node["node_type"] == "diagnostics.group_normalized_rmsep":
+                _check_panel(definition, node, data, exact)
             if node["node_type"] == "selection.anton_publisher_replay" and "study_binding" in definition:
                 from spectra_sherpa.app.services.study_identity import confirmed_anton_binding
 
