@@ -8904,7 +8904,6 @@
       },
       "PLSVariantRequest": {
         "additionalProperties": false,
-        "description": "Bind the one permitted method change to the selected saved definition.",
         "properties": {
           "definition_sha256": {
             "pattern": "^[a-f0-9]{64}$",
@@ -8934,11 +8933,11 @@
           }
         },
         "required": [
-          "method",
           "project_id",
           "run_id",
           "model_node_id",
-          "definition_sha256"
+          "definition_sha256",
+          "method"
         ],
         "title": "PLSVariantRequest",
         "type": "object"
@@ -9153,6 +9152,85 @@
           "assistant"
         ],
         "title": "PairingInfo",
+        "type": "object"
+      },
+      "PersonalPCRRequest": {
+        "additionalProperties": false,
+        "description": "A new dataset and explicit independent holdout for an unfitted PCR sheet.",
+        "properties": {
+          "definition_sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Definition Sha256",
+            "type": "string"
+          },
+          "experiment_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Experiment Id",
+            "type": "integer"
+          },
+          "file_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "File Id",
+            "type": "integer"
+          },
+          "model_node_id": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Model Node Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Name",
+            "type": "string"
+          },
+          "project_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Project Id",
+            "type": "integer"
+          },
+          "random_seed": {
+            "maximum": 4294967295.0,
+            "minimum": 0.0,
+            "title": "Random Seed",
+            "type": "integer"
+          },
+          "run_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "split_method": {
+            "const": "random",
+            "title": "Split Method",
+            "type": "string"
+          },
+          "target_authority": {
+            "$ref": "#/components/schemas/TargetAuthority"
+          },
+          "test_size": {
+            "maximum": 0.99,
+            "minimum": 0.01,
+            "title": "Test Size",
+            "type": "number"
+          }
+        },
+        "required": [
+          "project_id",
+          "run_id",
+          "model_node_id",
+          "definition_sha256",
+          "name",
+          "experiment_id",
+          "file_id",
+          "target_authority",
+          "split_method",
+          "test_size",
+          "random_seed"
+        ],
+        "title": "PersonalPCRRequest",
         "type": "object"
       },
       "PlannedFactor": {
@@ -33890,6 +33968,67 @@
         "summary": "Get Report Data",
         "tags": [
           "workflow-export"
+        ]
+      }
+    },
+    "/api/v1/workflows/{workflow_id}/personal-pcr": {
+      "post": {
+        "description": "Create an unfitted sheet from a verified water PCR method and new project data.",
+        "operationId": "create_personal_pcr_api_v1_workflows__workflow_id__personal_pcr_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workflow_id",
+            "required": true,
+            "schema": {
+              "title": "Workflow Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalPCRRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Create Personal Pcr",
+        "tags": [
+          "workflows"
         ]
       }
     },

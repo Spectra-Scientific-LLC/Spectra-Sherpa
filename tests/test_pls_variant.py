@@ -1,18 +1,28 @@
 """Workbench-only method variants preserve the saved run and its partition."""
 
+import numpy as np
 import pytest
+import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from spectra_sherpa.app.core.template_loader import TemplateLoader
 from spectra_sherpa.app.db import session as db_session
+from spectra_sherpa.app.lib.axes import SampleAxis, SpectralAxis
+from spectra_sherpa.app.lib.export_artifact import build_export_artifact
+from spectra_sherpa.app.lib.sherpa_dataset import DomainContext, SherpaDataset, TargetContext
+from spectra_sherpa.app.models.execution_run import ExecutionRun
+from spectra_sherpa.app.models.experiment import Experiment
+from spectra_sherpa.app.models.experiment_file import ExperimentFile
 from spectra_sherpa.app.models.model_artifact import ModelArtifact
+from spectra_sherpa.app.models.workflow import Workflow
 from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+from spectra_sherpa.app.services.experiments import experiment_dir
 from spectra_sherpa.app.types import ensure_type_registry_loaded
 
 
-@pytest.mark.asyncio
-async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, test_user, monkeypatch):
+@pytest_asyncio.fixture
+async def saved_water_pcr(auth_client, test_session, test_user, monkeypatch):
     ensure_type_registry_loaded()
     monkeypatch.delenv("SPECTRA_LOCAL_EXAMPLE_PACK", raising=False)
     monkeypatch.setattr(db_session, "async_session", async_sessionmaker(test_session.bind, expire_on_commit=False))
@@ -48,6 +58,13 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, test
     original = await request("GET", path)
     assert original["run"]["workflow_version_id"] == revision
     digest = original["evidence"]["outputs"]["__workflow__"]["definition"]["sha256"]
+    return request, project, sheet, base, revision, frozen, run, path, original, digest
+
+
+@pytest.mark.asyncio
+async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, test_user, monkeypatch, saved_water_pcr):
+    request, project, sheet, base, revision, frozen, run, path, original, digest = saved_water_pcr
+    study = frozen["study_binding"]
     payload = dict(
         method="manual_pls", project_id=project, run_id=run, model_node_id="model_1", definition_sha256=digest
     )
@@ -205,3 +222,139 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, test
     )
     missing = next(x for x in ambiguous["sections"] if x["role"] == "held_out")
     assert missing["state"] == "unavailable" and missing["metric_values"] == {}
+
+
+def personal_file(
+    n=40, units="absorbance", shift=0, repeat=False, assignment=False, target_units="%", copied=False, missing=False
+):
+    rng = np.random.default_rng(14)
+    ids = [f"new-{i}" for i in range(n)]
+    table = {"specimen_id": ids if not repeat else ["same"] * n, "sample_id": ids}
+    if assignment:
+        table["provider_phase"] = ["training"] * n
+    if missing:
+        del table["specimen_id"]
+    values = rng.normal(size=(n, 229))
+    if copied:
+        from spectra_sherpa.app.lib.local_example_pack import BUNDLED_PACK
+        from spectra_sherpa.app.services.fruit_evidence import fruit_claim
+        from spectra_sherpa.io import ingest, select_asset
+
+        study = select_asset(ingest(BUNDLED_PACK / fruit_claim()["source"]["bundled_file"]), asset_id=None)
+        values[2] = study.dataset.X[13]
+    data = SherpaDataset(
+        X=values,
+        feature_axis=SpectralAxis(
+            values=np.arange(381.0, 1066.0, 3.0) + shift, units="nm", title="Wavelength", quantity="wavelength"
+        ),
+        sample_axis=SampleAxis(labels=ids, sample_table=table),
+        domain=DomainContext(technique="NIR"),
+        units=units,
+        data_role="X_spectra",
+        target=rng.uniform(40, 90, size=n),
+        target_context=TargetContext(
+            target_name="Water content",
+            target_names=["Water content"],
+            selected_target="Water content",
+            target_type="continuous",
+            target_units=target_units,
+        ),
+    )
+    return build_export_artifact(data, filename="personal.csv", format="portable_csv")
+
+
+@pytest.mark.asyncio
+async def test_transfer_to_personal_data(auth_client, test_session, test_user, saved_water_pcr):
+    request, project, sheet, base, _, _, run, path, original, digest = saved_water_pcr
+    experiment = Experiment(
+        user_id=test_user.id, project_id=project, name="New water study", description="", metadata_path="{}"
+    )
+    test_session.add(experiment)
+    await test_session.flush()
+    file = ExperimentFile(
+        experiment_id=experiment.id, file_path="raw/personal.csv", file_type="csv", stage="raw", file_size_bytes=1
+    )
+    test_session.add(file)
+    await test_session.commit()
+    dest = experiment_dir(experiment.id) / file.file_path
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    endpoint = f"{base}/personal-pcr"
+    payload = dict(
+        project_id=project,
+        run_id=run,
+        model_node_id="model_1",
+        definition_sha256=digest,
+        experiment_id=experiment.id,
+        file_id=file.id,
+        name="New water PCR",
+        split_method="random",
+        test_size=0.25,
+        random_seed=17,
+    )
+
+    def install(**kwargs):
+        artifact = personal_file(**kwargs)
+        dest.write_text(artifact["content"], encoding="utf-8")
+        payload["target_authority"] = dict(
+            column="Water content",
+            target_type="continuous",
+            units=kwargs.get("target_units", "%"),
+            source_digest=artifact["content_sha256"],
+        )
+
+    install()
+    other = (await request("POST", "projects", json={"name": "Other"}))["id"]
+    elsewhere = Experiment(
+        user_id=test_user.id, project_id=other, name="Other data", description="", metadata_path="{}"
+    )
+    test_session.add(elsewhere)
+    await test_session.commit()
+    missing_plan = {k: v for k, v in payload.items() if k != "random_seed"}
+    assert (await auth_client.post(f"/api/v1/{endpoint}", json=missing_plan)).status_code == 422
+    for change, status in [
+        ({"experiment_id": elsewhere.id}, 404),
+        ({"target_authority": {**payload["target_authority"], "source_digest": "a" * 64}}, 400),
+        ({"project_id": project + 1}, 404),
+        ({"definition_sha256": "f" * 64}, 409),
+        ({"split_method": "sequential"}, 422),
+        ({"n_components": 2}, 422),
+        ({"test_size": 0.95}, 422),
+    ]:
+        refusal = await auth_client.post(f"/api/v1/{endpoint}", json={**payload, **change})
+        assert refusal.status_code == status, refusal.text
+    for options in [
+        {"shift": 1},
+        {"units": None},
+        {"units": "counts"},
+        {"repeat": True},
+        {"copied": True},
+        {"missing": True},
+        {"assignment": True},
+        {"target_units": "mg"},
+        {"n": 6},
+    ]:
+        install(**options)
+        refusal = await auth_client.post(f"/api/v1/{endpoint}", json=payload)
+        assert refusal.status_code == 422, (options, refusal.text)
+    install()
+    assert await test_session.scalar(select(Workflow.id).where(Workflow.name == payload["name"])) is None
+    result = await request("POST", endpoint, json=payload)
+    assert await test_session.scalar(select(ExecutionRun.id).where(ExecutionRun.workflow_id == result["id"])) is None
+    assert result["id"] != sheet["id"]
+    params = {n["node_type"]: n["parameters"] for n in result["nodes"]}
+    assert params["model.fitted_pcr"] == {"n_components": 5, "scale": False}
+    assert params["data.train_test_split"] == {"split_method": "random", "test_size": 0.25, "random_seed": 17}
+    assert params["data.file_load"]["file_id"] == file.id
+    assert not result.get("template_origin") and not result.get("variant_origin")
+    new_run = (await request("POST", f"workflows/{result['id']}/execute", json={}))["run_id"]
+    saved = await request("GET", f"runs/{new_run}/evidence?project_id={project}")
+    assert saved["run"]["status"] == "completed"
+    definition = (await request("GET", f"runs/{new_run}/outputs/__workflow__/definition?project_id={project}"))["value"]
+    assert all(not definition.get(k) for k in ("variant_origin", "template_origin", "study_binding"))
+    assert saved["params_snapshot"]["model_1"] == original["params_snapshot"]["model_1"]
+    assert (
+        saved["params_snapshot"]["data_1"]["target_authority"]
+        != original["params_snapshot"]["data_1"]["target_authority"]
+    )
+    assert "fruit_comparison" not in saved["evidence"]["outputs"]["__workflow__"]
+    assert original["evidence"] == (await request("GET", path))["evidence"]

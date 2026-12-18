@@ -4453,6 +4453,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflows/{workflow_id}/personal-pcr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Personal Pcr
+         * @description Create an unfitted sheet from a verified water PCR method and new project data.
+         */
+        post: operations["create_personal_pcr_api_v1_workflows__workflow_id__personal_pcr_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflows/{workflow_id}/pls-variant": {
         parameters: {
             query?: never;
@@ -7856,10 +7876,7 @@ export interface components {
             /** Storage */
             storage?: "file" | null;
         };
-        /**
-         * PLSVariantRequest
-         * @description Bind the one permitted method change to the selected saved definition.
-         */
+        /** PLSVariantRequest */
         PLSVariantRequest: {
             /** Definition Sha256 */
             definition_sha256: string;
@@ -7964,6 +7981,36 @@ export interface components {
             assistant: string;
             /** Pairing Id */
             pairing_id: string;
+        };
+        /**
+         * PersonalPCRRequest
+         * @description A new dataset and explicit independent holdout for an unfitted PCR sheet.
+         */
+        PersonalPCRRequest: {
+            /** Definition Sha256 */
+            definition_sha256: string;
+            /** Experiment Id */
+            experiment_id: number;
+            /** File Id */
+            file_id: number;
+            /** Model Node Id */
+            model_node_id: string;
+            /** Name */
+            name: string;
+            /** Project Id */
+            project_id: number;
+            /** Random Seed */
+            random_seed: number;
+            /** Run Id */
+            run_id: number;
+            /**
+             * Split Method
+             * @constant
+             */
+            split_method: "random";
+            target_authority: components["schemas"]["TargetAuthority"];
+            /** Test Size */
+            test_size: number;
         };
         /** PlannedFactor */
         PlannedFactor: {
@@ -20400,6 +20447,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_personal_pcr_api_v1_workflows__workflow_id__personal_pcr_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalPCRRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDetail"];
                 };
             };
             /** @description Validation Error */

@@ -36,6 +36,7 @@ from spectra_sherpa.app.schemas.projects import AdvisorChannelOut
 from spectra_sherpa.app.schemas.workflows import (
     AIForkRequest,
     AIForkResponse,
+    PersonalPCRRequest,
     PLSVariantRequest,
     ReorderSheetsRequest,
     WorkflowCreate,
@@ -843,9 +844,7 @@ async def create_pls_variant(
     return await _copy_sheet(workflow_id, session, current_user, variant)
 
 
-async def _copy_sheet(
-    workflow_id: int, session: AsyncSession, current_user: User, variant: PLSVariantRequest | None = None
-) -> WorkflowDetail:
+async def _load_copy_source(workflow_id: int, session: AsyncSession, current_user: User):
     from spectra_sherpa.app.contracts.saved_workflow_access import require_saved_workflow_operation
 
     user_id = current_user.id
@@ -886,6 +885,34 @@ async def _copy_sheet(
     ]
     await require_project(source.project_id, user_id, session)
     await require_saved_workflow_operation(session, user_id, source, "copy")
+    return source, node_dicts, edge_dicts
+
+
+@router.post("/{workflow_id}/personal-pcr", response_model=WorkflowDetail, status_code=201)
+async def create_personal_pcr(
+    workflow_id: int,
+    payload: PersonalPCRRequest,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> WorkflowDetail:
+    """Create an unfitted sheet from a verified water PCR method and new project data."""
+    from spectra_sherpa.app.api.v1.routes.workflows.personal_pcr import prepare_personal_pcr
+
+    source, nodes, edges = await _load_copy_source(workflow_id, session, current_user)
+    await require_scientific_access(
+        session, current_user.id, source.project_id, "write", resource_owner_id=source.user_id
+    )
+    definition = await prepare_personal_pcr(session, source, payload, nodes, edges)
+    result = await persist_workflow(definition, session=session, current_user=current_user)
+    await session.commit()
+    return result
+
+
+async def _copy_sheet(
+    workflow_id: int, session: AsyncSession, current_user: User, variant: PLSVariantRequest | None = None
+) -> WorkflowDetail:
+    user_id = current_user.id
+    source, node_dicts, edge_dicts = await _load_copy_source(workflow_id, session, current_user)
     lineage = None
     if variant is not None:
         from spectra_sherpa.app.services.pls_variant import prepare_pls_variant

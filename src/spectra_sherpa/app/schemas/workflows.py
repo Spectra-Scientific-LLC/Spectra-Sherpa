@@ -11,6 +11,7 @@ from spectra_sherpa.app.lib.workflow_purpose import ANALYSIS_WORKFLOW, WorkflowP
 from spectra_sherpa.app.schemas.retained_workflow import RetainedWorkflowInspection
 from spectra_sherpa.core.node_identity import canonical_node_type, canonicalize_serialized_workflow
 from spectra_sherpa.core.pack_requirements import PackGraphBinding
+from spectra_sherpa.core.target_authority import TargetAuthority
 
 
 # Node schemas
@@ -171,15 +172,30 @@ class WorkflowCreate(WorkflowBase):
     primary_data_source_id: int | None = Field(None, description="Primary project data source for this workflow")
 
 
-class PLSVariantRequest(BaseModel):
+class SavedPCRRequest(BaseModel):
     """Bind the one permitted method change to the selected saved definition."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
-    method: Literal["manual_pls"]
     project_id: int = Field(gt=0)
     run_id: int = Field(gt=0)
     model_node_id: str = Field(min_length=1, max_length=255)
     definition_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class PLSVariantRequest(SavedPCRRequest):
+    method: Literal["manual_pls"]
+
+
+class PersonalPCRRequest(SavedPCRRequest):
+    """A new dataset and explicit independent holdout for an unfitted PCR sheet."""
+
+    name: str = Field(min_length=1, max_length=255, pattern=r"\S")
+    experiment_id: int = Field(gt=0)
+    file_id: int = Field(gt=0)
+    target_authority: TargetAuthority
+    split_method: Literal["random"]
+    test_size: float = Field(ge=0.01, le=0.99)
+    random_seed: int = Field(ge=0, le=4294967295)
 
 
 class WorkflowUpdate(BaseModel):

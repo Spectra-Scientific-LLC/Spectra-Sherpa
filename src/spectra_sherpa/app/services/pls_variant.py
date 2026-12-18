@@ -22,6 +22,26 @@ from spectra_sherpa.app.services.scientific_comparison import run_evidence_refer
 
 
 async def prepare_pls_variant(session, source, request, nodes, edges):
+    baseline, model, _ = await verified_pcr_baseline(session, source, request, nodes, edges)
+    before = baseline["before"]["settings"]
+    model_id = model["node_id"]
+    model.update(
+        node_type="model.fitted_pls",
+        label="Fit exploratory PLS",
+        parameters={"n_components": before["n_components"], "scale": before["scale"], "component_fit_mode": "manual"},
+        annotation=None,
+    )
+    after = build_effective_params_snapshot([SimpleNamespace(**model)])[model_id]
+    return {
+        **baseline,
+        "schema_version": "spectrasherpa-pls-variant/1",
+        "purpose": "exploratory",
+        "after": {"node_type": "model.fitted_pls", "settings": after},
+    }
+
+
+async def verified_pcr_baseline(session, source, request, nodes, edges):
+    """Verify the unchanged saved graph and held-out evidence before any edits."""
     if source.project_id != request.project_id:
         raise HTTPException(404, "Source sheet unavailable in this project.")
     run = await session.scalar(
@@ -70,13 +90,7 @@ def _prepare(run, request, nodes, edges):
     if current != run.params_snapshot:
         raise ValueError("Effective parameters changed")
     before = current[model_id]
-    model.update(
-        node_type="model.fitted_pls",
-        label="Fit exploratory PLS",
-        parameters={"n_components": before["n_components"], "scale": before["scale"], "component_fit_mode": "manual"},
-        annotation=None,
-    )
-    after = build_effective_params_snapshot([SimpleNamespace(**model)])[model_id]
+    receipt = None
     parent_claim = None
     if "fruit_comparison" in evidence.outputs["__workflow__"]:
         from spectra_sherpa.app.services.fruit_evidence import FruitComparison
@@ -85,19 +99,20 @@ def _prepare(run, request, nodes, edges):
         if receipt.partition_digest != held[0].population.partition_digest:
             raise ValueError("Parent claim partition changed")
         parent_claim = {"id": receipt.claim_id, "revision": receipt.claim_revision}
-    return {
-        "schema_version": "spectrasherpa-pls-variant/1",
-        "purpose": "exploratory",
-        "project_id": run.project_id,
-        "parent_workflow_id": run.workflow_id,
-        "parent_run_id": run.id,
-        "parent_evidence_revision": run_evidence_reference(run).revision,
-        "parent_definition_sha256": item.sha256,
-        "parent_template": saved.get("template_origin"),
-        "parent_claim": parent_claim,
-        "source_digest": read(source_id, "exclusions")["source_digest"],
-        "partition_digest": held[0].population.partition_digest,
-        "model_node_id": model_id,
-        "before": {"node_type": "model.fitted_pcr", "settings": before},
-        "after": {"node_type": "model.fitted_pls", "settings": after},
-    }
+    return (
+        {
+            "project_id": run.project_id,
+            "parent_workflow_id": run.workflow_id,
+            "parent_run_id": run.id,
+            "parent_evidence_revision": run_evidence_reference(run).revision,
+            "parent_definition_sha256": item.sha256,
+            "parent_template": saved.get("template_origin"),
+            "parent_claim": parent_claim,
+            "source_digest": read(source_id, "exclusions")["source_digest"],
+            "partition_digest": held[0].population.partition_digest,
+            "model_node_id": model_id,
+            "before": {"node_type": "model.fitted_pcr", "settings": before},
+        },
+        model,
+        receipt,
+    )
