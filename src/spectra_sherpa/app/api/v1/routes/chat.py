@@ -10,16 +10,21 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from contextlib import aclosing
+from typing import TypedDict
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
+from starlette.types import Send
 
 from spectra_sherpa.app.api.deps import get_current_user, require_local_chat_access
 from spectra_sherpa.app.contracts.capabilities import CHAT_ASSISTANT
 from spectra_sherpa.app.services import basic_chat, byok_followup, byok_reply
 from spectra_sherpa.app.services.byok_evidence import InspectionRefused, WorkbenchView, read_workbench_evidence
+from spectra_sherpa.app.services.chat_providers import ChatEndpointConfig
 from spectra_sherpa.app.services.chat_providers.base import ChatContextLimitError, ChatOutputLimitError
 from spectra_sherpa.app.services.inspection_grants import InspectionAccessDenied
 
@@ -28,6 +33,27 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/chat")
 
 _chat_limiter = basic_chat.chat_limiter
+
+
+class _ChatOptions(TypedDict, total=False):
+    evidence_prompt: str
+    expected_config: ChatEndpointConfig
+    before_disclosure: Callable[[], Awaitable[None]]
+    interactive_verbose: bool
+    previous_turn: tuple[str, str]
+
+
+class _ChatResponse(StreamingResponse):
+    async def stream_response(self, send: Send) -> None:
+        # A disconnect during send leaves the generator suspended at yield.
+        # Close it in its original task so the exchange context can be reset.
+        try:
+            await super().stream_response(send)
+        finally:
+            close = getattr(self.body_iterator, "aclose", None)
+            if close is not None:
+                with anyio.CancelScope(shield=True):
+                    await close()
 
 
 def _followup_options(user, project, config, view, evidence, metadata, continuation, message, output_tokens, options):
@@ -172,7 +198,7 @@ async def chat_stream(
         return f"data: {json.dumps({'type': kind, **fields})}\n\n"
 
     async def _generate():
-        options = {}
+        options: _ChatOptions = {}
         identity = None
         answer = ""
         evidence = None
@@ -248,7 +274,7 @@ async def chat_stream(
             detail = {
                 "privacy_denied": byok_reply.PRIVACY_BLOCKED,
                 "configuration_changed": byok_reply.CONFIG_CHANGED,
-            }.get(getattr(exc, "code", None), byok_reply.SCOPE_UNAVAILABLE)
+            }.get(getattr(exc, "code", ""), byok_reply.SCOPE_UNAVAILABLE)
             yield _event("notice", text=detail)
             yield _event("done")
         except ChatContextLimitError:
@@ -267,7 +293,7 @@ async def chat_stream(
             logger.warning("BYO chat stream failed (%s)", type(exc).__name__)
             yield f"data: {json.dumps({'type': 'error', 'detail': 'Chat request failed'})}\n\n"
 
-    return StreamingResponse(_generate(), media_type="text/event-stream")
+    return _ChatResponse(_generate(), media_type="text/event-stream")
 
 
 def _local_history_access(request: Request) -> None:

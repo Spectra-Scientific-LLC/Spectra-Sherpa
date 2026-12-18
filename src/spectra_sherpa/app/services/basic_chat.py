@@ -21,7 +21,7 @@ import ipaddress
 import logging
 import os
 import socket
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -245,7 +245,7 @@ async def stream_chat(
     before_disclosure=None,
     previous_turn: tuple[str, str] | None = None,
     interactive_verbose: bool = False,
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str, None]:
     """Stream a single-turn chat completion from the configured endpoint.
 
     Yields text chunks as they arrive. Raises ``ValueError`` if the
@@ -309,11 +309,17 @@ async def stream_chat(
                 from spectra_sherpa.app.services.byok_evidence import InspectionRefused
 
                 raise InspectionRefused("configuration_changed")
-        async for chunk in chat_provider.stream(config, request, request_url):
-            if exchange:
-                exchange.append(chunk)
-            if text := output.feed(chunk):
-                yield text
+        stream = chat_provider.stream(config, request, request_url)
+        try:
+            async for chunk in stream:
+                if exchange:
+                    exchange.append(chunk)
+                if text := output.feed(chunk):
+                    yield text
+        finally:
+            close = getattr(stream, "aclose", None)
+            if callable(close):
+                await close()
         if text := output.finish():
             yield text
         completion = "refused" if output.rejected else "completed"

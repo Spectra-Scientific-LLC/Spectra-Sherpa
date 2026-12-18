@@ -8,7 +8,14 @@ from collections.abc import AsyncIterator
 
 import httpx
 
-from .base import ChatEndpointConfig, ChatOutputLimitError, ChatRequest, check_http_context, check_provider_error
+from .base import (
+    ChatEndpointConfig,
+    ChatOutputLimitError,
+    ChatRequest,
+    check_http_context,
+    check_provider_error,
+    provider_response,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -74,40 +81,39 @@ class OpenAICompatibleProvider:
         from spectra_sherpa.app.services.chat_exchange import observe_payload, observe_usage
 
         observe_payload(body)
-        async with httpx.AsyncClient(timeout=120.0, trust_env=False) as client:
-            async with client.stream("POST", request_url, json=body, headers=self._headers(config.key)) as response:
-                if response.status_code != 200:
-                    content = await response.aread()
-                    logger.warning(
-                        "BYO chat endpoint returned HTTP %d with %d response bytes",
-                        response.status_code,
-                        len(content),
-                    )
-                    check_http_context(response.status_code, content)
-                    raise ValueError(f"Chat endpoint error (HTTP {response.status_code})")
-                output_chars = 0
-                async for line in response.aiter_lines():
-                    if not line.startswith("data: "):
-                        continue
-                    data = line[6:]
-                    if data.strip() == "[DONE]":
-                        return
-                    try:
-                        chunk = json.loads(data)
-                    except json.JSONDecodeError:
-                        continue
-                    check_provider_error(chunk)
-                    observe_usage(chunk.get("usage"))
-                    choices = chunk.get("choices") or [{}]
-                    self._check_finish_reason(choices[0])
-                    text = choices[0].get("delta", {}).get("content")
-                    if not text:
-                        continue
-                    output_chars += len(text)
-                    if output_chars > MAX_OUTPUT_CHARS:
-                        logger.warning("Chat endpoint response exceeded %d characters", MAX_OUTPUT_CHARS)
-                        raise ChatOutputLimitError("Chat output character limit reached")
-                    yield text
+        async with provider_response(request_url, body, self._headers(config.key)) as response:
+            if response.status_code != 200:
+                content = await response.aread()
+                logger.warning(
+                    "BYO chat endpoint returned HTTP %d with %d response bytes",
+                    response.status_code,
+                    len(content),
+                )
+                check_http_context(response.status_code, content)
+                raise ValueError(f"Chat endpoint error (HTTP {response.status_code})")
+            output_chars = 0
+            async for line in response.aiter_lines():
+                if not line.startswith("data: "):
+                    continue
+                data = line[6:]
+                if data.strip() == "[DONE]":
+                    return
+                try:
+                    chunk = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                check_provider_error(chunk)
+                observe_usage(chunk.get("usage"))
+                choices = chunk.get("choices") or [{}]
+                self._check_finish_reason(choices[0])
+                text = choices[0].get("delta", {}).get("content")
+                if not text:
+                    continue
+                output_chars += len(text)
+                if output_chars > MAX_OUTPUT_CHARS:
+                    logger.warning("Chat endpoint response exceeded %d characters", MAX_OUTPUT_CHARS)
+                    raise ChatOutputLimitError("Chat output character limit reached")
+                yield text
 
     async def test_connection(self, config: ChatEndpointConfig, request_url: str) -> tuple[bool, str]:
         body = {

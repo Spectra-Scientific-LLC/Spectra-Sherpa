@@ -4,8 +4,25 @@ from __future__ import annotations
 
 import json
 from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from typing import Protocol
+
+import anyio
+import httpx
+
+
+@asynccontextmanager
+async def provider_response(url: str, body: dict, headers: dict[str, str]) -> AsyncIterator[httpx.Response]:
+    """Keep network reads cancellable and finish closing both HTTP contexts on disconnect."""
+    stack = AsyncExitStack()
+    try:
+        client = await stack.enter_async_context(httpx.AsyncClient(timeout=120.0, trust_env=False))
+        response = await stack.enter_async_context(client.stream("POST", url, json=body, headers=headers))
+        yield response
+    finally:
+        with anyio.CancelScope(shield=True):
+            await stack.aclose()
 
 
 class ChatContextLimitError(ValueError):
