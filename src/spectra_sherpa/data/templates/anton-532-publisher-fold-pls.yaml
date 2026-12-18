@@ -31,12 +31,13 @@ template_data:
   - source: builtin
     name: prepared-bioprocess-analytes-anton-532
   publication:
-    status: reproduced
+    status: partly_reproduced
     citation: Lange et al. (2025), Spectrochimica Acta Part A, Table 2
     doi: 10.1016/j.saa.2025.125861
     dataset_id: prepared-bioprocess-analytes-anton-532
     protocol: Pooled out-of-fold predictions on 270 spectra from 54 acquisition wells. Five publisher folds, fold-local MSC, SG first derivative (25 points, order 1), scaled eight-component PLS2.
-    result: All three pooled R² values fall within 0.03 of the published values.
+    result: Glucose and magnesium sulfate match Table 2 at two decimals.
+    reason: Sodium acetate rounds to 0.42 versus 0.43.
     comparisons:
     - {metric: Glucose R², paper: '0.87', sherpa: '0.86786'}
     - {metric: Magnesium sulfate R², paper: '0.87', sherpa: '0.87099'}

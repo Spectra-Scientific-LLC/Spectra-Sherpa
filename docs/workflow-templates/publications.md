@@ -11,15 +11,12 @@ Each publication starter runs on the study's own bundled dataset. Open it from *
 - **Partial agreement** applies when only some claims match or a scoring role remains unresolved.
 - **Not reproduced**: otherwise, or the paper's protocol cannot be formed from the paper and the bundled data. Each starter states the reason.
 
-For Anton 532, **Reproduced within ±0.03** uses the same absolute R² criterion for every analyte. This Sherpa convention compares scores on a common scale even when the published R² is small. It is separate from matching the paper’s printed precision (±0.005 for two decimals). Sodium acetate passes the former and misses the latter. Agreement measures replay fidelity and does not establish predictive performance on new cultivations.
-
 Numbers are what the starter produces on the bundled data; ranges come from repeated random splits where the paper does not state its split. Automated tests run every publication starter on its bundled data. They pin the displayed headline numbers of the Klaverdijk, Kusumiyati, Fornasaro (cAu and sAu), Chen, Peng, Erasmus, Lange (Kaiser, tec5, Timegate and Anton 532) and Munawar starters. The Öland variance shares are checked by the existing Öland reproduction evidence. The Flanagan peak counts were matched by hand per spectrum against the paper's tables and are not regression-tested.
 
 ## Reasonably reproduced
 
 | Study | Starter | Bundled dataset | Paper vs Sherpa |
 | --- | --- | --- | --- |
-| [Lange et al. (2025), Table 2](https://doi.org/10.1016/j.saa.2025.125861) | `anton-532-publisher-fold-pls` | `prepared-bioprocess-analytes-anton-532` | Pooled R² across five publisher folds. Glucose 0.87 / 0.86786, magnesium sulfate 0.87 / 0.87099, sodium acetate 0.43 / 0.42484. |
 | [Löfgren et al. (2026) Applied Vegetation Science](https://doi.org/10.1111/avsc.70060) | `oland-grassland-pca` | `prepared-dryad-grassland-hyspex-species-manual` | Variance shares within tolerance: paper 10 · Sherpa 10 / 10 |
 | [Chen et al. (2025) Data in Brief 64:112418](https://doi.org/10.1016/j.dib.2025.112418) | `pub-chen-2025-tobacco-ph` | `prepared-mendeley-tobacco-leaf-chemical-nir-manual` | pH validation RMSE: paper 0.0386 · Sherpa 0.0442 this run · 0.034–0.045 over 10 splits<br>pH validation R²: paper 0.871 · Sherpa 0.864 this run · 0.84–0.92 |
 | [Flanagan & Glavin (2025) Scientific Data](https://doi.org/10.1038/s41597-025-04848-6) | `pub-flanagan-2025-pharmaceutical-peaks` | `prepared-pharmaceutical-ingredients` | Peaks matched (±3 cm⁻¹): paper 394 listed · Sherpa 370 / 394<br>Distinct peaks matched: paper 192 listed · Sherpa 186 / 192 |
@@ -33,6 +30,8 @@ Numbers are what the starter produces on the bundled data; ranges come from repe
 Also reproduced outside a starter: Fornasaro (2020) colloidal-silver cAg@532 (normalized RMSEP 24 % vs 20.6 %) and solid-silver sAg@532 (29 % vs 28.1 %). Their bundles hold two acquisition methods in two files, and one-click examples load a single file.
 
 ## Partial agreement
+
+[Lange et al. (2025), Table 2](https://doi.org/10.1016/j.saa.2025.125861) report single-instrument PLS scores for Anton 532. The `anton-532-publisher-fold-pls` starter uses `prepared-bioprocess-analytes-anton-532`. Round each pooled R² once to two decimals, with ties away from zero. Glucose (0.86786 versus 0.87) and magnesium sulfate (0.87099 versus 0.87) match. Sodium acetate rounds to 0.42 versus 0.43. The five folds support replay only. Performance on new cultivations remains unknown.
 
 [Peng et al. (2021)](https://doi.org/10.1155/2021/9986940) report prediction R² 0.9865 and RMSEP 0.17 percentage points. The `pub-peng-2021-walnut-moisture` starter uses a local 102/34 split of the bundled kernels because original membership is unknown. Seed 42 gives R² 0.9900 and RMSEP 0.1666 percentage points. Across separate seeds 0–29, median R² was 0.9909 (range 0.9729–0.9954) and median RMSEP was 0.1325 percentage points (range 0.0928–0.2494). These overlapping splits measure sensitivity to allocation. They cannot establish independent validation.
 

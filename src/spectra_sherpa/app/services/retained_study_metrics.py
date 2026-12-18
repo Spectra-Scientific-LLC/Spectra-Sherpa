@@ -45,10 +45,13 @@ def _facts(node, kind, data):
         or data["fold_sizes"] != [50, 55, 55, 55, 55]
     ):
         return []
+    from spectra_sherpa.app.lib.anton_publisher_replay import verify_fold_evidence
+
+    verify_fold_evidence({"runs": data["fold_evidence"], "sample_folds": data["membership"]})
     return [fact("Pooled out-of-fold R²", m["sherpa_r2"], 270, "spectra", m["target"]) for m in data["metrics"]]
 
 
-def retained_study_metrics(run, definition):
+def retained_study_metrics(run, definition, *, publisher_folds=None):
     """Only accept an exact node output from the stored definition. Never use current canvas values."""
     if not isinstance(definition, dict) or getattr(run, "status", None) != "completed":
         return []
@@ -73,7 +76,11 @@ def retained_study_metrics(run, definition):
             if item.state != "exact" or not item.byte_count or not 0 < item.byte_count <= budget:
                 continue
             budget -= item.byte_count
-            facts.extend(_facts(key, node["node_type"], read_output(run.user_id, item)))
+            data = read_output(run.user_id, item)
+            values = _facts(key, node["node_type"], data)
+            if values and node["node_type"] == "selection.anton_publisher_replay" and publisher_folds is not None:
+                publisher_folds[key] = len(data["fold_evidence"])
+            facts.extend(values)
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, OSError):
             continue
     return facts

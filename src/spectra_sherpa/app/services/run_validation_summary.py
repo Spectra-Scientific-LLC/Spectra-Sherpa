@@ -297,7 +297,14 @@ def validation_summary(
     from spectra_sherpa.app.services.fruit_evidence import retained_fruit_comparison
     from spectra_sherpa.app.services.retained_study_metrics import retained_study_metrics
 
-    study_metrics = retained_study_metrics(run, definition)
+    publisher_folds: dict[str, int] = {}
+    study_metrics = retained_study_metrics(run, definition, publisher_folds=publisher_folds)
+    for node, count in publisher_folds.items():
+        add(
+            f"Cross-validation design ({node})",
+            f"{count} publisher folds, grouped by acquisition well. No independent holdout.",
+            summary=True,
+        )
     _add_study_rows(study_metrics, add)
     fruit = retained_fruit_comparison(run, regression_results)
     _add_fruit_rows(fruit, add)

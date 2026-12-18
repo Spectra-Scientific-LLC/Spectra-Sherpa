@@ -1,6 +1,7 @@
 """Exercise the published template through Workbench's DAG executor."""
 
 import json
+from copy import deepcopy
 from types import SimpleNamespace
 
 import numpy as np
@@ -26,14 +27,38 @@ async def test_retained_anton_glucose_report(tmp_path):
     assert len(report["membership"]) == report["evaluated_spectra"] == 270
     assert report["published_glucose_r2"] == 0.87
     assert report["glucose_oof_r2"] == pytest.approx(0.87, abs=0.005)
-    assert report["glucose_within_tolerance"] is True
-    assert report["metrics"][1]["within_tolerance"] is False
-    assert report["status"] == "Reproduced within ±0.03"
-    assert report["publication_r2_tolerance"] == 0.03
+    assert report["glucose_printed_match"] is True
+    assert report["status"] == "Fold replay only"
+    assert report["printed_matches"] == 2
+    assert {m["target"]: (m["printed_r2"], m["printed_match"]) for m in report["metrics"]} == {
+        "glucose": ("0.87", True),
+        "Na_acetate": ("0.42", False),
+        "Mg_SO4": ("0.87", True),
+    }
+    assert template["template_data"]["publication"]["status"] == "partly_reproduced"
     assert {m["target"]: m["sherpa_r2"] for m in report["metrics"]} == pytest.approx(
         {"glucose": 0.86786, "Na_acetate": 0.42484, "Mg_SO4": 0.87099}, abs=1e-5
     )
-    assert all(metric["within_publication_tolerance"] for metric in report["metrics"])
+    from spectra_sherpa.app.services.retained_study_metrics import _facts
+
+    kind = "selection.anton_publisher_replay"
+    assert len(_facts("evaluation", kind, report)) == 3
+    for mutate in (
+        lambda r: r["fold_evidence"].append(r["fold_evidence"][0]),
+        lambda r: r["membership"].append(r["membership"][0]),
+        lambda r: r["membership"][0].update(specimen_id="unknown"),
+        lambda r: r["fold_evidence"][0]["calibration_ids"].append(r["fold_evidence"][0]["calibration_ids"][0]),
+        lambda r: r["fold_evidence"][0]["validation_identity"]["sample_ids"].append(
+            r["fold_evidence"][0]["validation_identity"]["sample_ids"][0]
+        ),
+        lambda r: r["fold_evidence"][0]["validation_predictions"][0].pop(),
+        lambda r: r["fold_evidence"][0]["validation_identity"]["response_identity"]["names"].reverse(),
+        lambda r: r["fold_evidence"][0]["validation_identity"]["response_identity"]["units"].pop(),
+    ):
+        changed = deepcopy(report)
+        mutate(changed)
+        with pytest.raises(ValueError):
+            _facts("evaluation", kind, changed)
     verify_local_receipt(
         {"runs": report["fold_evidence"], "sample_folds": report["membership"]},
         {"runs": result["fold_evidence"], "sample_folds": result["membership"]},
@@ -50,12 +75,16 @@ def test_msc_refuses_failed_or_invalid_fit(monkeypatch, success, slope):
         replay.publisher_msc(np.ones((1, 3)), np.ones(3))
 
 
-def test_anton_method_help_distinguishes_status_from_print_precision():
-    from pathlib import Path
+@pytest.mark.parametrize("value, printed", [(0.42499999, "0.42"), (0.425, "0.43"), (0.435, "0.44"), (-0.425, "-0.43")])
+def test_printed_precision(value, printed):
+    from spectra_sherpa.app.lib.anton_publisher_replay import printed_r2
 
-    from spectra_sherpa.app.lib.anton_publisher_replay import PUBLICATION_R2_TOLERANCE
+    assert printed_r2(value) == printed
+
+
+def test_anton_method_help_distinguishes_replay_from_validation():
+    from pathlib import Path
 
     text = (Path(__file__).resolve().parents[2] / "docs/nodes/selection-validation.md").read_text(encoding="utf-8")
     help_section = text.rsplit("## Anton 532 publisher-fold PLS (", 1)[1].split("\n## ", 1)[0]
-    assert f"Reproduced within ±{PUBLICATION_R2_TOLERANCE}" in help_section
-    assert "±0.005" in help_section and "printed" in help_section
+    assert "0.42 versus 0.43" in help_section and "no independent test" in help_section

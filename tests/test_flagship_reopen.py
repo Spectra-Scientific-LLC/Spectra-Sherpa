@@ -287,6 +287,11 @@ def verify(case, slug, outputs):
         assert len(claim["components"]) == 10 and all(r["within_tolerance"] for r in claim["components"])
     elif case == "anton-532":
         report = outputs["evaluation.default"]
+        from importlib.resources import files
+
+        source = files("spectra_sherpa").joinpath("data/publication_protocols/anton-532.json")
+        reference = json.loads(source.read_text(encoding="utf-8"))["rows"]
+        predictions = {}
         members = {r["sample_id"]: r["source_fold"] for r in report["membership"]}
         assert len(members) == 270
         assert report["fold_sizes"] == [50, 55, 55, 55, 55]
@@ -295,13 +300,27 @@ def verify(case, slug, outputs):
             assert set(ids) == {k for k, v in members.items() if v == fold["fold"]}
             assert set(fold["calibration_ids"]) == set(members) - set(ids)
             assert np.shape(fold["validation_predictions"]) == (len(set(ids)), 3)
+            for sid, prediction in zip(ids, fold["validation_predictions"], strict=True):
+                assert sid not in predictions and reference[sid][2] == fold["fold"]
+                predictions[sid] = prediction
+        assert predictions.keys() == reference.keys()
+        observed = {r["target"]: r["sherpa_r2"] for r in report["metrics"]}
+        for index, name in enumerate(("glucose", "Na_acetate", "Mg_SO4")):
+            y = [reference[sid][3][index] for sid in predictions]
+            fitted = [row[index] for row in predictions.values()]
+            _, pooled = errors(y, fitted)
+            assert observed[name] == pytest.approx(pooled, abs=1e-12)
         assert {r["target"]: float(r["published_r2"]) for r in report["metrics"]} == {
             "glucose": 0.87,
             "Na_acetate": 0.43,
             "Mg_SO4": 0.87,
         }
-        for row in report["metrics"]:
-            assert abs(row["sherpa_r2"] - float(row["published_r2"])) <= 0.03
+        assert report["status"] == "Fold replay only"
+        assert {row["target"]: row["printed_match"] for row in report["metrics"]} == {
+            "glucose": True,
+            "Na_acetate": False,
+            "Mg_SO4": True,
+        }
     elif case.startswith("fornasaro"):
         name, _, count = EXPECTED_NORMALIZED_RMSEP[slug]
         percent, n = _normalized_rmsep(name, outputs["model_1.default"], outputs["model_1.group_models"])
@@ -374,6 +393,10 @@ async def verify_mcp(case, test_session, test_user, root, proof, report, outputs
     elif case == "oland-grassland":
         assert mcp["reproduction"]["components"] == report["reproduction"]["components"]
     elif case == "anton-532":
+        summary = report["validation_summary"]
+        rows = {r["label"]: r["value"] for r in summary["summary_rows"]}
+        assert rows["Cross-validation design (evaluation)"].startswith("5 publisher folds")
+        assert len(summary["study_metrics"]) == 3
         assert {r["target"]: r["value"] for r in facts} == {
             r["target"]: r["sherpa_r2"] for r in outputs["evaluation.default"]["metrics"]
         }

@@ -4,6 +4,7 @@ import asyncio
 import os
 import socket
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -80,6 +81,8 @@ async def inspect_saved(test_session, test_user, root, proof):
             ],
             env={
                 "PATH": os.environ.get("PATH", ""),
+                # Use the same checkout as the Workbench even with an older editable install.
+                "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
                 "DATA_DIR": str(tmp_path),
                 "SPECTRA_INSPECTION_CREDENTIAL": credential.token,
             },
