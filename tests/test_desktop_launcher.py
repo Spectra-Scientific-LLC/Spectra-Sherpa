@@ -354,3 +354,20 @@ def test_unwritable_log_directory_never_falls_back_to_bundle(tmp_path, monkeypat
     assert entry._write_crash_log("failure") is None
     assert (tmp_path / "logs").read_text() == "occupied"
     assert not list(tmp_path.rglob("*.log"))
+
+
+@pytest.mark.parametrize("layout", ["Contents/Resources/backend", "resources/backend"])
+def test_crash_log_cannot_land_in_a_sibling_of_the_packaged_backend(tmp_path, monkeypatch, layout):
+    entry = _load_desktop_entry()
+    bundle = tmp_path / "SpectraSherpa.app"
+    backend = bundle / layout
+    backend.mkdir(parents=True)
+    monkeypatch.setattr("sys.executable", str(backend / "SpectraSherpa"))
+    for profile in (bundle, backend.parent / "profile", backend):
+        monkeypatch.setattr("sys.argv", ["SpectraSherpa", "--data-dir", str(profile)])
+        assert entry._write_crash_log("private traceback") is None
+        assert not (profile / "logs").exists()
+    external = tmp_path / "profile"
+    monkeypatch.setattr("sys.argv", ["SpectraSherpa", "--data-dir", str(external)])
+    assert entry._write_crash_log("private traceback") == external / "logs" / "spectra-fatal-crash.log"
+    assert not list(bundle.rglob("*.log"))

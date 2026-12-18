@@ -23,9 +23,13 @@ from tests.process_helpers import ReadinessLine, finish_pipe_reader, reap_childr
 
 @pytest.mark.parametrize("stop_mode", ["eof", "shutdown", "startup_failure"])
 def test_real_desktop_readiness_authorization_and_shutdown(tmp_path, stop_mode):
+    _exercise_desktop_session(tmp_path, stop_mode)
+
+
+def _exercise_desktop_session(tmp_path, stop_mode):
     urlopen = build_opener(ProxyHandler({})).open
     profile = tmp_path / "profile"
-    profile.mkdir()
+    profile.mkdir(exist_ok=True)
     if stop_mode == "startup_failure":
         (profile / "spectra_platform.db").write_bytes(b"invalid database fixture")
     env = os.environ.copy()
@@ -183,6 +187,10 @@ with (root / "backend.log").open("w") as log:
             pytest.fail("Backend remained alive after its native parent exited")
         assert not (tmp_path / "profile" / ".spectrasherpa-desktop.lock").exists()
         assert "BrokenPipeError" not in (tmp_path / "backend.log").read_text()
+        # Reopen the same profile and exercise authenticated HTTP and WebSocket
+        # requests before asking the replacement backend to stop normally.
+        _exercise_desktop_session(tmp_path, "shutdown")
+        assert not list(tmp_path.rglob("spectra-fatal-crash.log"))
     finally:
         # This test created this isolated process group; no PID discovery or
         # listener-based cleanup is used. It cannot signal another app's group.

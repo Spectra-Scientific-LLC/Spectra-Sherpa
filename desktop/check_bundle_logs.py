@@ -1,6 +1,7 @@
 """Reject runtime logs left in the application tree after desktop smoke tests."""
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -14,7 +15,7 @@ def reject_logs(root: Path) -> None:
 
     for directory, _, files in os.walk(root, onerror=fail):
         for name in files:
-            if name.casefold().endswith(".log"):
+            if re.search(r"\.log(?:\.\d+)?(?:\.gz)?$", name, re.IGNORECASE):
                 relative = (Path(directory) / name).relative_to(root)
                 raise ValueError(f"Runtime log in desktop bundle: {relative}")
 

@@ -48,6 +48,18 @@ def _dialogs_allowed() -> bool:
     return "--no-browser" not in sys.argv and "--desktop-ipc" not in sys.argv
 
 
+def _application_root(executable: Path) -> Path:
+    """Cover the full Electron package, including siblings of the bundled backend."""
+    backend = executable.resolve().parent
+    resources = backend.parent
+    if backend.name.casefold() != "backend" or resources.name.casefold() != "resources":
+        return backend
+    root = resources.parent
+    if root.name == "Contents" and root.parent.suffix.casefold() == ".app":
+        return root.parent
+    return root
+
+
 def _write_crash_log(error_text: str) -> Path | None:
     # The launcher restores its environment before propagating an exception.
     # Honor the native shell's explicit profile even on an early startup failure.
@@ -57,7 +69,7 @@ def _write_crash_log(error_text: str) -> Path | None:
         args, _ = parser.parse_known_args()
         profile = _resolve_data_dir(args).resolve()
         logs = (profile / "logs").resolve()
-        if logs.parent != profile or logs.is_relative_to(Path(sys.executable).resolve().parent):
+        if logs.parent != profile or logs.is_relative_to(_application_root(Path(sys.executable))):
             return None
         logs.mkdir(mode=0o700, parents=True, exist_ok=True)
         target = logs / "spectra-fatal-crash.log"

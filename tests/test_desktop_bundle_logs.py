@@ -23,7 +23,7 @@ def test_builder_checks_logs_before_packaging(builder, boundary):
     assert source.index("check_bundle_logs.py") < source.index(boundary)
 
 
-@pytest.mark.parametrize("name", ["spectra-fatal-crash.log", "desktop.LOG"])
+@pytest.mark.parametrize("name", ["spectra-fatal-crash.log", "desktop.LOG", "startup.log.1", "debug.LOG.2.gz"])
 def test_bundle_gate_rejects_nested_log_without_reading_or_removing_it(tmp_path, name):
     root = tmp_path / "SpectraSherpa.app"
     backend = root / "Contents/Resources/backend"
