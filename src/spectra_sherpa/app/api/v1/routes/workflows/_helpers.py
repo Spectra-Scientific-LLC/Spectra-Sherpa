@@ -16,7 +16,7 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spectra_sherpa.app.core.request_id import get_request_id
@@ -945,15 +945,20 @@ async def _auto_persist_run(
         if produced_uids:
             from spectra_sherpa.app.models.model_artifact import ModelArtifact
 
-            artifact_query = select(ModelArtifact).where(
-                ModelArtifact.user_id == user_id,
-                ModelArtifact.artifact_uid.in_(produced_uids),
+            # Claim a new model once. A retry cannot move a previous run's
+            # product, even if the same UID reaches concurrent finalizers.
+            await session.execute(
+                update(ModelArtifact)
+                .where(
+                    ModelArtifact.user_id == user_id,
+                    ModelArtifact.project_id == project_id,
+                    ModelArtifact.workflow_id == workflow_id,
+                    ModelArtifact.workflow_version_id == wf_version_id,
+                    ModelArtifact.artifact_uid.in_(produced_uids),
+                    ModelArtifact.source_run_id.is_(None),
+                )
+                .values(source_run_id=run_row.id)
             )
-            if project_id is not None:
-                artifact_query = artifact_query.where(ModelArtifact.project_id == project_id)
-            artifact_rows = (await session.execute(artifact_query)).scalars()
-            for artifact in artifact_rows:
-                artifact.source_run_id = run_row.id
 
         # When audit is enabled, flush to assign the new ExecutionRun's
         # PK so the audit event can attach to it; then emit the

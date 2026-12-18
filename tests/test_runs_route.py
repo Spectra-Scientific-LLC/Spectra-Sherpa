@@ -1200,6 +1200,7 @@ async def test_auto_persist_run_keeps_artifact_source_run_immutable(test_session
     first_run_id = await _auto_persist_run(
         test_session,
         workflow_id=workflow.id,
+        project_id=project.id,
         user_id=test_user.id,
         wf_version_id=None,
         serialized_results={"model_train_1": {"model_id": first.artifact_uid}},
@@ -1219,6 +1220,7 @@ async def test_auto_persist_run_keeps_artifact_source_run_immutable(test_session
     second_run_id = await _auto_persist_run(
         test_session,
         workflow_id=workflow.id,
+        project_id=project.id,
         user_id=test_user.id,
         wf_version_id=None,
         serialized_results={"model_train_2": {"model_id": second.artifact_uid}},
@@ -1227,7 +1229,7 @@ async def test_auto_persist_run_keeps_artifact_source_run_immutable(test_session
         final_status="completed",
         error_msg=None,
         integrity_hash=None,
-        produced_artifact_uids=[second.artifact_uid],
+        produced_artifact_uids=[first.artifact_uid, second.artifact_uid],
         params_snapshot={},
     )
     assert second_run_id is not None
@@ -1239,6 +1241,53 @@ async def test_auto_persist_run_keeps_artifact_source_run_immutable(test_session
     assert second.source_run_id != first_source_run
     run_ids = (await test_session.execute(select(ExecutionRun.id).where(ExecutionRun.workflow_id == workflow.id))).all()
     assert len(run_ids) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["different_run", "unrecorded", "legacy", "valid"])
+async def test_naming_cannot_assign_model_provenance(test_session, test_user, case):
+    from spectra_sherpa.app.api.v1.routes.execution_runs import create_run
+    from spectra_sherpa.app.models.execution_run import ExecutionRun
+    from spectra_sherpa.app.schemas.execution_runs import SaveRunRequest
+
+    project, workflow, model = await _seed_artifact(test_session, test_user)
+    runs = [
+        ExecutionRun(
+            project_id=project.id,
+            workflow_id=workflow.id,
+            user_id=test_user.id,
+            name="original",
+            status="completed",
+            params_snapshot={},
+            results_summary={},
+            executed_at=datetime.now(timezone.utc),
+            source_type="auto",
+            produced_artifact_uids=[] if case == "unrecorded" else [model.artifact_uid],
+        )
+        for _ in range(2)
+    ]
+    test_session.add_all(runs)
+    await test_session.flush()
+    source = None if case == "legacy" else runs[int(case == "different_run")].id
+    model.source_run_id = source
+    model.display_name = model.name
+    await test_session.commit()
+    payload = SaveRunRequest(
+        run_id=runs[0].id,
+        name="My fit",
+        status="completed",
+        results_summary={},
+        executed_at="2026-01-01T00:00:00",
+        produced_artifact_uids=None if case == "valid" else [model.artifact_uid],
+    )
+    named = await create_run(workflow.id, payload, session=test_session, current_user=test_user)
+    assert named.name == "My fit"
+    await test_session.refresh(model)
+    assert model.source_run_id == source
+    if case == "valid":
+        assert "My fit" in model.display_name
+    else:
+        assert model.display_name == model.name
 
 
 @pytest.mark.asyncio
