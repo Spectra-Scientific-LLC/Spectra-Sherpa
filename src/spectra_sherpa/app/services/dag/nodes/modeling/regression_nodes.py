@@ -224,6 +224,15 @@ def _canonical_pcr_parameters(parameters: dict[str, object]) -> dict[str, object
     return {"n_components": int(components), "scale": parameters["scale"]}
 
 
+def require_pcr_dimensions(n_components: int, n_samples: int, n_features: int) -> None:
+    """Apply the same centered PCA dimension limit before and during a fit."""
+    max_components = min(n_samples - 1, n_features)
+    if n_components > max_components:
+        raise ValueError(
+            f"n_components must be <= min(n_samples - 1, n_features). Got {n_components} with max {max_components}."
+        )
+
+
 @register_node
 class PCRNode(Node):
     """
@@ -406,11 +415,7 @@ class PCRNode(Node):
         n_components = int(parameters["n_components"])
         scale = bool(parameters["scale"])
 
-        max_components = min(X_data.shape[0] - 1, X_data.shape[1])
-        if n_components > max_components:
-            raise ValueError(
-                f"n_components must be <= min(n_samples - 1, n_features). Got {n_components} with max {max_components}."
-            )
+        require_pcr_dimensions(n_components, *X_data.shape)
 
         logger.debug("[PCR Node] Executing with:")
         logger.debug("  - n_components: %s", n_components)

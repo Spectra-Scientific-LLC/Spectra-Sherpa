@@ -139,7 +139,39 @@ def starter_classification_population_refusal(
     return None
 
 
-async def _plan_starter_split(source: Any, node: dict[str, Any], *, has_pls: bool):
+def _direct_pcr_models(split_id, by_id, edges):
+    """Only check PCR fitted directly on this split's training spectra and response."""
+    models = []
+    for edge in edges:
+        model_id = str(edge["to_node_id"])
+        model = by_id.get(model_id)
+        if (
+            not model
+            or model["node_type"] != "model.fitted_pcr"
+            or edge["from_node_id"] != split_id
+            or edge.get("from_output") != "X_train"
+            or edge.get("to_input", "default") != "default"
+        ):
+            continue
+        if all(
+            item["from_node_id"] == split_id and item.get("from_output") == "y_train" and item.get("to_input") == "y"
+            for item in edges
+            if str(item["to_node_id"]) == model_id and item is not edge
+        ):
+            models.append(model)
+    return models
+
+
+def _require_pcr_fit(models, training_count: int, features: int) -> None:
+    from spectra_sherpa.app.services.dag.nodes.modeling.fitted_regression_nodes import FittedPCRNode
+    from spectra_sherpa.app.services.dag.nodes.modeling.regression_nodes import require_pcr_dimensions
+
+    for model in models:
+        parameters = FittedPCRNode.metadata.canonicalize_parameters(model.get("parameters", {}))
+        require_pcr_dimensions(parameters["n_components"], training_count, features)
+
+
+async def _plan_starter_split(source: Any, node: dict[str, Any], *, has_pls: bool, direct_pcr):
     """Plan the scored population using the same inclusions and groups as execution."""
     p = TrainTestSplitNode.metadata.canonicalize_parameters(node.get("parameters", {}))
     ds, matrix, labels, context, source_indices = prepare_split_source(source, None)
@@ -148,7 +180,11 @@ async def _plan_starter_split(source: Any, node: dict[str, Any], *, has_pls: boo
     )
     if prediction_holdout and (labels is None or context is None):
         raise ValueError("The source prediction partition needs reference values for held-out evaluation")
-    if context is None or context.target_type not in ({"categorical", "continuous"} if has_pls else {"categorical"}):
+    if direct_pcr and (context is None or context.target_type != "continuous" or labels is None):
+        raise ValueError("PCR requires a continuous response.")
+    if context is None or context.target_type not in (
+        {"categorical", "continuous"} if has_pls or direct_pcr else {"categorical"}
+    ):
         return None
     groups = bind_split_groups(
         ds,
@@ -179,7 +215,17 @@ async def _plan_starter_split(source: Any, node: dict[str, Any], *, has_pls: boo
     )
     if p["validation_goal"] == "known_specimen_cross_block":
         require_known_specimen_cross_block_plan(ds, plan, labels, context)
+    if direct_pcr:
+        _require_pcr_fit(direct_pcr, int(plan.train_indices.size), matrix.shape[1])
     return ds, matrix, labels, context, source_indices, groups, plan
+
+
+def needs_supervised_preview(nodes: list[dict[str, Any]]) -> bool:
+    return any(
+        str(node["node_type"]).startswith("classification.")
+        or node["node_type"] in {"model.fitted_pls", "model.fitted_pcr"}
+        for node in nodes
+    )
 
 
 async def preview_starter_validation(
@@ -191,10 +237,10 @@ async def preview_starter_validation(
 ) -> dict[str, Any]:
     """Check source-bound supervised populations before starter persistence."""
     by_id = {str(node["node_id"]): node for node in nodes}
-    classifiers = [node for node in nodes if str(node["node_type"]).startswith("classification.")]
     pls_models = [node for node in nodes if node["node_type"] == "model.fitted_pls"]
-    if not classifiers and not pls_models:
+    if not needs_supervised_preview(nodes):
         return {"status": "not_checked", "reason": "No supervised population preflight requested."}
+    other_supervised = any(str(n["node_type"]).startswith("classification.") for n in nodes) or bool(pls_models)
     missing = object()
     resolved: dict[str, Any] = {}
 
@@ -251,11 +297,14 @@ async def preview_starter_validation(
             for edge in others
         ):
             continue
+        direct_pcr = _direct_pcr_models(node_id, by_id, edges)
+        if not direct_pcr and not other_supervised:
+            continue
         try:
             source = await source_for(str(predictor["from_node_id"]))
             if source is missing:
                 continue
-            prepared = await _plan_starter_split(source, node, has_pls=bool(pls_models))
+            prepared = await _plan_starter_split(source, node, has_pls=bool(pls_models), direct_pcr=direct_pcr)
             if prepared is None:
                 continue
             ds, matrix, labels, context, source_indices, groups, plan = prepared

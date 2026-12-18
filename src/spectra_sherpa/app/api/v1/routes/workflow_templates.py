@@ -88,7 +88,11 @@ from spectra_sherpa.app.services.prepared_data import (
     load_prepared_data_overrides_strict,
 )
 from spectra_sherpa.app.services.run_params import build_workflow_version_snapshot
-from spectra_sherpa.app.services.starter_validation import preview_starter_validation, starter_independence_violations
+from spectra_sherpa.app.services.starter_validation import (
+    needs_supervised_preview,
+    preview_starter_validation,
+    starter_independence_violations,
+)
 from spectra_sherpa.app.services.template_availability import (
     active_templates,
     launch_host_template,
@@ -1379,11 +1383,7 @@ async def _starter_validation_preview(nodes, edges, sources, bindings, *, bounde
         return {"status": "refused", "reason": group_refusal}
     if not any(node["node_type"] == "data.train_test_split" for node in nodes):
         return {"status": "not_checked", "reason": "No held-out split requested."}
-    supervised_preview = any(
-        str(node["node_type"]).startswith("classification.") or node["node_type"] == "model.fitted_pls"
-        for node in nodes
-    )
-    if not supervised_preview:
+    if not needs_supervised_preview(nodes):
         return {"status": "not_checked", "reason": "No supervised population preflight requested."}
     prepared = {}
     for node_id, dataset in sources.items():

@@ -725,7 +725,8 @@ def test_metadata_readiness_singleton_source_exclusion_matches_canonical_split()
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("prediction_reference", [5.0, np.nan])
-async def test_source_prediction_holdout_checks_references_after_exclusions(prediction_reference):
+@pytest.mark.parametrize("method", ["pls", "pcr"])
+async def test_source_prediction_holdout_checks_references_after_exclusions(prediction_reference, method):
     from spectra_sherpa.app.api.v1.routes.workflow_templates import _source_assignment_profile
     from spectra_sherpa.app.lib.sherpa_dataset import TargetContext
 
@@ -753,6 +754,9 @@ async def test_source_prediction_holdout_checks_references_after_exclusions(pred
         "node_type": "model.fitted_pls",
         "parameters": {"component_fit_mode": "manual", "n_components": 2},
     }
+    if method == "pcr":
+        nodes[-1].update(node_type="model.fitted_pcr", parameters={"n_components": 2})
+        edges[-1]["to_input"] = "default"
     preview = await preview_starter_validation(nodes, edges, {"source": dataset})
     if np.isnan(prediction_reference):
         assert preview["status"] == "refused"
@@ -763,3 +767,70 @@ async def test_source_prediction_holdout_checks_references_after_exclusions(pred
         assert result["train_indices"].tolist() == [0, 1, 2, 3, 4]
         assert result["test_indices"].tolist() == [6]
         assert preview["splits"][0]["held_out_count"] == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "count, features, components, repeated, expected",
+    [
+        (12, 5, 5, False, "feasible"),
+        (12, 4, 5, False, "refused"),
+        (8, 9, 6, False, "refused"),
+        (12, 5, 5, True, "refused"),
+    ],
+)
+async def test_pcr_starter_checks_new_training_population(count, features, components, repeated, expected):
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.api.v1.routes.workflow_templates import _starter_validation_preview
+    from spectra_sherpa.app.lib.sherpa_dataset import TargetContext
+    from spectra_sherpa.app.services.dag.nodes.modeling.fitted_regression_nodes import FittedPCRNode
+
+    matrix = np.random.default_rng(753).normal(size=(count, features))
+    ids = [str(i // 2 if repeated else i) for i in range(count)]
+    source = SherpaDataset(
+        X=matrix,
+        target=matrix[:, 0],
+        target_context=TargetContext(target_type="continuous", target_name="Water content", target_units="%"),
+        sample_axis=SampleAxis(labels=[str(i) for i in range(count)], sample_table={"specimen_id": ids}),
+    )
+    split = {"split_method": "sequential", "test_size": 0.25}
+    nodes, edges = graph(split)
+    params = {"n_components": components, "scale": False}
+    nodes[-1].update(node_type="model.fitted_pcr", parameters=params)
+    edges[-1]["to_input"] = "default"
+    bindings = {"source": SimpleNamespace(group_column=None, target_binding=None, target_authority=None)}
+    preview = await _starter_validation_preview(nodes, edges, {"source": source}, bindings, bounded_preview=True)
+    assert preview["status"] == expected
+    planner = TrainTestSplitNode("split", split)
+    if repeated:
+        assert "Repeated specimen_id" in preview["reason"]
+        with pytest.raises(ValueError, match="Repeated specimen_id"):
+            await planner.execute(X=source)
+        return
+    actual = await planner.execute(X=source)
+    training = actual["X_train"]
+    model = FittedPCRNode("model", params)
+    if expected == "refused":
+        with pytest.raises(ValueError, match="n_components") as exc:
+            model.fit_fitted_state(training, None)
+        assert str(exc.value) in preview["reason"]
+    else:
+        assert preview["splits"][0]["training_count"] == training.n_samples == 9
+        assert preview["splits"][0]["held_out_count"] == actual["X_test"].n_samples == 3
+        assert model.fit_fitted_state(training, None)["state"]["n_components"] == components
+
+
+@pytest.mark.asyncio
+async def test_pcr_preview_refuses_missing_response_and_skips_independent_target_path():
+    nodes, edges = graph({"split_method": "sequential"})
+    nodes[-1].update(node_type="model.fitted_pcr")
+    edges[-1]["to_input"] = "default"
+    sources = {"source": SherpaDataset(X=np.ones((20, 5)))}
+    preview = await preview_starter_validation(nodes, edges, sources)
+    assert preview["status"] == "refused"
+    assert "continuous response" in preview["reason"]
+    nodes.append(dict(node_id="other", node_type="data.file_load"))
+    edges.append(dict(from_node_id="other", from_output="target", to_node_id="model", to_input="y"))
+    preview = await preview_starter_validation(nodes, edges, sources)
+    assert preview["status"] == "not_checked"
