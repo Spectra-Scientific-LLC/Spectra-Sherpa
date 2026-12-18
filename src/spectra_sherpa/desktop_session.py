@@ -15,7 +15,7 @@ import re
 import socket
 import tempfile
 import threading
-from contextlib import closing
+from contextlib import closing, suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TextIO
@@ -359,6 +359,12 @@ class DesktopSession:
             self.finish()
         if not server.started and not self._failed:
             self.fail("startup_failed", "Backend did not become ready; inspect the local startup log.")
-        self.emit("stopped")
+        # A crashed parent cannot receive the terminal frame. Do not retry
+        # it as a startup error or flush the broken stream again at exit.
+        try:
+            self.emit("stopped")
+        except BrokenPipeError:
+            with suppress(BrokenPipeError):
+                self.outgoing.close()
         if not server.started:
             raise SystemExit(1)

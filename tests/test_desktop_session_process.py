@@ -182,6 +182,7 @@ with (root / "backend.log").open("w") as log:
         else:
             pytest.fail("Backend remained alive after its native parent exited")
         assert not (tmp_path / "profile" / ".spectrasherpa-desktop.lock").exists()
+        assert "BrokenPipeError" not in (tmp_path / "backend.log").read_text()
     finally:
         # This test created this isolated process group; no PID discovery or
         # listener-based cleanup is used. It cannot signal another app's group.

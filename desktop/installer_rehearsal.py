@@ -122,6 +122,7 @@ def build_unsigned_dmg(app: Path, dmg: Path) -> None:
     """Same image layout as the signed lane in sign_macos.py, without signing."""
     if not (app / "Contents/MacOS/SpectraSherpa").is_file():
         raise RuntimeError("Missing native application bundle")
+    subprocess.run([sys.executable, str(HERE / "check_bundle_logs.py"), str(app)], check=True)
     with tempfile.TemporaryDirectory(prefix="spectra-dmg-") as temp:
         staging = Path(temp) / "image"
         staging.mkdir()

@@ -167,6 +167,7 @@ def main() -> None:
     ).resolve()
     if not (app / "Contents/MacOS/SpectraSherpa").is_file():
         raise RuntimeError("Missing native application bundle")
+    subprocess.run([sys.executable, str(Path(__file__).with_name("check_bundle_logs.py")), str(app)], check=True)
     if options.native_shell:
         run("node", "desktop/electron/harden.cjs", str(app), "--verify")
     evidence = Path("desktop/signing-evidence")
