@@ -7,7 +7,7 @@ Each publication starter runs on the study's own bundled dataset. Open it from *
 
 ## How a study is classified
 
-- **Reasonably reproduced**: the paper's headline metric lies inside the Sherpa run's split or fold variability, or within 10 % relative (0.03 absolute for R², Q² or accuracy), using the paper's stated choices.
+- **Reasonably reproduced** refers to the stated claim and its documented comparison rule. No universal tolerance applies across studies.
 - **Partial agreement** applies when only some claims match or a scoring role remains unresolved.
 - **Not reproduced**: otherwise, or the paper's protocol cannot be formed from the paper and the bundled data. Each starter states the reason.
 
@@ -23,22 +23,21 @@ Numbers are what the starter produces on the bundled data; ranges come from repe
 | [Löfgren et al. (2026) Applied Vegetation Science](https://doi.org/10.1111/avsc.70060) | `oland-grassland-pca` | `prepared-dryad-grassland-hyspex-species-manual` | Variance shares within tolerance: paper 10 · Sherpa 10 / 10 |
 | [Chen et al. (2025) Data in Brief 64:112418](https://doi.org/10.1016/j.dib.2025.112418) | `pub-chen-2025-tobacco-ph` | `prepared-mendeley-tobacco-leaf-chemical-nir-manual` | pH validation RMSE: paper 0.0386 · Sherpa 0.0442 this run · 0.034–0.045 over 10 splits<br>pH validation R²: paper 0.871 · Sherpa 0.864 this run · 0.84–0.92 |
 | [Flanagan & Glavin (2025) Scientific Data](https://doi.org/10.1038/s41597-025-04848-6) | `pub-flanagan-2025-pharmaceutical-peaks` | `prepared-pharmaceutical-ingredients` | Peaks matched (±3 cm⁻¹): paper 394 listed · Sherpa 370 / 394<br>Distinct peaks matched: paper 192 listed · Sherpa 186 / 192 |
-| [Fornasaro et al. (2020) Analytical Chemistry 92:4053–4064](https://doi.org/10.1021/acs.analchem.9b05658) | `pub-fornasaro-2020-adenine-cau` | `prepared-adenine-colloidal-gold` | Normalized RMSEP: paper 13 % · Sherpa 13.3 %<br>Test points (lab × level): paper 25 · Sherpa 25 |
-| [Fornasaro et al. (2020) Analytical Chemistry 92:4053–4064](https://doi.org/10.1021/acs.analchem.9b05658) | `pub-fornasaro-2020-adenine-sau` | `prepared-adenine-solid-gold` | Normalized RMSEP: paper 28 % · Sherpa 27.7 %<br>Test points (lab × level): paper 25 · Sherpa 25 |
-| [Kusumiyati et al. (2021) Data in Brief 39:107458](https://doi.org/10.1016/j.dib.2021.107458) | `pub-kusumiyati-2021-cucurbitaceae-water` | `prepared-mendeley-cucurbitaceae-fruits-visnir` | Water R² (prediction): paper 0.82 · Sherpa 0.825<br>Water RMSE: paper 0.89 · Sherpa 0.894<br>RPD: paper 2.40 · Sherpa 2.40 |
 | [Lange et al. (2025) Spectrochimica Acta A 334:125861](https://doi.org/10.1016/j.saa.2025.125861) | `pub-lange-2025-glucose-kaiser` | `prepared-bioprocess-analytes-kaiser` | Glucose R² (5-fold CV, PLS): paper 0.91 · Sherpa 0.908 |
 | [Lange et al. (2025) Spectrochimica Acta A 334:125861](https://doi.org/10.1016/j.saa.2025.125861) | `pub-lange-2025-glucose-tec5` | `prepared-bioprocess-analytes-tec5` | Glucose R² (5-fold CV, PLS): paper 0.85 · Sherpa 0.826 |
 | [Lange et al. (2025) Spectrochimica Acta A 334:125861](https://doi.org/10.1016/j.saa.2025.125861) | `pub-lange-2025-glucose-timegate` | `prepared-bioprocess-analytes-timegate` | Glucose R² (5-fold CV, PLS): paper 0.88 · Sherpa 0.860 |
-| [Peng et al. (2021) Journal of Spectroscopy 2021:9986940](https://doi.org/10.1155/2021/9986940) | `pub-peng-2021-walnut-moisture` | `prepared-dryad-walnut-moisture-nir-manual` | Moisture R² (prediction): paper 0.9865 · Sherpa 0.9900 (seed 42)<br>RMSEP: paper 0.17 % · Sherpa 0.1666 % (seed 42) |
 
-
-Also reproduced outside a starter: Fornasaro (2020) colloidal-silver cAg@532 (normalized RMSEP 24 % vs 20.6 %) and solid-silver sAg@532 (29 % vs 28.1 %). Their bundles hold two acquisition methods in two files, and one-click examples load a single file.
-
-For Peng, seeds 0–29 gave RMSEP 0.0928–0.2494 percentage points and R² 0.9729–0.9954. These sensitivity runs are separate from the seed 42 comparison. For Kusumiyati, prediction sample standard deviation divided by prediction RMSE gives RPD 2.4023. The published rounded value alone cannot establish the exact denominator.
+Other observations outside a starter include Fornasaro (2020) colloidal-silver cAg@532 (normalized RMSEP 24 % vs 20.6 %) and solid-silver sAg@532 (29 % vs 28.1 %). Their bundles hold two acquisition methods in two files, and one-click examples load a single file.
 
 ## Partial agreement
 
-[Klaverdijk et al. (2025), Table 1](https://doi.org/10.1007/s00216-025-05768-5) report ethanol RMSEC 3.67, RMSECV 4.34 and external RMSEP 4.36 mM. The starter saves the 38-row fit and seven-fold validation (3.6664 and 4.1503 mM). The same starter uses the 13 reserved B4 samples only for prediction (4.3582 mM). The published replay exposes B4 results. For independent validation, freeze preprocessing, exclusions and component count using B1–B3 before running the B4 branch. If B4 informed those choices, report its error as exploratory and validate on fresh data. The 14 fed-batch samples belong to a different investigation.
+[Fornasaro et al. (2020)](https://doi.org/10.1021/acs.analchem.9b05658) report normalized RMSEP of 13% for colloidal gold and 28% for solid gold. The `pub-fornasaro-2020-adenine-cau` and `pub-fornasaro-2020-adenine-sau` starters give 13.3% and 27.7% across 25 laboratory and level combinations each. Neither difference has a predeclared acceptance tolerance.
+
+[Peng et al. (2021)](https://doi.org/10.1155/2021/9986940) report prediction R² 0.9865 and RMSEP 0.17 percentage points. Across seeds 0–29 the median R² was 0.9909 (range 0.9729–0.9954) and median RMSEP was 0.1325 percentage points (range 0.0928–0.2494). These overlapping splits measure sensitivity. Original membership is unknown. The `pub-peng-2021-walnut-moisture` starter uses a separate 102/34 split at seed 42 (0.9900 and 0.1666 percentage points).
+
+[Kusumiyati et al. (2021), Table 1](https://doi.org/10.1016/j.dib.2021.107458) report raw water PCR. The `pub-kusumiyati-2021-cucurbitaceae-water` starter uses [the provider’s](https://data.mendeley.com/datasets/k55b8mvs84/1) 200 calibration and 100 prediction fruits and five mean-centered PCs. Predictive R² 0.824974 and RMSEP 0.894086 percentage points round to 0.82 and 0.89. Squared correlation also gives 0.82 under truncation. The provider correlation rounds to 0.91 versus 0.90 in print. Sample SD divided by RMSEP gives 2.402318 and by bias-corrected SEP gives 2.396994. Both round to 2.40. The paper’s R² and RPD conventions remain unresolved.
+
+[Klaverdijk et al. (2025), Table 1](https://doi.org/10.1007/s00216-025-05768-5) report ethanol RMSEC 3.67, RMSECV 4.34 and external RMSEP 4.36 mM. The starter saves the 38-row fit and seven-fold validation (3.6664 and 4.1503 mM). Venetian folds share batches. Adjacent samples in the same batch can fall in different folds. The 13 B4 samples run on every execution (RMSEP 4.3582 mM). They were previously exposed and support exploration only. Independent confirmation needs fresh data.
 
 [Erasmus et al. (2021)](https://doi.org/10.1016/j.foodcont.2020.107714) describe linear baseline correction and normalization. The `pub-erasmus-2021-turmeric-lead-chromate` reconstruction connects the measured endpoints after clipping to 1750–200 cm⁻¹ and assumes SNV. With two PLS factors on 70 sample means, leave-one-out RMSECV is 1.022% w/w and Q² is 0.909. The calibration fit gives RMSEC 0.924 and R² 0.926. Supplementary Fig. S2a gives RMSE and R² for two series (blue 0.9317259 and 0.9244127, red 0.9937248 and 0.9136636). The caption does not identify the validation scheme. The precise anchors and score equivalence remain unconfirmed.
 
