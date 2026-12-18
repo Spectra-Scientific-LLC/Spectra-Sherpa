@@ -130,7 +130,7 @@ export const useWorkbookStore = defineStore("workbook", () => {
     return mutationTicket;
   }
 
-  const exampleLaunch = exampleLaunchIntent();
+  const exampleLaunch = exampleLaunchIntent("workbook");
   function resetProjectScope(): void {
     exampleLaunch.clear();
     traceGui("workbook_reset", "reset", { project_id: projectId.value });
@@ -465,7 +465,8 @@ export const useWorkbookStore = defineStore("workbook", () => {
         ]),
       ),
     };
-    const key = launchMode === "example" ? exampleLaunch.begin(templateId, body) : null;
+    const key = launchMode === "example" ? await exampleLaunch.begin(templateId, body, useAuthStore().user?.id) : null;
+    if (!request.isCurrent()) throw new Error("Project changed before launch");
     const response = await api.post<WorkflowListItem>(
       `/workflow-templates/${templateId}/instantiate`,
       key ? { ...body, launch_id: key } : body,

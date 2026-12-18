@@ -168,6 +168,25 @@ describe("useWorkbookStore", () => {
       expect(keys[3]).not.toBe(keys[0]);
     });
 
+    it("recovers the existing sheet after rebuilding the workbook store", async () => {
+      const original = useWorkbookStore();
+      original.projectId = 5;
+      apiMock.post.mockRejectedValueOnce(new Error("Connection lost"));
+      await expect(original.openTemplateAsSheet(2, "Study")).rejects.toThrow("Connection lost");
+      const sent = apiMock.post.mock.calls.at(-1);
+      expect(sent?.[1].launch_id).toEqual(expect.any(String));
+
+      setActivePinia(createPinia());
+      const reopened = useWorkbookStore();
+      reopened.projectId = 5;
+      const sheet = { id: 42, name: "Study", purpose: "analysis", sheet_order: 0, node_count: 5 };
+      apiMock.post.mockResolvedValueOnce({ data: sheet });
+      apiMock.get.mockResolvedValueOnce({ data: [sheet] });
+      expect((await reopened.openTemplateAsSheet(2, "Study")).workflowId).toBe(42);
+      expect(apiMock.post.mock.calls.at(-1)).toEqual(sent);
+      expect(localStorage.getItem("sherpa:pending-example:v1:workbook")).toBeNull();
+    });
+
     it("refreshes every atomically created sheet and opens the primary workflow", async () => {
       const store = useWorkbookStore();
       store.projectId = 5;

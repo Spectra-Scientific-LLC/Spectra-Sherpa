@@ -714,7 +714,7 @@ async function startTemplateProject(template: WorkflowTemplate): Promise<void> {
   await createAnalysisStarter(template);
 }
 
-const publicationLaunch = exampleLaunchIntent();
+const publicationLaunch = exampleLaunchIntent("dashboard");
 let launchError: Parameters<typeof toast.add>[0] | undefined;
 const launchAuth = useAuthStore();
 watch(() => [launchAuth.sessionRevision, launchAuth.user?.id], () => publicationLaunch.clear(), { flush: "sync" });
@@ -747,7 +747,8 @@ async function startPublicationTemplate(template: WorkflowTemplate): Promise<voi
         description: template.description || null,
       },
     };
-    const key = publicationLaunch.begin(template.id, body);
+    const key = await publicationLaunch.begin(template.id, body, launchAuth.user?.id);
+    if (!current()) return;
     const { data } = await api.post<{ id: number; project_id: number }>(
       `/workflow-templates/${template.id}/instantiate`, { ...body, launch_id: key },
     );
