@@ -25,6 +25,41 @@ import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+# Keep the qualification expectation independent of the installed runtime registry.
+FIXED_READS = frozenset(
+    {
+        "list_node_types",
+        "describe_node_type",
+        "get_template",
+        "list_templates",
+        "validate_template_request",
+        "describe_dataset",
+        "list_workflows",
+        "list_models",
+        "inspect_model",
+        "inspect_workflow",
+        "list_runs",
+        "get_run",
+        "get_run_settings",
+        "get_results",
+        "get_diagnostics",
+        "compare_runs",
+        "compare_models",
+    }
+)
+
+
+def verify_catalog(tools, *, managed=False):
+    expected = FIXED_READS | {"list_projects"} if managed else FIXED_READS
+    names = {tool.name for tool in tools}
+    if names != expected or len(tools) != len(expected):
+        raise AssertionError(
+            f"MCP catalog missing={sorted(expected - names)}, extra={sorted(names - expected)}, count={len(tools)}"
+        )
+    for tool in tools:
+        if tool.annotations is None or tool.annotations.read_only_hint is not True:
+            raise AssertionError(f"Missing read-only declaration for {tool.name}")
+
 
 def stop(process: subprocess.Popen) -> None:
     process.terminate()
@@ -37,6 +72,7 @@ def stop(process: subprocess.Popen) -> None:
 
 async def qualify(root: Path) -> dict:
     import spectra_sherpa
+    from spectra_sherpa.mcp.refusals import refusal_text
 
     # Source tests are a separate gate and cannot stand in for installed proof.
     Path(spectra_sherpa.__file__).resolve().relative_to(Path(sysconfig.get_paths()["purelib"]).resolve())
@@ -134,23 +170,7 @@ async def qualify(root: Path) -> dict:
                         "sherpa_reading_run_evidence",
                     }
                     catalog = await client.list_tools()
-                    assert {tool.name for tool in catalog.tools} == {
-                        "list_node_types",
-                        "describe_node_type",
-                        "list_templates",
-                        "get_template",
-                        "validate_template_request",
-                        "describe_dataset",
-                        "inspect_workflow",
-                        "list_workflows",
-                        "list_runs",
-                        "get_run",
-                        "get_run_settings",
-                        "get_results",
-                        "get_diagnostics",
-                        "compare_runs",
-                    }
-                    assert catalog.tools[0].annotations.read_only_hint is True
+                    verify_catalog(catalog.tools)
                     first = await client.call_tool("list_node_types", {"limit": 1})
                     assert not first.is_error and len(first.structured_content["items"]) == 1
                     detail = await client.call_tool("describe_node_type", {"node_type": "model.pca"})
@@ -187,6 +207,20 @@ async def qualify(root: Path) -> dict:
                     assert [row["workflow_id"] for row in sheets.structured_content["items"]] == [workflow_id]
                     workflow_summary = await client.call_tool("inspect_workflow", {"workflow_id": workflow_id})
                     assert not workflow_summary.is_error and workflow_summary.structured_content["node_count"] == 0
+                    models = await client.call_tool("list_models", {"workflow_id": workflow_id})
+                    assert not models.is_error and models.structured_content == {
+                        "schema_version": "sherpa-navigation/1",
+                        "items": [],
+                        "next_offset": None,
+                    }
+                    missing_ids = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]
+                    for operation, arguments in (
+                        ("inspect_model", {"artifact_uid": missing_ids[0]}),
+                        ("compare_models", {"artifact_uids": missing_ids}),
+                    ):
+                        absent = await client.call_tool(operation, arguments)
+                        assert absent.is_error and not absent.structured_content
+                        assert len(absent.content) == 1 and absent.content[0].text == refusal_text("object_unavailable")
                     run_page = await client.call_tool("list_runs", {})
                     assert not run_page.is_error and run_page.structured_content == {"runs": [], "next_offset": None}
                     seeded = subprocess.run(
@@ -275,6 +309,7 @@ async def qualify(root: Path) -> dict:
                     "installed_workbench_startup",
                     "stdio_handshake",
                     "closed_tool_catalog",
+                    "model_page_and_missing_model_refusals",
                     "bounded_node_read",
                     "workflow_summary_read",
                     "saved_workbook_and_filtered_runs",
@@ -304,6 +339,8 @@ async def qualify(root: Path) -> dict:
 
 
 def main() -> None:
+    if not __debug__:
+        raise RuntimeError("Installed qualification requires assertions enabled")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheel", type=Path, required=True)
     parser.add_argument("--source-revision", required=True)
@@ -321,7 +358,7 @@ def main() -> None:
         source_revision=args.source_revision,
         wheel_sha256=wheel_hash,
         wheel=args.wheel.name,
-        target_release="0.7.0",
+        target_release=result["package_version"],
     )
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(json.dumps(result, indent=2, sort_keys=True))
