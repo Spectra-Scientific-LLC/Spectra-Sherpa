@@ -139,11 +139,15 @@ def reply_facts(evidence: WorkbenchEvidence) -> list[str]:
     return lines
 
 
-_DIGEST = re.compile(r"^[0-9a-f]{64}$")
+_DIGEST = re.compile(r"(?<![0-9a-f])(?:sha256:)?[0-9a-f]{64}(?![0-9a-f])", re.IGNORECASE)
+_WITHHELD = "[digest withheld]"
 
 
 def _value_text(value) -> str:
-    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    # Nested target authorities and collection members can contain source
+    # fingerprints. Keep them in Sherpa for comparison, outside the prompt.
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return _DIGEST.sub(_WITHHELD, text)
 
 
 def step_lines(steps: list[dict], *, short: bool = False) -> list[str]:
@@ -156,7 +160,7 @@ def step_lines(steps: list[dict], *, short: bool = False) -> list[str]:
     for step in steps:
         shown = []
         for name, value in step["settings"].items():
-            if value in ("", None, [], {}) or (isinstance(value, str) and _DIGEST.match(value)):
+            if value in ("", None, [], {}) or (isinstance(value, str) and _DIGEST.fullmatch(value)):
                 continue
             text = _value_text(value)
             shown.append(f"{name}={text}")
@@ -181,7 +185,10 @@ def setting_differences(left: dict, right: dict, left_id: int, right_id: int) ->
         name = row["node_id"] if row["setting"] is None else f"{row['node_id']}.{row['setting']}"
         x = "absent" if row["left"] == {"absent": True} else _value_text(row["left"])
         y = "absent" if row["right"] == {"absent": True} else _value_text(row["right"])
-        lines.append(f"{name}: Run #{left_id} {x} · Run #{right_id} {y}")
+        if x == y and _WITHHELD in x:
+            lines.append(f"{name}: recorded values differ (content digests withheld)")
+        else:
+            lines.append(f"{name}: Run #{left_id} {x} · Run #{right_id} {y}")
     if note:
         lines.append(note)
     return lines or ["The recorded step settings match."]

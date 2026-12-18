@@ -94,6 +94,7 @@ async def test_saved_pls_budget_at_transport(facts, local, monkeypatch, provider
         assert all(step["node_id"] + " · " + step["node_type"] in system for step in graph["nodes"])
         assert all(item in system for item in ("← partition_1", "Moisture", "%", "n_components=3", "get_run_settings"))
         assert "unshared.csv" not in str(payload)
+        assert "b" * 64 not in str(payload)
         assert payload["messages"][-1]["content"] == body["message"]
         assert ("plain language" in system) is verbose
         if not verbose:

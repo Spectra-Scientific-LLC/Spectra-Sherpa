@@ -539,3 +539,32 @@ def test_comparison_uses_each_run_and_role_without_borrowing_units(right_unit):
         assert "CalibrationOnly" not in prompt
     comparison["runs"][0]["sections"][1]["population"]["response"] = "Sugar"
     assert "Run #1 Water · Run #2 Sugar" in byok_reply.reply_facts(evidence)[1]
+
+
+def test_nested_digests_are_local_even_when_they_are_the_only_difference():
+    def step(digest):
+        return dict(
+            node_id="data",
+            node_type="data.file_load",
+            inputs=[],
+            label="Fruit",
+            settings={
+                "target_authority": {"column": "Water", "units": "%", "source_digest": digest},
+                "sources": [{"id": "sha256:" + digest}, 42],
+                "file_digest": digest,
+            },
+        )
+
+    left, right = step("a" * 64), step("B" * 64)
+    for short in (True, False):
+        (line,) = byok_reply.step_lines([left], short=short)
+        assert "a" * 64 not in line and "file_digest" not in line
+        assert "Water" in line and "%" in line and "42" in line
+    changes = byok_reply.setting_differences({"steps": [left]}, {"steps": [right]}, 1, 2)
+    assert len(changes) == 3
+    assert all("differ" in line and "a" * 64 not in line and "B" * 64 not in line for line in changes)
+    right["settings"]["target_authority"]["units"] = "mg"
+    changed = byok_reply.setting_differences({"steps": [left]}, {"steps": [right]}, 1, 2)
+    assert any("mg" in line and "%" in line for line in changed)
+    assert "a" * 64 not in str(changed) and "B" * 64 not in str(changed)
+    assert left == step("a" * 64)
