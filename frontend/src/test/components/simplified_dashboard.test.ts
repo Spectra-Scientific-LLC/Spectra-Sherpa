@@ -367,14 +367,14 @@ describe("SimplifiedDashboard publication starters", () => {
     const gallery = wrapper.findComponent({ name: "TemplateGallery" });
     gallery.vm.$emit("select", publicationStarter());
     gallery.vm.$emit("select", publicationStarter());
-    await flushPromises();
+    // The launch ID can depend on Web Crypto, which may finish after flushPromises.
+    await vi.waitFor(() => expect(mocks.routerPush).toHaveBeenCalledWith("/workflow"));
     expect(projectStore.createProject).not.toHaveBeenCalled();
     expect(api.post).toHaveBeenCalledOnce();
     expect(api.post).toHaveBeenCalledWith("/workflow-templates/41/instantiate", expect.objectContaining({
       new_project: expect.objectContaining({ name: expected }), launch_id: expect.any(String),
     }));
     expect(workbook.selectWorkflowSheet).toHaveBeenCalledWith(23, 99);
-    expect(mocks.routerPush).toHaveBeenCalledWith("/workflow");
   });
 
   it("retries a lost response without archiving a possibly committed project", async () => {
@@ -383,17 +383,17 @@ describe("SimplifiedDashboard publication starters", () => {
     const archive = vi.spyOn(projectStore, "archiveProject").mockResolvedValue(true);
     const gallery = wrapper.findComponent({ name: "TemplateGallery" });
     gallery.vm.$emit("select", publicationStarter());
-    await flushPromises();
+    await vi.waitFor(() => {
+      expect(mocks.toastAdd).toHaveBeenCalledWith(
+        expect.objectContaining({ summary: "Analysis Not Started", detail: "Response lost" }),
+      );
+    });
     expect(archive).not.toHaveBeenCalled();
     expect(mocks.routerPush).not.toHaveBeenCalledWith("/workflow");
-    expect(mocks.toastAdd).toHaveBeenCalledWith(
-      expect.objectContaining({ summary: "Analysis Not Started", detail: "Response lost" }),
-    );
     gallery.vm.$emit("select", publicationStarter());
-    await flushPromises();
+    await vi.waitFor(() => expect(mocks.routerPush).toHaveBeenCalledWith("/workflow"));
     expect(mocks.toastRemove).toHaveBeenCalledWith(expect.objectContaining({ detail: "Response lost" }));
     expect(api.post).toHaveBeenCalledTimes(2);
     expect(vi.mocked(api.post).mock.calls[0]).toEqual(vi.mocked(api.post).mock.calls[1]);
-    expect(mocks.routerPush).toHaveBeenCalledWith("/workflow");
   });
 });
