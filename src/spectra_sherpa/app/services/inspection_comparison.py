@@ -125,6 +125,8 @@ def _comparison(snapshots, differences=None):
             setting_differences=differences,
             limitations=[
                 "OSS comparison qualification stays separate for each evaluation role; no recommendation or ranking.",
+                "Matching held-out rows do not prove prior independence. Reusing a test set for model selection "
+                "is exploratory.",
                 "Descriptive statistics do not establish comparability; unavailable evidence is not a zero score.",
                 "Sample identities, row values and free-form reasons are withheld; inspect Workbench for details.",
                 "Classification results remain inspectable; classification evaluation ranking is unsupported.",

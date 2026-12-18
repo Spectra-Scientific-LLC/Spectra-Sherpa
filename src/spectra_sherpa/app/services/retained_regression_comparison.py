@@ -212,6 +212,83 @@ def _identity_failure_reasons(exc, metadata):
     return [reason]
 
 
+def _file_split_source(nodes, edges, split, plan, exact):
+    """Qualify a direct, single-file split using the executor's ordered source map.
+
+    A workflow population digest is a separate namespace from collection manifests.
+    Never recover a broken collection receipt or infer specimen IDs from labels.
+    """
+    from spectra_sherpa.app.services.run_population_summary import _counts
+    from spectra_sherpa.core.target_authority import admit_target_authority
+
+    inputs = [edge for edge in edges if edge.get("to_node_id") == split]
+    if len(inputs) != 1 or inputs[0].get("to_input") != "X" or inputs[0].get("from_output") != "default":
+        return None
+    source = inputs[0]["from_node_id"]
+    if nodes[source]["node_type"] != "data.file_load" or plan.get("groups_content_digest") is not None:
+        return None
+    parameters = nodes[source]["parameters"]
+    authority = admit_target_authority(parameters.get("target_authority"))
+    if authority is None or authority.target_type != "continuous" or not authority.units:
+        return None
+    receipt = exact(source, "exclusions")
+    counts = _counts(receipt, source, parameters)
+    if receipt.get("identity_basis") != "typed_sample_id" or counts["active_count"] != plan["n_samples"]:
+        return None
+    rows = [row for row in receipt["rows"] if row["included"]]
+    ids = [row["sample_id"] for row in rows]
+    if any(not isinstance(item, str) or not item.strip() for item in ids) or len(set(ids)) != len(ids):
+        return None
+
+    matrices, targets, order = [], [], []
+    for branch in ("train", "test"):
+        indices = plan[branch + "_indices"]
+        payload = exact(split, "X_" + branch)
+        extra = payload.get("extra") or {}
+        members = (extra.get("ingestion.authority") or {}).get("source_members", [])
+        if "source_collection" in extra or len(members) != 1 or members[0].get("sha256") != authority.source_digest:
+            return None
+        context = payload["target_context"]
+        if (
+            admit_target_authority(context["selected_authority"]) != authority
+            or context.get("selected_target") != authority.column
+            or context.get("target_units") != authority.units
+        ):
+            return None
+        observed, refusal = _retained_sample_identity(payload, len(indices))
+        refs = payload["y_axis"].get("workflow_observation_refs")
+        if refusal or observed != [ids[i] for i in indices] or refs != [rows[i]["observation_ref"] for i in indices]:
+            return None
+        steps = [entry for entry in payload["provenance"] if entry.get("op_id") == "data.train_test_split"]
+        if not steps or steps[-1].get("node_id") != split or steps[-1]["parameters"] != {**plan, "split": branch}:
+            return None
+        x, y = np.asarray(payload["data"], dtype=float), np.asarray(payload["target"], dtype=float)
+        if x.ndim != 2 or len(x) != len(indices) or y.shape != (len(indices),):
+            return None
+        matrices.append(x)
+        targets.append(y)
+        order.extend(indices)
+    original = np.argsort(order)
+    if array_content_digest(np.concatenate(matrices)[original]) != plan["x_content_digest"]:
+        return None
+    if array_content_digest(np.concatenate(targets)[original]) != plan["y_content_digest"]:
+        return None
+    namespace = _digest({"workflow_population": counts["source_digest"], "member": authority.source_digest})
+    return namespace, counts["source_count"]
+
+
+def _source_binding(dataset, split, plan, standalone, nodes, edges, exact, file_sources):
+    extra = dataset.get("extra") or {}
+    if "source_collection" in extra or standalone:
+        source = extra.get("source_collection", {}).get("source_manifest_sha256")
+        return (source, None) if isinstance(source, str) and len(source) == 64 else None
+    if split not in file_sources:
+        file_sources[split] = _file_split_source(nodes, edges, split, plan, exact)
+    if file_sources[split] is None:
+        raise RetainedComparisonUnavailable("File source and split membership could not be verified.")
+    return file_sources[split]
+
+
 def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ...], PopulationSummary, bool]:
     evidence = RunEvidence.model_validate(run.evidence_completeness)
     if evidence.qualification != "qualified":
@@ -222,6 +299,7 @@ def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ..
     nodes = {node["node_id"]: node for node in definition.get("nodes", [])}
     records, populations, identity_limitations, response_facts = [], [], [], []
     registered = RetainedRegisteredIdentity(definition, exact)
+    file_sources = {}
     inventory_complete = True
 
     def read_failure(node, port, exc):
@@ -345,9 +423,19 @@ def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ..
                 continue
             # Source receipt plus original row position survives a renamed node
             # and preserves membership across different fitted preprocessing.
-            source = (dataset.get("extra") or {}).get("source_collection", {}).get("source_manifest_sha256")
-            if not isinstance(source, str) or len(source) != 64:
+            binding = _source_binding(
+                dataset,
+                split,
+                plan,
+                standalone_plan is not None,
+                nodes,
+                definition.get("edges", []),
+                exact,
+                file_sources,
+            )
+            if binding is None:
                 continue
+            source, file_count = binding
             fitted = dataset if branch == "train" else exact(split, "X_train")
             cohort_ids, fitted_ids, limitations = _population_identities(
                 value,
@@ -402,7 +490,7 @@ def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ..
                     },
                 }
             )
-            source_count = registered.source_counts.get(split)
+            source_count = registered.source_counts.get(split, file_count)
             summary = PopulationSummary(
                 source_count=source_count,
                 excluded_count=None if source_count is None else source_count - plan["n_samples"],

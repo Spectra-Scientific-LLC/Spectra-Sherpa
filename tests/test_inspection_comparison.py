@@ -47,6 +47,7 @@ async def test_comparison_matches_authority_and_independent_rmse(compared_runs):
         ("different-node-1", None),
         ("different-node-2", None),
     }
+    assert any("exploratory" in note for note in result["limitations"])
     encoded = json.dumps(result)
     for secret in (
         "sample_ids",
