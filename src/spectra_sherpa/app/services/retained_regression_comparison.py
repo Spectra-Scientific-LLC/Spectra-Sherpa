@@ -212,8 +212,97 @@ def _identity_failure_reasons(exc, metadata):
     return [reason]
 
 
+def _file_path(nodes, edges, producer):
+    """Walk a bounded, single-input path of supported row-local operations."""
+    allowed = {"preprocess.clip_range", "preprocess.normalize", "preprocess.derivative"}
+    path = []
+    while nodes[producer]["node_type"] in allowed:
+        if producer in path or len(path) >= 3:
+            return None
+        parents = [edge for edge in edges if edge.get("to_node_id") == producer]
+        if len(parents) != 1 or parents[0].get("to_input") != "default" or parents[0].get("from_output") != "default":
+            return None
+        path.append(producer)
+        producer = parents[0]["from_node_id"]
+    if nodes[producer]["node_type"] != "data.file_load":
+        return None
+    return producer, path[::-1]
+
+
+def _verified_file_transform(nodes, source, path, exact, authority, rows, plan):
+    """Check retained row custody and producer settings without executing a workflow."""
+    from spectra_sherpa.app.services.dag.nodes.preprocessing.clip_range_node import ClipRangeNode, _clip_range_dispatch
+    from spectra_sherpa.app.services.dag.nodes.preprocessing.derivative_node import DerivativeNode, _feature_axis_delta
+    from spectra_sherpa.app.services.dag.nodes.preprocessing.normalize_node import (
+        NormalizeNode,
+        _normalize_transform_state,
+    )
+    from spectra_sherpa.app.services.paired_evaluation import restore_dataset
+    from spectra_sherpa.core.target_authority import admit_target_authority
+
+    root = exact(source, "default")
+    previous = restore_dataset(root)
+    observed, refusal = _retained_sample_identity(root, len(rows))
+    ingestion = root["extra"]["ingestion.authority"]
+    members = ingestion["source_members"]
+    if (
+        refusal
+        or observed != [row["sample_id"] for row in rows]
+        or root["y_axis"]["workflow_observation_refs"] != [row["observation_ref"] for row in rows]
+        or len(members) != 1
+        or members[0]["sha256"] != authority.source_digest
+        or "source_collection" in root["extra"]
+        or admit_target_authority(root["target_context"]["selected_authority"]) != authority
+        or root["provenance"][-1]["node_id"] != source
+        or root["provenance"][-1]["op_id"] != "data.file_load"
+    ):
+        return None
+    history = root["provenance"]
+    for key in path:
+        payload = exact(key, "default")
+        current = restore_dataset(payload)
+        kind = nodes[key]["node_type"]
+        params = nodes[key]["parameters"]
+        axis = np.asarray(previous.feature_axis.values)
+        if kind == "preprocess.clip_range":
+            expected = ClipRangeNode.metadata.canonicalize_parameters(params)
+            mask, _ = _clip_range_dispatch(axis, **expected)
+            axis = axis[mask]
+            if not np.array_equal(current.data, previous.data[:, mask]):
+                return None
+        elif kind == "preprocess.normalize":
+            expected = NormalizeNode.metadata.canonicalize_parameters(params)
+            expected = dict(expected, transform_state=_normalize_transform_state(previous.data, expected))
+        elif kind == "preprocess.derivative":
+            expected = DerivativeNode.metadata.canonicalize_parameters(params)
+            expected = dict(expected, delta=_feature_axis_delta(previous))
+        else:
+            return None
+        steps = payload["provenance"]
+        if (
+            len(steps) != len(history) + 1
+            or steps[:-1] != history
+            or steps[-1]["op_id"] != kind
+            or steps[-1]["node_id"] != key
+            or steps[-1]["parameters"] != expected
+            or not np.array_equal(axis, current.feature_axis.values)
+            or previous.feature_axis.units != current.feature_axis.units
+            or any(root[k] != payload[k] for k in ("target", "target_context", "y_axis"))
+            or "source_collection" in payload["extra"]
+            or payload["extra"]["ingestion.authority"] != ingestion
+        ):
+            return None
+        previous, history = current, steps
+    if (
+        array_content_digest(np.asarray(previous.data, dtype=float)) != plan["x_content_digest"]
+        or array_content_digest(np.asarray(previous.target, dtype=float)) != plan["y_content_digest"]
+    ):
+        return None
+    return history
+
+
 def _file_split_source(nodes, edges, split, plan, exact):
-    """Qualify a direct, single-file split using the executor's ordered source map.
+    """Qualify a single-file split using the executor's ordered source map.
 
     A workflow population digest is a separate namespace from collection manifests.
     Never recover a broken collection receipt or infer specimen IDs from labels.
@@ -224,9 +313,10 @@ def _file_split_source(nodes, edges, split, plan, exact):
     inputs = [edge for edge in edges if edge.get("to_node_id") == split]
     if len(inputs) != 1 or inputs[0].get("to_input") != "X" or inputs[0].get("from_output") != "default":
         return None
-    source = inputs[0]["from_node_id"]
-    if nodes[source]["node_type"] != "data.file_load" or plan.get("groups_content_digest") is not None:
+    route = _file_path(nodes, edges, inputs[0]["from_node_id"])
+    if route is None or plan.get("groups_content_digest") is not None:
         return None
+    source, path = route
     parameters = nodes[source]["parameters"]
     authority = admit_target_authority(parameters.get("target_authority"))
     if authority is None or authority.target_type != "continuous" or not authority.units:
@@ -240,10 +330,18 @@ def _file_split_source(nodes, edges, split, plan, exact):
     if any(not isinstance(item, str) or not item.strip() for item in ids) or len(set(ids)) != len(ids):
         return None
 
+    if path:
+        history = _verified_file_transform(nodes, source, path, exact, authority, rows, plan)
+        if history is None:
+            return None
     matrices, targets, order = [], [], []
     for branch in ("train", "test"):
         indices = plan[branch + "_indices"]
         payload = exact(split, "X_" + branch)
+        if path and (
+            payload["provenance"][:-1] != history or payload["provenance"][-1]["op_id"] != "data.train_test_split"
+        ):
+            return None
         extra = payload.get("extra") or {}
         members = (extra.get("ingestion.authority") or {}).get("source_members", [])
         if "source_collection" in extra or len(members) != 1 or members[0].get("sha256") != authority.source_digest:
