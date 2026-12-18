@@ -64,6 +64,13 @@ template_data:
       n_components: 1
     position_x: 175
     position_y: 850
+  - node_id: eval_1
+    node_type: diagnostics.group_normalized_rmsep
+    label: Normalized RMSEP (%)
+    parameters:
+      replicates: 9
+    position_x: 175
+    position_y: 1050
   edges:
   - from_node_id: data_1
     to_node_id: band_1
@@ -85,6 +92,18 @@ template_data:
     to_node_id: model_1
     from_output: default
     to_input: default
+  - from_node_id: model_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: default
+  - from_node_id: test_rows
+    to_node_id: eval_1
+    from_output: default
+    to_input: application
+  - from_node_id: model_1
+    to_node_id: eval_1
+    from_output: group_models
+    to_input: fits
   data_roles:
     X_spectra:
       role_type: X_spectra
