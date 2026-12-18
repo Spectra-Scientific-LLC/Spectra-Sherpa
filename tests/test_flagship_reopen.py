@@ -462,6 +462,9 @@ async def verify_mcp(case, test_session, test_user, root, proof, report, outputs
     else:
         assert stats["eval_1"]["metrics"]["r2"] == outputs["eval_1.default"]["r2"]
         if case == "kusumiyati":
+            assert summary["fruit_comparison"]["sample_sd_over_rmsep"]["outcome"] == "formula_unresolved"
+            (row,) = [r for r in summary["summary_rows"] if r["label"] == "RPD (sample SD / RMSEP)"]
+            assert "paper formula unresolved" in row["value"]
             assert stats["eval_1"]["reference_sd"] / stats["eval_1"]["metrics"]["rmse"] == pytest.approx(
                 2.402318, abs=1e-5
             )

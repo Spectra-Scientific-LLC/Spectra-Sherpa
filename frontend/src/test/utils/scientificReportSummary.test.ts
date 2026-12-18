@@ -569,3 +569,17 @@ it.each(["status", "cap", "both"])("does not infer unavailable NMF %s from itera
     if (missing !== "cap") expect(output).not.toContain("max_iter_reached");
   }
 });
+
+it("keeps the unresolved Fruit formula visible in both report formats", () => {
+  const data = fixture();
+  const summary = data.runs![0].validation_summary!;
+  summary.rows = summary.summary_rows = [{
+    label: "RPD (sample SD / RMSEP)",
+    value: "Saved run 2.402318 · paper 2.40 · paper formula unresolved",
+  }];
+  for (const render of [generateProvenanceReport, generateMarkdownReport]) {
+    const report = render(data);
+    expect(report).toContain("paper formula unresolved");
+    expect(report).not.toMatch(/2\.40[^<\n]*printed match/i);
+  }
+});
