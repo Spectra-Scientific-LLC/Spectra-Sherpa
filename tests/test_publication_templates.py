@@ -134,6 +134,11 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
         )
         assert response.is_success, response.text
         assert abs(_headline(response.json()["value"], field) - target) <= tolerance
+        if template_data["slug"] == "pub-peng-2021-walnut-moisture":
+            publication = template["template_data"]["publication"]
+            assert publication["status"] == "partly_reproduced"
+            assert "membership is unknown" in publication["reason"]
+            assert response.json()["value"]["r2"] == pytest.approx(0.9900, abs=0.00005)
         if template_data["slug"] in {ERASMUS, RUBBERBAND}:
             cv = response.json()["value"]
             assert (cv["n_samples"], cv["folds"], cv["selected_components"]) == (70, 70, 2)

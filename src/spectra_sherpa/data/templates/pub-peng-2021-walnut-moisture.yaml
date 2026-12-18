@@ -136,11 +136,12 @@ template_data:
     name: prepared-dryad-walnut-moisture-nir-manual
   publication:
     dataset_id: prepared-dryad-walnut-moisture-nir-manual
-    status: reproduced
+    status: partly_reproduced
     citation: Peng et al. (2021) Journal of Spectroscopy 2021:9986940
     doi: 10.1155/2021/9986940
     protocol: 136 kernels, random 3:1 split (102/34); 1349–1490 nm; SNV + first derivative; PLS.
-    result: Seed 42 gives prediction R² 0.9900 and RMSEP 0.1666 percentage points. Original split membership is unknown.
+    result: Seed 42 gives prediction R² 0.9900 and RMSEP 0.1666 percentage points.
+    reason: Original split membership is unknown. Seed 42 is a local comparison.
     comparisons:
     - metric: Moisture R² (prediction)
       paper: '0.9865'

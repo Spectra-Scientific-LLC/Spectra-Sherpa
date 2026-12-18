@@ -233,28 +233,45 @@ async def test_reopen(case, test_session, auth_client, monkeypatch, test_user, t
         for role, n, expected in (("test", 460, 3.873), ("subset", 451, 2.252), ("validation", 40, 4.626)):
             score = outputs[role + "_score.default"]
             assert score["n_samples"] == n and score["rmse"] == pytest.approx(expected, abs=0.001)
-    if not case.startswith("walnut-"):
-        report = (
-            await api("GET", f"workflows/{proof['workflow']}/export/report-data", params={"run_ids": proof["run"]})
-        )["runs"][0]
-        assert report["id"] == proof["run"] and report["status"] == "completed"
-        if case == "tablet_glswref_2":
-            # Bound report projection, while preserving the exact replay state in retained outputs.
-            assert len(json.dumps(report).encode()) < 4 * 1024**2
-            stats = {row["node_id"]: row["metrics"] for row in report["validation_summary"]["regression_results"]}
-            assert stats["model"]["rmse"] == pytest.approx(2.587, abs=0.001)
-            # Wise Fig. 2. The subset is a sensitivity check, never a substitute for the full test.
-            assert stats["subset_score"]["rmse"] == pytest.approx(2.16, rel=0.1)
-            assert stats["test_score"]["rmse"] > 2.16 * 1.1
-        (root / ("report2.json" if REOPEN else "report.json")).write_text(json.dumps(report))
-        if REOPEN and os.getenv("SHERPA_CHECK_STDIO"):
-            await verify_mcp(
-                case, test_session, test_user, root, proof, report, outputs, populations if case in BENCHMARKS else {}
-            )
+    report = (await api("GET", f"workflows/{proof['workflow']}/export/report-data", params={"run_ids": proof["run"]}))[
+        "runs"
+    ][0]
+    assert report["id"] == proof["run"] and report["status"] == "completed"
+    if slug == "peng":
+        _verify_walnut_report(case, report, outputs, root)
+    if case == "tablet_glswref_2":
+        # Bound report projection, while preserving the exact replay state in retained outputs.
+        assert len(json.dumps(report).encode()) < 4 * 1024**2
+        stats = {row["node_id"]: row["metrics"] for row in report["validation_summary"]["regression_results"]}
+        assert stats["model"]["rmse"] == pytest.approx(2.587, abs=0.001)
+        # Wise Fig. 2. The subset is a sensitivity check, never a substitute for the full test.
+        assert stats["subset_score"]["rmse"] == pytest.approx(2.16, rel=0.1)
+        assert stats["test_score"]["rmse"] > 2.16 * 1.1
+    (root / ("report2.json" if REOPEN else "report.json")).write_text(json.dumps(report))
+    if REOPEN and os.getenv("SHERPA_CHECK_STDIO") and not case.startswith("walnut-"):
+        await verify_mcp(
+            case, test_session, test_user, root, proof, report, outputs, populations if case in BENCHMARKS else {}
+        )
     if not REOPEN:
         record.write_text(json.dumps(proof))
     else:
         (root / "reopened.json").write_text(json.dumps(outputs))
+
+
+def _verify_walnut_report(case, report, outputs, root):
+    params = report["params_snapshot"]
+    seed = 42 if case == "peng" else int(case.split("-")[1])
+    assert params["partition_1"]["random_seed"] == seed
+    assert params["model_1"]["n_components"] == 3 and not params["model_1"]["scale"]
+    comparison = report["results_summary"]["eval_1"]["comparison"]
+    held = outputs["partition_1.X_test"]
+    assert comparison["metadata"]["sample_ids"] == held["y_axis"]["sample_table"]["sample_id"]
+    rows = comparison["data"]
+    assert [row["sample"] for row in rows] == comparison["metadata"]["sample_ids"]
+    np.testing.assert_array_equal([row["reference"] for row in rows], np.ravel(held["target"]))
+    np.testing.assert_array_equal([row["predicted"] for row in rows], np.ravel(outputs["predict_1.default"]))
+    if REOPEN:
+        assert report == json.loads((root / "report.json").read_text())
 
 
 def errors(y, pred):
