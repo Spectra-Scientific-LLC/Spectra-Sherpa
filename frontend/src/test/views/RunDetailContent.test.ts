@@ -1741,6 +1741,13 @@ describe('controlled PCR variant', () => {
       return original(url);
     });
   }
+  it('identifies principal component regression in the retained run heading', async () => {
+    installBaseline();
+    const { wrapper } = await open();
+    const header = (wrapper.vm as unknown as { retainedHeader: { title: string } }).retainedHeader;
+    expect(header.title).toBe('PCR 5 components');
+    wrapper.unmount();
+  });
   it('creates one unexecuted sheet scoped to the retained model and definition', async () => {
     installBaseline();
     const { wrapper, router } = await open();
