@@ -294,12 +294,65 @@ def _publisher_record():
     return json.loads(payload)
 
 
+ANTON_TEMPLATE = "anton-532-publisher-fold-pls"
+ANTON_DATASET = "prepared-bioprocess-analytes-anton-532"
+
+
+def _study_reference(record):
+    """Identify the exact observation deposit separately from the fold provider."""
+    return {
+        "template_id": ANTON_TEMPLATE,
+        "template_revision": 1,
+        "source_node_id": "evaluation",
+        "dataset_id": ANTON_DATASET,
+        "dataset_version": "84761d16f33c086e7127f5162f5dcc9b72b3ad87",
+        "source_sha256": record["expected"]["member_sha256"],
+        "claim_id": "lange-2025-anton-532-table-2-pls",
+        "claim_revision": 1,
+    }
+
+
+def verified_study_output(output):
+    """Require the exact bundled observation and publisher fold identities together."""
+    record = _publisher_record()
+    reference = _study_reference(record)
+    if (
+        output.get("study_reference") != reference
+        or output.get("provenance") != record["source"]
+        or output.get("publication") != record["expected"]["doi"]
+        or output.get("status") != "Fold replay only"
+    ):
+        return None
+    return reference
+
+
+def checked_study_reference(*, check_bytes: bool):
+    from spectra_sherpa.app.lib.local_example_pack import _prepared_example, verified_example_bytes
+
+    root, example = _prepared_example(ANTON_DATASET)
+    (member,) = example.files
+    source = member.fold_source()
+    record = _publisher_record()
+    reference = _study_reference(record)
+    if (
+        example.source_version != reference["dataset_version"]
+        or source is None
+        or source.model_dump() != record["source"]
+        or member.publisher_folds.by_sample_id != {sid: row[2] for sid, row in record["rows"].items()}
+    ):
+        raise ValueError("Anton 532 requires the pinned observation deposit and publisher folds")
+    if check_bytes:
+        verified_example_bytes(root / member.name, reference["source_sha256"])
+    return reference
+
+
 def replay_bundled_cohort():
     """Replay only the fixed, unfiltered reference cohort. No project files are read."""
     from spectra_sherpa.app.lib.local_example_pack import prepared_example_view
 
     record = _publisher_record()
-    data = prepared_example_view("prepared-bioprocess-analytes-anton-532")
+    reference = checked_study_reference(check_bytes=False)
+    data = prepared_example_view(ANTON_DATASET)
     if data.get_extra("reference.publisher_fold_source") != record["source"]:
         raise ValueError("Anton 532 fold provenance changed")
     table = data.sample_axis.sample_table
@@ -325,4 +378,5 @@ def replay_bundled_cohort():
         data, np.asarray(actual, dtype=np.float32), specimens, record["wells"], record["expected"]
     )
     verify_fold_evidence(receipt)
+    summary["study_reference"] = reference
     return summary, receipt

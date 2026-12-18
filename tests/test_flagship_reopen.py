@@ -395,6 +395,13 @@ async def verify_mcp(case, test_session, test_user, root, proof, report, outputs
     elif case == "anton-532":
         summary = report["validation_summary"]
         rows = {r["label"]: r["value"] for r in summary["summary_rows"]}
+        binding = report["saved_definition"]["study_binding"]
+        assert report["saved_definition"]["data_context"]["source_origin"] == "example"
+        assert report["saved_definition"]["data_context"]["data_source_id"] is None
+        assert binding["source_node_id"] == "evaluation"
+        assert binding["template_id"] == "anton-532-publisher-fold-pls"
+        assert binding["source_sha256"] == outputs["evaluation.default"]["provenance"]["bundled_sha256"]
+        assert binding == mcp["retained_context"]["study_binding"]
         assert rows["Cross-validation design (evaluation)"].startswith("5 publisher folds")
         assert len(summary["study_metrics"]) == 3
         assert {r["target"]: r["value"] for r in facts} == {

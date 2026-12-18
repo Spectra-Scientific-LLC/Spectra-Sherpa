@@ -893,7 +893,13 @@ async def _create_example_experiment(
 
 
 async def _bind_pilot_study(session, template, revision, bindings, overrides, snapshot):
-    from spectra_sherpa.app.services.study_identity import launch_identity
+    from spectra_sherpa.app.services.study_identity import anton_launch_identity, launch_identity
+
+    if _is_pinned_anton_example(template.template_data.get("nodes", [])):
+        with _example_import_errors():
+            study = await asyncio.to_thread(anton_launch_identity, template, revision)
+        snapshot["study_binding"] = study.model_dump()
+        return
 
     if template.slug not in {"oland-grassland-pca", "pub-kusumiyati-2021-cucurbitaceae-water"}:
         return

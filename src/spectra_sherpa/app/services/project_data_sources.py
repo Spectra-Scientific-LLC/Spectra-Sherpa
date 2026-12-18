@@ -311,7 +311,14 @@ async def sync_workflow_data_sources(
     if candidates:
         if workflow.data_origin not in {"current", "example"}:
             workflow.data_origin = "current"
-    else:
+    elif not (
+        workflow.data_origin == "example"
+        and len(candidate_nodes) == 1
+        and _node_value(candidate_nodes[0], "node_type") == "selection.anton_publisher_replay"
+        and not _node_parameters(candidate_nodes[0])
+    ):
+        # A fixed replay reads its bundled cohort directly. Preserve its launch
+        # origin without inventing a project file or promoting a historical row.
         workflow.data_origin = None
     deduped: dict[str, DataSourceCandidate] = {}
     for candidate in candidates:

@@ -77,6 +77,11 @@ def retained_study_metrics(run, definition, *, publisher_folds=None):
                 continue
             budget -= item.byte_count
             data = read_output(run.user_id, item)
+            if node["node_type"] == "selection.anton_publisher_replay" and "study_binding" in definition:
+                from spectra_sherpa.app.services.study_identity import confirmed_anton_binding
+
+                if confirmed_anton_binding(definition, data) is None:
+                    continue
             values = _facts(key, node["node_type"], data)
             if values and node["node_type"] == "selection.anton_publisher_replay" and publisher_folds is not None:
                 publisher_folds[key] = len(data["fold_evidence"])

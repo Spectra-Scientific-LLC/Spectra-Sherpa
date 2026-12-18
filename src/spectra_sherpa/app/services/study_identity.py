@@ -16,9 +16,9 @@ class StudyBinding(BaseModel):
     template_revision: int = Field(gt=0)
     template_sha256: Digest
     dataset_id: Identifier
-    dataset_version: str = Field(pattern=r"^[0-9.-]{1,32}$")
+    dataset_version: str = Field(pattern=r"^([0-9.-]{1,32}|[a-f0-9]{40})$")
     source_sha256: Digest
-    source_node_id: Literal["data_1"]
+    source_node_id: Literal["data_1", "evaluation"]
     claim_id: Identifier
     claim_revision: int = Field(gt=0)
 
@@ -67,8 +67,44 @@ def _parse_binding(definition):
         return None
 
 
-def confirmed_binding(definition, fruit, reproduction):
+def anton_launch_identity(template, revision):
+    from spectra_sherpa.app.lib.anton_publisher_replay import checked_study_reference
+    from spectra_sherpa.app.services.template_identity import template_digest
+
+    reference = checked_study_reference(check_bytes=True)
+    data = template.template_data
+    if (
+        template.slug != reference["template_id"]
+        or revision != str(reference["template_revision"])
+        or data["publication"]["dataset_id"] != reference["dataset_id"]
+        or data["nodes"][0]["node_id"] != reference["source_node_id"]
+        or data["nodes"][0].get("parameters")
+        or data.get("edges")
+    ):
+        raise ValueError("Anton 532 requires the original publisher replay template")
+    return StudyBinding(**reference, template_sha256=template_digest(template.slug, data))
+
+
+def confirmed_anton_binding(definition, output):
+    """Check the retained reference without consulting the mounted example pack."""
+    from spectra_sherpa.app.lib.anton_publisher_replay import verified_study_output
+
     binding = _parse_binding(definition)
+    if binding is None or not isinstance(output, dict):
+        return None
+    reference = verified_study_output(output)
+    if binding.model_dump(exclude={"template_sha256", "schema_version"}) != reference:
+        return None
+    return binding
+
+
+def confirmed_binding(definition, fruit, reproduction, *, outputs=None):
+    binding = _parse_binding(definition)
+    if binding is not None and binding.source_node_id == "evaluation":
+        if fruit is not None or reproduction is not None or outputs is None:
+            return None
+        ports = outputs.get(binding.source_node_id)
+        return confirmed_anton_binding(definition, ports.get("default")) if isinstance(ports, dict) else None
     if binding is None or (fruit is None) == (reproduction is None):
         return None
     receipt = fruit if fruit is not None else reproduction
@@ -92,7 +128,7 @@ def confirmed_binding(definition, fruit, reproduction):
     return binding
 
 
-def retained_binding(run, definition, fruit, reproduction):
+def retained_binding(run, definition, fruit, reproduction, *, study_metrics=()):
     """Reuse the validated results projections so a failed receipt read cannot expose a study."""
     if (
         not isinstance(definition, dict)
@@ -100,9 +136,19 @@ def retained_binding(run, definition, fruit, reproduction):
         or definition.get("integrity_hash") != run.integrity_hash
     ):
         return None
+    binding = _parse_binding(definition)
+    if binding is not None and binding.source_node_id == "evaluation":
+        # The bounded projection verifies all fold receipts and their study reference.
+        targets = {
+            row["target"]
+            for row in study_metrics
+            if row["node_id"] == binding.source_node_id and row["metric"] == "Pooled out-of-fold R²"
+        }
+        if fruit is not None or reproduction is not None or len(targets) != 3:
+            return None
+        return binding
     if reproduction is None:
         return confirmed_binding(definition, fruit, None)
-    binding = _parse_binding(definition)
     if (
         binding is None
         or fruit is not None

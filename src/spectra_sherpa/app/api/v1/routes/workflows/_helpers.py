@@ -869,7 +869,13 @@ async def _auto_persist_run(
 
                 if (
                     "study_binding" in definition_for_retention
-                    and confirmed_binding(definition_for_retention, fruit, reproduction) is None
+                    and confirmed_binding(
+                        definition_for_retention,
+                        fruit,
+                        reproduction,
+                        outputs=raw_outputs_for_retention if final_status == "completed" else None,
+                    )
+                    is None
                 ):
                     definition_for_retention = dict(definition_for_retention)
                     definition_for_retention.pop("study_binding")
