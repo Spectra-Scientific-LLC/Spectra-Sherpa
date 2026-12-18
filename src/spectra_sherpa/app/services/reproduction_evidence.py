@@ -92,7 +92,11 @@ def oland_graph_issue(definition: dict[str, Any], claim: dict[str, Any]) -> str 
     nodes = {node["node_id"]: node for node in definition["nodes"]}
     # My Dataset binds its selection through the collection loader; the exact
     # bundled member, population and digest are checked by oland_population_issue.
-    if set(nodes) != {"data_1", "model_1"} or nodes["model_1"]["node_type"] != "model.pca":
+    if (
+        len(nodes) != len(definition["nodes"])
+        or set(nodes) != {"data_1", "model_1"}
+        or nodes["model_1"]["node_type"] != "model.pca"
+    ):
         return "settings_mismatch"
     if nodes["data_1"]["node_type"] not in OLAND_SOURCE_LOADERS:
         return "settings_mismatch"

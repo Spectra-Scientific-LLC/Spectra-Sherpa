@@ -109,10 +109,26 @@ def confirmed_binding(definition, fruit, reproduction, *, outputs=None):
         return None
     receipt = fruit if fruit is not None else reproduction
     if not isinstance(receipt, dict) or (
-        receipt.get("claim_id") != binding.claim_id or receipt.get("claim_revision") != binding.claim_revision
+        receipt.get("claim_id") != binding.claim_id
+        or type(receipt.get("claim_revision")) is not int
+        or receipt["claim_revision"] != binding.claim_revision
     ):
         return None
     if reproduction is not None:
+        from spectra_sherpa.app.services.reproduction_evidence import oland_graph_issue
+        from spectra_sherpa.app.services.saved_model_overview import verified_run_definition
+
+        # A valid historical comparison alone cannot identify the graph that produced it.
+        try:
+            if (
+                type(receipt.get("schema_version")) is not int
+                or receipt["schema_version"] != 1
+                or verified_run_definition(definition, definition.get("integrity_hash")) is None
+                or oland_graph_issue(definition, receipt) is not None
+            ):
+                return None
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return None
         components = receipt.get("components")
         source = receipt.get("source")
         template = receipt.get("template")

@@ -341,7 +341,23 @@ def test_saved_report_and_inspection_agree(case, tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "change",
-    ["none", "source_sha256", "dataset_version", "template_id", "template_revision", "no_source", "no_template"],
+    [
+        "none",
+        "source_sha256",
+        "dataset_version",
+        "template_id",
+        "template_revision",
+        "no_source",
+        "no_template",
+        "layout",
+        "stale_graph",
+        "other_fit",
+        "disconnected",
+        "no_settings",
+        "boolean_revision",
+        "duplicate_node",
+        "boolean_schema",
+    ],
 )
 def test_saved_pca_identity_requires_the_same_comparison(change, tmp_path, monkeypatch):
     """A valid component comparison alone cannot identify the study that produced it."""
@@ -377,8 +393,30 @@ def test_saved_pca_identity_requires_the_same_comparison(change, tmp_path, monke
         claim_id=claim["id"],
         claim_revision=claim["revision"],
     )
+    from spectra_sherpa.app.services.dag.integrity import compute_workflow_hash
+
+    nodes = [
+        dict(node_id="data_1", node_type="data.file_load", parameters={"file_id": 1}),
+        dict(node_id="model_1", node_type="model.pca", parameters={"n_components": "10", "standardized": True}),
+    ]
+    edges = [dict(from_node_id="data_1", from_output="default", to_node_id="model_1", to_input="default")]
+    original_hash = compute_workflow_hash(nodes, edges)
     if change.startswith("no_"):
         report.pop(change[3:])
+    elif change == "layout":
+        nodes[1]["position_x"] = 800
+    elif change == "stale_graph":
+        nodes[0]["parameters"]["file_id"] = 2
+    elif change == "other_fit":
+        nodes[1]["parameters"]["n_components"] = "5"
+    elif change == "disconnected":
+        edges.clear()
+    elif change == "duplicate_node":
+        nodes.append(dict(nodes[0]))
+    elif change == "boolean_schema":
+        report["schema_version"] = True
+    elif change == "boolean_revision":
+        report["claim_revision"] = True
     elif change != "none":
         binding[change] = {
             "source_sha256": "0" * 64,
@@ -386,7 +424,8 @@ def test_saved_pca_identity_requires_the_same_comparison(change, tmp_path, monke
             "template_id": "different",
             "template_revision": 999,
         }[change]
-    definition = dict(schema_version=1, integrity_hash="b" * 64, study_binding=binding, nodes=[], edges=[])
+    digest = original_hash if change == "stale_graph" else compute_workflow_hash(nodes, edges)
+    definition = dict(schema_version=1, integrity_hash=digest, study_binding=binding, nodes=nodes, edges=edges)
     evidence = retention.retain_run_outputs(1, {"__workflow__": {"definition": definition, "reproduction": report}}, {})
     run = SimpleNamespace(
         id=1,
@@ -397,7 +436,12 @@ def test_saved_pca_identity_requires_the_same_comparison(change, tmp_path, monke
         params_snapshot={},
     )
     result = _metrics(run, "c" * 64)
-    assert result["reproduction"]["status"] == "Partly reproduced"
-    assert len(result["reproduction"]["components"]) == 10
-    assert result["retained_context"]["study_binding"] == (binding if change == "none" else None)
-    assert (confirmed_binding(definition, None, report) is not None) == (change == "none")
+    if change in ("boolean_revision", "boolean_schema"):
+        assert result["reproduction"]["status"] == "Unverified"
+        assert not result["reproduction"]["components"]
+    else:
+        assert result["reproduction"]["status"] == "Partly reproduced"
+        assert len(result["reproduction"]["components"]) == 10
+    valid = change in ("none", "layout")
+    assert result["retained_context"]["study_binding"] == (binding if valid else None)
+    assert (confirmed_binding(definition, None, report) is not None) == valid

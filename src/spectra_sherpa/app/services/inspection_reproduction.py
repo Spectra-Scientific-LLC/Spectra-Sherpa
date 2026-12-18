@@ -153,7 +153,9 @@ def read_checked_comparison(
             raise ValueError("Retained reproduction comparison exceeds its read budget")
         report = reader(user_id, item)
         if (
-            report["schema_version"] != 1
+            type(report["schema_version"]) is not int
+            or report["schema_version"] != 1
+            or type(report["claim_revision"]) is not int
             or report["claim_id"] != expected.claim_id
             or report["claim_revision"] != expected.revision
             or report["population"] != expected.population.model_dump()
