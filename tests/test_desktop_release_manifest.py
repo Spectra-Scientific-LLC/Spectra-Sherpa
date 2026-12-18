@@ -316,3 +316,55 @@ def test_macos_app_uses_the_spectra_logo_icon():
     assert icon.read_bytes()[:4] == b"icns"
     # Kept out of app.asar so the shell inventory audit stays unchanged.
     assert "/^\\/assets\\/logo\\.icns$/" in text
+
+
+def test_ubuntu_stages_only_the_appimage_that_passed_on_the_release_host(tmp_path, monkeypatch):
+    import spectra_sherpa
+
+    version = json.loads((PACKAGE / "desktop/electron/package.json").read_text())["version"]
+    monkeypatch.setattr(spectra_sherpa, "__version__", version)
+    monkeypatch.setattr(release.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(release.platform, "machine", lambda: "x86_64")
+    monkeypatch.chdir(tmp_path)
+    app = Path(release.TARGETS["ubuntu-x86_64"][2])
+    app.parent.mkdir(parents=True)
+    app.write_bytes(b"tested appimage")
+    provenance = Path("desktop/electron/out/SpectraSherpa-linux-x64/resources/backend/_internal/provenance.json")
+    provenance.parent.mkdir(parents=True)
+    provenance.write_text(
+        json.dumps(dict(build_commit=SHA, version=version, dependency_provenance=dependency_fixture()))
+    )
+    proof = Path("desktop/ubuntu-evidence/qualification.json")
+    proof.parent.mkdir()
+    output = tmp_path / "candidate"
+
+    def stage():
+        return release.prepare("ubuntu-x86_64", "spectra-sherpa-v" + version, SHA, output)
+
+    with pytest.raises(FileNotFoundError):
+        stage()
+    passed = dict(
+        schema_version=1,
+        platform="ubuntu-24.04-x86_64",
+        source_commit=SHA,
+        sandbox_bypass=False,
+        native_startup_and_restart="passed",
+        appimage_sha256=release.digest(app),
+    )
+    for change in (
+        {"source_commit": "b" * 40},
+        {"native_startup_and_restart": "failed"},
+        {"platform": "ubuntu-22.04-x86_64"},
+        {"sandbox_bypass": True},
+        {"appimage_sha256": None},
+    ):
+        proof.write_text(json.dumps({**passed, **change}))
+        with pytest.raises(ValueError, match="Ubuntu"):
+            stage()
+    proof.write_text(json.dumps(passed))
+    record = json.loads(stage().read_text())
+    assert record["sha256"] == passed["appimage_sha256"]
+    app.write_bytes(b"changed after smoke")
+    with pytest.raises(ValueError, match="AppImage"):
+        stage()
+    assert release.digest(output / record["asset"]) == record["sha256"]

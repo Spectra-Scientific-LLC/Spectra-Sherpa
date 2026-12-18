@@ -114,6 +114,19 @@ def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsa
     elif target == "windows-x86_64":
         signed = json.loads((evidence / "windows-installer-signatures.json").read_text(encoding="utf-8-sig"))
         expected = signed["installer"]["sha256"]
+    elif target == "ubuntu-x86_64":
+        smoke = json.loads(Path("desktop/ubuntu-evidence/qualification.json").read_text(encoding="utf-8"))
+        expected = smoke.get("appimage_sha256")
+        if (
+            smoke.get("schema_version") != 1
+            or smoke.get("platform") != "ubuntu-24.04-x86_64"
+            or smoke.get("source_commit") != commit
+            or smoke.get("native_startup_and_restart") != "passed"
+            or smoke.get("sandbox_bypass") is not False
+            or not isinstance(expected, str)
+            or not re.fullmatch("[a-f0-9]{64}", expected)
+        ):
+            raise ValueError("Missing or incompatible Ubuntu AppImage qualification")
     if target in REHEARSAL_TARGETS and (not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected)):
         raise ValueError("Missing signed installer checksum")
     with tempfile.TemporaryDirectory(dir=output) as staging:
@@ -121,6 +134,8 @@ def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsa
         shutil.copyfile(path, candidate)
         checksum = digest(candidate)
         if expected is not None and checksum != expected:
+            if target == "ubuntu-x86_64":
+                raise ValueError("Staged AppImage differs from tested bytes")
             raise ValueError("Staged installer differs from signed bytes")
         candidate.replace(asset)
     manifest = {
