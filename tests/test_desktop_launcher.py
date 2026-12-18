@@ -321,3 +321,36 @@ def test_windows_profile_acl_warning_flags_custom_dir_outside_profile() -> None:
 def test_windows_profile_acl_warning_defers_when_profile_is_unknown(tmp_path, monkeypatch) -> None:
     monkeypatch.delenv("USERPROFILE", raising=False)
     assert desktop_launcher.windows_profile_acl_warning(tmp_path, platform="win32") is None
+
+
+def test_fatal_diagnostic_follows_explicit_profile_not_executable(tmp_path, monkeypatch):
+    entry = _load_desktop_entry()
+    profile = tmp_path / "chosen profile"
+    bundle = tmp_path / "application"
+    bundle.mkdir()
+    monkeypatch.setattr("sys.executable", str(bundle / "SpectraSherpa"))
+    monkeypatch.setattr("sys.argv", ["SpectraSherpa", "--desktop-ipc", "--data-dir", str(profile)])
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "other"))
+    with pytest.raises(SystemExit) as exit_info:
+        try:
+            raise RuntimeError("startup fixture")
+        except RuntimeError as exc:
+            entry._handle_fatal_exception(exc)
+    assert exit_info.value.code == 1
+    log = profile / "logs" / "spectra-fatal-crash.log"
+    assert "RuntimeError: startup fixture" in log.read_text()
+    assert not list(bundle.iterdir())
+    assert not (tmp_path / "other").exists()
+    if os.name != "nt":
+        assert log.stat().st_mode & 0o077 == 0
+
+
+def test_unwritable_log_directory_never_falls_back_to_bundle(tmp_path, monkeypatch):
+    entry = _load_desktop_entry()
+    monkeypatch.setattr("sys.argv", ["SpectraSherpa"])
+    monkeypatch.setattr("sys.executable", str(tmp_path / "bin" / "SpectraSherpa"))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    (tmp_path / "logs").write_text("occupied")
+    assert entry._write_crash_log("failure") is None
+    assert (tmp_path / "logs").read_text() == "occupied"
+    assert not list(tmp_path.rglob("*.log"))
