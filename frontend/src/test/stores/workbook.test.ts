@@ -152,6 +152,22 @@ describe("useWorkbookStore", () => {
       expect(workflowStoreMock.clearWorkflow).toHaveBeenCalledOnce();
     });
 
+    it("retries one example after a dropped reply or refresh, then permits a new copy", async () => {
+      const store = useWorkbookStore();
+      store.projectId = 5;
+      const sheet = { id: 42, name: "Study", purpose: "analysis", sheet_order: 0, node_count: 5 };
+      apiMock.post.mockRejectedValueOnce(new Error("Lost")).mockResolvedValue({ data: sheet });
+      apiMock.get.mockRejectedValueOnce(new Error("Refresh")).mockResolvedValue({ data: [sheet] });
+      await expect(store.openTemplateAsSheet(2, "Study")).rejects.toThrow("Lost");
+      await expect(store.openTemplateAsSheet(2, "Study")).rejects.toThrow("Refresh");
+      await store.openTemplateAsSheet(2, "Study");
+      await store.openTemplateAsSheet(2, "Study");
+      const keys = apiMock.post.mock.calls.map(([, body]) => body.launch_id);
+      expect(keys[0]).toEqual(expect.any(String));
+      expect(keys.slice(0, 3)).toEqual([keys[0], keys[0], keys[0]]);
+      expect(keys[3]).not.toBe(keys[0]);
+    });
+
     it("refreshes every atomically created sheet and opens the primary workflow", async () => {
       const store = useWorkbookStore();
       store.projectId = 5;

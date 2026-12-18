@@ -6619,6 +6619,19 @@
             "title": "Held Out Groups",
             "type": "array"
           },
+          "launch_id": {
+            "anyOf": [
+              {
+                "format": "uuid4",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Retry key for one example launch",
+            "title": "Launch Id"
+          },
           "launch_mode": {
             "default": "user",
             "description": "Instantiate against bundled example data, explicit user data, or as an unbound draft starter workflow",
@@ -6629,6 +6642,17 @@
             ],
             "title": "Launch Mode",
             "type": "string"
+          },
+          "new_project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectCreate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Create the project and example together"
           },
           "pls_components": {
             "anyOf": [

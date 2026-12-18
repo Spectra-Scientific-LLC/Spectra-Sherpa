@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import hashlib
+import json
 import logging
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
@@ -18,8 +19,9 @@ from typing import TYPE_CHECKING, Any, Literal, cast, get_args
 import numpy as np
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import UUID4, BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spectra_sherpa.app.api.deps import (
@@ -44,6 +46,7 @@ from spectra_sherpa.app.lib.target_authority import issue_target_authority, veri
 from spectra_sherpa.app.lib.template_runtime import template_runtime_readiness
 from spectra_sherpa.app.lib.workflow_population import source_population_outputs
 from spectra_sherpa.app.lib.workflow_purpose import ANALYSIS_WORKFLOW, MANAGED_CANDIDATE_AUTHORITY
+from spectra_sherpa.app.models.example_launch import ExampleLaunch
 from spectra_sherpa.app.models.experiment import Experiment
 from spectra_sherpa.app.models.experiment_file import ExperimentFile
 from spectra_sherpa.app.models.user import User
@@ -51,6 +54,7 @@ from spectra_sherpa.app.models.workflow import Workflow
 from spectra_sherpa.app.models.workflow_data_selection_revision import WorkflowDataSelectionRevision
 from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
 from spectra_sherpa.app.models.workflow_version import WorkflowVersion
+from spectra_sherpa.app.schemas.projects import ProjectCreate
 from spectra_sherpa.app.schemas.template_schema import ExampleDatasetSource, TemplateCanonicalProject, TemplateStatus
 from spectra_sherpa.app.schemas.workflows import WorkflowDetail
 from spectra_sherpa.app.services.dag.canonical_workbench_baseline import (
@@ -2462,6 +2466,8 @@ class ExampleBindingSpec(BaseModel):
 class InstantiateTemplateRequest(BaseModel):
     """Schema for instantiating a template into a workflow."""
 
+    launch_id: UUID4 | None = Field(None, description="Retry key for one example launch")
+    new_project: ProjectCreate | None = Field(None, description="Create the project and example together")
     workflow_name: str = Field(..., description="Name for the new workflow")
     workflow_description: str | None = Field(None, description="Optional description for the new workflow")
     project_id: int | None = Field(None, description="Optional project to link the instantiated workflow to")
@@ -3093,6 +3099,41 @@ async def _prepare_template_bindings(
     return PreparedTemplateBindings(nodes_data, edges_data, applied_bindings, bound_profiles)
 
 
+async def _reserve_example_launch(
+    session: AsyncSession, user: User, template_id: int, payload: InstantiateTemplateRequest
+) -> ExampleLaunch | WorkflowDetail:
+    """Serialize concurrent requests before creating a project or writing example files."""
+    from spectra_sherpa.app.api.v1.routes.workflows.crud import get_workflow
+
+    actor = user.id
+    key = str(payload.launch_id)
+    data = json.dumps([template_id, payload.model_dump(mode="json")], sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(data.encode()).hexdigest()
+    prior = await session.get(ExampleLaunch, (actor, key), populate_existing=True)
+    if prior is None:
+        receipt = ExampleLaunch(user_id=actor, launch_id=key, request_digest=digest)
+        session.add(receipt)
+        try:
+            await session.flush()
+            return receipt
+        except IntegrityError:
+            # A concurrent winner committed while this request waited for its key.
+            await session.rollback()
+            prior = await session.get(ExampleLaunch, (actor, key))
+            if prior is None:
+                raise
+            await session.refresh(user)
+    if prior.request_digest != digest:
+        raise HTTPException(409, "Launch ID already used for a different request")
+    if prior.workflow_id is None or prior.project_id is None:
+        raise HTTPException(409, "The original example is no longer available")
+    await require_scientific_access(session, actor, prior.project_id, "write")
+    detail = await get_workflow(prior.workflow_id, session, user)
+    if detail.project_id != prior.project_id:
+        raise HTTPException(409, "The original example has moved")
+    return detail
+
+
 @router.post("/{template_id}/instantiate", response_model=WorkflowDetail, status_code=201)
 async def instantiate_template(
     template_id: int,
@@ -3106,11 +3147,31 @@ async def instantiate_template(
     The template definition remains canonical. User-supplied bindings rewrite only
     the source-node parameters required to point the workflow at project data.
     """
+    receipt = None
+    if payload.new_project is not None and (payload.project_id is not None or payload.launch_id is None):
+        raise HTTPException(422, "A new project requires a launch ID and no existing project")
+    if payload.launch_id is not None:
+        if payload.launch_mode != "example" or (payload.project_id is None and payload.new_project is None):
+            raise HTTPException(422, "Launch IDs require an example and a project")
+        receipt = await _reserve_example_launch(session, current_user, template_id, payload)
+        if isinstance(receipt, WorkflowDetail):
+            return receipt
+    if payload.new_project is not None:
+        from spectra_sherpa.app.api.v1.routes.projects import stage_project
+
+        project = await stage_project(session, current_user, payload.new_project)
+        payload = payload.model_copy(update={"project_id": project.id})
     await require_scientific_access(session, current_user.id, payload.project_id, "write")
     template = await session.scalar(
         select(WorkflowTemplate).where(WorkflowTemplate.id == template_id, WorkflowTemplate.is_active.is_(True))
     )
-    return await _instantiate_template(session, current_user, template, payload)
+
+    async def record_launch(_session: AsyncSession, workflow_id: int) -> None:
+        if receipt is not None:
+            receipt.project_id = payload.project_id
+            receipt.workflow_id = workflow_id
+
+    return await _instantiate_template(session, current_user, template, payload, before_commit=record_launch)
 
 
 async def instantiate_template_revision(

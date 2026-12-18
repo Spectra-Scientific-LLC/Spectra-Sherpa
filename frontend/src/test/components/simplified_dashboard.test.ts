@@ -1,3 +1,4 @@
+import { api } from "@/api";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import PrimeVue from "primevue/config";
@@ -12,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   routerPush: vi.fn(),
   routerReplace: vi.fn(),
   toastAdd: vi.fn(),
+  toastRemove: vi.fn(),
   route: { hash: "#storage" },
 }));
 
@@ -21,7 +23,7 @@ vi.mock("vue-router", () => ({
 }));
 
 vi.mock("primevue/usetoast", () => ({
-  useToast: () => ({ add: mocks.toastAdd }),
+  useToast: () => ({ add: mocks.toastAdd, remove: mocks.toastRemove }),
 }));
 
 vi.mock("@/views/workflow-builder/TemplateGallery.vue", () => ({
@@ -310,7 +312,14 @@ describe("SimplifiedDashboard publication starters", () => {
     vi.spyOn(projectStore, "fetchProjects").mockResolvedValue(undefined);
     vi.spyOn(projectStore, "fetchArchivedProjects").mockResolvedValue([]);
     vi.spyOn(projectStore, "createProject").mockResolvedValue(createdProject());
-    vi.spyOn(projectStore, "fetchProject").mockResolvedValue(createdProject());
+    vi.spyOn(projectStore, "fetchProject").mockImplementation(async () => {
+      projectStore.currentProjectId = 99;
+      return createdProject();
+    });
+    vi.spyOn(api, "post").mockResolvedValue({ data: { id: 23, project_id: 99 } });
+    const { useWorkbookStore } = await import("@/stores/workbook");
+    vi.spyOn(useWorkbookStore(), "loadSheets").mockResolvedValue(undefined);
+    vi.spyOn(useWorkbookStore(), "selectWorkflowSheet").mockResolvedValue(undefined);
     vi.spyOn(workflowStore, "fetchTemplates").mockResolvedValue([]);
     vi.spyOn(workflowStore, "fetchCompatibilityMatrix").mockResolvedValue(null);
     const wrapper = mount(SimplifiedDashboard, {
@@ -341,6 +350,7 @@ describe("SimplifiedDashboard publication starters", () => {
       .vm.$emit("select", publicationStarter({ example_unavailable_reason: "Example import is unavailable on the demo." }));
     await flushPromises();
     expect(projectStore.createProject).not.toHaveBeenCalled();
+    expect(api.post).not.toHaveBeenCalled();
     expect(mocks.toastAdd).toHaveBeenCalledWith(
       expect.objectContaining({ summary: "Starter Unavailable", detail: "Example import is unavailable on the demo." }),
     );
@@ -353,28 +363,37 @@ describe("SimplifiedDashboard publication starters", () => {
     const { wrapper, projectStore } = await mountDashboard();
     const { useWorkbookStore } = await import("@/stores/workbook");
     const workbook = useWorkbookStore();
-    vi.spyOn(workbook, "loadSheets").mockResolvedValue(undefined as never);
-    vi.spyOn(workbook, "openTemplateAsSheet").mockResolvedValue(undefined as never);
     wrapper.findComponent("#new-analysis-project-name").vm.$emit("update:modelValue", input);
-    wrapper.findComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
+    const gallery = wrapper.findComponent({ name: "TemplateGallery" });
+    gallery.vm.$emit("select", publicationStarter());
+    gallery.vm.$emit("select", publicationStarter());
     await flushPromises();
-    expect(projectStore.createProject).toHaveBeenCalledWith(expect.objectContaining({ name: expected }));
+    expect(projectStore.createProject).not.toHaveBeenCalled();
+    expect(api.post).toHaveBeenCalledOnce();
+    expect(api.post).toHaveBeenCalledWith("/workflow-templates/41/instantiate", expect.objectContaining({
+      new_project: expect.objectContaining({ name: expected }), launch_id: expect.any(String),
+    }));
+    expect(workbook.selectWorkflowSheet).toHaveBeenCalledWith(23, 99);
+    expect(mocks.routerPush).toHaveBeenCalledWith("/workflow");
   });
 
-  it("archives the new project when the publication starter cannot be opened", async () => {
-    const { useWorkbookStore } = await import("@/stores/workbook");
+  it("retries a lost response without archiving a possibly committed project", async () => {
     const { wrapper, projectStore } = await mountDashboard();
-    const workbook = useWorkbookStore();
-    vi.spyOn(workbook, "loadSheets").mockResolvedValue(undefined as never);
-    vi.spyOn(workbook, "openTemplateAsSheet").mockRejectedValue(new Error("Example import failed"));
+    vi.mocked(api.post).mockRejectedValueOnce(new Error("Response lost"));
     const archive = vi.spyOn(projectStore, "archiveProject").mockResolvedValue(true);
-    wrapper.findComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
+    const gallery = wrapper.findComponent({ name: "TemplateGallery" });
+    gallery.vm.$emit("select", publicationStarter());
     await flushPromises();
-    expect(projectStore.createProject).toHaveBeenCalledOnce();
-    expect(archive).toHaveBeenCalledWith(99);
+    expect(archive).not.toHaveBeenCalled();
     expect(mocks.routerPush).not.toHaveBeenCalledWith("/workflow");
     expect(mocks.toastAdd).toHaveBeenCalledWith(
-      expect.objectContaining({ summary: "Analysis Not Started", detail: "Example import failed The empty project was archived." }),
+      expect.objectContaining({ summary: "Analysis Not Started", detail: "Response lost" }),
     );
+    gallery.vm.$emit("select", publicationStarter());
+    await flushPromises();
+    expect(mocks.toastRemove).toHaveBeenCalledWith(expect.objectContaining({ detail: "Response lost" }));
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.post).mock.calls[0]).toEqual(vi.mocked(api.post).mock.calls[1]);
+    expect(mocks.routerPush).toHaveBeenCalledWith("/workflow");
   });
 });

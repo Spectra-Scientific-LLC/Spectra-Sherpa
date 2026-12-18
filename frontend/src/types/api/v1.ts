@@ -7064,12 +7064,19 @@ export interface components {
             /** Held Out Groups */
             held_out_groups?: string[];
             /**
+             * Launch Id
+             * @description Retry key for one example launch
+             */
+            launch_id?: string | null;
+            /**
              * Launch Mode
              * @description Instantiate against bundled example data, explicit user data, or as an unbound draft starter workflow
              * @default user
              * @enum {string}
              */
             launch_mode?: "example" | "user" | "draft";
+            /** @description Create the project and example together */
+            new_project?: components["schemas"]["ProjectCreate"] | null;
             /**
              * Pls Components
              * @description Fixed PLS latent-variable count.

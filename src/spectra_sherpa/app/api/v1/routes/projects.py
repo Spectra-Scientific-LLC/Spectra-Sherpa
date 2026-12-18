@@ -2395,13 +2395,8 @@ async def _project_to_detail(project: Project, session: AsyncSession) -> Project
 # ── CRUD ─────────────────────────────────────────────────────────────
 
 
-@router.post("", response_model=ProjectDetail, status_code=201)
-async def create_project(
-    payload: ProjectCreate,
-    session: AsyncSession = Depends(get_session),
-    current_user: User = Depends(get_current_user),
-) -> ProjectDetail:
-    """Create a new project (optionally under a parent)."""
+async def stage_project(session: AsyncSession, current_user: User, payload: ProjectCreate) -> Project:
+    """Provision the project, advisor channel and audit event in the caller's transaction."""
     from spectra_sherpa.app.contracts.scientific_access import create_managed_project
 
     project = await create_managed_project(session, current_user.id, payload)
@@ -2440,6 +2435,17 @@ async def create_project(
         },
     )
 
+    return project
+
+
+@router.post("", response_model=ProjectDetail, status_code=201)
+async def create_project(
+    payload: ProjectCreate,
+    session: AsyncSession = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+) -> ProjectDetail:
+    """Create a new project (optionally under a parent)."""
+    project = await stage_project(session, current_user, payload)
     await session.commit()
     await session.refresh(project)
     logger.info("Created project '%s' (id=%s)", project.name, project.id)

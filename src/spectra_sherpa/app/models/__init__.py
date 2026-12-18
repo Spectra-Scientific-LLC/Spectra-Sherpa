@@ -17,6 +17,7 @@ from spectra_sherpa.app.models.canonical_project_artifact import CanonicalProjec
 from spectra_sherpa.app.models.data_egress import DataEgressPermission, UserEgressDefaults
 from spectra_sherpa.app.models.dataset_analysis_binding import DatasetAnalysisBinding
 from spectra_sherpa.app.models.dataset_view import DatasetView
+from spectra_sherpa.app.models.example_launch import ExampleLaunch
 from spectra_sherpa.app.models.execution_run import ExecutionRun
 from spectra_sherpa.app.models.exp_version import ExpVersion
 from spectra_sherpa.app.models.experiment import Experiment
@@ -52,6 +53,7 @@ from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
 from spectra_sherpa.app.models.workflow_version import WorkflowVersion
 
 __all__ = [
+    "ExampleLaunch",
     "InspectionGrant",
     "InspectionPairing",
     "InspectionProjectLink",

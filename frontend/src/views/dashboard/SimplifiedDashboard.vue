@@ -276,6 +276,9 @@ import StarterPanel from "@/views/dashboard/StarterPanel.vue";
 import type { StarterOverview, StarterStartRequest } from "@/lib/starterAdapter";
 import type { ReferenceDatasetOption } from "@/stores/workflow-types";
 import { api } from "@/api";
+import { useAuthStore } from "@/stores/auth";
+import { exampleLaunchIntent } from "@/utils/exampleLaunch";
+import { getErrorMessage } from "@/utils/errors";
 import { useAppConfig } from "@/composables/useAppConfig";
 import { legacyStorageRedirect } from "@/router/storageRedirect";
 import { formatTimestamp, parseTimestamp } from "@/utils/format";
@@ -711,9 +714,19 @@ async function startTemplateProject(template: WorkflowTemplate): Promise<void> {
   await createAnalysisStarter(template);
 }
 
-// A publication starter runs on the study's own bundled dataset: create the
-// project, instantiate the template with its example, and open the workflow.
+const publicationLaunch = exampleLaunchIntent();
+let launchError: Parameters<typeof toast.add>[0] | undefined;
+const launchAuth = useAuthStore();
+watch(() => [launchAuth.sessionRevision, launchAuth.user?.id], () => publicationLaunch.clear(), { flush: "sync" });
+
 async function startPublicationTemplate(template: WorkflowTemplate): Promise<void> {
+  if (isStartingAnalysis.value) return;
+  if (launchError) {
+    toast.remove(launchError);
+    launchError = undefined;
+  }
+  const session = launchAuth.sessionRevision;
+  const current = () => dashboardMounted && launchAuth.sessionRevision === session;
   // Never create a project for a starter this site cannot launch.
   const blocker = publicationLaunchBlocker(template);
   if (blocker) {
@@ -722,32 +735,34 @@ async function startPublicationTemplate(template: WorkflowTemplate): Promise<voi
   }
   selectedTemplateId.value = template.id;
   isStartingAnalysis.value = true;
-  let createdProjectId: number | null = null;
   try {
     const destination = await creationDestination();
-    if (!destination) return;
-    const project = await projectStore.createProject({
-      ...destination,
-      name: newProjectName.value.trim() || template.name,
-      description: template.description || null,
-      technique: null,
-      sample_type: null,
-    });
-    if (!project) {
-      toast.add({
-        severity: "error",
-        summary: "Project Not Created",
-        detail: projectStore.error || undefined,
-        life: 5000,
-      });
-      return;
-    }
-    createdProjectId = project.id;
-    await projectStore.fetchProject(project.id);
-    const workbookStore = useWorkbookStore();
-    await workbookStore.loadSheets(project.id, { createIfEmpty: false });
-    await workbookStore.openTemplateAsSheet(template.id, template.name, { launchMode: "example" });
-    createdProjectId = null;
+    if (!destination || !current()) return;
+    const body = {
+      workflow_name: template.name,
+      launch_mode: "example",
+      new_project: {
+        ...destination,
+        name: newProjectName.value.trim() || template.name,
+        description: template.description || null,
+      },
+    };
+    const key = publicationLaunch.begin(template.id, body);
+    const { data } = await api.post<{ id: number; project_id: number }>(
+      `/workflow-templates/${template.id}/instantiate`, { ...body, launch_id: key },
+    );
+    if (!current()) return;
+    const project = await projectStore.fetchProject(data.project_id);
+    if (!current()) return;
+    if (!project) throw new Error(projectStore.error || "Could not reopen the project.");
+    await projectStore.fetchProjects();
+    if (!current() || projectStore.currentProjectId !== project.id) return;
+    const workbook = useWorkbookStore();
+    await workbook.loadSheets(project.id, { createIfEmpty: false });
+    if (!current() || projectStore.currentProjectId !== project.id) return;
+    await workbook.selectWorkflowSheet(data.id, project.id);
+    if (!current() || projectStore.currentProjectId !== project.id) return;
+    publicationLaunch.finish(key);
     templateGalleryVisible.value = false;
     toast.add({
       severity: "success",
@@ -757,16 +772,14 @@ async function startPublicationTemplate(template: WorkflowTemplate): Promise<voi
     });
     await router.push("/workflow");
   } catch (error: unknown) {
-    // Do not leave an empty project behind when the starter could not be opened.
-    const archived = createdProjectId !== null && (await projectStore.archiveProject(createdProjectId));
-    toast.add({
+    if (!current()) return;
+    launchError = {
       severity: "error",
       summary: "Analysis Not Started",
-      detail:
-        (error instanceof Error ? error.message : "Could not start the publication starter.") +
-        (archived ? " The empty project was archived." : ""),
+      detail: getErrorMessage(error, "Could not start the publication starter."),
       life: 6000,
-    });
+    };
+    toast.add(launchError);
   } finally {
     isStartingAnalysis.value = false;
     selectedTemplateId.value = null;

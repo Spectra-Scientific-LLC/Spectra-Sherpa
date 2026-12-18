@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
 import api from "@/api/client";
+import { exampleLaunchIntent } from "@/utils/exampleLaunch";
 import { traceGui } from "@/lib/guiTrace";
 import { useAdvisorStore } from "@/stores/advisor";
 import { useAuthStore } from "@/stores/auth";
@@ -129,7 +130,9 @@ export const useWorkbookStore = defineStore("workbook", () => {
     return mutationTicket;
   }
 
+  const exampleLaunch = exampleLaunchIntent();
   function resetProjectScope(): void {
+    exampleLaunch.clear();
     traceGui("workbook_reset", "reset", { project_id: projectId.value });
     loadScope.invalidate();
     refreshScope.invalidate();
@@ -418,52 +421,54 @@ export const useWorkbookStore = defineStore("workbook", () => {
     }
     const request = captureMutationScope();
     const launchMode = options.launchMode ?? "example";
+    const body = {
+      workflow_name: workflowName,
+      project_id: projectId.value,
+      launch_mode: launchMode,
+      ...(options.validationGoal ? { validation_goal: options.validationGoal } : {}),
+      ...(options.heldOutGroups ? { held_out_groups: options.heldOutGroups } : {}),
+      data_bindings: Object.fromEntries(
+        Object.entries(options.dataBindings || {}).map(([key, binding]) => [
+          key,
+          {
+            source: binding.source ?? "experiment",
+            experiment_id: binding.experimentId,
+            display_name: binding.displayName ?? null,
+            file_id: binding.fileId ?? null,
+            file_ids: binding.fileIds ?? null,
+            all_files: binding.allFiles ?? false,
+            asset_id: binding.assetId ?? null,
+            dataset_view_id: binding.datasetViewId ?? null,
+            dataset_view_sha256: binding.datasetViewSha256 ?? null,
+            stage: binding.stage ?? "raw",
+            target_binding: binding.targetBinding
+              ? {
+                  source: binding.targetBinding.source ?? "experiment",
+                  experiment_id: binding.targetBinding.experimentId,
+                  file_id: binding.targetBinding.fileId,
+                  stage: binding.targetBinding.stage ?? "raw",
+                  target_authority: binding.targetBinding.targetAuthority ?? null,
+                }
+              : null,
+            target_authority: binding.targetAuthority ?? null,
+            group_column: binding.groupColumn ?? null,
+          },
+        ]),
+      ),
+      example_bindings: Object.fromEntries(
+        Object.entries(options.exampleBindings || {}).map(([key, binding]) => [
+          key,
+          {
+            source: binding.source,
+            dataset_name: binding.datasetName,
+          },
+        ]),
+      ),
+    };
+    const key = launchMode === "example" ? exampleLaunch.begin(templateId, body) : null;
     const response = await api.post<WorkflowListItem>(
       `/workflow-templates/${templateId}/instantiate`,
-      {
-        workflow_name: workflowName,
-        project_id: projectId.value,
-        launch_mode: launchMode,
-        ...(options.validationGoal ? { validation_goal: options.validationGoal } : {}),
-        ...(options.heldOutGroups ? { held_out_groups: options.heldOutGroups } : {}),
-        data_bindings: Object.fromEntries(
-          Object.entries(options.dataBindings || {}).map(([key, binding]) => [
-            key,
-            {
-              source: binding.source ?? "experiment",
-              experiment_id: binding.experimentId,
-              display_name: binding.displayName ?? null,
-              file_id: binding.fileId ?? null,
-              file_ids: binding.fileIds ?? null,
-              all_files: binding.allFiles ?? false,
-              asset_id: binding.assetId ?? null,
-              dataset_view_id: binding.datasetViewId ?? null,
-              dataset_view_sha256: binding.datasetViewSha256 ?? null,
-              stage: binding.stage ?? "raw",
-              target_binding: binding.targetBinding
-                ? {
-                    source: binding.targetBinding.source ?? "experiment",
-                    experiment_id: binding.targetBinding.experimentId,
-                    file_id: binding.targetBinding.fileId,
-                    stage: binding.targetBinding.stage ?? "raw",
-                    target_authority: binding.targetBinding.targetAuthority ?? null,
-                  }
-                : null,
-              target_authority: binding.targetAuthority ?? null,
-              group_column: binding.groupColumn ?? null,
-            },
-          ]),
-        ),
-        example_bindings: Object.fromEntries(
-          Object.entries(options.exampleBindings || {}).map(([key, binding]) => [
-            key,
-            {
-              source: binding.source,
-              dataset_name: binding.datasetName,
-            },
-          ]),
-        ),
-      },
+      key ? { ...body, launch_id: key } : body,
     );
     const primaryWorkflowId = response.data.id;
     if (!request.isCurrent()) return toSheet(response.data);
@@ -487,6 +492,7 @@ export const useWorkbookStore = defineStore("workbook", () => {
     } else {
       await switchSheet(primaryIndex);
     }
+    if (key) exampleLaunch.finish(key);
     return sheets.value[primaryIndex];
   }
 
