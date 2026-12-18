@@ -17,6 +17,8 @@
     <Teleport v-else :to="primaryActionsTarget || 'body'" :disabled="!primaryActionsTarget">
       <ContextualActions :show-error="false" :context="runActionContext" />
     </Teleport>
+    <PersonalPcrDialog v-if="personalOpen && personalRequest" :source="personalRequest.body"
+      :workflow="personalRequest.workflow" @close="personalOpen = false" @created="openPersonalSheet" />
     <p v-if="variantError" role="alert">{{ variantError }}</p>
     <p v-if="contextualError" role="alert">{{ contextualError }}</p>
     <WorkspaceState v-if="error" kind="error" variant="page" :message="error">
@@ -364,6 +366,7 @@ import RetainedPopulationMap from "@/components/results/RetainedPopulationMap.vu
 import { computed, ref, shallowRef, watch, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
+import PersonalPcrDialog from './PersonalPcrDialog.vue';
 import Panel from 'primevue/panel';
 import ProgressSpinner from 'primevue/progressspinner';
 import WorkspaceState from '@/components/workspace/WorkspaceState.vue';
@@ -486,6 +489,9 @@ const headerActions = computed<RunAction[]>(() => {
   const run = detail.value?.run;
   if (!run || loading.value || error.value) return actions;
   if (run.workflow_id && run.project_id) actions.push({ label: 'Workflow', icon: 'pi pi-sitemap', title: run.workflow_name || 'Source workflow', ariaLabel: run.workflow_name ? `Workflow: ${run.workflow_name}` : 'Workflow', command: openWorkflow });
+  if (personalRequest.value) actions.push({
+    label: 'Use PCR settings on my data', icon: 'pi pi-file', command: () => { personalOpen.value = true; },
+  });
   if (variantRequest.value) actions.push({
     label: 'Create exploratory PLS sheet', icon: 'pi pi-copy', disabled: creatingVariant.value,
     command: createVariant,
@@ -908,6 +914,7 @@ const nameRequests = useScopedRequest(runIdentity, () => {
   pendingRunNameSave = null;
 });
 function clearRunEvidence() {
+  personalOpen.value = false;
   activeRunTicket = null;
   nodeRequests.invalidate();
   populationRequests.invalidate();
@@ -975,6 +982,7 @@ function backToRuns() {
   query.section = 'run_history';
   void router.push({ path: '/runs', query });
 }
+const personalOpen = ref(false);
 const variantError = ref('');
 const creatingVariant = ref(false);
 const variantRequest = computed(() => {
@@ -988,10 +996,20 @@ const variantRequest = computed(() => {
       || models.length !== 1 || !nodes.some(node => node.node_type === 'data.train_test_split')) return null;
   return {
     workflow: saved.run.workflow_id,
-    body: { method: 'manual_pls', project_id: identity.projectId, run_id: identity.runId,
+    body: { project_id: identity.projectId, run_id: identity.runId,
       model_node_id: models[0].node_id, definition_sha256: digest },
   };
 });
+
+const personalRequest = computed(() => detail.value?.evidence.outputs.__workflow__?.fruit_comparison?.storage
+  ? variantRequest.value : null);
+
+function openPersonalSheet(id: number) {
+  const request = personalRequest.value;
+  if (!personalOpen.value || !request || !activeRunTicket?.isCurrent()) return;
+  personalOpen.value = false;
+  void router.push({ path: '/workflow', query: { project_id: request.body.project_id, workflow_id: id } });
+}
 
 async function createVariant() {
   const request = variantRequest.value;
@@ -1001,7 +1019,7 @@ async function createVariant() {
   variantError.value = '';
   try {
     const { data } = await api.post<{ id: number; project_id: number }>(
-      `/workflows/${request.workflow}/pls-variant`, request.body,
+      `/workflows/${request.workflow}/pls-variant`, { ...request.body, method: 'manual_pls' },
     );
     if (!owner.isCurrent() || data.project_id !== request.body.project_id) return;
     await router.push({ path: '/workflow', query: { project_id: data.project_id, workflow_id: data.id } });

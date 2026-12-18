@@ -7987,6 +7987,10 @@ export interface components {
          * @description A new dataset and explicit independent holdout for an unfitted PCR sheet.
          */
         PersonalPCRRequest: {
+            /** Dataset View Id */
+            dataset_view_id?: number | null;
+            /** Dataset View Sha256 */
+            dataset_view_sha256?: string | null;
             /** Definition Sha256 */
             definition_sha256: string;
             /** Experiment Id */

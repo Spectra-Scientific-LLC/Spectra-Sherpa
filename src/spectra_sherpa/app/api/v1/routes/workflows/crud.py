@@ -904,6 +904,13 @@ async def create_personal_pcr(
     )
     definition = await prepare_personal_pcr(session, source, payload, nodes, edges)
     result = await persist_workflow(definition, session=session, current_user=current_user)
+    if payload.dataset_view_id is not None:
+        from spectra_sherpa.app.api.v1.routes.workflow_templates import _seed_initial_data_selection_revisions
+
+        created = await session.get(Workflow, result.id)
+        _seed_initial_data_selection_revisions(
+            session=session, workflow=created, workflow_nodes=list(result.nodes), user_id=current_user.id
+        )
     await session.commit()
     return result
 

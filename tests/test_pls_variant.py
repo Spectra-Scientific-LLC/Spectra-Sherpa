@@ -503,3 +503,68 @@ async def test_inconsistent_fruit_receipt_cannot_authorize_a_new_sheet(auth_clie
     assert (pls.status_code, personal.status_code) == (409, 409)
     sheets = await test_session.scalars(select(Workflow.id).where(Workflow.project_id == project))
     assert sheets.all() == [sheet["id"]]
+
+
+@pytest.mark.asyncio
+async def test_personal_pcr_uses_the_saved_dataset_identity(auth_client, test_session, saved_water_pcr):
+    request, project, _, base, _, _, run, path, original, digest = saved_water_pcr
+    experiment = await request("POST", "experiments", json={"name": "Personal", "metadata": {}, "project_id": project})
+    eid = experiment["id"]
+    content = personal_file()["content"].encode()
+    file = await request(
+        "POST",
+        f"experiments/{eid}/files",
+        data={"stage": "raw", "data_role": "X_spectra"},
+        files={"file": ("personal.csv", content, "text/csv")},
+    )
+    views = f"experiments/{eid}/dataset-views"
+    selection = {"stage": "raw", "selected_file_ids": [file["id"]]}
+    raw = await request("POST", views, json={**selection, "name": "Raw"})
+    authority = {
+        "column": "Water content",
+        "target_type": "continuous",
+        "units": "%",
+        "source_digest": raw["selection"]["scientific_collection_sha256"],
+    }
+    view = await request("POST", views, json={**selection, "name": "Water", "target_authority": authority})
+    payload = dict(
+        project_id=project,
+        run_id=run,
+        model_node_id="model_1",
+        definition_sha256=digest,
+        experiment_id=eid,
+        file_id=file["id"],
+        dataset_view_id=view["id"],
+        dataset_view_sha256=view["selection_sha256"],
+        target_authority=authority,
+        name="Water transfer",
+        split_method="random",
+        test_size=0.25,
+        random_seed=0,
+    )
+    endpoint = f"{base}/personal-pcr"
+    for change, expected in [
+        ({"dataset_view_sha256": None}, 422),
+        ({"dataset_view_id": None}, 422),
+        ({"dataset_view_sha256": "b" * 64}, 409),
+        ({"dataset_view_id": raw["id"], "dataset_view_sha256": raw["selection_sha256"]}, 409),
+        ({"target_authority": {**authority, "source_digest": hashlib.sha256(content).hexdigest()}}, 409),
+    ]:
+        response = await auth_client.post(f"/api/v1/{endpoint}", json={**payload, **change})
+        assert response.status_code == expected, response.text
+    assert await test_session.scalar(select(Workflow.id).where(Workflow.name == payload["name"])) is None
+    created = await request("POST", endpoint, json=payload)
+    wid = created["id"]
+    assert await test_session.scalar(select(ExecutionRun.id).where(ExecutionRun.workflow_id == wid)) is None
+    params = next(n["parameters"] for n in created["nodes"] if n["node_type"] == "data.collection_load")
+    assert params["dataset_view_sha256"] == view["selection_sha256"]
+    assert params["selected_file_ids"] == [str(file["id"])]
+    context = await request("GET", f"workflows/{wid}/data-selections/data_1")
+    assert context["current_revision"]["revision_number"] == 1
+    result = await request("POST", f"workflows/{wid}/execute", json={})
+    assert result["status"] == "completed", result.get("error")
+    saved = await request("GET", f"runs/{result['run_id']}/evidence?project_id={project}")
+    assert saved["params_snapshot"]["data_1"]["dataset_view_id"] == view["id"]
+    assert saved["params_snapshot"]["data_1"]["target_authority"] == view["selection"]["target_authority"]
+    assert "fruit_comparison" not in saved["evidence"]["outputs"]["__workflow__"]
+    assert (await request("GET", path))["evidence"] == original["evidence"]

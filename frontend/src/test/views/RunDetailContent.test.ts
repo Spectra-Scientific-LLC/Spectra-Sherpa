@@ -62,6 +62,7 @@ async function open(query = '?project=1&view=Results&node=pca&offset=50', realCo
   const wrapper = mount(RunDetailContent, { global: { plugins: realPlot ? [router, PrimeVue] : [router], stubs: {
     Button: { props: ['label'], template: '<button @click="$emit(\'click\')">{{label}}<slot /></button>' },
     ModelPromotionReview: { props: ['artifactUid'], template: '<div class="promotion-dialog">{{artifactUid}}</div>' },
+    Dialog: { template: '<section role="dialog"><slot /></section>' },
     SelectButton: true, ProgressSpinner: true, Dropdown: true, ContextualActions: !realContext,
     PlotlyChart: !realChart,
     QuickPlotModal: realPlot ? false : { name: 'QuickPlotModal', props: ['nodeOutput', 'nodeType', 'nodeLabel'], template: '<div class="saved-plot">{{ nodeLabel }}</div>' },
@@ -1723,12 +1724,15 @@ it.each([null, 'mg/g'])('reopens MP5 predictions with specimen row identity and 
 });
 
 describe('controlled PCR variant', () => {
-  function installBaseline() {
+  function installBaseline(fruit = false) {
     const original = get.getMockImplementation()!;
     get.mockImplementation(async (url: string) => {
       if (url.endsWith('/evidence')) {
         const saved = runEvidence(42);
         Object.assign(saved.data.run, { source_type: 'auto' });
+        if (fruit) Object.assign(saved.data.evidence.outputs.__workflow__, {
+          fruit_comparison: { state: 'exact', storage: 'file' },
+        });
         Object.assign(saved.data.evidence.outputs.__workflow__.definition, { sha256: 'a'.repeat(64) });
         return saved;
       }
@@ -1741,11 +1745,66 @@ describe('controlled PCR variant', () => {
       return original(url);
     });
   }
+  const target = { column: 'Water content', target_type: 'continuous', units: '%', source_digest: 'b'.repeat(64) };
+  async function openPersonal() {
+    installBaseline(true);
+    const opened = await open();
+    const selection = {
+      schema_version: 'spectrasherpa-dataset-view/1', project_id: 1, experiment_id: 9, stage: 'raw',
+      file_ids: [13], target_authority: target, n_samples: 40, included_count: 40,
+    };
+    const view = { name: 'Fresh', experiment_id: 9, id: 4, selection_sha256: 'c'.repeat(64), selection };
+    get.mockResolvedValueOnce({ data: { views: [view, ...[
+      { project_id: 2 }, { experiment_id: 10 }, { file_ids: [13, 14] }, { group_column: 'Batch' },
+      { included_count: 39 }, { asset_id: 'second' }, { target_authority: null },
+    ].map((patch, i) => ({ ...view, id: i + 5, selection: { ...selection, ...patch } }))] } });
+    await opened.wrapper.findAll('button').find(b => b.text() === 'Use PCR settings on my data')!.trigger('click');
+    await flushPromises();
+    expect(get).toHaveBeenCalledWith('/projects/1/choices/dataset-portfolios', expect.anything());
+    const form = opened.wrapper.get('[role="dialog"] form');
+    expect(form.findAll('option')).toHaveLength(2);
+    await form.get('select').setValue('4');
+    const [name, percent, seed] = form.findAll('input');
+    await name.setValue('My water PCR');
+    await percent.setValue('25');
+    await form.trigger('submit');
+    expect(post).not.toHaveBeenCalled();
+    await seed.setValue('0');
+    return { ...opened, form };
+  }
+  it('copies only the verified settings with a fresh saved cohort and explicit holdout', async () => {
+    const { form, router } = await openPersonal();
+    const response = deferred<unknown>();
+    post.mockReturnValue(response.promise);
+    await form.trigger('submit');
+    await form.trigger('submit');
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith('/workflows/7/personal-pcr', {
+      project_id: 1, run_id: 42, model_node_id: 'pca', definition_sha256: 'a'.repeat(64),
+      name: 'My water PCR', experiment_id: 9, file_id: 13, dataset_view_id: 4,
+      dataset_view_sha256: 'c'.repeat(64), target_authority: target, split_method: 'random', test_size: 0.25, random_seed: 0,
+    }, expect.anything());
+    response.resolve({ data: { id: 8, project_id: 1 } });
+    await flushPromises();
+    expect(router.currentRoute.value.query).toEqual({ project_id: '1', workflow_id: '8' });
+  });
+  it('discards personal sheet navigation when the original project closes', async () => {
+    const { form, router } = await openPersonal();
+    const response = deferred<unknown>();
+    post.mockReturnValue(response.promise);
+    await form.trigger('submit');
+    project.currentProjectId = 2;
+    runProjectScopeResets();
+    response.resolve({ data: { id: 8, project_id: 1 } });
+    await flushPromises();
+    expect(router.currentRoute.value.path).not.toBe('/workflow');
+  });
   it('identifies principal component regression in the retained run heading', async () => {
     installBaseline();
     const { wrapper } = await open();
     const header = (wrapper.vm as unknown as { retainedHeader: { title: string } }).retainedHeader;
     expect(header.title).toBe('PCR 5 components');
+    expect(wrapper.text()).not.toContain('Use PCR settings on my data');
     wrapper.unmount();
   });
   it('creates one unexecuted sheet scoped to the retained model and definition', async () => {

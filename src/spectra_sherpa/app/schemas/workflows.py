@@ -5,7 +5,7 @@ Pydantic schemas for workflow API requests/responses.
 from datetime import datetime, timezone
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from spectra_sherpa.app.lib.workflow_purpose import ANALYSIS_WORKFLOW, WorkflowPurpose
 from spectra_sherpa.app.schemas.retained_workflow import RetainedWorkflowInspection
@@ -193,9 +193,17 @@ class PersonalPCRRequest(SavedPCRRequest):
     experiment_id: int = Field(gt=0)
     file_id: int = Field(gt=0)
     target_authority: TargetAuthority
+    dataset_view_id: int | None = Field(None, gt=0)
+    dataset_view_sha256: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
     split_method: Literal["random"]
     test_size: float = Field(ge=0.01, le=0.99)
     random_seed: int = Field(ge=0, le=4294967295)
+
+    @model_validator(mode="after")
+    def require_view_identity(self) -> "PersonalPCRRequest":
+        if (self.dataset_view_id is None) != (self.dataset_view_sha256 is None):
+            raise ValueError("Provide the saved dataset ID and digest together.")
+        return self
 
 
 class WorkflowUpdate(BaseModel):

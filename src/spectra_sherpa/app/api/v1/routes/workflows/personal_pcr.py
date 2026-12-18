@@ -47,6 +47,9 @@ def _check_personal_data(dataset, target, claim):
         or not np.isfinite(dataset.X).all()
     ):
         raise HTTPException(422, "Select finite spectra with one continuous Water content response in percent.")
+    if dataset.sample_axis is not None and dataset.sample_axis.include_mask is not None:
+        if not np.all(dataset.sample_axis.include_mask):
+            raise HTTPException(422, "Use the complete file without specimen exclusions.")
     table = dataset.sample_axis.sample_table or {} if dataset.sample_axis is not None else {}
     if dataset.meta.get("csv.assignment_column") or {"source_partition", "provider_phase"}.intersection(table):
         raise HTTPException(422, "Use new observations without source assignments.")
@@ -66,7 +69,7 @@ def _check_personal_data(dataset, target, claim):
 async def prepare_personal_pcr(session, source, request, nodes, edges):
     from spectra_sherpa.app.api.v1.routes.workflow_templates import (
         DataBindingSpec,
-        _binding_to_file_load_params,
+        _apply_binding_to_template_source,
         _starter_validation_preview,
         _validate_binding,
     )
@@ -95,7 +98,12 @@ async def prepare_personal_pcr(session, source, request, nodes, edges):
         session,
         source.user_id,
         DataBindingSpec(
-            experiment_id=request.experiment_id, file_id=request.file_id, target_authority=request.target_authority
+            experiment_id=request.experiment_id,
+            file_id=request.file_id if request.dataset_view_id is None else None,
+            file_ids=[request.file_id] if request.dataset_view_id is not None else None,
+            dataset_view_id=request.dataset_view_id,
+            dataset_view_sha256=request.dataset_view_sha256,
+            target_authority=request.target_authority,
         ),
         source.project_id,
         validated_datasets=datasets,
@@ -106,7 +114,6 @@ async def prepare_personal_pcr(session, source, request, nodes, edges):
     except (AttributeError, ValueError, IndexError, TypeError, OSError) as exc:
         raise HTTPException(422, "Cannot verify the spectra and study input requirements.") from exc
     parameters = {
-        "data.file_load": _binding_to_file_load_params(binding),
         "data.train_test_split": request.model_dump(include={"split_method", "test_size", "random_seed"}),
         "model.fitted_pcr": settings,
     }
@@ -118,6 +125,7 @@ async def prepare_personal_pcr(session, source, request, nodes, edges):
         for node in nodes
     ]
     key = original["node_id"]
+    _apply_binding_to_template_source(next(node for node in fresh if node["node_id"] == key), binding)
     preview = await _starter_validation_preview(fresh, edges, {key: dataset}, {key: binding})
     if preview["status"] != "feasible" or len(preview["splits"]) != 1:
         raise HTTPException(422, preview.get("reason") or "Cannot verify the new holdout.")
