@@ -199,3 +199,59 @@ describe('Local AI connection setup and history', () => {
     wrapper.unmount();
   });
 });
+
+describe('Managed project grants', () => {
+  const pair = { assistant: 'Claude', pairing_id: '12345678-1111-4444-8888-123456789abc' };
+  it('uses the chosen project and never renders a managed credential', async () => {
+    let paired = false;
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === '/inspection-setup') return { data: setup };
+      if (url === '/inspection-pairings') return { data: paired ? [pair] : [] };
+      if (url === '/inspection-projects') return { data: [
+        { id: 1, name: 'First', connections: [] },
+        { id: 2, name: 'Second', connections: paired ? [{ ...connection, project_id: 2, pairing_id: pair.pairing_id }] : [] },
+      ] };
+      return { data: [] };
+    });
+    mocks.post.mockImplementation(async () => { paired = true; return { data: pair }; });
+    mocks.delete.mockResolvedValue({ data: { credential_removed: false } });
+    const wrapper = mountSettings();
+    await flushPromises();
+    await wrapper.get('[aria-label="Connection method"]').setValue('new');
+    await wrapper.get('[aria-label="Grant project"]').setValue('2');
+    await issue(wrapper);
+    await flushPromises();
+    expect(mocks.post).toHaveBeenCalledWith('/projects/2/inspection-pairings', {
+      assistant: 'Claude', pairing_id: null, access: 'results', ttl_seconds: 86400, confirm_external_provider: true,
+    }, expect.anything());
+    const config = JSON.parse(wrapper.get('[data-snippet="protected"]').text());
+    expect(config.mcpServers['sherpa-12345678-2']).toEqual({
+      command: setup.command, args: [...setup.args, '--pairing-id', pair.pairing_id, '--project-id', '2'],
+    });
+    expect(wrapper.html()).not.toContain(connection.credential);
+    await wrapper.get('[aria-label="Grant project"]').setValue('1');
+    await issue(wrapper, 'summaries');
+    await flushPromises();
+    expect(mocks.post).toHaveBeenLastCalledWith('/projects/1/inspection-pairings',
+      expect.objectContaining({ pairing_id: pair.pairing_id, access: 'summaries' }), expect.anything());
+    await wrapper.get('.pair button').trigger('click');
+    expect(mocks.delete).not.toHaveBeenCalled();
+    await wrapper.get('.pair button').trigger('click');
+    await flushPromises();
+    expect(mocks.delete).toHaveBeenCalledWith('/inspection-pairings/' + pair.pairing_id, expect.anything());
+    expect(wrapper.text()).toContain('inactive credential');
+    wrapper.unmount();
+  });
+  it('keeps access closed if protected storage fails', async () => {
+    mocks.post.mockRejectedValueOnce({ response: { status: 503 } });
+    const wrapper = mountSettings();
+    await flushPromises();
+    await wrapper.get('[aria-label="Connection method"]').setValue('new');
+    await issue(wrapper);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Protected storage is unavailable');
+    expect(mocks.post).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('input[readonly]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});

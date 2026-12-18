@@ -307,10 +307,36 @@ forwarded. An unavailable result never means zero error or a population of zero.
 
 ## Optional MCP stdio adapter
 
-Install `spectra-sherpa[mcp]` in the same environment as Workbench. The base
+Install `spectra-sherpa[mcp]` in the same environment as Workbench. For a
+managed identity, choose **Settings → Integrations → Set up Connection**,
+select the assistant, pair a new installation and explicitly grant a project.
+Adding a project uses that pairing ID. Grants cover current and future sheets
+within the chosen disclosure level and lifetime. Use separate pairings for
+different assistants. Existing shared JSON credentials must be revoked and
+replaced explicitly to obtain independent control.
+
+Under **MCP Connections**, open the protected adapter setup for a granted
+project. A stdio launch uses the installed command with
+`mcp --pairing-id PAIRING_ID --project-id PROJECT_ID`. This first adapter
+binding still targets one project at launch. The same protected identity can
+have several grants. The configuration contains no bearer secret. The
+adapter reads the credential and original destination from the operating
+system store. The local browser binding needs its original port. Desktop
+profiles rediscover the pinned loopback TLS endpoint on each request.
+
+Only native macOS Keychain, Windows Credential Manager and Linux Secret
+Service backends are requested. Native support requires separate platform
+qualification. Unavailable protection refuses setup and adapter startup.
+Disconnect invalidates every linked grant before attempting credential
+removal. Revoke an individual grant to leave other projects available.
+Pairing and grant changes are local Workbench actions outside MCP.
+
+### Existing single-project setup
+
+The base
 installation does not include the MCP SDK. Start the local browser Workbench,
-select a project, and create a connection in Settings → Integrations → Connect
-Claude. That page reports whether the adapter is installed, offers three nested
+select a project, and create a connection in Settings → Integrations → Set up
+Connection. That page reports whether the adapter is installed, offers three nested
 access levels (methods; plus project summaries; plus retained run results), and
 after issuance shows a Claude Desktop `mcpServers` entry and a Claude Code
 `claude mcp add` command with this installation's Python, Workbench loopback URL,

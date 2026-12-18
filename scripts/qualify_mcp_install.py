@@ -142,6 +142,7 @@ async def qualify(root: Path) -> dict:
                         "validate_template_request",
                         "describe_dataset",
                         "inspect_workflow",
+                        "list_workflows",
                         "list_runs",
                         "get_run",
                         "get_run_settings",
@@ -181,6 +182,9 @@ async def qualify(root: Path) -> dict:
                     stop(process)
                     env["EGRESS_ENABLED"] = "true"
                     process = await start()
+                    sheets = await client.call_tool("list_workflows", {})
+                    assert not sheets.is_error
+                    assert [row["workflow_id"] for row in sheets.structured_content["items"]] == [workflow_id]
                     workflow_summary = await client.call_tool("inspect_workflow", {"workflow_id": workflow_id})
                     assert not workflow_summary.is_error and workflow_summary.structured_content["node_count"] == 0
                     run_page = await client.call_tool("list_runs", {})
@@ -201,6 +205,10 @@ async def qualify(root: Path) -> dict:
                     )
                     fixture = json.loads(seeded.stdout)
                     run_id = fixture["run_id"]
+                    filtered = await client.call_tool("list_runs", {"workflow_id": workflow_id})
+                    assert not filtered.is_error and run_id in {
+                        row["id"] for row in filtered.structured_content["runs"]
+                    }
                     metrics = await client.call_tool("get_results", {"run_id": run_id})
                     assert not metrics.is_error
                     record = metrics.structured_content["regression_results"][0]
@@ -269,6 +277,7 @@ async def qualify(root: Path) -> dict:
                     "closed_tool_catalog",
                     "bounded_node_read",
                     "workflow_summary_read",
+                    "saved_workbook_and_filtered_runs",
                     "empty_run_navigation_read",
                     "seeded_retained_regression_numeric_oracle",
                     "seeded_retained_pca_quantile",

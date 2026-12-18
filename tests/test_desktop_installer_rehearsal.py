@@ -234,7 +234,7 @@ def test_profile_qualification_records_platform_and_releases_each_environment(tm
             site = Path(command[0]).parent.parent / "lib"
             (site / "module.py").write_text("x" * 10)
             payload = {
-                "distributions": ["spectra-sherpa", "mcp", "mcp-types"],
+                "distributions": ["spectra-sherpa", "keyring", "mcp", "mcp-types"],
                 "import_seconds": 1.0,
                 "renderer": {"distribution": "plotly", "version": "6.9.0"},
                 "site_packages": str(site),
@@ -249,7 +249,7 @@ def test_profile_qualification_records_platform_and_releases_each_environment(tm
         bootstrap_python=Path("python3"), wheel=tmp_path / "w.whl", profile="mcp", root=tmp_path
     )
     assert result["environment_bytes"] == 10
-    assert result["present_optional_distributions"] == ["mcp", "mcp-types"]
+    assert result["present_optional_distributions"] == ["keyring", "mcp", "mcp-types"]
     assert not (tmp_path / "mcp").exists(), "each profile environment is released after measurement"
     assert set(profiles._platform()) == {"machine", "release", "system"}
 

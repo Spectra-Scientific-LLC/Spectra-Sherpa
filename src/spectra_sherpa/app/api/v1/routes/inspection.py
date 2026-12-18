@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import importlib.util
 import sys
 from datetime import datetime, timezone
@@ -18,14 +19,22 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from spectra_sherpa.app.api.deps import get_current_user, get_session, require_project
 from spectra_sherpa.app.core.mode_policy import is_local, is_loopback
 from spectra_sherpa.app.core.security import get_client_host
-from spectra_sherpa.app.models.inspection_grant import InspectionCall, InspectionGrant
+from spectra_sherpa.app.models.inspection_grant import (
+    InspectionCall,
+    InspectionGrant,
+    InspectionPairing,
+    InspectionProjectLink,
+)
 from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.models.user import User
 from spectra_sherpa.app.services.inspection_bridge import InspectionBridge, InspectionRefused
 from spectra_sherpa.app.services.inspection_grants import (
     MAX_TTL_SECONDS,
     InspectionAccessDenied,
+    disconnect_inspection_client,
+    grant_inspection_project,
     issue_inspection_credential,
+    pair_inspection_client,
     renew_inspection_credential,
     revoke_inspection_credential,
 )
@@ -344,6 +353,7 @@ async def call_history(
 
 
 class ProjectConnection(InspectionClientInfo):
+    pairing_id: str | None = None
     last_success: datetime | None
 
 
@@ -378,14 +388,15 @@ async def inspection_projects(
         .scalar_subquery()
     )
     rows = await session.execute(
-        select(InspectionGrant, success)
+        select(InspectionGrant, success, InspectionProjectLink.pairing_id)
+        .outerjoin(InspectionProjectLink, InspectionProjectLink.grant_id == InspectionGrant.id)
         .where(InspectionGrant.user_id == user.id)
         .order_by(InspectionGrant.created_at.desc())
     )
-    for grant, last in rows:
+    for grant, last, pairing_id in rows:
         if grant.project_id in projects:
             projects[grant.project_id].connections.append(
-                ProjectConnection(**_info(grant).model_dump(), last_success=_utc(last))
+                ProjectConnection(**_info(grant).model_dump(), last_success=_utc(last), pairing_id=pairing_id)
             )
     return list(projects.values())
 
@@ -440,3 +451,125 @@ async def inspection_log(
         )
         for c, name, label in rows
     ]
+
+
+class PairProject(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    assistant: Literal["Claude", "ChatGPT"]
+    pairing_id: str | None = Field(default=None, min_length=36, max_length=36)
+    access: Literal["catalog", "summaries", "results"]
+    ttl_seconds: int = Field(ge=1, le=MAX_TTL_SECONDS)
+    confirm_external_provider: Literal[True]
+
+
+class PairingInfo(BaseModel):
+    pairing_id: str
+    assistant: str
+
+
+class DisconnectResult(BaseModel):
+    credential_removed: bool
+
+
+@router.get("/inspection-pairings")
+async def list_pairings(
+    request: Request, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+) -> list[PairingInfo]:
+    _workbench_control(request)
+    rows = await session.scalars(
+        select(InspectionPairing)
+        .where(InspectionPairing.user_id == user.id, InspectionPairing.revoked_at.is_(None))
+        .order_by(InspectionPairing.created_at, InspectionPairing.id)
+    )
+    return [PairingInfo(pairing_id=row.id, assistant=row.client_label) for row in rows]
+
+
+@router.post("/projects/{project_id}/inspection-pairings", status_code=201)
+async def pair_project(
+    project_id: int,
+    body: PairProject,
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> PairingInfo:
+    """Only the trusted adapter and Workbench access the protected credential."""
+    from spectra_sherpa._paths import get_default_data_dir
+    from spectra_sherpa.app.core.desktop_policy import is_desktop
+    from spectra_sherpa.mcp import managed_connection as vault
+
+    _workbench_control(request)
+    await require_project(project_id, user.id, session, operation="read")
+    if importlib.util.find_spec("mcp") is None:
+        raise HTTPException(503, "Install the local MCP adapter")
+    created = None
+    try:
+        if body.pairing_id is None:
+            created = await pair_inspection_client(session, user, body.assistant)
+            pairing_id = created.pairing_id
+            # Bind to the actual ASGI listener, never a Host header supplied by a client.
+            server = request.scope.get("server")
+            if not server:
+                raise vault.ProtectionUnavailable()
+            host = "[::1]" if server[0] == "::1" else "127.0.0.1"
+            origin = f"http://{host}:{server[1] or 80}"
+            profile = get_default_data_dir() if is_desktop() else None
+            await asyncio.to_thread(vault.store, pairing_id, created.token, origin, profile)
+        else:
+            pairing_id = body.pairing_id
+            pair = await session.scalar(
+                select(InspectionPairing).where(
+                    InspectionPairing.id == pairing_id,
+                    InspectionPairing.user_id == user.id,
+                    InspectionPairing.client_label == body.assistant,
+                    InspectionPairing.revoked_at.is_(None),
+                )
+            )
+            if pair is None:
+                raise InspectionAccessDenied()
+            connection = await asyncio.to_thread(vault.load, pairing_id, project_id)
+            if hashlib.sha256(connection.credential.encode()).hexdigest() != pair.token_digest:
+                raise vault.ProtectionUnavailable()
+        await grant_inspection_project(
+            session,
+            user,
+            pairing_id,
+            project_id,
+            ttl_seconds=body.ttl_seconds,
+            disclosures=(
+                frozenset({"metadata", "metrics", "statistics"})
+                if body.access == "results"
+                else frozenset({"metadata"})
+            ),
+            project_summaries=body.access != "catalog",
+            retained_results=body.access == "results",
+        )
+        await session.commit()
+    except BaseException as exc:
+        await session.rollback()
+        if created is not None:
+            await asyncio.to_thread(vault.forget, created.pairing_id)
+        if isinstance(exc, vault.ProtectionUnavailable):
+            raise HTTPException(503, "Protected assistant storage unavailable") from None
+        if isinstance(exc, InspectionAccessDenied):
+            raise HTTPException(403, "Project grant refused") from None
+        raise
+    return PairingInfo(pairing_id=pairing_id, assistant=body.assistant)
+
+
+@router.delete("/inspection-pairings/{pairing_id}")
+async def disconnect_pairing(
+    pairing_id: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> DisconnectResult:
+    from spectra_sherpa.mcp import managed_connection as vault
+
+    _workbench_control(request)
+    try:
+        await disconnect_inspection_client(session, user, pairing_id)
+    except InspectionAccessDenied:
+        raise HTTPException(404, "Assistant connection not found") from None
+    # Refuse any subsequent read even when the OS vault is locked or unavailable.
+    await session.commit()
+    return DisconnectResult(credential_removed=await asyncio.to_thread(vault.forget, pairing_id))

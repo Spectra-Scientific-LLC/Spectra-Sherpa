@@ -1552,7 +1552,6 @@
       "Body_attach_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_put": {
         "properties": {
           "file": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1589,7 +1588,6 @@
             "title": "Commercial Workspace Id"
           },
           "file": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1597,7 +1595,6 @@
           "publisher_trust_anchors": {
             "anyOf": [
               {
-                "contentMediaType": "application/octet-stream",
                 "format": "binary",
                 "type": "string"
               },
@@ -1644,7 +1641,6 @@
             "title": "Commercial Workspace Id"
           },
           "file": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1652,7 +1648,6 @@
           "publisher_trust_anchors": {
             "anyOf": [
               {
-                "contentMediaType": "application/octet-stream",
                 "format": "binary",
                 "type": "string"
               },
@@ -1671,7 +1666,6 @@
             "anyOf": [
               {
                 "items": {
-                  "contentMediaType": "application/octet-stream",
                   "format": "binary",
                   "type": "string"
                 },
@@ -1692,13 +1686,12 @@
       },
       "Body_import_registered_reference_endpoint_api_v1_experiments__experiment_id__import_registered_reference_post": {
         "properties": {
-          "file": {
+          "files": {
             "items": {
-              "contentMediaType": "application/octet-stream",
               "format": "binary",
               "type": "string"
             },
-            "title": "File",
+            "title": "Files",
             "type": "array"
           },
           "package_id": {
@@ -1725,7 +1718,7 @@
           }
         },
         "required": [
-          "file"
+          "files"
         ],
         "title": "Body_import_registered_reference_endpoint_api_v1_experiments__experiment_id__import_registered_reference_post",
         "type": "object"
@@ -1733,7 +1726,6 @@
       "Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post": {
         "properties": {
           "file": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1748,7 +1740,6 @@
       "Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post": {
         "properties": {
           "file": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1763,7 +1754,6 @@
       "Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post": {
         "properties": {
           "file": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1778,7 +1768,6 @@
       "Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post": {
         "properties": {
           "file": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1793,7 +1782,6 @@
       "Body_preview_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_preview_post": {
         "properties": {
           "file": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1808,13 +1796,11 @@
       "Body_reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post": {
         "properties": {
           "fixture": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "Fixture",
             "type": "string"
           },
           "package": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "Package",
             "type": "string"
@@ -1824,7 +1810,6 @@
             "type": "string"
           },
           "publisher_keys": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "Publisher Keys",
             "type": "string"
@@ -1843,7 +1828,6 @@
         "properties": {
           "files": {
             "items": {
-              "contentMediaType": "application/octet-stream",
               "format": "binary",
               "type": "string"
             },
@@ -1871,7 +1855,6 @@
       "Body_stage_upload_file_api_v1_builder_upload_stage_post": {
         "properties": {
           "file": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1908,7 +1891,6 @@
             "title": "Data Role"
           },
           "file": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -1950,7 +1932,6 @@
       "Body_validate_sherpa_object_api_v1_projects_objects_validate_post": {
         "properties": {
           "file": {
-            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -4160,6 +4141,19 @@
           "compared_runs"
         ],
         "title": "DevelopmentLeader",
+        "type": "object"
+      },
+      "DisconnectResult": {
+        "properties": {
+          "credential_removed": {
+            "title": "Credential Removed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "credential_removed"
+        ],
+        "title": "DisconnectResult",
         "type": "object"
       },
       "EgressSettingsSummary": {
@@ -8972,6 +8966,60 @@
         "title": "PackReference",
         "type": "object"
       },
+      "PairProject": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "enum": [
+              "catalog",
+              "summaries",
+              "results"
+            ],
+            "title": "Access",
+            "type": "string"
+          },
+          "assistant": {
+            "enum": [
+              "Claude",
+              "ChatGPT"
+            ],
+            "title": "Assistant",
+            "type": "string"
+          },
+          "confirm_external_provider": {
+            "const": true,
+            "title": "Confirm External Provider",
+            "type": "boolean"
+          },
+          "pairing_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing Id"
+          },
+          "ttl_seconds": {
+            "maximum": 2592000.0,
+            "minimum": 1.0,
+            "title": "Ttl Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assistant",
+          "access",
+          "ttl_seconds",
+          "confirm_external_provider"
+        ],
+        "title": "PairProject",
+        "type": "object"
+      },
       "PairedEvaluationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -9022,6 +9070,24 @@
           "population_run_id"
         ],
         "title": "PairedEvaluationRequest",
+        "type": "object"
+      },
+      "PairingInfo": {
+        "properties": {
+          "assistant": {
+            "title": "Assistant",
+            "type": "string"
+          },
+          "pairing_id": {
+            "title": "Pairing Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pairing_id",
+          "assistant"
+        ],
+        "title": "PairingInfo",
         "type": "object"
       },
       "PlannedFactor": {
@@ -9496,6 +9562,17 @@
               }
             ],
             "title": "Last Success"
+          },
+          "pairing_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing Id"
           },
           "project_id": {
             "title": "Project Id",
@@ -14476,13 +14553,6 @@
       },
       "ValidationError": {
         "properties": {
-          "ctx": {
-            "title": "Context",
-            "type": "object"
-          },
-          "input": {
-            "title": "Input"
-          },
           "loc": {
             "items": {
               "anyOf": [
@@ -24564,6 +24634,89 @@
         ]
       }
     },
+    "/api/v1/inspection-pairings": {
+      "get": {
+        "operationId": "list_pairings_api_v1_inspection_pairings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PairingInfo"
+                  },
+                  "title": "Response List Pairings Api V1 Inspection Pairings Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "List Pairings",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
+    "/api/v1/inspection-pairings/{pairing_id}": {
+      "delete": {
+        "operationId": "disconnect_pairing_api_v1_inspection_pairings__pairing_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pairing_id",
+            "required": true,
+            "schema": {
+              "title": "Pairing Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisconnectResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Disconnect Pairing",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
     "/api/v1/inspection-projects": {
       "get": {
         "operationId": "inspection_projects_api_v1_inspection_projects_get",
@@ -28056,6 +28209,67 @@
           }
         ],
         "summary": "Renew Client",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/inspection-pairings": {
+      "post": {
+        "description": "Only the trusted adapter and Workbench access the protected credential.",
+        "operationId": "pair_project_api_v1_projects__project_id__inspection_pairings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairProject"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Pair Project",
         "tags": [
           "inspection"
         ]

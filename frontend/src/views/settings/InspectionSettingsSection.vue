@@ -8,9 +8,18 @@
         <input type="radio" name="inspection-client" :value="option" v-model="client" /> {{ option }}
       </label>
     </fieldset>
-    <p v-if="!project.currentProjectId">Select a project to connect it.</p>
+    <label>Connection
+      <select v-model="pairChoice" aria-label="Connection method" :disabled="busy">
+        <option value="">Single-project setup</option>
+        <option value="new">Pair a new {{ client }} with protected storage</option>
+        <option v-for="pair in clientPairs" :key="pair.pairing_id" :value="pair.pairing_id">
+          {{ pair.assistant }} · {{ shortId(pair.pairing_id) }}
+        </option>
+      </select>
+    </label>
+    <p v-if="!pairChoice && !project.currentProjectId">Select a project to connect it.</p>
     <template v-else>
-      <p v-if="client === 'ChatGPT'">Using an installed project plugin? Keep Sherpa running, restart ChatGPT Desktop, start a new local chat, then click <strong>+ → Sherpa Project {{ project.currentProjectId }}</strong>. Ask about your workflow and open Communications Log below.</p>
+      <p v-if="!pairChoice && client === 'ChatGPT'">Using an installed project plugin? Keep Sherpa running, restart ChatGPT Desktop, start a new local chat, then click <strong>+ → Sherpa Project {{ project.currentProjectId }}</strong>. Ask about your workflow and open Communications Log below.</p>
       <ol class="steps">
         <li>
           <h4>Check the local adapter</h4>
@@ -27,9 +36,17 @@
         </li>
 
         <li>
-          <h4>Create a connection for {{ project.currentProject?.name || `project ${project.currentProjectId}` }}</h4>
+          <h4>Connect {{ client }}</h4>
           <form @submit.prevent="createConnection">
-            <fieldset :disabled="busy">
+            <label v-if="pairChoice">Grant access to
+              <select v-model="target" aria-label="Grant project" :disabled="busy">
+                <option :value="null" disabled>Choose a project</option>
+                <option v-for="item in directory" :key="item.id" :value="item.id">{{ item.name }} · Project {{ item.id }}</option>
+              </select>
+            </label>
+            <strong v-else>{{ project.currentProject?.name || `Project ${project.currentProjectId}` }}</strong>
+            <p v-if="alreadyGranted" role="status">This assistant already has a grant here. Renew or revoke it in MCP Connections.</p>
+            <fieldset :disabled="busy || alreadyGranted">
               <legend>{{ client }} can read</legend>
               <label v-for="option in accessOptions" :key="option.value">
                 <input v-model="access" type="radio" name="access_level" :value="option.value" />
@@ -37,7 +54,7 @@
               </label>
               <p class="hint">Raw spectra and sample identities are never shared. Your privacy settings above still apply.</p>
             </fieldset>
-            <label>Connection name <InputText v-model="label" maxlength="80" required :disabled="busy" /></label>
+            <label v-if="!pairChoice">Connection name <InputText v-model="label" maxlength="80" required :disabled="busy" /></label>
             <label>Expires after
               <select v-model="ttl" :disabled="busy">
                 <option :value="3600">1 hour</option>
@@ -46,11 +63,17 @@
               </select>
             </label>
             <p class="consent">{{ client }} sends what it reads to {{ client === 'Claude' ? 'Anthropic' : 'OpenAI' }} to answer you.</p>
-            <Button :label="directInstall ? 'Agree and install ChatGPT plugin for Project ' + project.currentProjectId : 'Agree and create connection'" icon="pi pi-link" type="submit" :disabled="busy || !access || !label.trim()" />
+            <template v-if="pairChoice">
+              <p v-if="access && access !== 'catalog'">Access covers all current and future workflow sheets in this project until expiry or revocation.</p>
+              <Button
+:label="pairChoice === 'new' ? 'Agree and pair ' + client : 'Agree and grant project access'"
+                icon="pi pi-link" type="submit" :disabled="busy || !access || !target || alreadyGranted || !setup?.adapter_installed" />
+            </template>
+            <Button v-else :label="directInstall ? 'Agree and install ChatGPT plugin for Project ' + project.currentProjectId : 'Agree and create connection'" icon="pi pi-link" type="submit" :disabled="busy || !access || !label.trim()" />
           </form>
         </li>
 
-        <li v-if="!directInstall || issued">
+        <li v-if="!pairChoice && (!directInstall || issued)">
           <h4>Add the connection to {{ client }}</h4>
           <p v-if="!issued && client === 'Claude'">Create a connection above to generate your configuration.</p>
           <div v-if="issued && directInstall">
@@ -97,16 +120,16 @@
             </template>
             <Button label="Done, hide the credential" icon="pi pi-check" class="done p-button-text" type="button" @click="issued = null" />
           </div>
-          <template v-if="client === 'ChatGPT' && !directInstall">
+          <template v-if="!pairChoice && client === 'ChatGPT' && !directInstall">
             <h5>First-time plugin setup on Windows</h5>
-            <p>If you already connected Claude, you can skip creating a credential and use its existing JSON file. Both apps will then use that connection's permissions, expiry and log label.</p>
+            <p>Create a separate connection to revoke ChatGPT independently. A shared JSON file gives both apps the same access, expiry and log label.</p>
             <p>Use the Windows Sherpa desktop installer, ChatGPT Desktop, Node.js and the Codex CLI with plugin commands. Copy the setup block into ordinary PowerShell. When prompted, enter the full path to your saved project configuration or Claude configuration. This installs a local plugin for this project.</p>
             <Button label="Copy Windows plugin setup" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(pluginSetup, 'Local plugin setup')" />
             <details><summary>View PowerShell setup</summary><pre data-snippet="plugin"><code>{{ pluginSetup }}</code></pre></details>
           </template>
         </li>
 
-        <li>
+        <li v-if="!pairChoice">
           <h4>Restart {{ client }} and ask</h4>
           <p v-if="client === 'Claude'">
             Quit and reopen Claude Desktop, or start a new Claude Code session. Spectra Sherpa must be running.
@@ -126,11 +149,26 @@
         <select v-model="renewSeconds" :disabled="busy"><option :value="3600">1 hour from now</option>
           <option :value="86400">1 day from now</option><option :value="604800">7 days from now</option></select>
       </label>
+      <div v-for="pair in pairings" :key="pair.pairing_id" class="pair">
+        <strong>{{ pair.assistant }} · {{ shortId(pair.pairing_id) }}</strong>
+        <Button
+v-if="confirmDisconnect !== pair.pairing_id" :disabled="busy" label="Disconnect" class="p-button-outlined p-button-sm"
+          @click="confirmDisconnect = pair.pairing_id" />
+        <template v-else>
+          <Button label="Disconnect from all projects" :disabled="busy" class="p-button-danger p-button-sm" @click="disconnect(pair)" />
+          <Button label="Cancel" :disabled="busy" class="p-button-text p-button-sm" @click="confirmDisconnect = ''" />
+        </template>
+      </div>
       <article v-for="item in directory" :key="item.id">
         <h4>{{ item.name }} · Project {{ item.id }}</h4>
         <p v-if="!item.connections.length">No MCP connections.</p>
         <ul v-else><li v-for="connection in item.connections" :key="connection.client_id">
           <strong>{{ connection.client_label }}</strong> · {{ status(connection) }} · {{ accessSummary(connection) }}<br>
+          <details v-if="connection.pairing_id && !connection.revoked_at && setup && setupEnabled">
+            <summary>Protected adapter setup · {{ shortId(connection.pairing_id) }}</summary>
+            <pre data-snippet="protected"><code>{{ protectedConfig(connection.pairing_id, item.id) }}</code></pre>
+            <Button label="Copy adapter configuration" class="p-button-outlined p-button-sm" @click="copy(protectedConfig(connection.pairing_id, item.id), 'Adapter configuration')" />
+          </details>
           Client <code>{{ connection.client_id }}</code> · Expires {{ localTime(connection.expires_at) }}
           · Last successful request {{ localTime(connection.last_success) }}
           <Button
@@ -197,6 +235,15 @@ const project = useProjectStore();
 const props = withDefaults(defineProps<{ setupEnabled?: boolean }>(), { setupEnabled: true });
 const clients = ['Claude', 'ChatGPT'] as const;
 const client = ref<typeof clients[number]>('Claude');
+type Pairing = components['schemas']['PairingInfo'];
+const pairings = ref<Pairing[]>([]);
+const pairChoice = ref('');
+const confirmDisconnect = ref('');
+const target = ref<number | null>(project.currentProjectId ?? null);
+const shortId = (id: string) => id.slice(0, 8);
+const clientPairs = computed(() => pairings.value.filter(pair => pair.assistant === client.value));
+const alreadyGranted = computed(() => !!pairChoice.value && !!directory.value.find(item => item.id === target.value)
+  ?.connections.some(c => c.pairing_id === pairChoice.value && !c.revoked_at));
 const directInstall = computed(() => client.value === 'ChatGPT' && !!window.spectraDesktop?.installChatGptProject);
 const pluginSetup = computed(() => windowsPluginSetup.replace('__PROJECT_ID__', String(project.currentProjectId)));
 const auth = useAuthStore();
@@ -222,7 +269,8 @@ const message = ref('');
 const headers = { 'X-Spectra-Workbench': 'inspection' };
 const identity = () => [auth.user?.id, auth.sessionRevision, project.currentProjectId, props.setupEnabled];
 const scope = useScopedRequest(identity, () => {
-  directory.value = []; issued.value = null;
+  directory.value = []; issued.value = null; pairings.value = [];
+  pairChoice.value = ''; confirmDisconnect.value = ''; target.value = project.currentProjectId ?? null;
   access.value = null; label.value = client.value; busy.value = false; error.value = ''; message.value = '';
 }, { abortOnInvalidate: false });
 
@@ -253,7 +301,14 @@ const mergeExample = computed(() => JSON.stringify({
     [serverName.value]: { command: 'your Sherpa executable', args: ['your generated arguments'], env: { SPECTRA_INSPECTION_CREDENTIAL: 'your generated credential' } },
   },
 }, null, 2));
+function protectedConfig(id: string, projectId: number) {
+  if (!setup.value) return '';
+  const args = [...setup.value.args, '--pairing-id', id, '--project-id', String(projectId)];
+  return JSON.stringify({ mcpServers: { [`sherpa-${shortId(id)}-${projectId}`]: { command: setup.value.command, args } } }, null, 2);
+}
+watch([pairChoice, target], () => { issued.value = null; access.value = null; message.value = ''; error.value = ''; });
 watch(client, () => {
+  pairChoice.value = '';
   issued.value = null; access.value = null; label.value = client.value; message.value = ''; error.value = '';
 });
 function onPanelToggle(event: Event) {
@@ -288,11 +343,53 @@ async function refresh() {
   try {
     const { data } = await api.get<components['schemas']['ProjectConnections'][]>('/inspection-projects', { headers });
     if (ticket.isCurrent()) directory.value = data;
+    const result = await api.get<Pairing[]>('/inspection-pairings', { headers });
+    if (ticket.isCurrent()) pairings.value = result.data;
   } catch {
     if (ticket.isCurrent()) error.value = 'Could not load connections.';
   }
 }
+async function disconnect(pair: Pairing) {
+  if (busy.value || confirmDisconnect.value !== pair.pairing_id) return;
+  const ticket = scope.begin();
+  busy.value = true; message.value = ''; error.value = '';
+  try {
+    const { data } = await api.delete<components['schemas']['DisconnectResult']>(`/inspection-pairings/${pair.pairing_id}`, { headers });
+    if (!ticket.isCurrent()) return;
+    if (pairChoice.value === pair.pairing_id) pairChoice.value = '';
+    confirmDisconnect.value = '';
+    await refresh();
+    if (ticket.isCurrent()) message.value = data.credential_removed ? 'Disconnected from all projects.' :
+      'Access revoked for all projects. The inactive credential could not be removed from protected storage.';
+  } catch {
+    if (ticket.isCurrent()) error.value = 'Could not confirm disconnection. Check MCP Connections.';
+  } finally { if (ticket.isCurrent()) busy.value = false; }
+}
+
+async function grantProject() {
+  if (busy.value || !target.value || !access.value || alreadyGranted.value || !setup.value?.adapter_installed) return;
+  const ticket = scope.begin();
+  const projectId = target.value;
+  const body: components['schemas']['PairProject'] = {
+    assistant: client.value, pairing_id: pairChoice.value === 'new' ? null : pairChoice.value,
+    access: access.value, ttl_seconds: ttl.value, confirm_external_provider: true,
+  };
+  busy.value = true; error.value = ''; message.value = '';
+  try {
+    const { data } = await api.post<Pairing>(`/projects/${projectId}/inspection-pairings`, body, { headers });
+    if (!ticket.isCurrent()) return;
+    pairChoice.value = data.pairing_id; access.value = null;
+    await refresh();
+    if (ticket.isCurrent()) message.value = `${data.assistant} · ${shortId(data.pairing_id)} granted Project ${projectId}. Open MCP Connections for adapter setup.`;
+  } catch (err) {
+    if (ticket.isCurrent()) error.value = (err as { response?: { status: number } })?.response?.status === 503 ?
+      'Protected storage is unavailable. Check the OS credential store and installed MCP adapter.' :
+      'Could not confirm access. Check MCP Connections before retrying.';
+  } finally { if (ticket.isCurrent()) busy.value = false; }
+}
+
 async function createConnection() {
+  if (pairChoice.value) return grantProject();
   if (busy.value || !access.value || project.currentProjectId === null) return;
   const ticket = scope.begin();
   const projectId = project.currentProjectId;
@@ -384,6 +481,9 @@ watch(identity, () => { void refresh(); }, { immediate: true });
 .inspection-settings { display: grid; gap: 1rem; }
 .inspection-settings > details { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; padding: 1rem; min-width: 0; }
 summary { cursor: pointer; font-weight: 600; }
+.pair { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+select, input { min-width: 0; max-width: 100%; }
+article, .steps li, form { min-width: 0; overflow-wrap: anywhere; }
 .client-picker { display: flex; flex-wrap: wrap; margin-top: 1rem; }
 .steps { display: grid; gap: 1.25rem; padding-left: 1.25rem; }
 .steps h4 { margin: 0 0 0.5rem; }
@@ -400,4 +500,10 @@ dd input { width: 100%; margin-bottom: 0.25rem; }
 pre { margin: 0; padding: 0.75rem; overflow-x: auto; background: var(--surface-ground); border-radius: 6px; white-space: pre; }
 button { width: fit-content; }
 li { margin: 0.25rem 0; }
+@media (max-width: 640px) {
+  label:has(select) { flex-direction: column; align-items: stretch; }
+  .steps { padding-left: 1rem; }
+  fieldset { min-width: 0; }
+  button { max-width: 100%; }
+}
 </style>
