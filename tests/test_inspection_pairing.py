@@ -7,7 +7,7 @@ import pytest
 import sqlalchemy as sa
 
 from spectra_sherpa.app.core.config import app_config
-from spectra_sherpa.app.models.data_egress import UserEgressDefaults
+from spectra_sherpa.app.models.data_egress import DataEgressPermission, UserEgressDefaults
 from spectra_sherpa.app.models.inspection_grant import InspectionCall, InspectionGrant, InspectionPairing
 from spectra_sherpa.app.services import inspection_bridge as bridge
 from spectra_sherpa.app.services.inspection_grants import (
@@ -159,3 +159,53 @@ def test_empty_upgrade_and_reversible_empty_schema(tmp_path):
         assert not sa.inspect(engine).has_table("inspection_pairing")
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize("change", ["revoke", "replace", "expire", "disable", "privacy"])
+@pytest.mark.parametrize("operation", ["inspect_model", "list_models"])
+async def test_grant_change_during_final_verification(managed, test_user, monkeypatch, change, operation):
+    nav, pair = managed
+    project = nav.projects["A"].id
+    async with nav.sessions.begin() as db:
+        first = await grant_inspection_project(
+            db, test_user, pair.pairing_id, project, project_summaries=True, retained_results=True
+        )
+    uid = nav.artifacts[0].artifact_uid
+    arguments = {"artifact_uid": uid} if operation == "inspect_model" else {"limit": 1}
+    original = bridge.authorize_inspection_result
+
+    async def verify(*args):
+        await original(*args)
+        async with nav.sessions.begin() as db:
+            if change == "privacy":
+                db.add(
+                    DataEgressPermission(
+                        user_id=test_user.id, data_type="models", destination="llm_context", allowed=False
+                    )
+                )
+            elif change == "disable":
+                prefs = await db.scalar(sa.select(UserEgressDefaults).where(UserEgressDefaults.user_id == test_user.id))
+                prefs.allow_external_mcp = False
+            elif change == "expire":
+                grant = await db.get(InspectionGrant, first.client_id)
+                grant.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+            else:
+                await revoke_inspection_credential(db, test_user, first.client_id)
+                if change == "replace":
+                    await grant_inspection_project(db, test_user, pair.pairing_id, project, project_summaries=True)
+
+    monkeypatch.setattr(bridge, "authorize_inspection_result", verify)
+    expected = "privacy_denied" if change == "privacy" else "access_denied"
+    with pytest.raises(bridge.InspectionRefused if change == "privacy" else InspectionAccessDenied):
+        await bridge.InspectionBridge().call(
+            nav.sessions,
+            token=pair.token,
+            client_id=pair.pairing_id,
+            project_id=project,
+            operation=operation,
+            arguments=arguments,
+            routed=True,
+        )
+    async with nav.sessions() as db:
+        receipt = (await db.scalars(sa.select(InspectionCall).where(InspectionCall.client_id == first.client_id))).one()
+        assert (receipt.operation, receipt.outcome, receipt.response_bytes) == (operation, expected, 0)

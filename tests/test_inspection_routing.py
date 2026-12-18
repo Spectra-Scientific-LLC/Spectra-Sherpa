@@ -112,6 +112,11 @@ async def test_regrant_before_discovery_release_denies_old_page(managed, test_us
     monkeypatch.setattr(projects, "_page", race)
     with pytest.raises(InspectionAccessDenied):
         await read(nav, pair)
+    async with nav.sessions() as db:
+        rows = (await db.scalars(select(InspectionCall).where(InspectionCall.operation == "list_projects"))).all()
+        assert [(row.client_id, row.outcome, row.response_bytes) for row in rows] == [
+            (first.client_id, "access_denied", 0)
+        ]
     assert (await read(nav, pair))["items"] == [{"project_id": a, "name": "A"}]
 
 

@@ -136,14 +136,16 @@ async def _discover(bridge, sessions, token, client_id, arguments, anchor, ident
         size = len(json.dumps(result, ensure_ascii=False).encode())
         if size > MAX_RESPONSE_BYTES:
             raise InspectionRefused("response_limit")
-        async with sessions() as session:
+        # Serialize the final bounded page check with local grant changes.
+        # A changed page rolls back all provisional success rows together.
+        async with sessions.begin() as session:
+            for owner in owners[: args.limit] or [identity]:
+                bridge.record(session, owner, "list_projects", "success", size)
+            await session.flush()
             if not owners and await _admit(session, token, client_id, anchor) != identity:
                 raise InspectionAccessDenied("Inspection access denied")
             if (result, owners) != await _page(session, token, client_id, args):
                 raise InspectionAccessDenied("Inspection access denied")
-            for owner in owners[: args.limit] or [identity]:
-                bridge.record(session, owner, "list_projects", "success", size)
-            await session.commit()
         return result
 
 

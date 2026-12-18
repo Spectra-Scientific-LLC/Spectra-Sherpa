@@ -32,6 +32,7 @@ from spectra_sherpa.app.services.inspection_nodes import NodeDescriptionArgument
 from spectra_sherpa.app.services.inspection_readers import (
     DatasetArguments,
     WorkflowArguments,
+    authorize_policy,
     authorize_reader,
     read_project_facts,
 )
@@ -259,8 +260,21 @@ class InspectionBridge:
                 if current.client_id != identity.client_id or current.actor_id != identity.actor_id:
                     raise InspectionAccessDenied("Inspection access denied")
                 await authorize_inspection_result(session, current, operation, parsed, result)
+                data_types = sorted(session.info.get("inspection_data_types", ()))
+            # Reopening saved artifacts and checking comparison operands can outlive
+            # the grant. Use a fresh transaction after that work. Flushing the audit
+            # first serializes this short decision with SQLite grant writes. A denial
+            # rolls it back and the handler below records only the original identity.
+            async with sessions.begin() as session:
                 self.record(session, current, logged_operation, "success", len(encoded))
-                await session.commit()
+                await session.flush()
+                final = await authenticate_inspection_client(
+                    session, token, client_id=client_id, project_id=project_id, routed=routed
+                )
+                if final != identity:
+                    raise InspectionAccessDenied("Inspection access denied")
+                if data_types:
+                    await authorize_policy(session, final, data_types)
             return result
         except (InspectionRefused, InspectionAccessDenied) as exc:
             code = exc.code if isinstance(exc, InspectionRefused) else "access_denied"

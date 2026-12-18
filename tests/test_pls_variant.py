@@ -154,7 +154,11 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, test
     from spectra_sherpa.app.core import security
     from spectra_sherpa.app.models.data_egress import UserEgressDefaults
     from spectra_sherpa.app.services.inspection_bridge import InspectionBridge
-    from spectra_sherpa.app.services.inspection_grants import issue_inspection_credential
+    from spectra_sherpa.app.services.inspection_grants import (
+        InspectionAccessDenied,
+        issue_inspection_credential,
+        revoke_inspection_credential,
+    )
 
     monkeypatch.setattr(security, "is_egress_enabled", lambda: True)
     test_session.add(UserEgressDefaults(user_id=test_user.id, allow_llm_chat=True, allow_llm_context=True))
@@ -222,6 +226,27 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, test
     )
     missing = next(x for x in ambiguous["sections"] if x["role"] == "held_out")
     assert missing["state"] == "unavailable" and missing["metric_values"] == {}
+
+    # The second pass can reopen both manifests after the initial grant check.
+    from spectra_sherpa.app.services import inspection_bridge
+
+    verify = inspection_bridge.authorize_model_comparison
+
+    async def revoke_during_comparison(*args):
+        await verify(*args)
+        async with db_session.async_session.begin() as db:
+            await revoke_inspection_credential(db, test_user, grant.identity.client_id)
+
+    monkeypatch.setattr(inspection_bridge, "authorize_model_comparison", revoke_during_comparison)
+    with pytest.raises(InspectionAccessDenied):
+        await InspectionBridge().call(
+            db_session.async_session,
+            token=grant.token,
+            client_id=grant.identity.client_id,
+            project_id=project,
+            operation="compare_models",
+            arguments={"artifact_uids": uids},
+        )
 
 
 def personal_file(
