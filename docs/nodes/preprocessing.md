@@ -42,7 +42,8 @@ covariance scaling changes the effective strength.
 
 For example, in the instrument-1 tablet assay, stronger filtering reduced
 prediction error on the full test set while increasing it on a separate
-40-tablet validation set. Freeze the spectral interval and sample exclusions
+40-tablet validation set from 2.469 mg (alpha = 0.01) to 4.626 mg
+(alpha = 0.0001). Freeze the spectral interval and sample exclusions
 before scoring. Fit scatter correction, GLSW and PLS anew inside each
 calibration fold. Compare validation and test errors separately.
 
