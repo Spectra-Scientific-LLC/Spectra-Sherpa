@@ -2623,6 +2623,23 @@ async def get_reference_compatibility_matrix(
         for dataset in catalog
     ]
     matrix = build_compatibility_matrix(dataset_payloads, template_payloads)
+    # Search metadata only. Publication starters remain outside the compatibility matrix.
+    citations: dict[str, list[str]] = {}
+    for payload in template_payloads:
+        publication = payload["template_data"].get("publication")
+        if not isinstance(publication, dict):
+            continue
+        name, citation = publication.get("dataset_id"), publication.get("citation")
+        if isinstance(name, str) and isinstance(citation, str) and citation.strip():
+            citations.setdefault(name, []).append(citation)
+    catalog = [
+        (
+            {**item, "study_citations": citations[item["name"]]}
+            if item.get("source") == "builtin" and item["name"] in citations
+            else item
+        )
+        for item in catalog
+    ]
     return {
         "schema_version": "spectra-sherpa-reference-template-matrix/1",
         "dataset_count": len(dataset_payloads),

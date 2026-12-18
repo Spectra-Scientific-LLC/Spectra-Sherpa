@@ -118,6 +118,17 @@ test("Starter and catalog datasets keep distinct names and sources after reload"
   const dialog = page.getByRole("dialog").last();
   await dialog.locator("input:visible").first().fill("Mixed Starter and catalog");
   await dialog.getByText("Choose dataset", { exact: true }).click();
+  const search = page.getByLabel("Search datasets", { exact: true });
+  await search.fill("Lange");
+  const options = page.locator(".p-dropdown-panel:visible [role=option]");
+  // Twelve provider credits plus a coauthor. A URL containing "melanges" is unrelated.
+  await expect(options).toHaveCount(13);
+  await expect(options.filter({ hasText: "Bioprocess analytes" })).toHaveCount(8);
+  await expect(options.filter({ hasText: "Olive sunflower" })).toHaveCount(0);
+  await search.fill("Lange 2025 Anton 532");
+  await expect(options).toHaveCount(1);
+  await expect(options).toContainText("Anton Paar 532");
+  await search.fill("Walnut");
   await page.getByRole("option", { name: /Walnut moisture/ }).click();
   await dialog.getByText("PLS Regression Calibration", { exact: true }).first()
     .locator("xpath=ancestor::*[.//button][1]").getByText("Start", { exact: true }).click();
@@ -128,7 +139,11 @@ test("Starter and catalog datasets keep distinct names and sources after reload"
 
   if (await button("Expand navigation").isVisible()) await button("Expand navigation").click();
   await button("Example datasets").click();
-  await page.getByPlaceholder("Name, provider, or target").fill("Anton 532");
+  const catalogSearch = page.getByPlaceholder("Name, provider, or target");
+  await catalogSearch.fill("Lange");
+  await expect(page.locator(".ref-dataset-item:visible")).toHaveCount(13);
+  await catalogSearch.fill("2025 Lange 532 Anton");
+  await expect(page.locator(".ref-dataset-item:visible")).toHaveCount(1);
   await page.locator(".ref-dataset-item:visible").filter({ hasText: "Anton Paar 532" }).first()
     .locator(".ref-ds-label").click();
   await button("Add to My Dataset").click();

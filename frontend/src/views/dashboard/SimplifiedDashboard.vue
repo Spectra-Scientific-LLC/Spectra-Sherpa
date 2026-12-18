@@ -163,6 +163,11 @@ type="button" class="project-open"
             option-label="label"
             option-value="value"
             placeholder="Choose dataset"
+            filter
+            :filter-fields="['terms']"
+            filter-match-mode="referenceKeywords"
+            :filter-input-props="{ 'aria-label': 'Search datasets' }"
+            reset-filter-on-hide
             class="analysis-dataset-filter__control"
           />
           <div v-if="selectedDatasetNeedsImport" class="dataset-import-notice" role="status">
@@ -274,6 +279,8 @@ import type { ProjectSummary, StarterPlan } from "@/types";
 import TemplateGallery from "@/views/workflow-builder/TemplateGallery.vue";
 import StarterPanel from "@/views/dashboard/StarterPanel.vue";
 import type { StarterOverview, StarterStartRequest } from "@/lib/starterAdapter";
+import { FilterService } from "primevue/api";
+import { referenceTerms, matchesReference } from "@/utils/referenceSearch";
 import type { ReferenceDatasetOption } from "@/stores/workflow-types";
 import { api } from "@/api";
 import { useAuthStore } from "@/stores/auth";
@@ -395,10 +402,13 @@ const datasetSourceLabel = (source: ReferenceDatasetOption["source"]): string =>
   return "Additional scientific source catalog";
 };
 
+FilterService.register("referenceKeywords", matchesReference);
+
 const analysisDatasetOptions = computed(() =>
   (workflowStore.compatibilityMatrix?.datasets || []).filter((dataset) =>
     dataset.source !== "synthetic" || !["msc_reference_spectra", "msc_application_spectra"].includes(dataset.name),
   ).map((dataset) => ({
+    terms: referenceTerms(dataset, [datasetSourceLabel(dataset.source)]),
     label: `${dataset.label} · ${datasetSourceLabel(dataset.source)}${dataset.availability === 'exact_user_acquisition_required' ? ' · Needs file import' : ''}`,
     value: dataset.dataset_id || `${dataset.source}:${dataset.name}`,
   })),

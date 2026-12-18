@@ -1711,6 +1711,7 @@ import type {
   ScientificAsset,
   SherpaDatasetDict,
 } from "@/types";
+import { referenceTerms, matchesReference } from "@/utils/referenceSearch";
 import type { ReferenceDatasetOption } from "@/stores/workflow";
 import WorkspacePageHeader, { type PagePrimaryAction } from "@/components/workspace/WorkspacePageHeader.vue";
 import { targetColumns, targetStatistics } from "@/utils/continuousColor";
@@ -4473,9 +4474,11 @@ const referenceSearch = ref("");
 const referenceModality = ref("");
 const referenceTargets = ref("");
 
-function referenceKeywords(text: string): string[] {
-  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-}
+const studyCitations = computed(() => new Map(
+  (workflowStore.compatibilityMatrix?.datasets ?? [])
+    .filter(dataset => dataset.source === "builtin" && dataset.study_citations?.length)
+    .map(dataset => [dataset.name, dataset.study_citations!] as const),
+));
 
 function datasetModalities(dataset: ReferenceDatasetOption): string[] {
   const technique = dataset.technique?.toLowerCase() ?? "";
@@ -4513,11 +4516,8 @@ function matchesReferenceFilters(dataset: ReferenceDatasetOption): boolean {
   if ((targets === "continuous" || targets === "categorical") && targetType !== targets) return false;
   const modalities = datasetModalities(dataset);
   if (referenceModality.value && !modalities.includes(referenceModality.value)) return false;
-  const keywords = referenceKeywords([
-    dataset.label, dataset.name, dataset.provider, dataset.source, dataset.provider_filename,
-    dataset.description, dataset.technical_summary, dataset.technique, dataset.attribution, ...targetFields, ...modalities,
-  ].filter(Boolean).join(" "));
-  return referenceKeywords(referenceSearch.value).every((word) => keywords.some((keyword) => keyword.includes(word)));
+  const citations = dataset.source === "builtin" ? studyCitations.value.get(dataset.name) ?? [] : [];
+  return matchesReference(referenceTerms(dataset, [...modalities, ...citations]), referenceSearch.value);
 }
 
 const matchingReferenceDatasets = computed(() => allReferenceDatasets.value.filter(matchesReferenceFilters));

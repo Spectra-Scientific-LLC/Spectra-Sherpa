@@ -165,6 +165,7 @@ export interface WorkflowTemplateCatalog {
 }
 
 export interface ReferenceDatasetOption {
+  study_citations?: string[];
   license_id?: string | null;
   license_url?: string | null;
   paper_status?: string | null;

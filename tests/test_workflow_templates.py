@@ -4257,3 +4257,36 @@ async def test_paired_instrument_transfer_retains_separate_check_spectra(
         before = np.linalg.norm((1.4 * spectra[60:] + 0.15) - spectra[60:])
         after = np.linalg.norm(np.asarray(retained["data"]) - spectra[60:])
         assert after < before
+
+
+@pytest.mark.asyncio
+async def test_study_citations_are_search_terms_only_for_the_bound_example(
+    auth_client: AsyncClient, test_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+):
+    from spectra_sherpa.app.services import experiments
+
+    monkeypatch.setattr(experiments, "builtin_lavender_source_files", lambda: ["data/fixture.spa"])
+    for name in ("lavender-essential-oil-v1", "iris"):
+        test_session.add(
+            WorkflowTemplate(
+                slug=f"study-{name}",
+                name=f"Study {name}",
+                description="Study citation search",
+                category="exploratory",
+                template_data={
+                    **_make_template_data(),
+                    "status": "ready",
+                    "publication": {"dataset_id": name, "citation": "Author (2025)"},
+                },
+                is_active=True,
+            )
+        )
+    await test_session.commit()
+    response = await auth_client.get("/api/v1/workflow-templates/compatibility-matrix")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["template_count"] == 2
+    assert payload["matrix"] == []
+    assert {d["dataset_id"]: d["study_citations"] for d in payload["datasets"] if d.get("study_citations")} == {
+        "builtin:lavender-essential-oil-v1": ["Author (2025)"]
+    }
