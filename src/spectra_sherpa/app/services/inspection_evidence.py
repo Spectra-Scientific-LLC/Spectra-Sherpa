@@ -14,6 +14,7 @@ from spectra_sherpa.app.services.dag.nodes.classification.core_utils import (
 )
 from spectra_sherpa.app.services.run_output_retention import read_output
 from spectra_sherpa.app.services.run_population_summary import SCOPE, retained_population_summary
+from spectra_sherpa.app.services.study_identity import StudyBinding
 
 Text = Annotated[str, Field(max_length=256)]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
@@ -58,6 +59,7 @@ class PopulationFact(ClosedModel):
 
 
 class RetainedContext(ClosedModel):
+    study_binding: StudyBinding | None = None
     graph_digest: Digest | None
     workflow_id: int | None
     retention_qualification: Literal["unverified", "qualified"]
@@ -67,9 +69,10 @@ class RetainedContext(ClosedModel):
     source_populations: list[PopulationFact] = Field(max_length=32)
 
 
-def retained_context(run, evidence: RunEvidence, definition_reader) -> RetainedContext:
+def retained_context(run, evidence: RunEvidence, definition_reader, study=None) -> RetainedContext:
     population = retained_population_summary(run, definition_read=definition_reader)
     return RetainedContext(
+        study_binding=study,
         graph_digest=run.integrity_hash,
         workflow_id=run.workflow_id,
         retention_qualification=evidence.qualification,

@@ -892,6 +892,35 @@ async def _create_example_experiment(
     return experiment
 
 
+async def _bind_pilot_study(session, template, revision, bindings, overrides, snapshot):
+    from spectra_sherpa.app.services.study_identity import launch_identity
+
+    if template.slug not in {"oland-grassland-pca", "pub-kusumiyati-2021-cucurbitaceae-water"}:
+        return
+    binding = bindings.get("data_1")
+    if len(bindings) != 1 or binding is None or binding.file_id is None:
+        return
+    data = template.template_data
+    node = next(n for n in data["nodes"] if n["node_id"] == "data_1")
+    dataset_id = data["publication"]["dataset_id"]
+    if _resolve_example_reference(node, (overrides or {}).get("data_1")) != ("builtin", dataset_id):
+        return
+    identity = launch_identity(template, revision, dataset_id)
+    if identity is None:
+        return
+    study, filename = identity
+    member = await session.scalar(
+        select(ExperimentFile).where(
+            ExperimentFile.id == binding.file_id, ExperimentFile.experiment_id == binding.experiment_id
+        )
+    )
+    if member is None:
+        return
+    path = experiment_dir(member.experiment_id) / member.file_path
+    if await asyncio.to_thread(_matches_prepared_member, path, (filename, member.file_size_bytes, study.source_sha256)):
+        snapshot["study_binding"] = study.model_dump()
+
+
 async def _materialize_example_bindings(
     session: AsyncSession,
     user_id: int,
@@ -3403,13 +3432,17 @@ async def _instantiate_template(
             # links this version while the saved definition still matches.
             await session.flush()
             await session.refresh(workflow, ["nodes", "edges", "data_source_links"])
+            snapshot = build_workflow_version_snapshot(workflow)
+            await _bind_pilot_study(
+                session, template, template_version, applied_bindings, payload.example_bindings, snapshot
+            )
             session.add(
                 WorkflowVersion(
                     workflow_id=workflow.id,
                     version_number=1,
                     created_by=user_id,
                     change_description="Opened example with bound data",
-                    snapshot=build_workflow_version_snapshot(workflow),
+                    snapshot=snapshot,
                 )
             )
         await session.commit()

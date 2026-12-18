@@ -971,8 +971,18 @@ async def _execute_saved_workflow(
         # Compare every editable field, and carry origin only on an exact replay.
         version_state = dict(latest_version.snapshot)
         origin = version_state.pop("variant_origin", None)
+        study = version_state.pop("study_binding", None)
         if version_state == build_workflow_version_snapshot(workflow):
             wf_version_id = latest_version.id
+            if (
+                isinstance(study, dict)
+                and origin is None
+                and version_state.get("data_origin") == "example"
+                and batch_binding is None
+                and not payload.initial_data
+                and not payload.node_id
+            ):
+                wf_definition_snapshot["study_binding"] = study
             if (
                 isinstance(origin, dict)
                 and origin.get("schema_version") == "spectrasherpa-pls-variant/1"

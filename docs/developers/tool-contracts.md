@@ -440,3 +440,13 @@ remains available in Workbench; no private Advisor interpretation is reused.
 This operation does not choose ambiguous outputs, recommend a winner, qualify
 classification ranking or change runs. Existing OSS holdout inspection remains
 available; commercial decision-freeze/exposure controls are a separate feature.
+
+### Pilot study identity in saved results
+
+Local read-only `get_results` may return `retained_context.study_binding` for Fruit PCR
+and Öland PCA. Match the template ID, revision and scientific SHA-256, dataset ID,
+version and source SHA-256, source node and claim ID and revision to the saved
+definition in the JSON report. Use the run ID and graph digest for the execution.
+The binding records provenance only. Read the comparison for the actual outcome
+and its limits. A missing or null binding means no verified link. Never infer it
+from a sheet name, an earlier run or a parent model. This adds no grant or action.

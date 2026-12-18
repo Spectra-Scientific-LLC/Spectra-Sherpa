@@ -105,6 +105,15 @@ async def test_oland_workbench_replay(auth_client, test_session, monkeypatch):
 
     report = await request("GET", f"workflows/{workflow['id']}/export/report-data", params={"run_ids": run["run_id"]})
     assert report["runs"][0]["reproduction"] == comparison
+    definition = report["runs"][0]["saved_definition"]
+    binding = definition["study_binding"]
+    assert binding["template_id"] == claim["template"]["id"]
+    assert binding["source_sha256"] == claim["source"]["sha256"]
+    from spectra_sherpa.app.services.study_identity import confirmed_binding
+
+    for change in ({"claim_revision": 999}, {"source_sha256": "0" * 64}, {"unknown": "hidden"}):
+        assert confirmed_binding(dict(definition, study_binding={**binding, **change}), None, comparison) is None
+    assert confirmed_binding(definition, None, dict(comparison, status="Unverified")) is None
     assert any(node["node_type"] == "model.pca" for node in report["runs"][0]["saved_definition"]["nodes"])
 
 

@@ -38,6 +38,9 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, test
     (initial,) = (await request("GET", f"{base}/versions"))["versions"]
     revision = initial["id"]
     frozen = (await request("GET", f"{base}/versions/{revision}"))["snapshot"]
+    study = frozen["study_binding"]
+    assert study["template_id"] == template.slug
+    assert study["dataset_id"] == "prepared-mendeley-cucurbitaceae-fruits-visnir"
     assert frozen["data_origin"] == "example"
     assert frozen["data_source_ids"]
     run = (await request("POST", f"{base}/execute", json={}))["run_id"]
@@ -67,6 +70,7 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, test
     child = f"workflows/{copy['id']}"
     (version,) = (await request("GET", f"{child}/versions"))["versions"]
     snapshot = (await request("GET", f"{child}/versions/{version['id']}"))["snapshot"]
+    assert "study_binding" not in snapshot
     origin = snapshot["variant_origin"]
     assert origin["parent_run_id"] == run and origin["parent_definition_sha256"] == digest
     assert origin["before"]["settings"] == original["params_snapshot"]["model_1"]
@@ -145,6 +149,16 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, test
         test_session, test_user, project, "Claude", project_summaries=True, retained_results=True
     )
     await test_session.commit()
+    for rid, expected_study in [(run, study), (result["run_id"], None), (edited, None)]:
+        facts = await InspectionBridge().call(
+            db_session.async_session,
+            token=grant.token,
+            client_id=grant.identity.client_id,
+            project_id=project,
+            operation="get_results",
+            arguments={"run_id": rid},
+        )
+        assert facts["retained_context"].get("study_binding") == expected_study
     by_model = await InspectionBridge().call(
         db_session.async_session,
         token=grant.token,

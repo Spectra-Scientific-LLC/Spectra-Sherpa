@@ -218,8 +218,11 @@ def _metrics(run, digest):
                 )
             )
         classification, classification_gaps = classification_facts(run, evidence)
-        context = retained_context(run, evidence, reader)
         reproduction = retained_reproduction(run.user_id, evidence.outputs.get("__workflow__", {}).get("reproduction"))
+        from spectra_sherpa.app.services.study_identity import retained_binding
+
+        study = retained_binding(run, definition, summary.get("fruit_comparison"), reproduction)
+        context = retained_context(run, evidence, reader, study)
         study_metrics = summary.get("study_metrics", [])
         available = bool(records or classification or reproduction or study_metrics)
         return MetricSummary(

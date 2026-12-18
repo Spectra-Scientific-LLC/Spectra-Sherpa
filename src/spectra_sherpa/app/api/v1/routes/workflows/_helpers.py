@@ -865,6 +865,14 @@ async def _auto_persist_run(
                     definition_for_retention, raw_outputs_for_retention, final_status
                 )
                 fruit = capture_fruit_comparison(definition_for_retention, raw_outputs_for_retention, final_status)
+                from spectra_sherpa.app.services.study_identity import confirmed_binding
+
+                if (
+                    "study_binding" in definition_for_retention
+                    and confirmed_binding(definition_for_retention, fruit, reproduction) is None
+                ):
+                    definition_for_retention = dict(definition_for_retention)
+                    definition_for_retention.pop("study_binding")
                 retained_outputs["__workflow__"] = {
                     **({"fruit_comparison": fruit} if fruit is not None else {}),
                     **({"reproduction": reproduction} if reproduction is not None else {}),
