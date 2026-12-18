@@ -238,7 +238,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 
 | Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| <code>replicates</code> | <code>number</code> | <code>true</code> | <code>3</code> | — | <code>{&quot;max_value&quot;: 9, &quot;min_value&quot;: 3}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | The solid gold protocol uses nine replicates. |
+| <code>replicates</code> | <code>select</code> | <code>true</code> | <code>3</code> | <code>[{&quot;label&quot;: &quot;3&quot;, &quot;value&quot;: 3}, {&quot;label&quot;: &quot;9&quot;, &quot;value&quot;: 9}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | — |
 
 ### Apply Linear Regression (`model.apply_fitted_linear_regression`)
 

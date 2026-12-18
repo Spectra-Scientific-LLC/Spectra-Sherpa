@@ -104,11 +104,9 @@ class GroupNormalizedRmsepNode(Node):
             NodeParameter(
                 name="replicates",
                 label="Replicates per cell",
-                param_type="number",
+                param_type="select",
                 default=3,
-                min_value=3,
-                max_value=9,
-                max_value_reason="The solid gold protocol uses nine replicates.",
+                options=[{"label": "3", "value": 3}, {"label": "9", "value": 9}],
             )
         ],
     )
