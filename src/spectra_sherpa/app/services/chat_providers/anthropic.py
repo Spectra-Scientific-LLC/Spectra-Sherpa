@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator
 
 import httpx
 
-from .base import ChatEndpointConfig, ChatOutputLimitError, ChatRequest
+from .base import ChatEndpointConfig, ChatOutputLimitError, ChatRequest, check_http_context, check_provider_error
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +102,7 @@ class AnthropicMessagesProvider:
                         response.status_code,
                         len(content),
                     )
+                    check_http_context(response.status_code, content)
                     raise ValueError(f"Chat endpoint error (HTTP {response.status_code})")
                 output_chars = 0
                 async for line in response.aiter_lines():
@@ -111,6 +112,7 @@ class AnthropicMessagesProvider:
                         event = json.loads(line[6:])
                     except json.JSONDecodeError:
                         continue
+                    check_provider_error(event)
                     observe_usage(event.get("usage"))
                     if isinstance(event.get("message"), dict):
                         observe_usage(event["message"].get("usage"))
