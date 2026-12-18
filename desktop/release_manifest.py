@@ -60,6 +60,26 @@ def validate_dependency_provenance(value: dict) -> None:
             raise ValueError("Scientific and build dependency evidence differ")
 
 
+def verify_windows_install(smoke: dict, signed: dict, commit: str) -> None:
+    """Bind both silent operations to their signed executables before staging or review."""
+    if (
+        type(smoke.get("schema_version")) is not int
+        or smoke["schema_version"] != 1
+        or smoke.get("source_commit") != commit
+        or smoke.get("profile_preserved") is not True
+        or any(type(smoke.get(k)) is not int or smoke[k] != 0 for k in ("install_exit_code", "uninstall_exit_code"))
+    ):
+        raise ValueError("Missing or unsuccessful Windows install and removal evidence")
+    for role in ("installer", "uninstaller"):
+        checksum = smoke.get(f"{role}_sha256")
+        if (
+            not isinstance(checksum, str)
+            or not re.fullmatch("[0-9a-f]{64}", checksum)
+            or checksum != signed[role]["sha256"]
+        ):
+            raise ValueError(f"Windows {role} differs from tested bytes")
+
+
 def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsal: bool = False) -> Path:
     import spectra_sherpa
 
@@ -113,6 +133,8 @@ def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsa
         expected = signed["sha256"]
     elif target == "windows-x86_64":
         signed = json.loads((evidence / "windows-installer-signatures.json").read_text(encoding="utf-8-sig"))
+        smoke = json.loads((evidence / "windows-silent-install.json").read_text(encoding="utf-8-sig"))
+        verify_windows_install(smoke, signed, commit)
         expected = signed["installer"]["sha256"]
     elif target == "ubuntu-x86_64":
         smoke = json.loads(Path("desktop/ubuntu-evidence/qualification.json").read_text(encoding="utf-8"))

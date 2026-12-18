@@ -416,7 +416,17 @@ jobs:
           $AfterData = @(Get-ChildItem -LiteralPath $DataDir -Recurse -File | Sort-Object FullName | Get-FileHash | Select-Object Path, Hash)
           if (($BeforeData | ConvertTo-Json -Compress) -ne ($AfterData | ConvertTo-Json -Compress)) { throw "Silent uninstall changed persisted workflow data" }
           if (Test-Path "$Location\SpectraSherpa.exe") { throw "Uninstaller retained the application" }
-          @{ install_exit_code = $Install.ExitCode; uninstall_exit_code = $Uninstall.ExitCode; profile_preserved = $true } | ConvertTo-Json | Set-Content desktop/signing-evidence/windows-silent-install.json
+          $AfterInstallHash = (Get-FileHash -LiteralPath desktop/Output/SpectraSherpa_Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($AfterInstallHash -cne $InstallerReceipt.sha256) { throw "Installer changed during Windows verification" }
+          @{
+            schema_version = 1
+            source_commit = $env:BUILD_COMMIT
+            installer_sha256 = $InstallerReceipt.sha256
+            uninstaller_sha256 = $UninstallerReceipt.sha256
+            install_exit_code = $Install.ExitCode
+            uninstall_exit_code = $Uninstall.ExitCode
+            profile_preserved = $true
+          } | ConvertTo-Json | Set-Content desktop/signing-evidence/windows-silent-install.json
 
       - name: Codesign and Notarize (macOS)
         if: runner.os == 'macOS'

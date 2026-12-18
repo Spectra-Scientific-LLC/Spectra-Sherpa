@@ -35,12 +35,41 @@ def test_windows_rehearsal_has_no_release_tag_and_is_not_publishable(tmp_path, m
     signatures = tmp_path / "desktop/signing-evidence"
     signatures.mkdir()
     proof = signatures / "windows-installer-signatures.json"
-    proof.write_text(json.dumps({"installer": {"sha256": release.digest(installer)}}))
+    sha = release.digest(installer)
+    proof.write_text(json.dumps({"installer": {"sha256": sha}, "uninstaller": {"sha256": "c" * 64}}))
+    smoke = signatures / "windows-silent-install.json"
+    tested = dict(
+        schema_version=1,
+        source_commit=SHA,
+        installer_sha256=sha,
+        uninstaller_sha256="c" * 64,
+        install_exit_code=0,
+        uninstall_exit_code=0,
+        profile_preserved=True,
+    )
+    smoke.write_text(json.dumps(tested), encoding="utf-8-sig")
     receipt = release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
     record = json.loads(receipt.read_text())
     assert record["tag"] is None and record["rehearsal_only"] is True
     assert f"-rehearsal-{SHA[:12]}" in record["asset"]
     assert record["sha256"] == release.digest(output / record["asset"])
+    for change in (
+        {"schema_version": True},
+        {"source_commit": "b" * 40},
+        {"installer_sha256": "a" * 64},
+        {"uninstaller_sha256": "d" * 64},
+        {"install_exit_code": False},
+        {"uninstall_exit_code": 1},
+        {"profile_preserved": False},
+    ):
+        smoke.write_text(json.dumps({**tested, **change}))
+        with pytest.raises(ValueError, match="Windows"):
+            release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
+        assert record["sha256"] == release.digest(output / record["asset"])
+    smoke.unlink()
+    with pytest.raises(FileNotFoundError):
+        release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
+    smoke.write_text(json.dumps(tested))
     installer.write_bytes(b"unverified replacement")
     with pytest.raises(ValueError, match="differs from signed bytes"):
         release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
@@ -245,7 +274,13 @@ def test_windows_identity_receipt_is_inside_retained_signing_evidence():
     named = {step.get("name"): step for step in workflow["jobs"]["build"]["steps"]}
     retained = named["Retain signing evidence"]["with"]["path"]
     assert retained == "desktop/signing-evidence/"
-    assert f"Set-Content {retained}native-install-identity.json" in named["Verify Windows Installer"]["run"]
+    commands = named["Verify Windows Installer"]["run"]
+    assert f"Set-Content {retained}native-install-identity.json" in commands
+    report = commands[commands.index("Uninstaller retained the application") :]
+    assert "source_commit = $env:BUILD_COMMIT" in report
+    assert "installer_sha256 = $InstallerReceipt.sha256" in report
+    assert "uninstaller_sha256 = $UninstallerReceipt.sha256" in report
+    assert f"Set-Content {retained}windows-silent-install.json" in report
 
 
 @pytest.mark.parametrize("defect", ["missing", "scope", "version", "empty", "identity"])
