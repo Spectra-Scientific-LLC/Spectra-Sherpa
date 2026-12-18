@@ -25,12 +25,12 @@ def local(monkeypatch):
     return config
 
 
-async def events(body):
+async def events(body, user_id=77):
     async def receive():
         return {"type": "http.request", "body": json.dumps(body).encode()}
 
     request = Request({"type": "http"}, receive)
-    response = await chat.chat_stream(request, SimpleNamespace(id=77))
+    response = await chat.chat_stream(request, SimpleNamespace(id=user_id))
     return [json.loads(chunk.removeprefix("data: ")) async for chunk in response.body_iterator]
 
 
@@ -78,6 +78,7 @@ async def test_facts_sources_and_provider_body_are_separate(local, monkeypatch):
         prediction={},
         settings={
             42: {
+                "limitations": ["Saved definition incomplete."],
                 "steps": [
                     {
                         "node_id": "split",
@@ -95,7 +96,7 @@ async def test_facts_sources_and_provider_body_are_separate(local, monkeypatch):
                         "settings": {"n_components": 9},
                         "settings_source": "effective",
                     },
-                ]
+                ],
             }
         },
         revalidate=AsyncMock(),
@@ -128,6 +129,7 @@ async def test_facts_sources_and_provider_body_are_separate(local, monkeypatch):
     assert "split · data.train_test_split · Train/Test Split: split_method=kennard_stone; test_size=0.25" in system
     assert "model · model.fitted_pls ← split: n_components=9" in system
     assert "asset_id" not in system
+    assert "Saved definition incomplete." in system
     assert captured[0]["messages"][-1] == {"role": "user", "content": body["message"]}
     assert evidence.revalidate.await_count == 2
 

@@ -196,7 +196,9 @@ async def chat_stream(
                     await evidence.revalidate(async_session)
                     facts = byok_reply.reply_facts(evidence)
                     output_tokens = min(max_tokens or cap, cap)
-                    prompt = byok_reply.explanation_prompt(evidence, facts, message, output_tokens, verbose=verbose)
+                    prompt = byok_reply.explanation_prompt(
+                        evidence, facts, message, output_tokens, verbose=verbose, max_paragraphs=max_paragraphs
+                    )
                     if prompt is None:
                         yield _event("facts", lines=facts)
                         yield _event("notice", text=byok_reply.CONTEXT_TOO_SMALL)

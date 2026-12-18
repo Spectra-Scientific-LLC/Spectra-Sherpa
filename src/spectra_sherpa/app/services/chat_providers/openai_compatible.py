@@ -51,7 +51,7 @@ class OpenAICompatibleProvider:
         messages: list[dict[str, str]] = []
         if request.system_prompt:
             messages.append({"role": "system", "content": request.system_prompt})
-        if not request.verbose:
+        if not request.verbose and not request.bounded_explanation:
             messages.append({"role": "system", "content": _brief_system_prompt(request.max_paragraphs)})
         workflow_context = (request.metadata or {}).get("workflow_context")
         if isinstance(workflow_context, dict) and isinstance(workflow_context.get("workflow_name"), str):

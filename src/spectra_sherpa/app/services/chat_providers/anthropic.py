@@ -55,7 +55,7 @@ class AnthropicMessagesProvider:
             # short explanation budget before producing any user-visible text.
             body["thinking"] = {"type": "disabled"}
         system_prompts: list[str] = [request.system_prompt] if request.system_prompt else []
-        if not request.verbose:
+        if not request.verbose and not request.bounded_explanation:
             count = max(1, request.max_paragraphs)
             noun = "paragraph" if count == 1 else "paragraphs"
             system_prompts.append(

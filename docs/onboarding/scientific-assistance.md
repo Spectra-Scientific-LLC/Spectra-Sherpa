@@ -47,7 +47,10 @@ or use a model with more capacity.
 An administrator can set a positive `SPECTRA_BYOK_CONTEXT_TOKENS` limit.
 With this explicit cap Sherpa reserves space for framing and output and uses
 a conservative upper bound for input. Invalid limits prevent evidence dispatch.
-If the facts cannot fit, they remain available locally without an explanation.
+The budget includes the reply style, question, and any previous exchange sent.
+When space is tight, Sherpa can omit step labels while keeping node IDs,
+connections, settings, units and limitations. If these details cannot fit,
+the facts remain available locally without a provider request.
 
 Open **Logs → Local AI exchanges** to inspect a basic chat request, the actual
 instructions sent, the provider's response and any reported token usage. Save
