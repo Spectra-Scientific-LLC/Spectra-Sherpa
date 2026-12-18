@@ -213,6 +213,8 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                         "validate_template_request",
                         "describe_dataset",
                         "list_workflows",
+                        "list_models",
+                        "inspect_model",
                         "inspect_workflow",
                         "list_runs",
                         "get_run",
@@ -269,6 +271,8 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     assert validation.structured_content["data_admission"] == "not_assessed"
                     dataset = await client.call_tool("describe_dataset", {"dataset_id": handle})
                     assert not dataset.is_error and dataset.structured_content["structured"]["shape"] == [3, 4]
+                    models = await client.call_tool("list_models", {})
+                    assert models.structured_content["items"] == []
                     sheets = await client.call_tool("list_workflows", {})
                     assert [item["workflow_id"] for item in sheets.structured_content["items"]] == [workflow.id]
                     filtered = await client.call_tool("list_runs", {"workflow_id": workflow.id})
@@ -473,7 +477,7 @@ async def test_managed_stdio_restart_and_live_project_selection(
             ):
                 await client.initialize()
                 tools = (await client.list_tools()).tools
-                assert len(tools) == 15 and all(t.annotations.read_only_hint for t in tools)
+                assert len(tools) == 17 and all(t.annotations.read_only_hint for t in tools)
                 assert "project_id" in next(t for t in tools if t.name == "list_workflows").input_schema["required"]
                 assert (await client.call_tool("list_workflows", {})).is_error
                 if not restart:

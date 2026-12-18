@@ -104,7 +104,7 @@ async def navigation(test_session, test_engine, test_user, monkeypatch):
             run_kind="training",
             executed_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
             params_snapshot={n: {"n_components": 2} for n in nodes},
-            results_summary={},
+            results_summary={n: {"model_id": uid} for n, uid in zip(nodes, uids, strict=True)},
             produced_artifact_uids=uids,
         )
         db.add(run)

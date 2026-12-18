@@ -81,7 +81,7 @@ integration steps.
 
 ## Read-only navigation contract
 
-The shared inspection registry currently exposes 14 operations. Each requires
+The shared inspection registry currently exposes 16 operations. Each requires
 a live project binding and metadata permission. The table gives the additional
 authority used by each reader. A client label conveys no access.
 
@@ -91,6 +91,7 @@ authority used by each reader. A client label conveys no access.
 | `validate_template_request` | Bound project. Data bindings also require project summaries, statistics and current data policy |
 | `list_workflows` | Project summaries and workflow policy. Saved analysis sheets only, without run counts |
 | `describe_dataset`, `inspect_workflow` | Project summaries, ownership and applicable data policy. Only the bounded project projection is available |
+| `list_models`, `inspect_model` | Both project summaries and retained results, with current metadata, workflow and model policy |
 | `list_runs`, `get_run`, `get_run_settings` | Retained results and current metadata, workflow and model policy |
 | `get_results`, `get_diagnostics`, `compare_runs` | Retained results, metrics and statistics with current spectra policy. Both runs must be admitted for comparison |
 
@@ -111,6 +112,16 @@ live grant. A page describes the workbook when read and may change after edits.
 | Execution | Project and retained run IDs |
 | Training step | Execution plus node ID. Include the response or output when comparing results |
 | Saved model | Project and artifact UID. Resolve the recorded training step, sheet and revision independently |
+
+Use `list_models` with an optional `workflow_id` or producing `run_id`.
+Only active saved models with canonical artifact UIDs appear. A training
+reference requires the same UID in the run's products and the retained
+node output. A saved revision also requires that node in the recorded graph.
+Use `inspect_model` with the exact `artifact_uid` for model type and verified
+response names and units. Missing storage or unknown responses yield null
+response metadata. An assessment or decision event records history only.
+Check current qualification in Workbench before applying a model.
+Neither reader returns model binaries, sample values or file locations.
 
 A name, tab index or current graph cannot fill a missing historical link.
 Return null for a missing link. Refuse a conflicting link. Read qualification
@@ -323,7 +334,7 @@ grants do not appear. Adding or revoking a project requires no client edit.
 A disconnected pairing or one without a live grant cannot read the catalog.
 
 Supply the selected integer `project_id` on every project operation, including
-`list_workflows`, `list_runs` and template validation. Only node and template
+`list_workflows`, `list_models`, `inspect_model`, `list_runs` and template validation. Only node and template
 catalog reads are independent of project selection. A name, current tab or
 previous read cannot select a project. The local pairing endpoint checks
 the grant again before releasing evidence. The communications log records

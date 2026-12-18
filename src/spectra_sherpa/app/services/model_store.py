@@ -85,6 +85,11 @@ def get_model_store() -> ModelStore:
 def verify_model_artifact_storage_record(model: Any) -> None:
     """Cross-bind one owner-scoped DB row to its verified stored artifact."""
 
+    verified_model_manifest(model)
+
+
+def verified_model_manifest(model: Any) -> dict[str, Any]:
+    """Return metadata from the exact artifact verified against its stored record."""
     store = get_model_store()
     manifest, arrays = store.load(model.artifact_uid, verify=True)
     if manifest.get("integrity_hash") != model.integrity_hash:
@@ -99,7 +104,7 @@ def verify_model_artifact_storage_record(model: Any) -> None:
             raise ModelArtifactIntegrityError("ordinary model training source contradicts its database record")
         if manifest.get("training_scientific_digest") != getattr(model, "training_scientific_digest", None):
             raise ModelArtifactIntegrityError("ordinary model scientific training identity contradicts its record")
-        return
+        return manifest
 
     from spectra_sherpa.app.services.canonical_model_bridge import (
         CANONICAL_MODEL_ORIGIN,
@@ -141,6 +146,7 @@ def verify_model_artifact_storage_record(model: Any) -> None:
         or lineage.get("validation_execution_digest") != model.validation_evidence_digest
     ):
         raise ModelArtifactIntegrityError("stored model artifact contradicts its database record")
+    return manifest
 
 
 # ---------------------------------------------------------------------------

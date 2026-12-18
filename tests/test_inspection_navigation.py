@@ -35,6 +35,8 @@ def test_oss_tool_and_disclosure_snapshot():
         "validate_template_request": metadata | {"statistics"},
         "describe_dataset": metadata | {"statistics", "values", "identifiers"},
         "list_workflows": metadata,
+        "list_models": metadata,
+        "inspect_model": metadata,
         "inspect_workflow": metadata | {"values", "identifiers"},
         "list_runs": metadata,
         "get_run": metadata,

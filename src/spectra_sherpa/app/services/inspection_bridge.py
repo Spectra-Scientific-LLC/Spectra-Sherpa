@@ -22,6 +22,7 @@ from spectra_sherpa.app.services.inspection_grants import (
     InspectionIdentity,
     authenticate_inspection_client,
 )
+from spectra_sherpa.app.services.inspection_models import ModelArguments, ModelListArguments, read_models
 from spectra_sherpa.app.services.inspection_nodes import NodeDescriptionArguments, read_node_description
 from spectra_sherpa.app.services.inspection_readers import (
     DatasetArguments,
@@ -75,6 +76,8 @@ ARGUMENT_MODELS = {
     "validate_template_request": ValidateTemplateArguments,
     "describe_dataset": DatasetArguments,
     "list_workflows": WorkbookArguments,
+    "list_models": ModelListArguments,
+    "inspect_model": ModelArguments,
     "inspect_workflow": WorkflowArguments,
     "list_runs": RunListArguments,
     "get_run": RunArguments,
@@ -108,6 +111,9 @@ async def read_inspection(sessions, identity, operation, parsed):
         return await asyncio.to_thread(_node_page, parsed)
     if isinstance(parsed, NodeDescriptionArguments):
         return await asyncio.to_thread(read_node_description, parsed.node_type)
+    if isinstance(parsed, (ModelArguments, ModelListArguments)):
+        async with sessions() as session:
+            return await read_models(session, identity, parsed)
     if isinstance(parsed, WorkbookArguments):
         async with sessions() as session:
             return await list_workflows(session, identity, parsed)
@@ -132,7 +138,10 @@ async def read_inspection(sessions, identity, operation, parsed):
 
 async def authorize_inspection_result(session, identity, operation, parsed, result):
     """Recheck canonical disclosure policy on freshly admitted reader authority."""
-    if isinstance(parsed, WorkbookArguments):
+    if isinstance(parsed, (ModelArguments, ModelListArguments)):
+        if await read_models(session, identity, parsed) != result:
+            raise InspectionRefused("object_unavailable")
+    elif isinstance(parsed, WorkbookArguments):
         # Recheck the complete bounded page, including its continuation, after moves or edits.
         if await list_workflows(session, identity, parsed) != result:
             raise InspectionRefused("object_unavailable")

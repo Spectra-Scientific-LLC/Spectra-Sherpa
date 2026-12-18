@@ -68,6 +68,13 @@ async def test_routing_across_workbooks(managed, test_user):  # noqa: F811
     for key in ("ABaseline", "BBaseline", "ABaseline"):
         result = await read(nav, pair, "list_workflows", project_id=nav.projects[key[0]].id)
         assert result["items"][0]["workflow_id"] == nav.sheets[key].id
+    models = await read(nav, pair, "list_models", project_id=a)
+    uid = models["items"][0]["artifact_uid"]
+    assert (await read(nav, pair, "inspect_model", project_id=a, artifact_uid=uid))["training"]["node_id"] == "fit"
+    with pytest.raises(InspectionRefused, match="model_consent_required"):
+        await read(nav, pair, "inspect_model", project_id=b, artifact_uid=uid)
+    with pytest.raises(InspectionRefused, match="object_unavailable"):
+        await read(nav, pair, "inspect_model", project_id=a, artifact_uid=nav.artifacts[-1].artifact_uid)
     for forbidden in (c, 999999):
         with pytest.raises(InspectionAccessDenied):
             await read(nav, pair, "list_workflows", project_id=forbidden)

@@ -11,7 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 RecordId = Annotated[int, Field(gt=0, le=2**53 - 1)]
 Label = Annotated[str, Field(max_length=255)]
 NodeId = Annotated[str, Field(min_length=1, max_length=255)]
-ArtifactUid = Annotated[str, Field(pattern=r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$", max_length=36)]
+ARTIFACT_UID_PATTERN = r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$"
+ArtifactUid = Annotated[str, Field(pattern=ARTIFACT_UID_PATTERN, max_length=36)]
 PAGE_SIZE = 25
 
 
