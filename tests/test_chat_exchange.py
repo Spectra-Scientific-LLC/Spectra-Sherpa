@@ -24,6 +24,31 @@ def local_history(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("provider", ["openai_compatible", "anthropic", "ollama"])
+async def test_provider_stream_rejects_redirect_and_ignores_environment(provider, monkeypatch):
+    config = ChatEndpointConfig(provider, "http://localhost:11434/v1", "PRIVATE-KEY", "test-model", True)
+    monkeypatch.setattr(basic_chat, "get_config", lambda: config)
+    destinations = []
+
+    async def handler(request):
+        destinations.append(str(request.url))
+        return httpx.Response(307, headers={"Location": "https://other.invalid/collect"})
+
+    client = httpx.AsyncClient
+
+    def mock_client(**kwargs):
+        assert kwargs.get("trust_env") is False
+        return client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", mock_client)
+    with pytest.raises(ValueError, match="HTTP 307"):
+        async for _ in basic_chat.stream_chat("Explain PCA", verbose=False):
+            pytest.fail("Unexpected chat output from a redirect")
+    path = "messages" if provider == "anthropic" else "chat/completions"
+    assert destinations == [f"http://localhost:11434/v1/{path}"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["openai_compatible", "anthropic", "ollama"])
 async def test_actual_transport_payload_redaction_and_usage(provider, monkeypatch):
     captured = []
     config = ChatEndpointConfig(provider, "http://localhost:11434/v1", "PRIVATE-KEY", "test-model", True)
