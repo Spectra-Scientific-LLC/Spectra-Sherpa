@@ -140,8 +140,8 @@ template_data:
     citation: Peng et al. (2021) Journal of Spectroscopy 2021:9986940
     doi: 10.1155/2021/9986940
     protocol: 136 kernels, random 3:1 split (102/34); 1349–1490 nm; SNV + first derivative; PLS.
-    result: Seed 42 gives prediction R² 0.9900 and RMSEP 0.1666 percentage points.
-    reason: Original split membership is unknown. Seed 42 is a local comparison.
+    result: Across seeds 0–29, prediction R² ranged from 0.9729 to 0.9954 and RMSEP from 0.0928 to 0.2494 percentage points.
+    reason: Original split membership is unknown. These splits measure sensitivity. Seed 42 is a separate local comparison.
     comparisons:
     - metric: Moisture R² (prediction)
       paper: '0.9865'

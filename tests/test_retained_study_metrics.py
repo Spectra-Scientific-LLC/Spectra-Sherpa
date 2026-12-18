@@ -82,6 +82,7 @@ def test_retained_metric_projection_is_closed_and_requires_completion():
             "metric": "Normalized RMSEP (%)",
             "target": None,
             "value": 20.0,
+            "units": "%",
             "population": "laboratory-level cells",
             "count": 25,
         }
@@ -194,3 +195,44 @@ def test_cv_projection_requires_consistent_saved_evidence(change):
         assert [row["value"] for row in result] == [1.0, 0.2]
     else:
         assert result == []
+
+
+@pytest.mark.parametrize("defect", ["missing", "oversized", "invalid", "manifest"])
+def test_unavailable_study_is_reported_without_a_number(defect):
+    from spectra_sherpa.app.services.run_validation_summary import validation_summary
+
+    outputs, definition = panel()
+    if defect == "missing":
+        del outputs["test"]
+    if defect == "invalid":
+        outputs["test"]["default"]["normalized_rmsep_percent"] = 987
+    run = retained(outputs)
+    run.id, run.params_snapshot, run.source_metadata, run.diagnostics = 7, {}, {}, {}
+    if defect == "oversized":
+        run.evidence_completeness["outputs"]["test"]["default"]["byte_count"] = 4 * 1024 * 1024 + 1
+    if defect == "manifest":
+        run.evidence_completeness = {}
+    report = validation_summary(run, definition)
+    assert report["study_metrics"] == []
+    assert report["study_read_gaps"] == [{"node_id": "test", "reason": "Study evidence unavailable or unverified."}]
+    assert any(
+        row["label"] == "Study evidence (test)" and "unavailable" in row["value"] for row in report["summary_rows"]
+    )
+
+
+def test_cv_unit_requires_the_saved_response_and_matching_rows():
+    from spectra_sherpa.app.services.retained_study_metrics import _cv_units
+
+    definition = {"edges": [dict(from_node_id="load", from_output="default", to_node_id="cv", to_input="default")]}
+    data = dict(target=[1, 2], units="absorbance", target_context={"target_names": ["ethanol"], "target_units": "mM"})
+
+    def exact(key, port):
+        assert (key, port) == ("load", "default")
+        return data
+
+    assert _cv_units(definition, "cv", [1, 2], exact) == "mM"
+    assert _cv_units(definition, "cv", [2, 1], exact) is None
+    data["target_context"]["target_names"].append("glucose")
+    assert _cv_units(definition, "cv", [1, 2], exact) is None
+    data["target_context"] = {}
+    assert _cv_units(definition, "cv", [1, 2], exact) is None

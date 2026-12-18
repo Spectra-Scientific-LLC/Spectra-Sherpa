@@ -285,6 +285,7 @@ def test_legacy_results_preserve_supported_evidence_and_report_missing_metrics()
             "source_populations": [{"count": 5, "source_digest": "abc", "provider_exclusions": []}],
         },
         "study_metrics": [{"value": 1}],
+        "study_read_gaps": [{"node_id": "cv"}],
         "fruit_comparison": {},
         "reproduction": {"pca": {}, "limitations": ["held out"]},
     }

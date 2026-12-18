@@ -451,6 +451,10 @@ async def verify_mcp(case, test_session, test_user, root, proof, report, outputs
     elif case.startswith("fornasaro"):
         assert facts[0]["value"] == outputs["eval_1.default"]["normalized_rmsep_percent"]
     elif case in ("klaverdijk", "erasmus", "rubberband", *ERASMUS_ARMS):
+        unit = "mM" if case == "klaverdijk" else "% w/w"
+        assert facts[0]["units"] == unit and facts[1]["units"] is None
+        assert summary["study_read_gaps"] == mcp["study_read_gaps"] == []
+        assert any(row["label"] == "RMSECV (cv_1)" and f" {unit} ·" in row["value"] for row in summary["summary_rows"])
         assert facts[0]["value"] == outputs["cv_1.default"]["selected"]["rmsecv"]
         assert "calibration_fit" in stats
         if case == "klaverdijk":

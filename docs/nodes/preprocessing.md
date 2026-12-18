@@ -34,11 +34,13 @@ optimization profile.
 Sherpa stores `alpha` from equation 6. For a weighted difference matrix with
 singular value `s`, the multiplier in that direction is
 `1 / sqrt(1 + s² / alpha)`. The [archived GLSW function help](https://www.software.eigenvector.com/docarchive/v67/glsw.html)
-uses a parameter `a` and divides the corresponding covariance eigenvalue by
-`a²`. For the same cross-product, enter **alpha = a²**. Sherpa's default
-`alpha = 0.0001` matches the archived starting value `a = 0.01`. Treat it as a
-starting point and select the strength on calibration folds. A different
-covariance scaling changes the effective strength.
+describes a starting value of `a = 0.01`. Sherpa uses the **unnormalized**
+weighted gradient cross-product `DᵀD`. Its default `alpha = 0.0001` is a
+starting point for calibration-fold tuning. The vendor's normalization for
+this method is unverified. For identical weighted gradients, dividing
+`DᵀD` by `m − 1` before applying a denominator of `a²` would instead require
+`alpha = (m − 1) a²` in Sherpa, where `m` counts gradient rows. Only an
+identical unnormalized calculation would use `alpha = a²`.
 
 For example, in the instrument-1 tablet assay, stronger filtering reduced
 prediction error on the full test set while increasing it on a separate

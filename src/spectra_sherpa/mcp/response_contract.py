@@ -12,7 +12,7 @@ def legacy_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
         return {k: v for k, v in result.items() if k != "variant_parent_run_id"}
     if operation != "get_results":
         return result
-    projected = {k: v for k, v in result.items() if k not in {"study_metrics", "fruit_comparison"}}
+    projected = {k: v for k, v in result.items() if k not in {"study_metrics", "study_read_gaps", "fruit_comparison"}}
     projected["regression_results"] = [
         {k: v for k, v in row.items() if k != "prediction_rpd"} for row in result["regression_results"]
     ]

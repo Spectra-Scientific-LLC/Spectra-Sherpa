@@ -298,7 +298,10 @@ def validation_summary(
     from spectra_sherpa.app.services.retained_study_metrics import retained_study_metrics
 
     publisher_folds: dict[str, int] = {}
-    study_metrics = retained_study_metrics(run, definition, publisher_folds=publisher_folds)
+    study_read_gaps = []
+    study_metrics = retained_study_metrics(run, definition, publisher_folds=publisher_folds, read_gaps=study_read_gaps)
+    for gap in study_read_gaps:
+        add(f"Study evidence ({gap['node_id'] or 'workflow'})", gap["reason"], summary=True)
     for node, count in publisher_folds.items():
         add(
             f"Cross-validation design ({node})",
@@ -311,6 +314,7 @@ def validation_summary(
     return {
         "fruit_comparison": fruit,
         "study_metrics": study_metrics,
+        "study_read_gaps": study_read_gaps,
         "schema_version": "spectrasherpa-readable-validation/1",
         "run_id": run.id,
         "rows": rows,
@@ -373,10 +377,12 @@ def _add_fruit_rows(fruit, add):
 
 def _add_study_rows(study_metrics, add):
     for metric in study_metrics:
+        units = metric.get("units")
+        suffix = f" {units}" if units and not metric["metric"].endswith(f"({units})") else ""
         target = f" · {metric['target']}" if metric["target"] else ""
         add(
             f"{metric['metric']}{target} ({metric['node_id']})",
-            f"{metric['value']} · {metric['count']} {metric['population']}",
+            f"{metric['value']}{suffix} · {metric['count']} {metric['population']}",
             summary=True,
         )
 

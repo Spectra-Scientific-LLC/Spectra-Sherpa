@@ -110,8 +110,8 @@ async def test_glsw_calibration_and_two_predictions(tmp_path):
     np.testing.assert_allclose(*observed)
 
 
-def test_default_matches_archived_glsw_starting_strength():
-    """The archived a = 0.01 is alpha = a² here. An omitted alpha must use that strength."""
+def test_default_uses_declared_cross_product_scale():
+    """An omitted alpha must use the declared Sherpa default."""
     y = np.arange(8.0) ** 2
     calibration = dataset(np.random.default_rng(8).normal(size=(8, 5)), y)
     omitted = node_registry.create_node("preprocess.y_gradient_glsw", "weight", {})
@@ -120,14 +120,17 @@ def test_default_matches_archived_glsw_starting_strength():
     assert state["basis"] == node(alpha=state["alpha"]).fit_fitted_state(calibration, y)["basis"]
 
 
-def test_archived_glsw_scale_on_known_covariance():
-    """Legacy GLSW help divides a covariance eigenvalue by a². Eq. 6 calls this denominator alpha."""
-    # Five-point gradients of y are 1 and 2. For x = c*y the only nonzero
-    # eigenvalue is c² * (2^(-2√2) + 4*2^(-4√2)). Set it to 0.0001.
-    y = np.array([0.0, 1.0, 2.0, 3.0, 4.0, 10.0])
-    c = 0.01 / np.sqrt(2 ** (-2 * np.sqrt(2)) + 4 * 2 ** (-4 * np.sqrt(2)))
+def test_glsw_uses_unnormalized_cross_product():
+    """Four gradient rows distinguish the cross-product from division by m - 1."""
+    y = np.arange(8.0) ** 2
+    # The five-point linear derivative of i² is 2i at interior indices 2 through 5.
+    gradients = np.array([4.0, 6.0, 8.0, 10.0])
+    weighted = gradients * np.exp2(-gradients / np.std(gradients, ddof=1))
+    alpha = 1e-4
+    c = np.sqrt(alpha / (weighted @ weighted))
     calibration = dataset(np.column_stack((c * y, np.zeros_like(y))), y)
-    op = node(alpha=0.01**2)
+    op = node(alpha=alpha)
     state = op.fit_fitted_state(calibration, y)
     result = op.apply_fitted_state(dataset(np.eye(2)), state)
     np.testing.assert_allclose(result.X, np.diag([1 / np.sqrt(2), 1]), atol=1e-12)
+    assert not np.isclose(result.X[0, 0], 1 / np.sqrt(1 + 1 / (gradients.size - 1)))

@@ -25,7 +25,7 @@ from spectra_sherpa.app.services.inspection_evidence import (
 from spectra_sherpa.app.services.inspection_readers import authorize_policy
 from spectra_sherpa.app.services.inspection_reproduction import RetainedReproduction, read_checked_comparison
 from spectra_sherpa.app.services.inspection_runs import authorize_run_reader
-from spectra_sherpa.app.services.retained_study_metrics import StudyMetric
+from spectra_sherpa.app.services.retained_study_metrics import StudyMetric, StudyReadGap
 from spectra_sherpa.app.services.tools.builtin.runs import RunArguments
 from spectra_sherpa.sdk.validate import REGRESSION_METRIC_FIELDS
 
@@ -79,6 +79,7 @@ class MetricSummary(ClosedModel):
     classification_results: list[ClassificationFact] = Field(max_length=128)
     classification_read_gaps: list[ReadGap] = Field(max_length=128)
     retained_context: RetainedContext
+    study_read_gaps: list[StudyReadGap] = Field(default_factory=list, max_length=16)
     study_metrics: list[StudyMetric] = Field(default_factory=list, max_length=48)
     reproduction: RetainedReproduction | None = None
     fruit_comparison: FruitComparison | None = None
@@ -244,6 +245,7 @@ def _metrics(run, digest):
             reproduction=reproduction,
             fruit_comparison=summary.get("fruit_comparison"),
             study_metrics=study_metrics,
+            study_read_gaps=summary.get("study_read_gaps", []),
             regression_results=records,
             classification_results=classification,
             classification_read_gaps=classification_gaps,

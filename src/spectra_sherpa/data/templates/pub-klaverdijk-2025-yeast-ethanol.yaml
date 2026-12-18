@@ -2,7 +2,7 @@ schema_version: 1
 name: Klaverdijk 2025 · Yeast ethanol (EMSC + PLS)
 slug: pub-klaverdijk-2025-yeast-ethanol
 description: 'Re-run the published base model on the calibration batches: 450–1800 cm⁻¹, quadratic EMSC refitted
-  in each fold, 2-LV PLS, Venetian-blind 7-fold cross-validation and independent B4 prediction.'
+  in each fold, 2-LV PLS, Venetian-blind 7-fold cross-validation and exploratory B4 prediction.'
 category: calibration
 is_active: true
 status: ready
@@ -76,7 +76,7 @@ template_data:
     position_y: 1050
   - node_id: b4_source
     node_type: selection.publisher_validation_batch
-    label: Reserved B4 · prediction only
+    label: Exploratory B4 (previously exposed)
     parameters: {}
     position_x: 960
     position_y: 250
@@ -103,7 +103,7 @@ template_data:
     position_y: 1250
   - node_id: b4_score
     node_type: diagnostics.labeled_regression_evaluator
-    label: Independent batch B4 · mM
+    label: Exploratory B4 (previously exposed) · mM
     parameters: {}
     position_x: 960
     position_y: 1450
@@ -158,12 +158,13 @@ template_data:
     name: prepared-yeast-bioreactor-fermentation
   publication:
     dataset_id: prepared-yeast-bioreactor-fermentation
-    status: reproduced
+    status: partly_reproduced
     citation: Klaverdijk, Ottens & Klijn (2025) Analytical and Bioanalytical Chemistry 417:1873–1884
     doi: 10.1007/s00216-025-05768-5
     protocol: Fingerprint 450–1800 cm⁻¹; EMSC (quadratic, mean reference); mean-centred PLS, 2 LV; three calibration
-      batches (38 samples), Venetian-blind 7-fold cross-validation; one unseen batch (13 samples) for prediction.
-    result: With EMSC refitted inside every fold, cross-validated error is within 5 % of the paper; B4 is scored separately.
+      batches (38 samples), Venetian-blind 7-fold cross-validation; 13 previously exposed B4 samples for exploratory prediction.
+    result: With EMSC refitted in each fold, RMSECV was 4.15 mM, 0.19 mM below the published 4.34 mM.
+    reason: The folds share batches. Nearby samples from the same batch can fall in different folds. B4 runs each time and cannot establish independent validation.
     comparisons:
     - metric: Ethanol RMSECV (venetian 7)
       paper: 4.34 mM
@@ -171,6 +172,6 @@ template_data:
     - metric: Ethanol RMSEC
       paper: 3.67 mM
       sherpa: 3.67 mM
-    - metric: Ethanol RMSEP (unseen batch B4)
+    - metric: Ethanol RMSEP · Exploratory B4 (previously exposed)
       paper: 4.36 mM
       sherpa: 4.36 mM
