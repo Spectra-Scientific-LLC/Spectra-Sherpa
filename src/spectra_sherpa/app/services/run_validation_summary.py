@@ -306,7 +306,7 @@ def validation_summary(
             summary=True,
         )
     _add_study_rows(study_metrics, add)
-    fruit = retained_fruit_comparison(run, regression_results)
+    fruit = retained_fruit_comparison(run, regression_results, definition)
     _add_fruit_rows(fruit, add)
     return {
         "fruit_comparison": fruit,

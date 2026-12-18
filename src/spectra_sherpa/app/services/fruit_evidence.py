@@ -71,13 +71,16 @@ def _comparison(claim, record):
     )
 
 
+def _ids_digest(ids):
+    return hashlib.sha256(json.dumps(ids, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+
 def _matches_split(split, population):
     for branch, count in (("train", population["training"]), ("test", population["prediction"])):
         dataset = split["X_" + branch]
         if dataset.shape != (count, population["bands"]):
             return False
-        ids = json.dumps(sample_ids(dataset), ensure_ascii=False, separators=(",", ":")).encode()
-        if hashlib.sha256(ids).hexdigest() != population[branch + "_ids_sha256"]:
+        if _ids_digest(sample_ids(dataset)) != population[branch + "_ids_sha256"]:
             return False
         step = dataset.provenance.to_list()[-1]
         params = step["parameters"]
@@ -130,7 +133,56 @@ def capture_fruit_comparison(definition, outputs, status):
         return None
 
 
-def retained_fruit_comparison(run, records):
+def _matches_retained_holdout(run, definition, record, claim):
+    """Require the same graph, response and ordered populations as the published split."""
+    from spectra_sherpa.app.services.dag.integrity import compute_workflow_hash
+    from spectra_sherpa.app.services.pcr_holdout import direct_pcr_path
+    from spectra_sherpa.app.services.retained_regression_comparison import retained_regression_evidence
+
+    settings = claim["settings"]
+    population = claim["population"]
+    nodes, edges = definition["nodes"], definition["edges"]
+    model, source = direct_pcr_path(nodes, edges, "model_1")
+    if (
+        definition.get("variant_origin")
+        or not run.integrity_hash
+        or run.integrity_hash != definition["integrity_hash"]
+        or run.integrity_hash != compute_workflow_hash(nodes, edges)
+        or source != "data_1"
+        or model["parameters"] != {key: settings[key] for key in ("n_components", "scale")}
+        or record["target"] != settings["target"]
+        or record["units"] != settings["units"]
+        or record["metrics"]["n_samples"] != population["prediction"]
+    ):
+        return False
+    (loader,) = (node for node in nodes if node["node_id"] == source)
+    if loader["parameters"]["target_authority"]["source_digest"] != claim["source"]["sha256"]:
+        return False
+
+    # Use the comparison reader's checked split, source and response evidence.
+    records, _, complete = retained_regression_evidence(
+        run, selected_outputs={("eval_1", "comparison"): "held_out_test"}
+    )
+    if not complete or len(records) != 1:
+        return False
+    held = records[0]
+    if (
+        held.role != "held_out"
+        or held.response != settings["target"]
+        or held.units != settings["units"]
+        or held.population.partition_digest != population["partition_digest"]
+    ):
+        return False
+    prefix = held.feature_receipt + ":"
+    for branch, ids in (("train", held.fitted_sample_ids), ("test", held.sample_ids)):
+        if not ids or not all(key.startswith(prefix) for key in ids):
+            return False
+        if _ids_digest([key.removeprefix(prefix) for key in ids]) != population[branch + "_ids_sha256"]:
+            return False
+    return True
+
+
+def retained_fruit_comparison(run, records, definition):
     """Require both the exact comparison receipt and matching retained evaluator statistics."""
     if getattr(run, "status", None) != "completed":
         return None
@@ -145,8 +197,9 @@ def retained_fruit_comparison(run, records):
             for r in records
             if r["role"] == "held_out_test" and r["node_id"] == "eval_1" and r["source_port"] == "comparison"
         )
-        if saved == _comparison(fruit_claim(), record):
+        claim = fruit_claim()
+        if saved == _comparison(claim, record) and _matches_retained_holdout(run, definition, record, claim):
             return saved.model_dump()
-    except (ValueError, TypeError, AttributeError, KeyError, OSError, StopIteration):
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError, OSError, StopIteration):
         return None
     return None

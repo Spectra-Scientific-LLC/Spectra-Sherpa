@@ -358,3 +358,55 @@ async def test_transfer_to_personal_data(auth_client, test_session, test_user, s
     )
     assert "fruit_comparison" not in saved["evidence"]["outputs"]["__workflow__"]
     assert original["evidence"] == (await request("GET", path))["evidence"]
+
+
+@pytest.mark.asyncio
+async def test_fruit_claim_requires_retained_populations(saved_water_pcr, test_session):
+    """Equal summary statistics cannot prove that the deposited split was evaluated."""
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+    from spectra_sherpa.app.services.inspection_science import _metrics
+    from spectra_sherpa.app.services.run_output_retention import read_output, retain_output
+    from spectra_sherpa.app.services.run_validation_summary import validation_summary
+
+    _, _, _, _, _, frozen, run_id, _, _, _ = saved_water_pcr
+    run = await test_session.get(ExecutionRun, run_id)
+    original = RunEvidence.model_validate(run.evidence_completeness)
+    definition = read_output(run.user_id, original.outputs["__workflow__"]["definition"])
+    assert _metrics(run, "a" * 64)["retained_context"]["study_binding"] == frozen["study_binding"]
+    for case in ("training", "prediction", "evaluator", "wrong_fit", "units", "count", "missing_train"):
+        evidence = original.model_copy(deep=True)
+        if case == "missing_train":
+            del evidence.outputs["partition_1"]["X_train"]
+        else:
+            node, port = {
+                "training": ("partition_1", "X_train"),
+                "prediction": ("partition_1", "X_test"),
+            }.get(case, ("eval_1", "comparison"))
+            value = read_output(run.user_id, evidence.outputs[node][port])
+            if case in ("training", "prediction"):
+                value["y_axis"]["sample_table"]["sample_id"].reverse()
+            elif case == "evaluator":
+                value["metadata"]["sample_ids"].reverse()
+            elif case == "wrong_fit":
+                value["metadata"]["population_authority"]["fitted_populations"] = [["partition_1", "test"]]
+            elif case == "units":
+                value["metadata"]["target_units"] = ["mg"]
+            else:
+                value["statistics"]["targets"][0]["metrics"]["n_samples"] -= 1
+            evidence.outputs[node][port] = retain_output(run.user_id, value, role=port)
+        snapshot = SimpleNamespace(
+            **{
+                k: getattr(run, k)
+                for k in ("id", "workflow_id", "user_id", "status", "integrity_hash", "params_snapshot")
+            },
+            evidence_completeness=evidence.model_dump(),
+        )
+        summary = validation_summary(snapshot, definition)
+        inspected = _metrics(snapshot, "a" * 64)
+        assert summary["fruit_comparison"] is None, case
+        assert inspected["fruit_comparison"] is None, case
+        assert inspected["retained_context"]["study_binding"] is None, case
+        if case in ("missing_train", "training", "prediction"):
+            assert any(row["node_id"] == "eval_1" for row in inspected["regression_results"]), case
