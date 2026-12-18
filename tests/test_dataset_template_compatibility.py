@@ -400,7 +400,8 @@ def test_family_leader_interaction_matrix_is_total(monorepo_root: Path) -> None:
             "dataset_id": f"{item['source']}:{item['name']}",
             "analysis_profile": item["analysis_profile"],
         }
-        for item in model_neutral_dataset_catalog()
+        # The retained matrix covers the governed catalog, including its hosted reference allowlist.
+        for item in model_neutral_dataset_catalog(site_profile="demo")
     ]
     leaders = specification["column_axis"]["family_leaders"]
     equivalence_classes = specification["row_axis"]["equivalence_classes"]

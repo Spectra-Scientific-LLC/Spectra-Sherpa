@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The dataset list sits above the plots on My Dataset.
 - The read-only AI connection reports each run's source digest and separates provider validation and quarantine samples from other exclusions.
 
-## [0.7.8] - Unreleased
+## [0.7.8] - 2026-12-16
 
 ### Added
 
