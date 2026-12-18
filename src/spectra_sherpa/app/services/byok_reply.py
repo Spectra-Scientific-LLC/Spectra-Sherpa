@@ -39,6 +39,7 @@ ROLE_LABELS = {
     "held_out": "Held-out",
     "held_out_test": "Held-out test",
     "challenge": "Challenge",
+    "outlier_challenge": "Outlier challenge",
     "unqualified_evaluation": "Unqualified evaluation",
 }
 BRIEF_TOKENS = 256
@@ -98,15 +99,30 @@ def reply_facts(evidence: WorkbenchEvidence) -> list[str]:
     if view.run_ids is not None:
         left, right = view.run_ids
         lines = [f"Based on Run #{left} and Run #{right}"]
-        for section in evidence.facts["compare_runs"]["sections"]:
+        comparison = evidence.facts["compare_runs"]
+        populations = {
+            (run["run_id"], item["role"]): item["population"]
+            for run in comparison.get("runs", [])
+            for item in run["sections"]
+        }
+        for section in comparison["sections"]:
             role = ROLE_LABELS.get(section["role"], section["role"])
+            pair = [populations.get((run_id, section["role"]), {}) for run_id in view.run_ids]
+            targets = [p.get("response") for p in pair]
+            if section["metric_values"] and targets[0] and targets[0] == targets[1]:
+                role += f" · {targets[0]}"
+            elif section["metric_values"] and any(targets):
+                for run_id, target in zip(view.run_ids, targets, strict=True):
+                    if target:
+                        role += f" · Run #{run_id} {target}"
             lines.append(f"{role} · {COMPARISON_LINES[section['state']]}")
-            for metric, values in section["metric_values"].items():
+            for metric, values in sorted(section["metric_values"].items()):
                 label = "R²" if metric == "r2" else metric.upper()
-                lines.append(
-                    f"{label} · Run #{left} {_metric_value(values['left'])}"
-                    f" · Run #{right} {_metric_value(values['right'])}"
-                )
+                parts = [label]
+                for run_id, side, population in zip(view.run_ids, ("left", "right"), pair, strict=True):
+                    unit = population.get("units") if metric in {"rmse", "mae", "sep", "bias", "intercept"} else None
+                    parts.append(f"Run #{run_id} {_metric_value(values[side])}" + (f" {unit}" if unit else ""))
+                lines.append(" · ".join(parts))
     else:
         lines = [f"Based on Run #{view.run_id}"]
         lines.extend(_run_metrics(evidence.facts["get_results"]))
@@ -181,6 +197,8 @@ def _payload(evidence: WorkbenchEvidence, *, short: bool) -> dict:
         payload["workflow"] = workflow
         if steps is not None:
             payload["workflow_steps"] = step_lines(steps, short=short)
+    if "compare_runs" in evidence.facts:
+        payload["comparison_limitations"] = evidence.facts["compare_runs"]["limitations"]
     if evidence.view.run_ids is not None and len(evidence.settings) == 2:
         left, right = evidence.view.run_ids
         payload["setting_differences"] = setting_differences(

@@ -494,3 +494,48 @@ def test_incomplete_settings_do_not_imply_equality_or_hide_known_changes():
     assert "load.count" in lines[0] and "incomplete" in lines[-1]
     missing = {"steps": [], "limitations": ["The run's saved workflow definition is unavailable."]}
     assert "incomplete" in byok_reply.setting_differences(missing, missing, 1, 2)[0]
+
+
+@pytest.mark.parametrize("right_unit", ["mg", None])
+def test_comparison_uses_each_run_and_role_without_borrowing_units(right_unit):
+    def run(run_id, unit):
+        return {
+            "run_id": run_id,
+            "sections": [
+                {"role": "calibration", "population": {"response": "CalibrationOnly", "units": "g"}},
+                {"role": "held_out", "population": {"response": "Water", "units": unit}},
+            ],
+        }
+
+    values = {"left": 0.5, "right": 0.25}
+    comparison = {
+        "runs": [run(2, right_unit), run(1, "%")],
+        "sections": [
+            {
+                "role": "held_out",
+                "state": "descriptive_only",
+                "metric_values": {key: values for key in ("rmse", "mae", "sep", "bias", "r2", "rer")},
+            },
+            {"role": "outlier_challenge", "state": "unavailable", "metric_values": {}},
+        ],
+        "limitations": ["Retained comparison limitation."],
+    }
+    evidence = SimpleNamespace(
+        view=WorkbenchView(screen="compare", project_id=1, run_ids=[1, 2]),
+        facts={"compare_runs": comparison},
+        prediction={},
+        settings={},
+    )
+    lines = byok_reply.reply_facts(evidence)
+    assert "Water" in lines[1] and "side by side" in lines[1]
+    for label in ("RMSE", "MAE", "SEP", "BIAS"):
+        assert f"{label} · Run #1 0.5 % · Run #2 0.25" + (" mg" if right_unit else "") in lines
+    for label in ("R²", "RER"):
+        assert f"{label} · Run #1 0.5 · Run #2 0.25" in lines
+    assert lines[-1].startswith("Outlier challenge · ")
+    for short in (True, False):
+        prompt = byok_reply._prompt(evidence, lines, short=short, style="")
+        assert "Retained comparison limitation." in prompt
+        assert "CalibrationOnly" not in prompt
+    comparison["runs"][0]["sections"][1]["population"]["response"] = "Sugar"
+    assert "Run #1 Water · Run #2 Sugar" in byok_reply.reply_facts(evidence)[1]
