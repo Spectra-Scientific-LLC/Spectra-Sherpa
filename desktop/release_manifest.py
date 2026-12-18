@@ -60,10 +60,27 @@ def validate_dependency_provenance(value: dict) -> None:
             raise ValueError("Scientific and build dependency evidence differ")
 
 
+def _windows_receipt(path: Path) -> dict:
+    def unique(pairs):
+        record = dict(pairs)
+        if len(record) != len(pairs):
+            raise ValueError("Duplicate field in Windows evidence")
+        return record
+
+    if path.is_symlink():
+        raise ValueError("Linked Windows evidence")
+    record = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+    if not isinstance(record, dict):
+        raise ValueError("Malformed Windows evidence")
+    return record
+
+
 def verify_windows_install(smoke: dict, signed: dict, commit: str) -> None:
     """Bind both silent operations to their signed executables before staging or review."""
     if (
-        type(smoke.get("schema_version")) is not int
+        not isinstance(smoke, dict)
+        or not isinstance(signed, dict)
+        or type(smoke.get("schema_version")) is not int
         or smoke["schema_version"] != 1
         or smoke.get("source_commit") != commit
         or smoke.get("profile_preserved") is not True
@@ -75,7 +92,8 @@ def verify_windows_install(smoke: dict, signed: dict, commit: str) -> None:
         if (
             not isinstance(checksum, str)
             or not re.fullmatch("[0-9a-f]{64}", checksum)
-            or checksum != signed[role]["sha256"]
+            or not isinstance(signed.get(role), dict)
+            or checksum != signed[role].get("sha256")
         ):
             raise ValueError(f"Windows {role} differs from tested bytes")
 
@@ -132,8 +150,8 @@ def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsa
             raise ValueError("Signed DMG source differs from release candidate")
         expected = signed["sha256"]
     elif target == "windows-x86_64":
-        signed = json.loads((evidence / "windows-installer-signatures.json").read_text(encoding="utf-8-sig"))
-        smoke = json.loads((evidence / "windows-silent-install.json").read_text(encoding="utf-8-sig"))
+        signed = _windows_receipt(evidence / "windows-installer-signatures.json")
+        smoke = _windows_receipt(evidence / "windows-silent-install.json")
         verify_windows_install(smoke, signed, commit)
         expected = signed["installer"]["sha256"]
     elif target == "ubuntu-x86_64":

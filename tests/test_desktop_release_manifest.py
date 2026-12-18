@@ -66,6 +66,10 @@ def test_windows_rehearsal_has_no_release_tag_and_is_not_publishable(tmp_path, m
         with pytest.raises(ValueError, match="Windows"):
             release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
         assert record["sha256"] == release.digest(output / record["asset"])
+    for malformed in ("null", "[]", '{"install_exit_code":1,' + json.dumps(tested)[1:]):
+        smoke.write_text(malformed)
+        with pytest.raises(ValueError, match="Windows"):
+            release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
     smoke.unlink()
     with pytest.raises(FileNotFoundError):
         release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
