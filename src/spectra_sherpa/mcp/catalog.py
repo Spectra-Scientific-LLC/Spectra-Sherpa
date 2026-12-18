@@ -43,6 +43,10 @@ def build_inspection_registry() -> MCPRegistry:
         if entry is None:
             raise ValueError("Unregistered inspection interface")
         definition, handler = entry
+        # The bridge validates calls without rendering MCP tools. Enforce the
+        # same boundary here, before any transport can consume this registry.
+        if definition.name != name or definition.mutation != "read" or definition.distribution != "oss":
+            raise ValueError("Unreviewed MCP read contract")
         registry.register_operation(definition, arguments, handler)
     from spectra_sherpa.mcp.guidance import register_guidance
 

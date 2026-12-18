@@ -17,7 +17,7 @@ The optional fields prepare explicit operation classification:
 
 Missing metadata means unclassified, not permitted. These declarations do not
 authorize discovery, invocation, data disclosure or network access. Existing
-scope, user and egress checks remain in force. A future transport must apply an
+scope, user and egress checks remain in force. Each transport must apply an
 explicit operation allowlist and its own admission checks; it must not expose
 the registry wholesale. Existing provider payloads omit these fields.
 
@@ -27,8 +27,7 @@ Explicit unregistration remains available for lifecycle cleanup. This change
 does not introduce registry freezing.
 
 Contract declarations describe inputs, outputs and effects. They do not contain
-agent procedures or supplied skill content. OSS MCP transport and catalog
-admission is a separate implementation step.
+agent procedures or supplied skill content. The local bridge and the MCP catalog enforce admission separately.
 
 ## Explicit catalog projection
 
@@ -80,20 +79,55 @@ service. No issuance, revocation or approval operation belongs in the agent's
 tool catalog. Workbench connection UI and transport admission are separate
 integration steps.
 
+## Read-only navigation contract
+
+The shared inspection registry currently exposes 13 operations. Each requires
+a live project binding and metadata permission. The table gives the additional
+authority used by each reader. A client label conveys no access.
+
+| Reader | Evidence and additional checks |
+| --- | --- |
+| `list_node_types`, `describe_node_type`, `list_templates`, `get_template` | Installed methods and template definitions only |
+| `validate_template_request` | Bound project. Data bindings also require project summaries, statistics and current data policy |
+| `describe_dataset`, `inspect_workflow` | Project summaries, ownership and applicable data policy. Only the bounded project projection is available |
+| `list_runs`, `get_run`, `get_run_settings` | Retained results and current metadata, workflow and model policy |
+| `get_results`, `get_diagnostics`, `compare_runs` | Retained results, metrics and statistics with current spectra policy. Both runs must be admitted for comparison |
+
+`inspection_navigation.py` defines the next discovery responses. No new
+discovery operation is enabled by these types. Each `sherpa-navigation/1`
+page contains up to 25 items and a next offset or null. The bridge also
+enforces its 64 KiB response limit. Resolve each reference again under the
+live grant. A page describes the workbook when read and may change after edits.
+
+| Record | Identity within one Workbench |
+| --- | --- |
+| Project | Project ID |
+| Sheet | Project and workflow IDs. Workbook order controls presentation only |
+| Saved revision | Sheet plus workflow version record ID |
+| Execution | Project and retained run IDs |
+| Training step | Execution plus node ID. Include the response or output when comparing results |
+| Saved model | Project and artifact UID. Resolve the recorded training step, sheet and revision independently |
+
+A name, tab index or current graph cannot fill a missing historical link.
+Return null for a missing link. Refuse a conflicting link. Read qualification
+from the existing saved-model authority. Never load model arrays to list
+artifacts, infer qualification from a name or treat a reference as a grant.
+Project consent covers future saved sheets. A different project needs its own
+grant. Legacy connections remain fixed to their original project.
+
 ## Local inspection connection control
 
 The local bridge admits `list_node_types`, called directly through
 its existing implementation. It returns an object with `items` and `next_offset`;
-`offset` starts at zero and `limit` is 1–100 (default 25). This is installed public
+`offset` starts at zero and `limit` is 1–200 (default 200). This is installed public
 node metadata, not project data. It does not invoke the tool registry dispatcher.
 The two project readers below use their existing privacy policies and canonical
 summaries. No skill content or execution is added.
 
 In the local browser Workbench, Settings → Integrations manages connections for
 the selected project. Creation requires acknowledgement that an external client
-may send results to its AI provider. Each connection receives only the metadata
-disclosure, a client ID and a one-time credential, expiring after the selected
-period. The UI keeps the secret in memory and discards it on project/account
+may send results to its AI provider. Each connection receives the chosen disclosure level, a client ID and a
+one-time credential, expiring after the selected period. The UI keeps the secret in memory and discards it on project/account
 changes or unmount; it is never stored in browser storage. Lost credentials must
 be revoked and replaced. Connection and call-history lists show the latest 100
 records. The packaged desktop interface does not expose this control: its
@@ -109,7 +143,7 @@ Workbench mode already grants implicit identity to loopback callers.
 bearer independently of implicit Workbench identity. The service authenticates
 against fresh database state before reading and again before returning results,
 so revocation or loss of project access during a read prevents disclosure.
-It never accepts a project identity inside operation arguments. Nonlocal hosts
+The connection fixes the project. A template validation request must match that project. Nonlocal hosts
 and nonlocal product modes are refused.
 
 Requests are capped at 8 KiB with a five-second body deadline. Inspection
@@ -265,7 +299,7 @@ A budget failure cannot be swallowed into a successful partial summary. Saved
 report rows/settings, raw scientific arrays and free-form annotations are not
 forwarded. An unavailable result never means zero error or a population of zero.
 
-## Optional MCP stdio adapter (v0.7.0 development)
+## Optional MCP stdio adapter
 
 Install `spectra-sherpa[mcp]` in the same environment as Workbench. The base
 installation does not include the MCP SDK. Start the local browser Workbench,
@@ -292,9 +326,7 @@ control. A different environment variable name can be selected with
 HTTP loopback IP (`127.0.0.1` or `::1`), with the actual Workbench port. Proxies,
 redirects, remote hosts, URL credentials and arbitrary API paths are refused.
 
-The adapter advertises `list_node_types`, `describe_dataset` and
-`inspect_workflow`, `list_runs`, `get_run`, `get_run_settings`, `get_results` and
-`get_diagnostics`.
+The adapter advertises the [reviewed operations](#read-only-navigation-contract).
 Input and output meanings come from reviewed tool contracts
 and bounded bridge argument models. The node catalog response wraps the
 existing array as `items` plus `next_offset`; project readers return their
