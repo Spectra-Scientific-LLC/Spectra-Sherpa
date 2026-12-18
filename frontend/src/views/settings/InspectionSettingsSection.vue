@@ -360,7 +360,7 @@ async function disconnect(pair: Pairing) {
     confirmDisconnect.value = '';
     await refresh();
     if (ticket.isCurrent()) message.value = data.credential_removed ? 'Disconnected from all projects.' :
-      'Access revoked for all projects. The inactive credential could not be removed from protected storage.';
+      'Access revoked for all projects. Sherpa could not confirm removal of the inactive credential from protected storage.';
   } catch {
     if (ticket.isCurrent()) error.value = 'Could not confirm disconnection. Check MCP Connections.';
   } finally { if (ticket.isCurrent()) busy.value = false; }

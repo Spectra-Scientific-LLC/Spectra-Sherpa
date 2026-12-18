@@ -239,7 +239,7 @@ describe('Managed project grants', () => {
     await wrapper.get('.pair button').trigger('click');
     await flushPromises();
     expect(mocks.delete).toHaveBeenCalledWith('/inspection-pairings/' + pair.pairing_id, expect.anything());
-    expect(wrapper.text()).toContain('inactive credential');
+    expect(wrapper.text()).toContain('Access revoked for all projects. Sherpa could not confirm removal');
     wrapper.unmount();
   });
   it('keeps access closed if protected storage fails', async () => {

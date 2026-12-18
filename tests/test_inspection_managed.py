@@ -170,3 +170,94 @@ def test_missing_native_backend_cannot_use_environment_fallback(monkeypatch, pla
         vault.store(pairing, "ssmcp_" + "a" * 43, "http://127.0.0.1:8000", None)
     with pytest.raises(vault.ProtectionUnavailable):
         vault.load(pairing, 1)
+
+
+@pytest.mark.parametrize("cleanup", ["no_op", "unreadable", "already_absent"])
+async def test_disconnect_confirms_absence_after_revocation(endpoint, protected, cleanup):  # noqa: F811
+    client, project = endpoint
+    entries, backend = protected
+    path = f"/projects/{project}/inspection-pairings"
+    pairing = (await client.post(path, json=PAIR, headers=CONTROL)).json()["pairing_id"]
+    active = vault.load(pairing, project)
+    if cleanup == "no_op":
+        backend.delete_password = lambda *_: None
+    elif cleanup == "unreadable":
+
+        def unavailable(*args):
+            raise RuntimeError("private storage failure")
+
+        backend.get_password = unavailable
+    else:
+        entries.clear()
+
+    result = await client.delete(f"/inspection-pairings/{pairing}", headers=CONTROL)
+    assert result.json() == {"credential_removed": cleanup == "already_absent"}
+    assert bool(entries) == (cleanup == "no_op")
+    assert (await client.get("/inspection-pairings", headers=CONTROL)).json() == []
+    refused = await client.post(
+        f"/inspection/{pairing}/call",
+        headers={"Authorization": f"Bearer {active.credential}"},
+        json={"operation": "list_projects", "arguments": {}},
+    )
+    assert refused.status_code == 403
+    assert active.credential not in result.text + refused.text
+
+
+@pytest.mark.parametrize("failure", ["locked", "missing", "different_token"])
+async def test_unavailable_pair_cannot_expand_to_another_project(
+    endpoint, protected, test_session, test_user, monkeypatch, failure  # noqa: F811
+):
+    client, project = endpoint
+    entries, backend = protected
+    other = Project(name="Second", user_id=test_user.id)
+    test_session.add(other)
+    await test_session.commit()
+    issued = await client.post(f"/projects/{project}/inspection-pairings", json=PAIR, headers=CONTROL)
+    pairing = issued.json()["pairing_id"]
+    original = vault.load(pairing)
+    previous = entries.copy()
+
+    def unavailable(*key):
+        if failure == "locked":
+            raise RuntimeError("private storage failure")
+        if failure == "missing":
+            return None
+        return previous[key].replace(original.credential, "ssmcp_" + "b" * 43)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(backend, "get_password", unavailable)
+        response = await client.post(
+            f"/projects/{other.id}/inspection-pairings", json={**PAIR, "pairing_id": pairing}, headers=CONTROL
+        )
+        assert response.status_code == 503
+        assert response.json() == {"detail": "Protected assistant storage unavailable"}
+    assert entries == previous and vault.load(pairing) == original
+    assert (await client.get(f"/projects/{other.id}/inspection-clients", headers=CONTROL)).json() == []
+    assert (await client.get("/inspection-pairings", headers=CONTROL)).json() == [issued.json()]
+
+
+@pytest.mark.parametrize("failure", ["locked", "missing", "damaged"])
+def test_adapter_restart_refuses_unavailable_pair_even_with_environment_credential(protected, monkeypatch, failure):
+    from uuid import uuid4
+
+    from spectra_sherpa import cli
+    from spectra_sherpa.mcp import server
+
+    _, backend = protected
+    pairing = str(uuid4())
+    token = "ssmcp_" + "a" * 43
+    vault.store(pairing, token, "http://127.0.0.1:8000", None)
+
+    def unavailable(*args):
+        if failure == "locked":
+            raise RuntimeError("private storage failure")
+        return None if failure == "missing" else "{"
+
+    async def unexpected(connection):
+        pytest.fail("Adapter started without a usable protected entry")
+
+    backend.get_password = unavailable
+    monkeypatch.setattr(server, "serve", unexpected)
+    monkeypatch.setenv("SPECTRA_INSPECTION_CREDENTIAL", token)
+    with pytest.raises(SystemExit, match="^Invalid inspection connection configuration$"):
+        cli.main(["mcp", "--pairing-id", pairing])

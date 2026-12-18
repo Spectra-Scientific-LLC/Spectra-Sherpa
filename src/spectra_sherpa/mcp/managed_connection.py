@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from contextlib import suppress
 from pathlib import Path
 from uuid import UUID
 
@@ -39,10 +40,15 @@ def _service(pairing_id: str) -> str:
 
 
 def forget(pairing_id: str) -> bool:
-    """Best-effort cleanup after server-side revocation or failed issuance."""
+    """Confirm absence after server-side revocation or failed issuance."""
     try:
-        _vault().delete_password(_service(pairing_id), pairing_id)
-        return True
+        service = _service(pairing_id)
+        vault = _vault()
+        # A backend can raise for an already absent entry or return normally
+        # while another matching item remains. Only a successful read can tell.
+        with suppress(Exception):
+            vault.delete_password(service, pairing_id)
+        return vault.get_password(service, pairing_id) is None
     except Exception:
         return False
 
