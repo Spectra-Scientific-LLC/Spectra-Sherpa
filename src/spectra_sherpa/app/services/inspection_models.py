@@ -30,7 +30,7 @@ from spectra_sherpa.app.services.inspection_navigation import (
 from spectra_sherpa.app.services.inspection_readers import authorize_policy
 from spectra_sherpa.app.services.inspection_workbook import workbook_query
 from spectra_sherpa.app.services.model_store import verified_model_manifest
-from spectra_sherpa.app.services.saved_model_overview import _response_identity
+from spectra_sherpa.app.services.saved_model_overview import _response_identity, verified_run_definition
 
 
 class ModelListArguments(BaseModel):
@@ -68,10 +68,10 @@ def _summary(model, run, version):
         output = (run.results_summary or {}).get(model.node_id)
         if isinstance(output, dict) and output.get("model_id") == model.artifact_uid:
             training = NodeRef(project_id=project, run_id=run.id, node_id=model.node_id)
-            if version is not None and isinstance(version.snapshot, dict):
-                nodes = version.snapshot.get("nodes") or []
-                if sum(isinstance(n, dict) and n.get("node_id") == model.node_id for n in nodes) == 1:
-                    revision = RevisionRef(**sheet.model_dump(), workflow_version_id=version.id)
+            # A saved sheet can reuse a training node ID across different graphs.
+            definition = verified_run_definition(version.snapshot, run.integrity_hash) if version is not None else None
+            if definition and sum(n["node_id"] == model.node_id for n in definition["nodes"]) == 1:
+                revision = RevisionRef(**sheet.model_dump(), workflow_version_id=version.id)
     return ModelSummary(
         project_id=project,
         artifact_uid=model.artifact_uid,
@@ -130,7 +130,8 @@ async def read_models(session, identity, arguments):
     query = (
         select(m, r, v)
         .options(
-            Load(r).load_only(r.id, r.produced_artifact_uids, r.results_summary), Load(v).load_only(v.id, v.snapshot)
+            Load(r).load_only(r.id, r.integrity_hash, r.produced_artifact_uids, r.results_summary),
+            Load(v).load_only(v.id, v.snapshot),
         )
         .outerjoin(
             r,

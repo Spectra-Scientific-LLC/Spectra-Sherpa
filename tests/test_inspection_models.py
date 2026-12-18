@@ -5,6 +5,7 @@ from sqlalchemy import update
 
 from spectra_sherpa.app.models.execution_run import ExecutionRun
 from spectra_sherpa.app.models.model_artifact import ModelArtifact
+from spectra_sherpa.app.models.workflow_version import WorkflowVersion
 from spectra_sherpa.app.services import inspection_bridge as bridge
 from spectra_sherpa.app.services.inspection_grants import InspectionAccessDenied, revoke_inspection_credential
 from tests.inspection_navigation_fixtures import navigation  # noqa: F401
@@ -182,3 +183,57 @@ async def test_model_comparison_requires_units(navigation, monkeypatch):  # noqa
         await navigation.read(
             "ClaudeA", "compare_models", artifact_uids=[m.artifact_uid for m in navigation.artifacts[:2]]
         )
+
+
+@pytest.mark.parametrize("change", ["parameters", "type", "edge", "missing_hash", "different_run", "layout"])
+async def test_revision_must_describe_training_graph(navigation, change):  # noqa: F811
+    nav = navigation
+    model = nav.artifacts[0]
+    async with nav.sessions.begin() as db:
+        version = await db.get(WorkflowVersion, model.workflow_version_id)
+        snapshot = dict(version.snapshot)
+        node = dict(snapshot["nodes"][0])
+        if change == "parameters":
+            node["parameters"] = {"n_components": 9}
+        elif change == "type":
+            node["node_type"] = "model.fitted_pcr"
+        elif change == "edge":
+            snapshot["edges"] = [{"from_node_id": "fit", "to_node_id": "fit_2"}]
+        elif change == "missing_hash":
+            snapshot.pop("integrity_hash")
+        elif change == "different_run":
+            await db.execute(
+                update(ExecutionRun).where(ExecutionRun.id == model.source_run_id).values(integrity_hash="0" * 64)
+            )
+        else:
+            node["position_x"] = 900
+        snapshot["nodes"] = [node, *snapshot["nodes"][1:]]
+        version.snapshot = snapshot
+    page = await nav.read("ClaudeA", "list_models", run_id=model.source_run_id)
+    detail = await nav.read("ChatGPTA", "inspect_model", artifact_uid=model.artifact_uid)
+    for item in (page["items"][0], detail):
+        assert item["training"]["run_id"] == model.source_run_id
+        assert item["workflow"]["workflow_id"] == model.workflow_id
+        if change == "layout":
+            assert item["revision"]["workflow_version_id"] == model.workflow_version_id
+        else:
+            assert item["revision"] is None
+
+
+@pytest.mark.parametrize("operation", ["list_models", "inspect_model"])
+async def test_changed_graph_before_model_release(navigation, monkeypatch, operation):  # noqa: F811
+    nav = navigation
+    model = nav.artifacts[0]
+    original = bridge.read_inspection
+
+    async def change_revision(*args):
+        result = await original(*args)
+        async with nav.sessions.begin() as db:
+            version = await db.get(WorkflowVersion, model.workflow_version_id)
+            version.snapshot = {**version.snapshot, "integrity_hash": "0" * 64}
+        return result
+
+    monkeypatch.setattr(bridge, "read_inspection", change_revision)
+    args = {"artifact_uid": model.artifact_uid} if operation == "inspect_model" else {}
+    with pytest.raises(bridge.InspectionRefused, match="object_unavailable"):
+        await nav.read("ClaudeA", operation, **args)

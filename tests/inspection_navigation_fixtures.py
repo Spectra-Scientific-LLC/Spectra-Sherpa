@@ -15,6 +15,7 @@ from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.models.workflow import Workflow
 from spectra_sherpa.app.models.workflow_node import WorkflowNode
 from spectra_sherpa.app.models.workflow_version import WorkflowVersion
+from spectra_sherpa.app.services.dag.integrity import compute_workflow_hash
 from spectra_sherpa.app.services.inspection_bridge import InspectionBridge
 from spectra_sherpa.app.services.inspection_grants import (
     DEFAULT_DISCLOSURES,
@@ -88,8 +89,12 @@ async def navigation(test_session, test_engine, test_user, monkeypatch):
         nodes = ["fit", "fit_2"] if key == "ABaseline" else ["fit"]
         graph = [{"node_id": n, "node_type": "model.fitted_pls", "parameters": {"n_components": 2}} for n in nodes]
         db.add_all(WorkflowNode(workflow_id=sheet.id, **row) for row in graph)
+        digest = compute_workflow_hash(graph, [])
         version = WorkflowVersion(
-            workflow_id=sheet.id, version_number=1, created_by=owner, snapshot={"nodes": graph, "edges": []}
+            workflow_id=sheet.id,
+            version_number=1,
+            created_by=owner,
+            snapshot={"nodes": graph, "edges": [], "integrity_hash": digest},
         )
         db.add(version)
         await db.flush()
@@ -99,6 +104,7 @@ async def navigation(test_session, test_engine, test_user, monkeypatch):
             project_id=sheet.project_id,
             workflow_id=sheet.id,
             workflow_version_id=version.id,
+            integrity_hash=digest,
             status="completed",
             name="Calibration",
             run_kind="training",
