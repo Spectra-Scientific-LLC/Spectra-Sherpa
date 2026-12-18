@@ -1,10 +1,12 @@
 """Workbench-only method variants preserve the saved run and its partition."""
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from spectra_sherpa.app.core.template_loader import TemplateLoader
 from spectra_sherpa.app.db import session as db_session
+from spectra_sherpa.app.models.model_artifact import ModelArtifact
 from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
 from spectra_sherpa.app.types import ensure_type_registry_loaded
 
@@ -33,9 +35,15 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, monk
         json={"project_id": project, "workflow_name": "PCR", "launch_mode": "example"},
     )
     base = f"workflows/{sheet['id']}"
+    (initial,) = (await request("GET", f"{base}/versions"))["versions"]
+    revision = initial["id"]
+    frozen = (await request("GET", f"{base}/versions/{revision}"))["snapshot"]
+    assert frozen["data_origin"] == "example"
+    assert frozen["data_source_ids"]
     run = (await request("POST", f"{base}/execute", json={}))["run_id"]
     path = f"runs/{run}/evidence?project_id={project}"
     original = await request("GET", path)
+    assert original["run"]["workflow_version_id"] == revision
     digest = original["evidence"]["outputs"]["__workflow__"]["definition"]["sha256"]
     payload = dict(
         method="manual_pls", project_id=project, run_id=run, model_node_id="model_1", definition_sha256=digest
@@ -90,3 +98,15 @@ async def test_exploratory_pls_from_retained_pcr(auth_client, test_session, monk
     refused = await auth_client.post(f"/api/v1/{base}/pls-variant", json=payload)
     assert refused.status_code == 409
     assert (await request("GET", path))["evidence"] == original["evidence"]
+    assert (await request("GET", f"{base}/versions/{revision}"))["snapshot"] == frozen
+    edited = (await request("POST", f"{base}/execute", json={}))["run_id"]
+    updated = await request("GET", f"runs/{edited}/evidence?project_id={project}")
+    assert updated["run"]["workflow_version_id"] != revision
+    assert (await request("GET", path))["run"]["workflow_version_id"] == revision
+    artifact = (await test_session.scalars(select(ModelArtifact).where(ModelArtifact.source_run_id == run))).one()
+    assert (artifact.project_id, artifact.workflow_id, artifact.workflow_version_id, artifact.node_id) == (
+        project,
+        sheet["id"],
+        revision,
+        "model_1",
+    )

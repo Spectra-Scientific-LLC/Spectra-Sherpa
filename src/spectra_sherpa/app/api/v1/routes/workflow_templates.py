@@ -49,6 +49,7 @@ from spectra_sherpa.app.models.user import User
 from spectra_sherpa.app.models.workflow import Workflow
 from spectra_sherpa.app.models.workflow_data_selection_revision import WorkflowDataSelectionRevision
 from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+from spectra_sherpa.app.models.workflow_version import WorkflowVersion
 from spectra_sherpa.app.schemas.template_schema import ExampleDatasetSource, TemplateCanonicalProject, TemplateStatus
 from spectra_sherpa.app.schemas.workflows import WorkflowDetail
 from spectra_sherpa.app.services.dag.canonical_workbench_baseline import (
@@ -81,6 +82,7 @@ from spectra_sherpa.app.services.prepared_data import (
     apply_dataset_prepared_data_overrides,
     load_prepared_data_overrides_strict,
 )
+from spectra_sherpa.app.services.run_params import build_workflow_version_snapshot
 from spectra_sherpa.app.services.starter_validation import preview_starter_validation, starter_independence_violations
 from spectra_sherpa.app.services.template_availability import (
     active_templates,
@@ -3296,6 +3298,20 @@ async def _instantiate_template(
 
         if before_commit is not None:
             await before_commit(session, workflow.id)
+        if payload.launch_mode == "example":
+            # Freeze the bound sheet in the launch transaction. Execution only
+            # links this version while the saved definition still matches.
+            await session.flush()
+            await session.refresh(workflow, ["nodes", "edges", "data_source_links"])
+            session.add(
+                WorkflowVersion(
+                    workflow_id=workflow.id,
+                    version_number=1,
+                    created_by=user_id,
+                    change_description="Opened example with bound data",
+                    snapshot=build_workflow_version_snapshot(workflow),
+                )
+            )
         await session.commit()
         committed = True
         await session.refresh(workflow)
