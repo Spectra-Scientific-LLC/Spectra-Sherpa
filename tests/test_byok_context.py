@@ -568,3 +568,93 @@ def test_nested_digests_are_local_even_when_they_are_the_only_difference():
     assert any("mg" in line and "%" in line for line in changed)
     assert "a" * 64 not in str(changed) and "B" * 64 not in str(changed)
     assert left == step("a" * 64)
+
+
+def study_evidence(**results):
+    return SimpleNamespace(
+        view=WorkbenchView.model_validate(reading("results", run_id=42)),
+        prediction={},
+        settings={},
+        revalidate=AsyncMock(),
+        facts={"get_results": {"regression_results": [], "classification_results": [], **results}},
+    )
+
+
+async def test_study_scores_survive_budget_refusal_without_dispatch(local, monkeypatch):
+    evidence = study_evidence(
+        study_metrics=[
+            dict(
+                node_id="cv",
+                metric="Q²",
+                target=None,
+                units=None,
+                value=0.907827,
+                count=102,
+                population="calibration samples",
+            )
+        ],
+        study_read_gaps=[dict(node_id="cv", reason="Response units unavailable or ambiguous.")],
+        limitations=["Cross-validation is not an external held-out test."],
+    )
+    monkeypatch.setattr(chat, "read_workbench_evidence", AsyncMock(return_value=evidence))
+    monkeypatch.setattr(basic_chat, "stream_chat", AsyncMock(side_effect=AssertionError("provider called")))
+    monkeypatch.setenv("SPECTRA_BYOK_CONTEXT_TOKENS", "128")
+    response = await events({"message": "Explain the score", "workbench_view": reading("results", run_id=42)})
+    assert response[1]["text"] == byok_reply.CONTEXT_TOO_SMALL
+    lines = response[0]["lines"]
+    assert "Q² (cv) · 0.907827 · 102 calibration samples" in lines
+    assert any("Response units unavailable" in line for line in lines)
+    monkeypatch.delenv("SPECTRA_BYOK_CONTEXT_TOKENS")
+    prompt = byok_reply.explanation_prompt(evidence, lines, "Explain the score", 256)
+    assert "0.907827" in prompt and "not an external held-out test" in prompt
+
+
+def test_pca_explanation_uses_saved_status_and_separates_paper_from_run():
+    report = dict(
+        status="Partly reproduced",
+        reason=None,
+        expected=dict(
+            scope="Species modelling remains untested.",
+            status="Partly reproduced",
+            components=[dict(published_value="99.9")],
+        ),
+        pca={"plot_order_sha256": "a" * 64},
+        components=[
+            dict(
+                component=1,
+                published_value="65.5",
+                observed_percent=65.48488675,
+                absolute_tolerance="0.05",
+                within_tolerance=True,
+            )
+        ],
+    )
+    evidence = study_evidence(reproduction=report)
+    lines = byok_reply.reply_facts(evidence)
+    prompt = byok_reply.explanation_prompt(evidence, lines, "Explain PC1", 256)
+    assert "Partly reproduced" in prompt and "Species modelling remains untested" in prompt
+    assert "PC1 · published 65.5% · observed 65.484887%" in prompt
+    assert "99.9" not in prompt and "a" * 64 not in prompt
+    report.update(status="Unverified", reason="source_mismatch", components=[])
+    lines = byok_reply.reply_facts(evidence)
+    assert any("Unverified" in line and "source mismatch" in line for line in lines)
+    assert not any("65.5" in line or "Species modelling" in line or "reproduced" in line for line in lines)
+
+
+def test_fruit_explanation_preserves_unresolved_formula_and_provider_attribution():
+    item = dict(printed="0.82", observed=0.82497, outcome="printed_match")
+    fruit = dict(
+        publication_doi="fixture",
+        claim_revision=1,
+        prediction_r2=item,
+        rmsep_percent=item,
+        sample_sd_over_rmsep=dict(item, outcome="formula_unresolved"),
+        provider_correlation=item,
+        source_sha256="b" * 64,
+        partition_digest="c" * 64,
+    )
+    evidence = study_evidence(fruit_comparison=fruit)
+    prompt = byok_reply.explanation_prompt(evidence, byok_reply.reply_facts(evidence), "Explain PCR", 256)
+    assert "paper formula unresolved" in prompt
+    assert "Provider project 0.824970" in prompt and "Saved run 0.824970" in prompt
+    assert "b" * 64 not in prompt and "c" * 64 not in prompt

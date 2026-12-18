@@ -90,6 +90,39 @@ def _run_metrics(results: dict) -> list[str]:
     return lines
 
 
+def _study_lines(results: dict) -> list[str]:
+    """Project only retained summary fields, never source identities or raw PCA records."""
+    from spectra_sherpa.app.services.run_validation_summary import _add_fruit_rows, _add_study_rows
+
+    lines = []
+
+    def add(label, value, *, summary=False):
+        if summary:
+            lines.append(f"{label} · {value}")
+
+    _add_study_rows(results.get("study_metrics", []), add)
+    for gap in results.get("study_read_gaps", []):
+        lines.append(f"Study evidence ({gap['node_id'] or 'workflow'}) · {gap['reason']}")
+    _add_fruit_rows(results.get("fruit_comparison"), add)
+    if report := results.get("reproduction"):
+        status = report["status"]
+        header = f"PCA explained variance · {status}"
+        if report["reason"]:
+            header += " · " + report["reason"].replace("_", " ")
+        lines.append(header)
+        # Expected scope describes the successful reference run. A failed check
+        # must never inherit its conclusion or the reference component rows.
+        if status != "Unverified" and status == report["expected"]["status"] and not report["reason"]:
+            lines.append(report["expected"]["scope"])
+        for row in report["components"]:
+            verdict = "pass" if row["within_tolerance"] else "fail"
+            lines.append(
+                f"PC{row['component']} · published {row['published_value']}% · observed {row['observed_percent']:.6f}%"
+                f" · tolerance {row['absolute_tolerance']} pp · {verdict}"
+            )
+    return lines
+
+
 def reply_facts(evidence: WorkbenchEvidence) -> list[str]:
     view = evidence.view
     if view.dataset_id is not None:
@@ -125,7 +158,9 @@ def reply_facts(evidence: WorkbenchEvidence) -> list[str]:
                 lines.append(" · ".join(parts))
     else:
         lines = [f"Based on Run #{view.run_id}"]
-        lines.extend(_run_metrics(evidence.facts["get_results"]))
+        results = evidence.facts["get_results"]
+        lines.extend(_run_metrics(results))
+        lines.extend(_study_lines(results))
     for run_id, context in evidence.prediction.items():
         line = f"Run #{run_id} · Prediction only. The original held-out score does not establish accuracy here."
         if context["instrument_relation"] == "different":
@@ -204,6 +239,9 @@ def _payload(evidence: WorkbenchEvidence, *, short: bool) -> dict:
         payload["workflow"] = workflow
         if steps is not None:
             payload["workflow_steps"] = step_lines(steps, short=short)
+    if results := evidence.facts.get("get_results"):
+        if results.get("limitations"):
+            payload["result_limitations"] = results["limitations"]
     if "compare_runs" in evidence.facts:
         payload["comparison_limitations"] = evidence.facts["compare_runs"]["limitations"]
     if evidence.view.run_ids is not None and len(evidence.settings) == 2:
