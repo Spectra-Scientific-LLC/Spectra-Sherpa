@@ -115,12 +115,18 @@ def confirmed_binding(definition, fruit, reproduction, *, outputs=None):
     if reproduction is not None:
         components = receipt.get("components")
         source = receipt.get("source")
+        template = receipt.get("template")
         if (
             receipt.get("status") not in ("Reproduced", "Partly reproduced")
             or not isinstance(components, list)
             or len(components) != 10
             or not isinstance(source, dict)
             or source.get("sha256") != binding.source_sha256
+            or source.get("version") != binding.dataset_version
+            or not isinstance(template, dict)
+            or template.get("id") != binding.template_id
+            or type(template.get("revision")) is not int
+            or template["revision"] != binding.template_revision
         ):
             return None
     elif receipt.get("source_sha256") != binding.source_sha256:
@@ -128,7 +134,7 @@ def confirmed_binding(definition, fruit, reproduction, *, outputs=None):
     return binding
 
 
-def retained_binding(run, definition, fruit, reproduction, *, study_metrics=()):
+def retained_binding(run, definition, fruit, reproduction, *, checked_report=None, study_metrics=()):
     """Reuse the validated results projections so a failed receipt read cannot expose a study."""
     if (
         not isinstance(definition, dict)
@@ -147,14 +153,6 @@ def retained_binding(run, definition, fruit, reproduction, *, study_metrics=()):
         if fruit is not None or reproduction is not None or len(targets) != 3:
             return None
         return binding
-    if reproduction is None:
-        return confirmed_binding(definition, fruit, None)
-    if (
-        binding is None
-        or fruit is not None
-        or reproduction.status == "Unverified"
-        or reproduction.expected.claim_id != binding.claim_id
-        or reproduction.expected.revision != binding.claim_revision
-    ):
+    if reproduction is not None and (checked_report is None or reproduction.status == "Unverified"):
         return None
-    return binding
+    return confirmed_binding(definition, fruit, checked_report)

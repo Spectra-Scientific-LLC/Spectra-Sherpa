@@ -23,7 +23,7 @@ from spectra_sherpa.app.services.inspection_evidence import (
     retained_context,
 )
 from spectra_sherpa.app.services.inspection_readers import authorize_policy
-from spectra_sherpa.app.services.inspection_reproduction import RetainedReproduction, retained_reproduction
+from spectra_sherpa.app.services.inspection_reproduction import RetainedReproduction, read_checked_comparison
 from spectra_sherpa.app.services.inspection_runs import authorize_run_reader
 from spectra_sherpa.app.services.retained_study_metrics import StudyMetric
 from spectra_sherpa.app.services.tools.builtin.runs import RunArguments
@@ -177,7 +177,7 @@ async def authorize_scientific_reader(session, identity, arguments, result=None)
 
 
 def _metrics(run, digest):
-    from spectra_sherpa.app.services.run_output_retention import retained_read_budget
+    from spectra_sherpa.app.services.run_output_retention import read_output, retained_read_budget
     from spectra_sherpa.app.services.run_population_summary import RetainedDefinitionRead
     from spectra_sherpa.app.services.run_validation_summary import validation_summary
 
@@ -218,12 +218,21 @@ def _metrics(run, digest):
                 )
             )
         classification, classification_gaps = classification_facts(run, evidence)
-        reproduction = retained_reproduction(run.user_id, evidence.outputs.get("__workflow__", {}).get("reproduction"))
+        # Keep the checked source and template for identity checks without exposing the raw report.
+        item = evidence.outputs.get("__workflow__", {}).get("reproduction")
+        reproduction, checked_report = (
+            read_checked_comparison(run.user_id, item, read_output) if item is not None else (None, None)
+        )
         from spectra_sherpa.app.services.study_identity import retained_binding
 
         study_metrics = summary.get("study_metrics", [])
         study = retained_binding(
-            run, definition, summary.get("fruit_comparison"), reproduction, study_metrics=study_metrics
+            run,
+            definition,
+            summary.get("fruit_comparison"),
+            reproduction,
+            checked_report=checked_report,
+            study_metrics=study_metrics,
         )
         context = retained_context(run, evidence, reader, study)
         available = bool(records or classification or reproduction or study_metrics)

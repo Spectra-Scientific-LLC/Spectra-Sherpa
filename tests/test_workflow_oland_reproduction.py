@@ -337,3 +337,67 @@ def test_saved_report_and_inspection_agree(case, tmp_path, monkeypatch):
         assert saved["reason"] == "retained_comparison_unavailable"
         assert not saved["components"] and "pca" not in saved and inspected.pca is None
     assert retention.read_output(1, item) == report
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["none", "source_sha256", "dataset_version", "template_id", "template_revision", "no_source", "no_template"],
+)
+def test_saved_pca_identity_requires_the_same_comparison(change, tmp_path, monkeypatch):
+    """A valid component comparison alone cannot identify the study that produced it."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.services import run_output_retention as retention
+    from spectra_sherpa.app.services.inspection_science import _metrics
+    from spectra_sherpa.app.services.reproduction_evidence import oland_record
+    from spectra_sherpa.app.services.study_identity import confirmed_binding
+
+    monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
+    dataset, claim = oland_record()
+    shares = [float(Decimal(row["published_value"]) / 100) for row in claim["metric"]["components"]]
+    report = {
+        "schema_version": 1,
+        "claim_id": claim["id"],
+        "claim_revision": claim["revision"],
+        **{key: claim[key] for key in ("publication", "population", "source", "template", "settings")},
+        "status": "Partly reproduced",
+        "reason": None,
+        "components": _variance_comparison(claim, shares),
+    }
+    binding = dict(
+        schema_version="spectrasherpa-study/1",
+        template_id=claim["template"]["id"],
+        template_revision=claim["template"]["revision"],
+        template_sha256="a" * 64,
+        dataset_id=dataset["dataset_id"],
+        dataset_version=claim["source"]["version"],
+        source_sha256=claim["source"]["sha256"],
+        source_node_id="data_1",
+        claim_id=claim["id"],
+        claim_revision=claim["revision"],
+    )
+    if change.startswith("no_"):
+        report.pop(change[3:])
+    elif change != "none":
+        binding[change] = {
+            "source_sha256": "0" * 64,
+            "dataset_version": "2000-01-01",
+            "template_id": "different",
+            "template_revision": 999,
+        }[change]
+    definition = dict(schema_version=1, integrity_hash="b" * 64, study_binding=binding, nodes=[], edges=[])
+    evidence = retention.retain_run_outputs(1, {"__workflow__": {"definition": definition, "reproduction": report}}, {})
+    run = SimpleNamespace(
+        id=1,
+        workflow_id=2,
+        user_id=1,
+        integrity_hash=definition["integrity_hash"],
+        evidence_completeness=evidence,
+        params_snapshot={},
+    )
+    result = _metrics(run, "c" * 64)
+    assert result["reproduction"]["status"] == "Partly reproduced"
+    assert len(result["reproduction"]["components"]) == 10
+    assert result["retained_context"]["study_binding"] == (binding if change == "none" else None)
+    assert (confirmed_binding(definition, None, report) is not None) == (change == "none")
