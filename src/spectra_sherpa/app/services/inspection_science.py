@@ -65,6 +65,7 @@ class RegressionFact(ClosedModel):
     reference_min: Number | None
     reference_max: Number | None
     reference_sd: Number | None
+    prediction_rpd: Number | None = None
     reference_mean: Number | None
 
 
@@ -209,6 +210,7 @@ def _metrics(run, digest):
                         )
                     },
                     reference_mean=record.get("reference_mean"),
+                    prediction_rpd=record.get("prediction_rpd") if record["role"] == "held_out_test" else None,
                     registry_version=metrics["registry_version"],
                     metrics={key: metrics.get(key) for key in sorted(REGRESSION_METRIC_FIELDS - {"registry_version"})},
                 )
@@ -232,6 +234,7 @@ def _metrics(run, digest):
             limitations=[
                 "Validation metrics are retained canonical statistics; "
                 "reference means are descriptive retained-value arithmetic.",
+                "Prediction RPD uses held-out reference sample SD divided by RMSEP.",
                 "No validation metric reconstruction or fit.",
                 "Cross-validation is not an external held-out test; population roles remain separate.",
                 "Missing or ambiguous units are not inferred. Missing metrics are not zero.",

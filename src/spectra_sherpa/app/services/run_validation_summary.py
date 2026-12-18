@@ -294,6 +294,8 @@ def validation_summary(
             if result.get("reference_mean") is not None:
                 add(f"Reference mean {label}", result["reference_mean"])
             add(f"Reference SD {label}", result["reference_sd"])
+            if result.get("prediction_rpd") is not None:
+                add(f"RPD (sample SD / RMSEP) {label}", result["prediction_rpd"])
             for observation in result.get("observations", []):
                 add(
                     f"Observation {observation['sample']} — {label}",
@@ -357,6 +359,11 @@ def _stored_statistics(statistics, *, role, node_id, source_port, units):
         metrics = record["metrics"]
         if type(metrics.get("n_samples")) is not int or metrics["n_samples"] < 1:
             raise ValueError("Invalid retained regression population")
+        rpd = record.get("prediction_rpd")
+        if rpd is not None and (
+            role != "held_out_test" or type(rpd) not in (int, float) or not math.isfinite(rpd) or rpd < 0
+        ):
+            raise ValueError("Invalid retained prediction RPD")
         for value in [record["reference_min"], record["reference_max"], record["reference_sd"], *metrics.values()]:
             if isinstance(value, (int, float)) and not math.isfinite(value):
                 raise ValueError("Nonfinite retained regression statistics")
