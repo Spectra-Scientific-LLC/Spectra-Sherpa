@@ -1360,6 +1360,62 @@ def _append_nonnumeric_sample_metadata(
         sample_metadata[str(column)] = _csv_metadata_values(frame[column])
 
 
+def _check_csv_identity_bytes(filepath: Path, raw_headers: list[str]) -> None:
+    if any("\x00" in name for name in raw_headers):
+        raise ValueError("NUL byte in CSV column name")
+    if "sample_id" not in raw_headers:
+        return
+    if raw_headers.count("sample_id") > 1:
+        raise ValueError("CSV has ambiguous sample_id columns")
+    # The pandas C reader silently truncates fields at NUL, which could
+    # make different observations appear to have the same identifier.
+    with filepath.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            if b"\x00" in chunk:
+                raise ValueError("NUL byte in CSV with sample_id")
+
+
+def _csv_row_identity(
+    df: pd.DataFrame,
+    label_cols: list[str],
+    row_index_labels: list[str] | None,
+    sample_metadata: dict[str, list[Any]],
+    *,
+    spectral: bool,
+) -> tuple[str | None, list[str] | None]:
+    """Keep explicit spectral row IDs separate from editable display labels."""
+    # Sample identity is semantic, not positional. Arbitrary named columns may
+    # be quantitative properties or categorical targets, so never consume the
+    # first one merely because it is not a spectral-coordinate header.
+    sample_labels: list[str] | None = row_index_labels
+    sample_label_column = next(
+        (
+            column
+            for column in label_cols
+            if str(column).strip().casefold().replace(" ", "_") in {"sample", "sample_id", "sampleid"}
+        ),
+        None,
+    )
+    if spectral and "sample_id" in label_cols:
+        sample_label_column = "sample_id"
+        if "sample_id" in sample_metadata:
+            raise ValueError("CSV has ambiguous sample_id columns")
+    if sample_label_column is not None:
+        sample_labels = _csv_sample_labels(df[sample_label_column], spectral=spectral)
+        if (
+            spectral
+            and sample_label_column == "sample_id"
+            and sample_labels is not None
+            and all(label == label.strip() for label in sample_labels)
+        ):
+            sample_metadata["sample_id"] = list(sample_labels)
+        # With repeated labels, separate spectra by source row and keep the
+        # original label as a property without implying specimen independence.
+        sample_label_column = sample_label_column if sample_labels is not None else None
+
+    return sample_label_column, sample_labels
+
+
 def _parse_legacy_csv_snapshot_as_sherpa(
     filepath: Union[str, Path],
     *,
@@ -1454,9 +1510,11 @@ def _parse_legacy_csv_snapshot_as_sherpa(
             "unheaded coordinate/intensity spectrum; bind csv_layout explicitly"
         )
 
-    df = pd.read_csv(filepath, sep=delimiter, decimal=decimal)
     with filepath.open("r", encoding="utf-8-sig", newline="") as stream:
         raw_headers = next(csv.reader(stream, delimiter=delimiter))
+    # IDs are opaque text. Inference must not collapse 001 and 1 into the same ID.
+    _check_csv_identity_bytes(filepath, raw_headers)
+    df = pd.read_csv(filepath, sep=delimiter, decimal=decimal, converters={"sample_id": str})
     if len(raw_headers) != df.shape[1]:
         raise ValueError("CSV header width does not match its data width")
 
@@ -1508,23 +1566,9 @@ def _parse_legacy_csv_snapshot_as_sherpa(
         x_vals = []
         label_cols = list(df.columns)
 
-    # Sample identity is semantic, not positional. Arbitrary named columns may
-    # be quantitative properties or categorical targets, so never consume the
-    # first one merely because it is not a spectral-coordinate header.
-    sample_labels: list[str] | None = row_index_labels
-    sample_label_column = next(
-        (
-            column
-            for column in label_cols
-            if str(column).strip().casefold().replace(" ", "_") in {"sample", "sample_id", "sampleid"}
-        ),
-        None,
+    sample_label_column, sample_labels = _csv_row_identity(
+        df, label_cols, row_index_labels, sample_metadata, spectral=bool(spectral_cols)
     )
-    if sample_label_column is not None:
-        sample_labels = _csv_sample_labels(df[sample_label_column], spectral=bool(spectral_cols))
-        # With repeated labels, separate spectra by source row and keep the
-        # original label as a property without implying specimen independence.
-        sample_label_column = sample_label_column if sample_labels is not None else None
 
     title = filepath.stem
 

@@ -175,6 +175,7 @@ jobs:
           fi
 
       - name: Hydrate bundled scientific test fixtures
+        # Publication starters verify the actual CSV bytes across the catalog.
         run: git lfs pull --include="src/spectra_sherpa/data/release_reference_datasets/*.csv" --exclude=""
 
       - name: Run tests

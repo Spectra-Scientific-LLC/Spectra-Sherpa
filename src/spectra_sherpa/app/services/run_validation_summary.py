@@ -606,7 +606,9 @@ def _retained_validation_details(run, definition, *, include_row_level_plots=Fal
                     role=value.get("metadata", {}).get("role"),
                     node_id=node,
                     source_port=port,
-                    units=lambda response: _retained_target_unit_context(run, definition, node, response),
+                    units=lambda response: _retained_target_unit_context(
+                        run, definition, node, response, comparison=value.get("metadata")
+                    ),
                 )
                 for record in records:
                     observations = [row for row in value.get("data", []) if row.get("target") == record["target"]]
@@ -822,7 +824,7 @@ def _retained_target_units(run, definition, node, response=None):
     )
 
 
-def _retained_target_unit_context(run, definition, node, response=None):
+def _retained_target_unit_context(run, definition, node, response=None, *, comparison=None):
     """Resolve only retained ancestors and the exact requested response."""
     if not isinstance(definition, dict):
         return TargetUnits("missing")
@@ -851,6 +853,20 @@ def _retained_target_unit_context(run, definition, node, response=None):
         authority = revision.get("selection", {}).get("target_authority")
         if isinstance(authority, dict) and (response is None or authority.get("column") == response):
             units.append(authority.get("units"))
+    if isinstance(comparison, dict) and response is not None:
+        # A frozen evaluation may have no training curve or selection revisions.
+        identity = comparison.get("response_identity")
+        identity = identity if isinstance(identity, dict) else {}
+        for record, names_key, units_key in (
+            (comparison, "target_names", "target_units"),
+            (identity, "names", "units"),
+        ):
+            if units_key in record:
+                resolved = resolve_response_units(record.get(names_key), record[units_key], response)
+                if resolved.state == "ambiguous":
+                    return resolved
+                if resolved.state == "recorded":
+                    units.append(resolved.value)
     if units:
         # A missing/conflicting selected authority must not be overwritten.
         return resolve_target_units(units)

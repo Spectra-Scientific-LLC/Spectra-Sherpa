@@ -47,7 +47,7 @@ explicitly when comparing against an absorbance library.
 
 SpectroChemPy's MCR-ALS and baseline documentation are useful background for constrained curve-resolution thinking: <https://www.spectrochempy.fr/0.7.0/userguide/analysis/mcr_als.html> and <https://www.spectrochempy.fr/0.8.3/userguide/processing/baseline.html>.
 
-PARAFAC is deliberately an expert-only canvas node in 0.6.0: no analysis
+PARAFAC is deliberately an expert-only canvas node: no analysis
 starter references it. A supported pixels-by-features Eigenvector image DSO
 exposes a second, explicitly named image-cube scientific result. Select that
 result and add `model.parafac` manually. The exact IASIM16 Test 1 source has a

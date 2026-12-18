@@ -243,6 +243,8 @@ async def stream_chat(
     evidence_prompt: str | None = None,
     expected_config: ChatEndpointConfig | None = None,
     before_disclosure=None,
+    previous_turn: tuple[str, str] | None = None,
+    interactive_verbose: bool = False,
 ) -> AsyncIterator[str]:
     """Stream a single-turn chat completion from the configured endpoint.
 
@@ -275,6 +277,10 @@ async def stream_chat(
         if focus
         else None
     )
+    if interactive_verbose and evidence_prompt is None:
+        from spectra_sherpa.app.services.byok_reply import BEGINNER_STYLE
+
+        attention_prompt = (attention_prompt or "") + "\n" + BEGINNER_STYLE
     request = ChatRequest(
         message=message,
         verbose=verbose,
@@ -283,6 +289,7 @@ async def stream_chat(
         system_prompt=evidence_prompt or scoped_prompt(attention_prompt),
         max_tokens=max_tokens,
         bounded_explanation=evidence_prompt is not None,
+        previous_turn=previous_turn,
     )
     from spectra_sherpa.app.core.mode_policy import is_local
     from spectra_sherpa.app.services.chat_exchange import Exchange, _active

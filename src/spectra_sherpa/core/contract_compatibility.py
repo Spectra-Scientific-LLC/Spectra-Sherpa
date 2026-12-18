@@ -2127,6 +2127,7 @@ _SOURCE_HOLDOUT_CONSUMERS = {
 
 def _source_holdout_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     # The v0.7.8 split-planner successor reads exactly as its source-holdout predecessor.
+    current = _response_identity_inspection_reader(current)
     current = _stratified_quantile_inspection_reader(current)
     operation = current.payload["operation_id"]
     pair = _SOURCE_HOLDOUT_CONSUMERS.get(operation)
@@ -2264,7 +2265,127 @@ _PRE_PUBLISHER_FOLD_CSV_COMPONENTS = {
 }
 
 
+# Exact readers for response retention and explicit CSV row identity. Only
+# inert inspection can follow this edge. Never substitute a fitted-state digest.
+_RESPONSE_IDENTITY_READERS = {
+    "baseline.rubberband": (
+        "bdca87a83ac3e7774ee417666c993ba3cca37de9d9394276caea6f49dbc172ea",
+        "4adb2ced079cbe886afd842eda4fda397d89a0c7d1d265f32aad5ae9e7b33baf",
+    ),
+    "custom.golden_grid_align": (
+        "2d24dba69479aecad8fc549250708f8e13d77fa3226300c7ee09f713d208936b",
+        "bb13a3087482979546f9a92dc4387dd60be24635e3231f563a2d8061ecd06811",
+    ),
+    "custom.hybrid_selector": (
+        "f7a21c9cb5f823bc39dc70c987457d56df1df53272709be9e16947439372941b",
+        "c5bb151232e6f4d5511733320007e232798ebf9a1e451980cc304a0518f2d8cb",
+    ),
+    "custom.linear_calibration": (
+        "4a4eba61ead40c6f9b0148b9c41918f3420addf9c62d751ea6d430c1989beb51",
+        "b20feec5f052b90bab7bc188fd07d91f4117ded1ae5bf4719b61b5700ed185b7",
+    ),
+    "custom.noise_injection": (
+        "55d081e68e5779a4ad9403b1e4578779df0db64151cb0cfabf524df2f928f8da",
+        "2467807bab7b5eb98f8a667c02aedb252e5a909d27631836d86ea60c67935bd8",
+    ),
+    "custom.saturation_model": (
+        "a60a348715ad023628ce9758efd7cfa62cdccab04fe2ce6ba0da5a1a448c7a9c",
+        "8e375da3cab0910b5c79a41dbc823f906cb7f243a077c0a52937c6eecd6e315b",
+    ),
+    "custom.system_saturation": (
+        "e1c203402f434e703a3b689611f644b25c8b29af8101393ebf0b39f558178912",
+        "501c77d6249c86800680419801d55712bc3749d5d2a37affd89bcebbc3feab2e",
+    ),
+    "data.collection_load": (
+        "a5fdf52a073e320078ab416c4315a432acfb3fdf465e80f7b984f1c0d96042de",
+        "da152a178a248cef68de6b3e9a18996f3c17980e87ce4af9c654b6ba3a19efd9",
+    ),
+    "data.file_load": (
+        "e59a032f60d284829d628b1ee991cf7a864ac3c99f2ed21390c1898002ebf53f",
+        "7e9ada60924eec2df369255219ee1ffa9da7f6d2545e4f71a45df8a58fe13b2a",
+    ),
+    "data.load_group": (
+        "07352635bee550897f3bb31004fe0688b45f9bb34f3d492fdfaf771a5d0c994b",
+        "bc458ee06818a1abd594cb6fe0de019179851e0bd9377d6872dc760d20a54ce4",
+    ),
+    "data.nist_library": (
+        "960bce885afc8084bd2a98b37da4dc8571a563e22da9365a7be70f0d778f523b",
+        "b7e347a767c4abfbc5c137dfc60ab04159f2fd6724798b4607e7dbe2afdcbea3",
+    ),
+    "data.synthetic_curve": (
+        "5d8cda84b724275edd15ac2791d9548d700fcb8034976a841ae51346761d639c",
+        "9476db6e5fdb0c7004693ec5d605da064c68882aebf0a586cf90ba5317080bde",
+    ),
+    "diagnostics.labeled_regression_evaluator": (
+        "0923a28655702bcaa94e1a1ed08d39ee2a3834d572d75ac5244c7915f9559a35",
+        "efc8e2b8aff5815eceedb93165c0a7691a4b03ad95351908775b8cec7187ac90",
+    ),
+    "preprocess.clip_floor": (
+        "75832d11cd120299c50a0553241e39132289c4a09346824522fede6f2ff06aea",
+        "a7dab9a36d11d4bd045c1bcbd63cce8657c980d2f4f88d6fc56c9367283281bd",
+    ),
+    "preprocess.clip_range": (
+        "a74cd2ff4d7ab8f43c90588f2802710f445ecf00fd7f4776a85c7ed647d02c36",
+        "b2bcf988e112f9bca08232a2c62bf55e3a3158c4321eadc0bcaa312368f90a28",
+    ),
+    "preprocess.cosmic_ray": (
+        "3003bc68d096561c9022f555996802798f1f93401385f0423237e99f45f03ce6",
+        "da7e55fccd2c69cd8eff569433377ea68962ac777c294fe5c2eb1a8f58b6ce13",
+    ),
+    "preprocess.wavenumber_align": (
+        "eebc47d42625b886dd26208b7846e68ad27ff25bbc9f58e00d69541910c2779b",
+        "1a06d6a7272abfe9bb2df1ed80b15a1ac2ab8634a587296af3343340706a156a",
+    ),
+    "synthesis.blend": (
+        "770b55062ca0b2ac9e20b5c1cd7c1b712e5b15e95bf3ffa0f170542871420470",
+        "05f1e0a4dcf2b155ef480f59c82d2ace8a2ed983502b6a0db2766a514a49229e",
+    ),
+    "synthesis.hitran_response": (
+        "ddd02652095cd66f3ed1f3138f6d77c22992f313864dc4c35d58083c52923ab0",
+        "4181a35a43ace95edcf1990c2c3da63a8501ba181456318737e64c0e28afd888",
+    ),
+    "synthesis.merge": (
+        "d898295bcadaaa7adaf572617676a096d5771eb0a9f45b0faa58fb6740501f44",
+        "3b6f6c8f93391e5840a823d3bce0e401ae2de3a2f5e35d90d5ed8bf0849419db",
+    ),
+    "synthesis.nist_quant_ir_response": (
+        "e13c7f9430017141d854a0289a867361bb9a0504fd9b736b908e4b0ed80e815b",
+        "3dd0a610d93b639cac2bc1f645d4c7d36bd3f8501611967e1d1f3a8b0ebb6be9",
+    ),
+    "synthesis.ppm_fraction": (
+        "fe4c2adbc9f1d13f3fb2314d90b290cab0f2041699bb0d2d81fcc8867bd0b9e3",
+        "0d825396d4f9d78da0d197b4c798ee8ca8fa12b7681bc1c798f7f1d362f52a98",
+    ),
+    "synthesis.species": (
+        "6dfbb0ce305c29352a49d068d5c82b77251651aff0568ebd01481bf5d1e3aa1c",
+        "d16f8d838277f0ac56339230ccea3a13a400b409223bbaba3c10e1e40ad27e6e",
+    ),
+}
+
+
+def _response_identity_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    operation = current.payload["operation_id"]
+    pair = _RESPONSE_IDENTITY_READERS.get(operation)
+    if pair is None or pair[0] != current.digest:
+        return current
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.app.lib.io":
+            component["digest"] = "5426646bf0e417a954bf90003cf3368f896ef2bb99ee59a6962c91830f81c49c"
+        elif component["component_id"] == "spectra_sherpa.app.lib.sherpa_dataset":
+            component["digest"] = "3b833c7282c90163923629e674f780a8636942ab70251209653cc6ba6bbe3d82"
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("CSV identity inspection predecessor mismatch")
+    return previous
+
+
 def _publisher_fold_csv_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    current = _response_identity_inspection_reader(current)
     pair = _PUBLISHER_FOLD_CSV_READERS.get(current.payload["operation_id"])
     if pair is None or current.digest != pair[0]:
         return current

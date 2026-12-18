@@ -1,5 +1,10 @@
 # Multi-well Experiments
 
+!!! abstract "Summary"
+    Plan which sample goes in which well of a 6- to 1536-well plate under
+    **Data → Multi-well**, then compare the plan with the acquired files in My
+    Dataset. The plan records acquisition intent; it does not control an instrument.
+
 Use **Data > Multi-well** to record what should be measured and where, then
 review the relationship between that plan and the acquired files in **My Dataset**.
 This workspace records acquisition intent; it does not control an instrument.

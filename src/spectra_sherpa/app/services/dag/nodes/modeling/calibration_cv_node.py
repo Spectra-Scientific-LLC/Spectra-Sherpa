@@ -32,6 +32,7 @@ from spectra_sherpa.app.services.dag.node_base import (
     register_node,
 )
 from spectra_sherpa.app.services.dag.stable_execution_contract import bind_stable_execution_contract
+from spectra_sherpa.core import group_identity
 from spectra_sherpa.execution_contract_vocabulary import (
     LifecycleKind,
     ManagedOptimizationEligibility,
@@ -171,7 +172,17 @@ def iter_fold_plan(
     if method == "group":
         if groups is None:
             raise ValueError("group cross-validation requires group labels")
-        distinct = np.unique(groups.astype(str)).size
+        # Validate before string conversion can turn missing IDs into apparently real groups.
+        if groups.shape != (n_samples,) or not all(group_identity.valid_group(value) for value in groups):
+            raise ValueError("Group cross-validation requires one non-empty, finite group identity per sample")
+        text = [isinstance(value, str) for value in groups]
+        if any(text) and not all(text):
+            raise ValueError("Group cross-validation cannot mix text and numeric group identities")
+        # Object dtype avoids rounding large integers through a common floating dtype.
+        # Equal numbers (including signed zero) receive the same fold key.
+        keys = [group_identity.group_key(v) for v in groups]
+        labels, groups = np.unique(np.asarray(keys, dtype=object), return_inverse=True)
+        distinct = len(labels)
         if folds > distinct:
             raise ValueError(f"folds ({folds}) exceeds the number of distinct groups ({distinct})")
         for a, b in GroupKFold(n_splits=folds).split(indices, groups=groups):
@@ -326,7 +337,7 @@ async def calibration_cv(dataset: Any, **parameters: Any) -> dict[str, Any]:
         column = str(resolved["group_column"])
         if not table or column not in table:
             raise ValueError(f"group column {column!r} is not in the sample table")
-        groups = np.asarray([str(value) for value in table[column]])
+        groups = np.asarray(table[column], dtype=object)
     max_components = int(resolved["max_components"])
     repeats = int(resolved["repeats"])
     # Admission uses the folds the design really evaluates: leave-one-out fits one
@@ -625,7 +636,7 @@ bind_stable_execution_contract(
     resource_hints={"timeout_seconds": 1800, "cpu_seconds": 1800, "memory_bytes": 4_294_967_296},
     license_id="Apache-2.0",
     help_reference="docs/nodes/selection-validation.md",
-    implementation_modules=(pls_core,),
+    implementation_modules=(pls_core, group_identity),
     implementation_distributions=("numpy", "scikit-learn"),
     runtime_requirements=(("numpy", "1.26.4"), ("scikit-learn", "1.9.0")),
     citations=(

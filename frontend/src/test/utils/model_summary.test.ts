@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import ModelSummaryCard from "@/components/ModelSummaryCard.vue";
-import { buildModelSummary, preprocessingChain, summarySources, type SavedDefinition } from "@/utils/modelSummary";
+import { buildModelSummary, preprocessingChain, publisherAnalyteLabel, summarySources, type SavedDefinition } from "@/utils/modelSummary";
 
 // Shapes captured from the shipped PLS and PLS-DA starters on synthetic data.
 const plsDefinition: SavedDefinition = {
@@ -375,4 +375,26 @@ describe("model summary card", () => {
     const summary = buildModelSummary({ nodes: [{ node_id: "d", node_type: "data.file_load", parameters: {} }], edges: [] }, null, []);
     expect(mount(ModelSummaryCard, { props: { summary } }).find("section").exists()).toBe(false);
   });
+});
+
+describe("publisherAnalyteLabel", () => {
+  it("names the Anton 532 publisher analytes and leaves other keys as recorded", () => {
+    expect(publisherAnalyteLabel("glucose")).toBe("Glucose");
+    expect(publisherAnalyteLabel("Na_acetate")).toBe("Sodium acetate");
+    expect(publisherAnalyteLabel("Mg_SO4")).toBe("Magnesium sulfate");
+    expect(publisherAnalyteLabel("Ethanol")).toBe("Ethanol");
+  });
+});
+
+it("collapses a generic calibration alias only for the identical full population and predictions", () => {
+  const record = (target: string, sample: string) => ({
+    ...comparison("calibration", target, { n_samples: 1, rmse: 1 }),
+    data: [{ target, sample, reference: 2, predicted: 3 }],
+  });
+  const summary = (sample: string) => buildModelSummary(plsDefinition, {}, [
+    { source: { nodeId: "model_1", port: "calibration_comparison", kind: "regression_comparison" }, value: record("Glucose", "a") },
+    { source: { nodeId: "eval_1", port: "comparison", kind: "regression_comparison" }, value: record("Target 1", sample) },
+  ]);
+  expect(summary("a").regression.map((r) => r.target)).toEqual(["Glucose"]);
+  expect(summary("b").regression).toHaveLength(2);
 });

@@ -59,3 +59,17 @@ def test_distributed_raman_series_credit_their_authors():
     ramanbench = by_id["prepared-ecoli-metabolites"]["attribution"]
     assert ramanbench.startswith("Koddenbrock, Mario; ")
     assert "(RamanBench). Distributed by HTW-KI-Werkstatt on Hugging Face." in ramanbench
+
+
+def test_raman_deposit_credits_and_turmeric_exception():
+    by_id = {row["id"]: row for row in EXAMPLES}
+    weathered = by_id["prepared-microplastics-weathered"]
+    assert weathered["provider"] == "Dong, Mingtan"
+    assert weathered["attribution"].startswith(
+        "Dong, Mingtan; Zhang, Qiaoqiao; Xing, Xinli; Chen, Wei; She, Zhenbing; Luo, Zejiao."
+    )
+    for key in ("prepared-raman-mpi", "prepared-raman-spi"):
+        assert "Benjamin Lei" in by_id[key]["attribution"]
+    assert by_id["prepared-turmeric-lead-chromate"]["license_id"] == "CC-BY-4.0"
+    notice = ATTRIBUTION.split("## Turmeric lead chromate")[1].split("## ")[0]
+    assert "CC BY-SA" in notice and "CC BY 4.0" in notice and "6014148" in notice

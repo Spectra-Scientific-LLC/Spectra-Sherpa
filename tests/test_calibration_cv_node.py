@@ -214,9 +214,9 @@ def test_runs_in_a_fresh_worker_process_without_a_preloaded_type_registry():
         print(result["selected"]["components"])
         """)
     src = Path(__file__).resolve().parents[1] / "src"
+    # Winsock needs SystemRoot to load its providers when asyncio starts.
     env = {"PYTHONPATH": str(src), "PATH": ""}
     if sys.platform == "win32":
-        # asyncio needs Windows socket providers even in this minimal worker.
         env["SystemRoot"] = os.environ["SystemRoot"]
     completed = subprocess.run(
         [sys.executable, "-c", script],
@@ -319,3 +319,44 @@ def test_random_repeats_stay_inside_the_numpy_seed_range():
     dataset, _, _ = _dataset()
     result = _run(dataset, cv_method="random", repeats=2, random_seed=4_294_967_295, folds=4, max_components=3)
     assert result["repeats"] == 2
+
+
+@pytest.mark.parametrize("missing", [None, "", "  ", np.nan, np.inf, -np.inf, "NaN", "None"])
+def test_group_cv_rejects_missing_id_before_coercion(missing):
+    data, _, _ = _dataset()
+    data.sample_axis = data.sample_axis.model_copy(
+        update={"sample_table": {"batch": [missing] + [i // 4 for i in range(39)]}}
+    )
+    with pytest.raises(ValueError, match="group identity"):
+        _run(data, cv_method="group", group_column="batch", folds=4, max_components=2)
+
+
+def test_group_cv_accepts_valid_numeric_groups_including_zero():
+    data, _, _ = _dataset()
+    data.sample_axis = data.sample_axis.model_copy(update={"sample_table": {"batch": [i // 4 for i in range(40)]}})
+    result = _run(data, cv_method="group", group_column="batch", folds=4, max_components=2)
+    assert len(result["curve"]) == 2
+
+
+@pytest.mark.parametrize("ids", [[1, 1.0, 2, 2.0], [0.0, -0.0, 1.0, 1.0]])
+def test_group_cv_preserves_numeric_equality(ids):
+    groups = np.array(ids, dtype=object)
+    with pytest.raises(ValueError, match="distinct groups"):
+        fold_plan(4, method="group", folds=4, groups=groups)
+    for train, test in fold_plan(4, method="group", folds=2, groups=groups):
+        assert set(groups[train]).isdisjoint(groups[test])
+    data, _, _ = _dataset()
+    data.sample_axis = data.sample_axis.model_copy(update={"sample_table": {"batch": ids * 10}})
+    with pytest.raises(ValueError, match="distinct groups"):
+        _run(data, cv_method="group", group_column="batch", folds=4, max_components=2)
+
+
+def test_group_cv_refuses_mixed_text_and_numeric_identity():
+    with pytest.raises(ValueError, match="text and numeric"):
+        fold_plan(4, method="group", folds=2, groups=np.array(["1", 1, "2", 2], dtype=object))
+
+
+def test_large_group_ids_keep_distinct_integer_precision():
+    ids = np.array([2**53, 2**53 + 1, 2**53, 2**53 + 1], dtype=object)
+    for train, test in fold_plan(4, method="group", folds=2, groups=ids):
+        assert set(ids[train]).isdisjoint(ids[test])

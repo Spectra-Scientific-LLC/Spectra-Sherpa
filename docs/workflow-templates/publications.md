@@ -11,6 +11,8 @@ Each publication starter runs on the study's own bundled dataset. Open it from *
 - **Partial agreement** applies when only some claims match or a scoring role remains unresolved.
 - **Not reproduced**: otherwise, or the paper's protocol cannot be formed from the paper and the bundled data. Each starter states the reason.
 
+For Anton 532, **Reproduced within ±0.03** uses the same absolute R² criterion for every analyte. This Sherpa convention compares scores on a common scale even when the published R² is small. It is separate from matching the paper’s printed precision (±0.005 for two decimals). Sodium acetate passes the former and misses the latter. Agreement measures replay fidelity and does not establish predictive performance on new cultivations.
+
 Numbers are what the starter produces on the bundled data; ranges come from repeated random splits where the paper does not state its split. Automated tests run every publication starter on its bundled data. They pin the displayed headline numbers of the Klaverdijk, Kusumiyati, Fornasaro (cAu and sAu), Chen, Peng, Erasmus, Lange (Kaiser, tec5, Timegate and Anton 532) and Munawar starters. The Öland variance shares are checked by the existing Öland reproduction evidence. The Flanagan peak counts were matched by hand per spectrum against the paper's tables and are not regression-tested.
 
 ## Reasonably reproduced
@@ -36,7 +38,7 @@ For Peng, seeds 0–29 gave RMSEP 0.0928–0.2494 percentage points and R² 0.97
 
 ## Partial agreement
 
-[Klaverdijk et al. (2025), Table 1](https://doi.org/10.1007/s00216-025-05768-5) report ethanol RMSEC 3.67, RMSECV 4.34 and external RMSEP 4.36 mM. The starter saves the 38-row fit and seven-fold validation (3.6664 and 4.1503 mM). The same starter uses the 13 reserved B4 samples only for prediction (4.3582 mM). The 14 fed-batch samples belong to a different investigation.
+[Klaverdijk et al. (2025), Table 1](https://doi.org/10.1007/s00216-025-05768-5) report ethanol RMSEC 3.67, RMSECV 4.34 and external RMSEP 4.36 mM. The starter saves the 38-row fit and seven-fold validation (3.6664 and 4.1503 mM). The same starter uses the 13 reserved B4 samples only for prediction (4.3582 mM). The published replay exposes B4 results. For independent validation, freeze preprocessing, exclusions and component count using B1–B3 before running the B4 branch. If B4 informed those choices, report its error as exploratory and validate on fresh data. The 14 fed-batch samples belong to a different investigation.
 
 [Erasmus et al. (2021)](https://doi.org/10.1016/j.foodcont.2020.107714) describe linear baseline correction and normalization. The `pub-erasmus-2021-turmeric-lead-chromate` reconstruction connects the measured endpoints after clipping to 1750–200 cm⁻¹ and assumes SNV. With two PLS factors on 70 sample means, leave-one-out RMSECV is 1.022% w/w and Q² is 0.909. The calibration fit gives RMSEC 0.924 and R² 0.926. Supplementary Fig. S2a gives RMSE and R² for two series (blue 0.9317259 and 0.9244127, red 0.9937248 and 0.9136636). The caption does not identify the validation scheme. The precise anchors and score equivalence remain unconfirmed.
 

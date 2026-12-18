@@ -13,7 +13,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spectra_sherpa.app.contracts.actors import CurrentActor
@@ -163,6 +163,31 @@ async def authenticate_inspection_client(
         grant.project_summaries,
         grant.retained_results,
     )
+
+
+async def renew_inspection_credential(
+    session: AsyncSession, actor: CurrentActor, project_id: int, client_id: str, ttl_seconds: int
+) -> InspectionGrant:
+    if not actor.is_active or not 1 <= ttl_seconds <= MAX_TTL_SECONDS:
+        raise InspectionAccessDenied("Inspection access denied")
+    await _require_live_access(session, actor.id, project_id)
+    await _require_external_mcp(session, actor.id)
+    expiry = datetime.now(timezone.utc) + timedelta(seconds=ttl_seconds)
+    grant = await session.scalar(
+        update(InspectionGrant)
+        .where(
+            InspectionGrant.id == client_id,
+            InspectionGrant.user_id == actor.id,
+            InspectionGrant.project_id == project_id,
+            InspectionGrant.revoked_at.is_(None),
+        )
+        .values(expires_at=expiry)
+        .returning(InspectionGrant)
+        .execution_options(populate_existing=True)
+    )
+    if grant is None:
+        raise InspectionAccessDenied("Inspection access denied")
+    return grant
 
 
 async def revoke_inspection_credential(session: AsyncSession, actor: CurrentActor, client_id: str) -> None:

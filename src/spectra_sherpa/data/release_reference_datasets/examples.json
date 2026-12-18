@@ -408,11 +408,11 @@
       "target_fields": [],
       "files": [
         {
-          "name": "prepared-ecosis-intact-and-ground-leaf-litter-spectra-from-cedar-creek-reflectance-nirs-01-94abe1559c05.csv",
+          "name": "prepared-ecosis-intact-and-ground-01-94abe1559c05.csv",
           "sha256": "94abe1559c05d0fd52c03b9d81bd1c9456af1ee5118858eebae3ba0071fd8897"
         },
         {
-          "name": "prepared-ecosis-intact-and-ground-leaf-litter-spectra-from-cedar-creek-reflectance-nirs-02-cf7f33e6d345.csv",
+          "name": "prepared-ecosis-intact-and-ground-02-cf7f33e6d345.csv",
           "sha256": "cf7f33e6d345ff63f65b7156cdee2ba728dc4fa3adb3c90ea076d9e47ea3b5a3"
         }
       ],
@@ -434,7 +434,7 @@
       "target_fields": [],
       "files": [
         {
-          "name": "prepared-ecosis-ngee-arctic-2017-canopy-spectral-reflectance-seward-pen-reflectance-nirs-01-34436df2f416.csv",
+          "name": "prepared-ecosis-ngee-arctic-2017-01-34436df2f416.csv",
           "sha256": "34436df2f416d14e04ef81f7b45d0dc7903d52243e0d06eb275187300dfa4cfc"
         }
       ],
@@ -456,7 +456,7 @@
       "target_fields": [],
       "files": [
         {
-          "name": "prepared-ecosis-ngee-tropics-gliht-puerto-rico-campaign-leaf-spectral-r-reflectance-nirs-01-cd29a81f7212.csv",
+          "name": "prepared-ecosis-ngee-tropics-gliht-01-cd29a81f7212.csv",
           "sha256": "cd29a81f72129324f6296695b22f4fd1ccc6e47b7531bbd718fe2830036699a6"
         }
       ],
@@ -478,7 +478,7 @@
       "target_fields": [],
       "files": [
         {
-          "name": "prepared-ecosis-ngee-tropics-gliht-puerto-rico-campaign-leaf-spectral-r-transmittance-nirs-01-89190f681363.csv",
+          "name": "prepared-ecosis-ngee-tropics-gliht-01-89190f681363.csv",
           "sha256": "89190f68136309fd4a7c384cf70d044ef8f3016bea27f64b9ca01d5f213fa379"
         }
       ],
@@ -500,7 +500,7 @@
       "target_fields": [],
       "files": [
         {
-          "name": "prepared-ecosis-seasonal-canopy-spectra-and-traits-blackhawk-island-wi-reflectance-nirs-01-8a9bee97b620.csv",
+          "name": "prepared-ecosis-seasonal-canopy-spectra-01-8a9bee97b620.csv",
           "sha256": "8a9bee97b620bc7d143c21defbde9559bdd08ae64fa9b18145c02c13e950e6bb"
         }
       ],
@@ -522,7 +522,7 @@
       "target_fields": [],
       "files": [
         {
-          "name": "prepared-ecosis-tabletop-leaf-drydowns-to-relate-leaf-spectra-and-leaf-reflectance-nirs-01-1b3de0254738.csv",
+          "name": "prepared-ecosis-tabletop-leaf-drydowns-01-1b3de0254738.csv",
           "sha256": "1b3de02547387ba695a5fe6e99c0592d358e01abe2520868b45e5d26b267178b"
         }
       ],
@@ -1621,8 +1621,8 @@
       "id": "prepared-microplastics-weathered",
       "label": "Microplastics weathered",
       "technique": "Raman",
-      "provider": "Luo, Zejiao",
-      "attribution": "Luo, Zejiao. https://data.mendeley.com/datasets/kpygrf9fg6/2",
+      "provider": "Dong, Mingtan",
+      "attribution": "Dong, Mingtan; Zhang, Qiaoqiao; Xing, Xinli; Chen, Wei; She, Zhenbing; Luo, Zejiao. https://data.mendeley.com/datasets/kpygrf9fg6/2",
       "provider_page": "https://data.mendeley.com/datasets/kpygrf9fg6/2",
       "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
@@ -1789,7 +1789,7 @@
       "label": "Raman MPI reference spectra",
       "technique": "Raman",
       "provider": "Smith, Rodney",
-      "attribution": "Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. https://doi.org/10.5683/SP3/8UQQQN",
+      "attribution": "Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. Additional contributor credited in the deposit README: Benjamin Lei. https://doi.org/10.5683/SP3/8UQQQN",
       "provider_page": "https://doi.org/10.5683/SP3/8UQQQN",
       "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",
@@ -1829,7 +1829,7 @@
       "label": "Raman SPI reference spectra",
       "technique": "Raman",
       "provider": "Smith, Rodney",
-      "attribution": "Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. https://doi.org/10.5683/SP3/8UQQQN",
+      "attribution": "Smith, Rodney; Hogan, Úna E.; Voss, Herbert B.; Bec, Avery E.; Feng, Xinyi. Additional contributor credited in the deposit README: Benjamin Lei. https://doi.org/10.5683/SP3/8UQQQN",
       "provider_page": "https://doi.org/10.5683/SP3/8UQQQN",
       "description": "The publisher's original observations, prepared as one bundled file.",
       "target_type": "categorical",

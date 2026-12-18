@@ -21,6 +21,9 @@ from spectra_sherpa.app.services.dag.nodes.data.split_planner import (
 from spectra_sherpa.core.specimen_independence import independence_violations
 from spectra_sherpa.sdk.deployment import DEPLOYMENT_INPUT_SCHEMA
 
+# Shared comparison convention in docs/workflow-templates/publications.md.
+PUBLICATION_R2_TOLERANCE = Decimal("0.03")
+
 
 def publisher_msc(signals: np.ndarray, reference: np.ndarray) -> np.ndarray:
     """Apply the author's negative-intensity penalty against a training-only mean."""
@@ -28,12 +31,20 @@ def publisher_msc(signals: np.ndarray, reference: np.ndarray) -> np.ndarray:
     def correct(spectrum: np.ndarray) -> np.ndarray:
         def objective(parameters: np.ndarray) -> float:
             offset, slope = parameters
+            if slope <= 0 or not np.isfinite(parameters).all():
+                return np.inf
             residual = spectrum - (offset + slope * reference)
             corrected = (spectrum - offset) / slope
             return float(np.mean(residual**2) + 1e6 * np.count_nonzero(corrected < 0))
 
-        offset, slope = minimize(objective, [0.0, 1.0], method="Nelder-Mead").x
-        return (spectrum - offset) / slope
+        result = minimize(objective, [0.0, 1.0], method="Nelder-Mead", options={"maxiter": 3000, "maxfev": 6000})
+        offset, slope = result.x
+        if not result.success or not np.isfinite([offset, slope, result.fun]).all() or slope <= 0:
+            raise ValueError("Anton 532 MSC did not converge to a finite fit with positive slope")
+        corrected = (spectrum - offset) / slope
+        if not np.isfinite(corrected).all():
+            raise ValueError("Anton 532 MSC produced non-finite corrected intensities")
+        return corrected
 
     return np.stack([correct(spectrum) for spectrum in signals])
 
@@ -175,7 +186,7 @@ def evaluate(prepared, actual, specimens, wells, expected, *, solver_control=Non
                 **({"author_solver_control_r2": float(control_r2[i])} if control_r2 is not None else {}),
                 "delta": float(delta),
                 "within_tolerance": abs(delta) <= tolerance,
-                "within_publication_tolerance": abs(delta) <= Decimal("0.03"),
+                "within_publication_tolerance": abs(delta) <= PUBLICATION_R2_TOLERANCE,
             }
         )
     return {
@@ -199,8 +210,14 @@ def evaluate(prepared, actual, specimens, wells, expected, *, solver_control=Non
             "scikit_learn": sklearn.__version__,
         },
         "provenance": provenance,
-        "status": "Reproduced" if all(m["within_publication_tolerance"] for m in metrics) else "Not reproduced",
-        "publication_r2_tolerance": 0.03,
+        "status": (
+            f"Reproduced within ±{PUBLICATION_R2_TOLERANCE}"
+            if all(m["within_publication_tolerance"] for m in metrics)
+            else "Not reproduced"
+        ),
+        "publication_r2_tolerance": float(PUBLICATION_R2_TOLERANCE),
+        "publication_policy": "Sherpa publication starters, absolute difference in pooled R²",
+        "publication_policy_reference": "docs/workflow-templates/publications.md",
         "population_scope": "54 acquisition wells; independence of cultivations is unestablished.",
         "specimens": len(wells),
     }, {
@@ -264,6 +281,8 @@ def replay_bundled_cohort():
         digest, specimen, source_fold, targets = record["rows"][sid]
         if (
             hashlib.sha256(x.astype("<f4").tobytes()).hexdigest() != digest
+            or len(targets) != len(record["expected"]["r_squared"])
+            or not np.isfinite(targets).all()
             or targets[0] != np.float32(glucose)
             or fold != source_fold
         ):

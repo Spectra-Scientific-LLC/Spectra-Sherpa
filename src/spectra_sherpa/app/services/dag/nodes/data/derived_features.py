@@ -15,6 +15,7 @@ from typing import Any
 
 import numpy as np
 
+from spectra_sherpa.app.lib.sample_identity import require_matching_sample_identity
 from spectra_sherpa.app.lib.sherpa_dataset import FeatureAxis, SherpaDataset
 from spectra_sherpa.app.services.dag.io_contracts import bind_X
 from spectra_sherpa.app.services.dag.meta_helpers import add_processing_step
@@ -301,6 +302,8 @@ def weighted_band_summary(
         t_axis, t_matrix = _ascending_axis(transmittance, operation="weighted band summary")
         if t_matrix.shape[0] != r_matrix.shape[0] or not np.allclose(t_axis, r_axis):
             raise ValueError("transmittance must have the same samples and axis as reflectance")
+        if not require_matching_sample_identity(reflectance, transmittance):
+            raise ValueError("Reflectance and transmittance require matching sample_id columns in the same order")
         if not np.isfinite(t_matrix).all():
             raise ValueError("weighted band summary inputs must contain only finite values")
     columns: list[np.ndarray] = []
@@ -443,8 +446,39 @@ def metadata_features(
     table = dataset.sample_axis.sample_table if dataset.sample_axis is not None else None
     if not table:
         raise ValueError("metadata-features requires a sample table")
+    # Block before polynomial expansion, including unselected responses in a multi-target table.
+    # Fall back to common assignment names for imports without an explicit binding.
+    reserved = {
+        "sample_id",
+        "train",
+        "test",
+        "validation",
+        "holdout",
+        "cv_fold",
+        "evaluation_role",
+        "source_fold",
+        "source_partition",
+        "provider_phase",
+        "fold",
+        "fold_id",
+        "partition",
+        "split",
+    }
+    for key in ("csv.assignment_column", "csv.target_column"):
+        column = dataset.meta.get(key)
+        if isinstance(column, str):
+            reserved.add(column.strip().casefold())
+    context = dataset.target_context
+    if context is not None:
+        reserved.update(name.strip().casefold() for name in context.response_columns())
+    # Older registered snapshots may only retain the full declaration in the admitted source profile.
+    profile = dataset.get_extra("analysis.profile")
+    if isinstance(profile, dict) and isinstance(profile.get("target_fields"), list):
+        reserved.update(name.strip().casefold() for name in profile["target_fields"] if isinstance(name, str))
     base: dict[str, np.ndarray] = {}
     for name in parameters["columns"]:
+        if name.strip().casefold() in reserved:
+            raise ValueError("Response and evaluation assignment columns cannot be model covariates")
         if name not in table:
             raise ValueError(f"sample-table column {name!r} is not present")
         try:

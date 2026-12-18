@@ -141,3 +141,54 @@ def test_pinned_staging_mount_overrides_the_bundled_pack_and_checks_its_digest(
     good = hashlib.sha256((catalog / "examples.json").read_bytes()).hexdigest()
     monkeypatch.setenv("SPECTRA_STAGING_REFERENCE_MANIFEST_SHA256", good)
     assert pack.prepared_examples() == []
+
+
+def test_missing_unrelated_file_does_not_block_a_valid_starter(catalog):
+    content = b"sample,1000,1001\n1,0.1,0.2\n"
+    (catalog / "valid.csv").write_bytes(content)
+    rows = [
+        dict(
+            id=f"prepared-{key}",
+            label=key,
+            technique="Raman",
+            provider="Example",
+            provider_page="https://example.org/data",
+            attribution="Example",
+            description="Example",
+            files=[dict(name=f"{key}.csv", sha256=hashlib.sha256(content).hexdigest())],
+        )
+        for key in ("missing", "valid")
+    ]
+    _write_manifest(catalog / "examples.json", "spectrasherpa-local-examples/1", "examples", rows)
+    assert [row.id for row in pack.prepared_examples()] == ["prepared-valid"]
+    assert list(pack.materialized_example_files("prepared-valid")) == [("valid.csv", content)]
+    assert not pack.is_prepared_example("prepared-missing")
+    with pytest.raises(ValueError):
+        list(pack.materialized_example_files("prepared-missing"))
+    (catalog / "valid.csv").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="SHA-256"):
+        list(pack.materialized_example_files("prepared-valid"))
+
+
+def test_store_path_limit_does_not_break_kaiser(monkeypatch):
+    # Simulate a standard WindowsApps install on a host without extended paths.
+    prefix = (
+        "C:/Program Files/WindowsApps/SpectraScientificLLC.SpectraSherpa_1.7.8.0_x64__j8cmsa4w1nr4y/"
+        "app/resources/backend/_internal/spectra_sherpa/data/release_reference_datasets/"
+    )
+    manifest = json.loads((pack.BUNDLED_PACK / "examples.json").read_bytes())
+    names = [file["name"] for row in manifest["examples"] for file in row["files"]]
+    assert all(len(prefix + name) < 260 for name in names)
+    original = Path.is_file
+
+    def unavailable(path):
+        if path.name.startswith("prepared-ecosis-"):
+            raise OSError("path unavailable")
+        return original(path)
+
+    monkeypatch.setattr(Path, "is_file", unavailable)
+    monkeypatch.delenv("SPECTRA_LOCAL_EXAMPLE_PACK", raising=False)
+    monkeypatch.setattr(pack.app_config, "mode", "local")
+    monkeypatch.setattr(pack.app_config, "site_profile", "local")
+    assert pack.is_prepared_example("prepared-bioprocess-analytes-kaiser")
+    assert not any(row.id.startswith("prepared-ecosis-") for row in pack.prepared_examples())

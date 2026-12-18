@@ -8,23 +8,25 @@ import sys
 from datetime import datetime, timezone
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from spectra_sherpa.app.api.deps import get_current_user, get_session, require_project
 from spectra_sherpa.app.core.mode_policy import is_local, is_loopback
 from spectra_sherpa.app.core.security import get_client_host
 from spectra_sherpa.app.models.inspection_grant import InspectionCall, InspectionGrant
+from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.models.user import User
 from spectra_sherpa.app.services.inspection_bridge import InspectionBridge, InspectionRefused
 from spectra_sherpa.app.services.inspection_grants import (
     MAX_TTL_SECONDS,
     InspectionAccessDenied,
     issue_inspection_credential,
+    renew_inspection_credential,
     revoke_inspection_credential,
 )
 
@@ -89,6 +91,8 @@ class InspectionSetup(BaseModel):
     args: list[str]
     credential_env: str
     adapter_installed: bool
+    previous_port: int | None = None
+    started_at: datetime | None = None
 
 
 class InspectionCallRequest(BaseModel):
@@ -162,6 +166,8 @@ async def inspection_setup(request: Request, user: User = Depends(get_current_us
         command=sys.executable,
         args=["mcp"] if getattr(sys, "frozen", False) else ["-m", "spectra_sherpa", "mcp"],
         credential_env="SPECTRA_INSPECTION_CREDENTIAL",
+        previous_port=getattr(request.app.state, "workbench_previous_port", None),
+        started_at=getattr(request.app.state, "workbench_started_at", None),
         adapter_installed=importlib.util.find_spec("mcp") is not None,
     )
 
@@ -218,6 +224,30 @@ async def list_clients(
         )
     ).all()
     return [_info(row) for row in rows]
+
+
+class RenewInspectionClient(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    ttl_seconds: int = Field(ge=1, le=MAX_TTL_SECONDS)
+
+
+@router.post("/projects/{project_id}/inspection-clients/{client_id}/renew", response_model=InspectionClientInfo)
+async def renew_client(
+    project_id: int,
+    client_id: str,
+    body: RenewInspectionClient,
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    _workbench_control(request)
+    try:
+        grant = await renew_inspection_credential(session, user, project_id, client_id, body.ttl_seconds)
+    except InspectionAccessDenied as exc:
+        raise HTTPException(403, "Connection cannot be renewed") from exc
+    info = _info(grant)
+    await session.commit()
+    return info
 
 
 @router.delete("/projects/{project_id}/inspection-clients/{client_id}", status_code=204)
@@ -310,4 +340,103 @@ async def call_history(
             created_at=_utc(row.created_at),
         )
         for row in rows
+    ]
+
+
+class ProjectConnection(InspectionClientInfo):
+    last_success: datetime | None
+
+
+class ProjectConnections(BaseModel):
+    id: int
+    name: str
+    connections: list[ProjectConnection]
+
+
+class ProjectCall(InspectionCallInfo):
+    project_id: int
+    project_name: str
+    client_label: str
+
+
+@router.get("/inspection-projects")
+async def inspection_projects(
+    request: Request, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+) -> list[ProjectConnections]:
+    _workbench_control(request)
+    projects = {
+        row.id: ProjectConnections(id=row.id, name=row.name, connections=[])
+        for row in await session.scalars(
+            select(Project)
+            .where(Project.user_id == user.id, Project.deleted_at.is_(None))
+            .order_by(Project.name, Project.id)
+        )
+    }
+    success = (
+        select(func.max(InspectionCall.created_at))
+        .where(InspectionCall.client_id == InspectionGrant.id, InspectionCall.outcome == "success")
+        .scalar_subquery()
+    )
+    rows = await session.execute(
+        select(InspectionGrant, success)
+        .where(InspectionGrant.user_id == user.id)
+        .order_by(InspectionGrant.created_at.desc())
+    )
+    for grant, last in rows:
+        if grant.project_id in projects:
+            projects[grant.project_id].connections.append(
+                ProjectConnection(**_info(grant).model_dump(), last_success=_utc(last))
+            )
+    return list(projects.values())
+
+
+@router.get("/inspection-log")
+async def inspection_log(
+    request: Request,
+    project_id: int | None = None,
+    client_id: str | None = None,
+    operation: str | None = None,
+    outcome: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    before: int | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[ProjectCall]:
+    _workbench_control(request)
+    q = (
+        select(InspectionCall, Project.name, InspectionGrant.client_label)
+        .join(Project, Project.id == InspectionCall.project_id)
+        .join(InspectionGrant, InspectionGrant.id == InspectionCall.client_id)
+        .where(Project.user_id == user.id, Project.deleted_at.is_(None), InspectionGrant.user_id == user.id)
+    )
+    for column, value in (
+        (InspectionCall.project_id, project_id),
+        (InspectionCall.client_id, client_id),
+        (InspectionCall.operation, operation),
+        (InspectionCall.outcome, outcome),
+    ):
+        if value is not None:
+            q = q.where(column == value)
+    if since is not None:
+        q = q.where(InspectionCall.created_at >= _utc(since))
+    if until is not None:
+        q = q.where(InspectionCall.created_at < _utc(until))
+    if before is not None:
+        q = q.where(InspectionCall.id < before)
+    rows = await session.execute(q.order_by(InspectionCall.id.desc()).limit(limit))
+    return [
+        ProjectCall(
+            id=c.id,
+            client_id=c.client_id,
+            project_id=c.project_id,
+            project_name=name,
+            client_label=label,
+            operation=c.operation,
+            outcome=c.outcome,
+            response_bytes=c.response_bytes,
+            created_at=_utc(c.created_at),
+        )
+        for c, name, label in rows
     ]

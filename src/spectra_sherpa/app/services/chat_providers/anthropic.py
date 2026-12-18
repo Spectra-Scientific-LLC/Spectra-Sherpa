@@ -47,7 +47,7 @@ class AnthropicMessagesProvider:
         body: dict = {
             "model": config.model,
             "max_tokens": request.max_tokens or MAX_TOKENS,
-            "messages": [{"role": "user", "content": request.message}],
+            "messages": request.user_messages(),
             "stream": stream,
         }
         if request.bounded_explanation and config.model == "claude-haiku-5-5":

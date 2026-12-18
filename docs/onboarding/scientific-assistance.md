@@ -21,8 +21,25 @@ Runs page and open **Compare**. Sherpa shows the sources and retained facts abov
 the explanation from your configured model. Diagnostics and evidence search are
 available through the local MCP connector.
 
+In the Windows desktop app, existing Claude and ChatGPT project connections
+discover Sherpa when they make a request. After updating the installer, restart
+the client once to load the updated adapter. Keep Sherpa open while using it.
+If access expires, open **Settings → Integrations → MCP Connections**, choose
+the duration and click **Renew access** beside the connection. This renews its
+existing permissions from now. A revoked connection requires a new setup.
+
 Each contextual request sends the current question and the permitted facts for
-that view. Provider data-handling terms apply. Earlier turns are excluded. If the
+that view. Provider data-handling terms apply. **Verbose Responses** explains terms
+in plain language and suggests a practical next check when useful. Turn it off
+for shorter answers.
+
+For a follow-up such as “What does that mean?”, basic chat can include up to
+600 characters each from your last question and its completed answer. This
+context expires after 15 minutes. Sherpa checks project access again and uses
+the exchange only in the same conversation with the same endpoint, model and
+evidence selection. Starting a new chat or restarting Sherpa starts fresh.
+If space is tight, the current evidence takes priority over the earlier exchange.
+If the
 facts do not fit, chat displays them without a model explanation. The advanced
 `SPECTRA_BYOK_CONTEXT_TOKENS` setting specifies the endpoint's effective context
 limit. The default budget is 4,096 tokens. Set it to a lower value when the

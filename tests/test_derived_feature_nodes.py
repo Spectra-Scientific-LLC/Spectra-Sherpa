@@ -92,6 +92,8 @@ def test_weighted_band_summary_computes_weighted_r_t_and_absorptivity():
     reflectance = _spectra([np.full_like(axis, 0.3), np.where(axis < 700, 0.1, 0.5)], axis=axis, units="nm")
     transmittance = _spectra([np.full_like(axis, 0.2), np.full_like(axis, 0.1)], axis=axis, units="nm")
     weights = _spectra([np.where(axis < 700, 2.0, 1.0)], axis=axis, units="nm")
+    for dataset in (reflectance, transmittance):
+        dataset.sample_axis = dataset.sample_axis.model_copy(update={"sample_table": {"sample_id": ["a", "b"]}})
     out = weighted_band_summary(reflectance, weights, transmittance, windows=[[400, 700], [700, 1700]])
     assert out.feature_axis.labels[:3] == ["reflectivity 400-700", "transmissivity 400-700", "absorptivity 400-700"]
     np.testing.assert_allclose(out.X[0], [0.3, 0.2, 0.5, 0.3, 0.2, 0.5])
@@ -138,3 +140,141 @@ def test_metadata_features_refusals():
         _metadata_parameters({"columns": ["a"], "degree": 4, "interactions": False})
     with pytest.raises(ValueError, match="at least one"):
         metadata_features(dataset, columns=[])
+
+
+@pytest.mark.parametrize("ids", [None, ["b", "a"], ["a", "c"], ["a", "a"], [1, 2]])
+def test_weighted_summary_requires_ordered_observation_ids(ids):
+    reflectance = _spectra([AXIS, AXIS])
+    transmittance = _spectra([AXIS, AXIS])
+    reflectance.sample_axis = reflectance.sample_axis.model_copy(update={"sample_table": {"sample_id": ["a", "b"]}})
+    transmittance.sample_axis = transmittance.sample_axis.model_copy(
+        update={"sample_table": {"sample_id": ids} if ids is not None else None}
+    )
+    with pytest.raises(ValueError, match="sample"):
+        weighted_band_summary(reflectance, _spectra([AXIS]), transmittance, windows=[[701, 750]])
+
+
+@pytest.mark.parametrize(
+    "column",
+    [
+        "c",
+        "source_partition",
+        "source_fold",
+        "provider_phase",
+        "Fold_ID",
+        "train",
+        "test",
+        "validation",
+        "holdout",
+        "cv_fold",
+        "evaluation_role",
+    ],
+)
+def test_metadata_features_exclude_supervision_and_assignments(column):
+    data = _spectra([AXIS, AXIS], y=np.array([1.0, 2.0]))
+    data.sample_axis = data.sample_axis.model_copy(
+        update={"sample_table": {column: [1.0, 2.0], "temperature": [24.0, 28.0]}}
+    )
+    with pytest.raises(ValueError, match="Response"):
+        metadata_features(data, columns=["temperature", column], interactions=True)
+    np.testing.assert_allclose(metadata_features(data, columns=["temperature"]).X.ravel(), [24.0, 28.0])
+
+
+def test_unselected_response_is_also_protected():
+    data = _spectra([AXIS, AXIS], y=np.array([1.0, 2.0]))
+    data.target_context = data.target_context.model_copy(update={"target_names": ["c", "protein"]})
+    data.sample_axis = data.sample_axis.model_copy(update={"sample_table": {"protein": [5.0, 6.0]}})
+    with pytest.raises(ValueError, match="Response"):
+        metadata_features(data, columns=["protein"])
+
+
+@pytest.mark.parametrize("route", ["dataset_response", "file"])
+def test_selected_response_keeps_sibling_responses_out_of_covariates_after_reload(route):
+    from spectra_sherpa.app.lib.io import select_dataset_target
+    from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
+    from spectra_sherpa.app.services.dag.nodes.data.sample_preparation import attach_target_dataset
+    from spectra_sherpa.core.target_authority import TargetAuthority
+
+    names = ["Moisture", "Oil", "Protein", "Starch"]
+    values = np.arange(12.0).reshape(3, 4)
+    data = sd.from_array(np.ones((3, 10)), samples=["a", "b", "c"], y=values, y_name=names, target_type="continuous")
+    table = {name: values[:, i].tolist() for i, name in enumerate(names)}
+    table["temperature"] = [20.0, 21.0, 23.0]
+    data.sample_axis = data.sample_axis.model_copy(update={"sample_table": table})
+    if route == "dataset_response":
+        selected = attach_target_dataset(
+            data,
+            None,
+            target_type="continuous",
+            node_id="attach",
+            target_source=route,
+            target_column="Moisture",
+            target_authority=TargetAuthority(column="Moisture", target_type="continuous", source_digest="0" * 64),
+        )
+    else:
+        selected = select_dataset_target(data, selected_target="Moisture")
+    for dataset in (selected, SherpaDataset.from_dict(selected.to_dict())):
+        assert dataset.target_context.target_names == ["Moisture"]
+        np.testing.assert_array_equal(dataset.target, values[:, 0])
+        for column in names:
+            with pytest.raises(ValueError, match="Response"):
+                metadata_features(dataset, columns=[column])
+        np.testing.assert_array_equal(
+            metadata_features(dataset, columns=["temperature"]).X.ravel(), table["temperature"]
+        )
+
+
+def test_legacy_registered_profile_still_protects_unselected_response():
+    data = _with_table({"Protein": [1.0, 2.0, 3.0]})
+    data.extra["analysis.profile"] = {"target_fields": ["Moisture", "Protein"]}
+    assert "source_response_names" not in data.target_context.model_dump()
+    with pytest.raises(ValueError, match="Response"):
+        metadata_features(data, columns=["Protein"])
+
+
+def test_custom_assignment_is_protected_after_reload():
+    from spectra_sherpa.core.prepared_data import bind_prepared_csv_assignment
+
+    data = _with_table({"custom_cohort": [1, 1, 2], "temperature": [12, 15, 16]})
+    bind_prepared_csv_assignment(data, "custom_cohort")
+    restored = type(data).from_dict(data.to_dict())
+    with pytest.raises(ValueError, match="assignment"):
+        metadata_features(restored, columns=["temperature", "custom_cohort"], interactions=True)
+    np.testing.assert_array_equal(metadata_features(restored, columns=["temperature"]).X.ravel(), [12, 15, 16])
+
+
+def test_weighted_summary_csv_identity_survives_reload(tmp_path):
+    from spectra_sherpa.app.lib.io import load_csv_as_sherpa
+
+    def load(name, ids, header="sample_id"):
+        path = tmp_path / f"{name}.csv"
+        path.write_text(f"{header},700,710,720,730,740\n" + "".join(f"{i},0.2,0.2,0.2,0.2,0.2\n" for i in ids))
+        dataset = load_csv_as_sherpa(path)
+        return type(dataset).from_dict(dataset.to_dict())
+
+    with pytest.raises(ValueError, match="NUL"):
+        load("truncated", ["001\x00other", "002"])
+    with pytest.raises(ValueError, match="NUL"):
+        load("bad_header", ["001", "002"], "sample_id\x00notes")
+    with pytest.raises(ValueError, match="ambiguous"):
+        load("ambiguous", ["001,003", "002,004"], "sample_id,sample_id")
+    r = load("reflectance", ["001", "002"])
+    t = load("transmittance", ["001", "002"])
+    weights = load("weight", ["W"])
+    assert r.sample_axis.sample_table["sample_id"] == ["001", "002"]
+    exact = load("opaque", ["NA", "NULL"])
+    assert exact.sample_axis.sample_table["sample_id"] == ["NA", "NULL"]
+    padded = load("padded", [" 001 ", "002"])
+    assert "sample_id" not in (padded.sample_axis.sample_table or {})
+    result = weighted_band_summary(r, weights, t, windows=[[700, 740]])
+    np.testing.assert_allclose(result.X, [[0.2, 0.2, 0.6]] * 2)
+    for other in (
+        load("reverse", ["002", "001"]),
+        load("different", ["1", "2"]),
+        load("labels", ["001", "002"], "sample"),
+        load("repeated", ["001", "001"]),
+    ):
+        with pytest.raises(ValueError, match="sample"):
+            weighted_band_summary(r, weights, other, windows=[[700, 740]])
+    with pytest.raises(ValueError, match="covariates"):
+        metadata_features(r, columns=["sample_id"])

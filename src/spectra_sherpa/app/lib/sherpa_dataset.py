@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Any, cast
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
 from pydantic import GetCoreSchemaHandler as _GetCoreSchemaHandler
 from pydantic import GetJsonSchemaHandler as _GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue as _JsonSchemaValue
@@ -180,6 +180,9 @@ class TargetContext(BaseModel):
     target_type: str | None = None  # "continuous", "categorical", "ordinal"
     target_name: str | None = None
     target_names: list[str] | None = None  # column names for multi-target
+    # Prior responses still present in the sample table after a narrower Y selection.
+    # Keep these separate from target_names, which must match the current target width.
+    source_response_names: list[str] | None = None
     target_units: str | None = None
     target_units_by_name: dict[str, str] | None = None
     n_classes: int | None = None
@@ -187,6 +190,26 @@ class TargetContext(BaseModel):
     selected_target: str | None = None  # explicit Y column selection for multi-target
     selected_authority: TargetAuthority | None = None
     reference_value_evidence: dict[str, Any] | None = None
+
+    @model_serializer(mode="wrap")
+    def _serialize_context(self, handler: Any) -> dict[str, Any]:
+        # Keep pre-existing scientific projection digests stable when no names were retained.
+        result = handler(self)
+        if self.source_response_names is None:
+            result.pop("source_response_names", None)
+        return result
+
+    def response_columns(self) -> set[str]:
+        return {
+            name
+            for name in (
+                self.target_name,
+                self.selected_target,
+                *(self.target_names or ()),
+                *(self.source_response_names or ()),
+            )
+            if name
+        }
 
     @model_validator(mode="after")
     def _selected_authority_is_consistent(self) -> "TargetContext":
@@ -1554,6 +1577,15 @@ class SherpaDataset:
 
     @target_context.setter
     def target_context(self, value: TargetContext) -> None:
+        # Dataset, file and sample-table selectors all replace the active context.
+        # Remember only responses that could still be obtained from this table.
+        axis = self.sample_axis
+        if axis is not None and axis.sample_table:
+            columns = {name.strip().casefold() for name in axis.sample_table}
+            prior = {name for name in self._target_context.response_columns() if name.strip().casefold() in columns}
+            if prior - value.response_columns():
+                retained = sorted(prior.union(value.source_response_names or ()))
+                value = value.model_copy(update={"source_response_names": retained})
         self._target_context = value
 
     @property
