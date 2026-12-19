@@ -32,6 +32,13 @@ EXPECTED_HEADLINES = {
 }
 
 
+# R² and Q² values that the cards print beside the headline error.
+CARD_R2 = {
+    "pub-erasmus-2021-turmeric-lead-chromate": ("q2", 0.911468),
+    "pub-peng-2021-walnut-moisture": ("r2", 0.9900),
+}
+
+
 # Fornasaro et al. (2020) report RMSEP averaged per laboratory and concentration
 # level and normalized to that laboratory's calibration range (card value, %).
 EXPECTED_NORMALIZED_RMSEP = {
@@ -141,6 +148,10 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
         )
         assert response.is_success, response.text
         assert abs(_headline(response.json()["value"], field) - target) <= tolerance
+        card_r2 = CARD_R2.get(template_data["slug"])
+        if card_r2 is not None:
+            field, target = card_r2
+            assert _headline(response.json()["value"], field) == pytest.approx(target, abs=0.0001)
     if template_data["slug"] == "pub-munawar-2020-soil-nitrogen":
         import numpy as np
 
