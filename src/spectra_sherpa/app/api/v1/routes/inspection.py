@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import importlib.util
+import os
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -523,8 +525,21 @@ class ConnectClaudeDesktop(BaseModel):
     confirm_external_provider: Literal[True]
 
 
+def _appimage() -> str | None:
+    """The AppImage file itself. Its mounted contents move each time it starts."""
+    image, mounted = os.environ.get("APPIMAGE", ""), os.environ.get("APPDIR", "")
+    if sys.platform != "linux" or not image or not mounted:
+        return None
+    if not Path(image).is_absolute() or not Path(image).is_file():
+        return None
+    # Another AppImage can start Sherpa and pass its own variables on.
+    return image if Path(sys.executable).resolve().is_relative_to(Path(mounted).resolve()) else None
+
+
 def _adapter_command() -> tuple[str, list[str]]:
-    return sys.executable, ["mcp"] if getattr(sys, "frozen", False) else ["-m", "spectra_sherpa", "mcp"]
+    if not getattr(sys, "frozen", False):
+        return sys.executable, ["-m", "spectra_sherpa", "mcp"]
+    return _appimage() or sys.executable, ["mcp"]
 
 
 def _listener_origin(request: Request) -> str:

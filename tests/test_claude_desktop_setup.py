@@ -167,3 +167,30 @@ async def test_only_the_workbench_can_start_setup_and_consent_is_required(endpoi
     for body in ({**BODY, "confirm_external_provider": False}, {"access": "results", "ttl_seconds": 60}):
         assert (await client.post(path, json=body, headers=CONTROL)).status_code == 422
     assert settings.read_bytes() == before
+
+
+def test_linux_uses_the_appimage_file_and_not_its_mounted_copy(tmp_path, monkeypatch):
+    from spectra_sherpa.app.api.v1.routes import inspection
+
+    mounted = tmp_path / ".mount_SherpaXy"
+    backend = mounted / "resources/backend/SpectraSherpa"
+    backend.parent.mkdir(parents=True)
+    backend.write_text("")
+    image = tmp_path / "Applications/SpectraSherpa.AppImage"
+    image.parent.mkdir()
+    image.write_text("")
+    monkeypatch.setattr(inspection.sys, "platform", "linux")
+    monkeypatch.setattr(inspection.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(inspection.sys, "executable", str(backend))
+    monkeypatch.setenv("APPIMAGE", str(image))
+    monkeypatch.setenv("APPDIR", str(mounted))
+    assert inspection._adapter_command() == (str(image), ["mcp"])
+    claude.require_stable(inspection._adapter_command()[0])
+
+    # A moved image, or variables left by a different AppImage, give no stable path.
+    monkeypatch.setenv("APPDIR", str(tmp_path / "other"))
+    assert inspection._adapter_command() == (str(backend), ["mcp"])
+    monkeypatch.setenv("APPDIR", str(mounted))
+    image.unlink()
+    with pytest.raises(claude.ClaudeConfigError, match="unstable_location"):
+        claude.require_stable(inspection._adapter_command()[0])
