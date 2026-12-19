@@ -282,3 +282,48 @@ def test_adapter_restart_refuses_unavailable_pair_even_with_environment_credenti
     monkeypatch.setenv("SPECTRA_INSPECTION_CREDENTIAL", token)
     with pytest.raises(SystemExit, match="^Invalid inspection connection configuration$"):
         cli.main(["mcp", "--pairing-id", pairing])
+
+
+@pytest.mark.parametrize("operation", ["create", "disconnect", "verify"])
+async def test_cancel_unlock_does_not_reprompt(endpoint, protected, test_session, monkeypatch, operation):  # noqa: F811
+    import sys
+
+    class KeyringLocked(Exception):
+        pass
+
+    monkeypatch.setitem(sys.modules, "keyring.errors", SimpleNamespace(KeyringLocked=KeyringLocked))
+    client, project = endpoint
+    entries, backend = protected
+    path = f"/projects/{project}/inspection-pairings"
+    attempts = []
+
+    def cancelled(*args):
+        attempts.append("cancel")
+        raise KeyringLocked("private storage failure")
+
+    if operation == "disconnect":
+        pair = (await client.post(path, json=PAIR, headers=CONTROL)).json()["pairing_id"]
+        backend.delete_password = backend.get_password = cancelled
+        response = await client.delete(f"/inspection-pairings/{pair}", headers=CONTROL)
+        assert response.json() == {"credential_removed": False}
+        assert entries and (await client.get("/inspection-pairings", headers=CONTROL)).json() == []
+    else:
+        if operation == "create":
+            backend.set_password = backend.delete_password = backend.get_password = cancelled
+        else:
+            # A failed verification follows a successful write. Still remove that entry.
+            original = backend.get_password
+
+            def verify(*args):
+                if not attempts:
+                    cancelled()
+                return original(*args)
+
+            backend.get_password = verify
+        response = await client.post(path, json=PAIR, headers=CONTROL)
+        assert response.status_code == 503
+        assert response.json() == {"detail": "Protected assistant storage unavailable"}
+        assert not entries
+        assert await test_session.scalar(select(InspectionPairing)) is None
+        assert await test_session.scalar(select(InspectionGrant)) is None
+    assert attempts == ["cancel"]

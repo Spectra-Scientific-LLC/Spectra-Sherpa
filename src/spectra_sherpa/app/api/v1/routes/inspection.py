@@ -577,7 +577,9 @@ async def pair_project(
         await session.commit()
     except BaseException as exc:
         await session.rollback()
-        if created is not None:
+        # Unlock was declined before writing. Cleanup would prompt again.
+        # Keep cleanup for uncertain writes and failed read-back verification.
+        if created is not None and not isinstance(exc, vault.WriteLocked):
             await asyncio.to_thread(vault.forget, created.pairing_id)
         if isinstance(exc, vault.ProtectionUnavailable):
             raise HTTPException(503, "Protected assistant storage unavailable") from None
