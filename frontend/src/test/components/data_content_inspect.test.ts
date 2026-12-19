@@ -527,9 +527,11 @@ type DataContentVm = {
   uploadTargetColumn: string;
   uploadTargetType: string;
   onImportSelectedDatasets: () => Promise<void>;
+  previewReferenceDataset: (dataset: ReferenceDatasetOption) => void;
   toggleRefDataset: (dataset: ReferenceDatasetOption) => void;
   selectRegisteredReferenceFile: (dataset: Record<string, unknown>) => void;
   onRegisteredReferenceSelection: (event: Event) => Promise<void>;
+  openImportedLibrary: (id: number, queued?: boolean) => Promise<void>;
   onImportSelectedLibraryDatasets: () => Promise<void>;
   loadLibrarySpectrum: (entry: Record<string, unknown>) => Promise<void>;
   addLibraryToBasket: (entry: Record<string, unknown>) => void;
@@ -1135,7 +1137,9 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     const wrapper = mountDataContent();
     await flushPromises();
 
-    await (wrapper.vm as unknown as DataContentVm).onPlotExperimentToggle(second, true);
+    const vm = wrapper.vm as unknown as DataContentVm;
+    await vm.onPlotExperimentToggle(mocks.dataStore.experiments[0], true);
+    await vm.onPlotExperimentToggle(second, true);
 
     expect(mocks.dataStore.activeExperimentId).toBe(11);
     expect(mocks.dataStore.fileInfo).toEqual(retained);
@@ -1847,7 +1851,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     returned.unmount();
   });
 
-  it("atomically replaces comparison and workflow context when the active dataset changes", async () => {
+  it.each(["row", "sole preview"])("switches both inspection and Workflow via %s", async (mode) => {
     const second = {
       id: 12,
       name: "UV spectra",
@@ -1878,7 +1882,8 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     await vm.onPlotExperimentToggle(second, true);
     expect(vm.plottedExperimentIds).toEqual([11, 12]);
 
-    await vm.onExperimentSelect(second);
+    if (mode === "row") await vm.onExperimentSelect(second);
+    else await vm.onPlotExperimentToggle(mocks.dataStore.experiments[0], false);
     await flushPromises();
 
     expect(vm.plottedExperimentIds).toEqual([12]);
@@ -2935,6 +2940,17 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     });
   });
 
+  it("never falls back to all files after explicitly clearing the last preview", async () => {
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    await vm.onPlotExperimentToggle(mocks.dataStore.experiments[0], true);
+    await vm.onPlotExperimentToggle(mocks.dataStore.experiments[0], false);
+    await vm.goToWorkflow();
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
   it("does not turn previewed datasets into additional workflow inputs", async () => {
     const second = {
       id: 12,
@@ -3531,6 +3547,31 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       template_slug: "pca",
       imported_experiment_id: 33,
     });
+  });
+
+  it("switches Starter preview, import name and source together without reapplying the old intent", async () => {
+    const iris = { source: "sklearn", name: "iris", label: "Iris" };
+    const wine = { source: "sklearn", name: "wine", label: "Wine" };
+    mocks.dataStore.referenceCatalog.sklearn = [iris, wine];
+    window.sessionStorage.setItem("sherpa:data-entry-mode", "analysis-starter");
+    window.sessionStorage.setItem("sherpa:data-entry-project-id", "3");
+    window.sessionStorage.setItem("sherpa:data-entry-dataset-intent", JSON.stringify({
+      schema_version: "spectra-analysis-starter-dataset-intent/1", project_id: 3,
+      dataset_id: "sklearn:iris", ...iris, template_slug: "pca",
+    }));
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    expect(vm.importDatasetName).toBe("Iris");
+    vm.previewReferenceDataset(wine);
+    expect(vm.previewRefKey).toBe("sklearn::wine");
+    expect([...vm.selectedRefDatasets]).toEqual(["sklearn::wine"]);
+    await vm.onImportSelectedDatasets();
+    expect(mocks.dataStore.createExperiment).toHaveBeenCalledWith("Wine", undefined, 3, {
+      source_kind: "catalog_reference", reference_sources: ["sklearn::wine"],
+    });
+    expect(window.sessionStorage.getItem("sherpa:data-entry-dataset-intent")).toBeNull();
+    wrapper.unmount();
   });
 
   it("keeps the edited Starter import basket and name on a Data subtab round trip", async () => {
@@ -4453,6 +4494,27 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(restoredVm.libraryDatasetName).toBe("Library_saved");
   });
 
+  it.each([true, false])("replaces an older preview and URL when library import completes (queued=%s)", async queued => {
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    await vm.onPlotExperimentToggle(mocks.dataStore.experiments[0], true);
+    mocks.dataStore.experiments.push({ ...mocks.dataStore.experiments[0], id: 12, name: "CO2" });
+    mocks.dataStore.activeExperimentId = 12;
+    mocks.dataStore.experimentFiles = [
+      { ...mocks.dataStore.experimentFiles[0], id: 23, experiment_id: 12, file_path: "raw/co2.csv" },
+    ];
+    await vm.openImportedLibrary(12, queued);
+    if (queued) expect(mocks.dataStore.selectExperiment).toHaveBeenCalledWith(12);
+    await flushPromises();
+    expect(vm.plottedExperimentIds).toEqual([12]);
+    expect(vm.plotDatasetSources.map(source => source.experimentId)).toEqual([12]);
+    expect(mocks.routerReplace).toHaveBeenCalledWith(expect.objectContaining({
+      query: expect.objectContaining({ section: "my-dataset", experiment: "12" }),
+    }));
+    wrapper.unmount();
+  });
+
   it("adds selected library spectra to a newly created project dataset", async () => {
     const wrapper = mountDataContent();
     await flushPromises();
@@ -4554,6 +4616,88 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(headers.indexOf("Review / Basket")).toBeGreaterThan(-1);
     expect(headers.indexOf("Compound")).toBeGreaterThan(-1);
     expect(headers.indexOf("Review / Basket")).toBeLessThan(headers.indexOf("Compound"));
+  });
+
+  it("discards a queued HITRAN preview after a temperature change", async () => {
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    vm.librarySource = "hitran";
+    await flushPromises();
+    const row = { key: "hitran:2", source: "hitran", component_id: "hitran:2" };
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { queued: true, job_id: 77 } });
+    vi.useFakeTimers();
+    try {
+      const loading = vm.loadLibrarySpectrum(row);
+      await flushPromises();
+      vm.libraryTemperatureK = 310;
+      await flushPromises();
+      vi.mocked(api.get).mockResolvedValueOnce({ data: { status: "completed" } })
+        .mockResolvedValueOnce({ data: { ...row, wavenumber: [2300], intensity: [1] } });
+      await vi.advanceTimersByTimeAsync(2100);
+      await loading;
+      vm.addLibraryToBasket(row);
+      expect(vm.librarySpectra[row.key]).toBeUndefined();
+      expect(vm.selectedLibraryKeys.has(row.key)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reacquires a restored basket from the original request without reusing a newer preview", async () => {
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    vm.librarySource = "hitran";
+    vm.libraryWavenumberMin = 2321;
+    vm.libraryWavenumberMax = 2369;
+    const row = { key: "hitran:2", source: "hitran", component_id: "hitran:2" };
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { spectrum: {
+      ...row, wavenumber: [2321.0012, 2368.9012], intensity: [1, 0],
+    } } });
+    await vm.loadLibrarySpectrum(row);
+    vm.addLibraryToBasket(row);
+    vm.persistDataDraftNow();
+    wrapper.unmount();
+
+    const restored = mountDataContent();
+    await flushPromises();
+    const next = restored.vm as unknown as DataContentVm;
+    next.libraryTemperatureK = 310;
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { spectrum: {
+      ...row, wavenumber: [2321, 2369], intensity: [0, 1],
+    } } });
+    await next.loadLibrarySpectrum(row);
+    expect(next.librarySpectra[row.key].intensity).toEqual([0, 1]);
+    await next.onImportSelectedLibraryDatasets();
+    const payload = mocks.dataStore.importLibraryDatasets.mock.calls.at(-1)?.[1];
+    expect(payload.spectra).toEqual([]);
+    expect(payload.component_specs).toEqual([{
+      component_id: "hitran:2", resolution_cm1: 0.1, wavenumber_min: 2321, wavenumber_max: 2369,
+      temperature_k: 293, pressure_atm: 1,
+    }]);
+  });
+
+  it("keeps the basket spectrum when previewing the same gas at a new temperature", async () => {
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    vm.librarySource = "hitran";
+    const row = { key: "hitran:2", source: "hitran", component_id: "hitran:2" };
+    for (const temperature of [293, 310]) {
+      vm.libraryTemperatureK = temperature;
+      await flushPromises();
+      vi.mocked(api.post).mockResolvedValueOnce({ data: { spectrum: {
+        ...row, wavenumber: [2300, 2301], intensity: [temperature, 0],
+      } } });
+      await vm.loadLibrarySpectrum(row);
+      if (temperature === 293) vm.addLibraryToBasket(row);
+    }
+    expect(vm.librarySpectra[row.key].intensity).toEqual([310, 0]);
+    await vm.onImportSelectedLibraryDatasets();
+    const payload = mocks.dataStore.importLibraryDatasets.mock.calls.at(-1)?.[1];
+    expect(payload.component_specs[0].temperature_k).toBe(293);
+    expect(payload.spectra[0].intensity).toEqual([293, 0]);
   });
 
   it("exposes HITRAN line-by-line temperature and pressure for spectrum loading", async () => {
@@ -4684,22 +4828,9 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
 
     const vm = wrapper.vm as unknown as DataContentVm;
     vm.librarySource = "hitran";
-    vm.selectedLibraryKeys.add("hitran:2");
-    vm.selectedLibraryRows["hitran:2"] = {
-      key: "hitran:2",
-      source: "hitran",
-      component_id: "hitran:2",
-      compound_name: "Carbon dioxide",
-      formula: "CO2",
-      source_label: "HITRAN LBL",
-      frozen_settings: {
-        component_id: "hitran:2",
-        resolution_cm1: 1,
-        wavenumber_min: 2300,
-        wavenumber_max: 2302,
-        temperature_k: 293,
-        pressure_atm: 1,
-      },
+    const row = {
+      key: "hitran:2", source: "hitran", component_id: "hitran:2",
+      compound_name: "Carbon dioxide", source_label: "HITRAN LBL",
     };
     vm.librarySpectra["hitran:2"] = {
       component_id: "hitran:2",
@@ -4713,6 +4844,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       apodization: "Voigt",
     };
 
+    vm.addLibraryToBasket(row);
     await vm.onImportSelectedLibraryDatasets();
     await flushPromises();
 

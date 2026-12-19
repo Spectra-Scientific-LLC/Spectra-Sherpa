@@ -1,0 +1,32 @@
+"""Wire compatibility for fixed-project adapters with closed v0.7.8 output schemas."""
+
+from typing import Any
+
+SCHEMA_HEADER = "X-Sherpa-Inspection-Schema"
+CURRENT_SCHEMA = "2"
+
+
+def legacy_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
+    """Project a copy only. Authorization still examines every original reference."""
+    if operation == "get_run_settings":
+        return {k: v for k, v in result.items() if k != "variant_parent_run_id"}
+    if operation != "get_results":
+        return result
+    projected = {k: v for k, v in result.items() if k not in {"study_metrics", "study_read_gaps", "fruit_comparison"}}
+    projected["regression_results"] = [
+        {k: v for k, v in row.items() if k != "prediction_rpd"} for row in result["regression_results"]
+    ]
+    context = {k: v for k, v in result["retained_context"].items() if k != "study_binding"}
+    context["source_populations"] = [
+        {k: v for k, v in row.items() if k not in {"source_digest", "provider_exclusions"}}
+        for row in context["source_populations"]
+    ]
+    projected["retained_context"] = context
+    if result.get("reproduction") is not None:
+        projected["reproduction"] = {k: v for k, v in result["reproduction"].items() if k != "pca"}
+    if result.get("study_metrics") and not (
+        result["regression_results"] or result["classification_results"] or result.get("reproduction")
+    ):
+        projected["availability"] = "unavailable"
+        projected["reason"] = "Update the inspection adapter to read the retained study metrics."
+    return projected
