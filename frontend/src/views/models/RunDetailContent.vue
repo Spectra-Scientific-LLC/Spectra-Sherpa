@@ -390,7 +390,7 @@ import RetainedApplicationFigures from '@/components/RetainedApplicationFigures.
 import RetainedRegressionFigures from '@/components/RetainedRegressionFigures.vue';
 import { buildPlsComponentCurvePlot } from '@/utils/scientificPlots';
 import ModelSummaryCard from '@/components/ModelSummaryCard.vue';
-import { buildModelSummary, primaryModelNode, publisherAnalyteLabel, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
+import { buildModelSummary, compactModelMethod, primaryModelNode, publisherAnalyteLabel, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
 import { extractValidationLedgerRows, validationLedgerUnavailableReason, type ValidationLedgerRow } from '@/utils/validationLedger';
 import { evidenceScopeLabel, visibleEvidenceGapLabel, type EvidenceGap } from '@/utils/runEvidence';
 import { formatTimestamp } from '@/utils/format';
@@ -935,7 +935,7 @@ const modelTitle = computed(() => {
   const targets = [...new Set(summary.regression.map(item => item.target).filter(Boolean))];
   const size = summary.model.settings.map(([, value]) => value).find(value => /latent variables?$|components?$/.test(value))
     ?.replace(/ latent variables?$/, " LV");
-  const method = summary.model.method.replace(/ regression$/, "");
+  const method = compactModelMethod(summary.model.method);
   const target = targets.length > 2 ? `${targets.slice(0, 2).join(", ")} +${targets.length - 2}` : targets.join(", ");
   return [target, [method, size].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
 });

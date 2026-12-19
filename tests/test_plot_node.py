@@ -392,3 +392,49 @@ async def test_plot_node_renders_regression_cv_metric_dict() -> None:
     assert "R² CV 0.91" in summary
     assert "Q² 0.9" in summary
     assert "RER 19.4" in summary
+
+
+def test_exported_comparison_uses_independent_named_axes_and_keeps_every_row():
+    from spectra_sherpa.app.services.dag.nodes.output.plot_node import build_plot_result
+    from spectra_sherpa.app.services.dag.regression_comparison import build_regression_comparison
+    from spectra_sherpa.sdk.plot_spec import CanonicalPlotSpec, CanonicalPlotSpecError
+
+    comparison = build_regression_comparison(
+        [[1.0, 100.0], [2.0, 200.0], [3.0, 300.0]],
+        [[1.1, 101.0], [1.9, 198.0], [3.2, 303.0]],
+        role="held_out_test",
+        target_names=["Moisture", "Proline"],
+    )
+    meta = comparison["metadata"]
+    meta["target_units"] = ["%", "mg/L"]
+    comparison["data"].reverse()
+    plot = build_plot_result(comparison)["visualization"]
+    assert CanonicalPlotSpec.from_dict(plot).as_dict() == plot
+    scope = {"comparison": comparison, "results": {}}
+    code = PlotNode("plot", {}).generate_python({"default": "comparison"}, indent="")
+    exec("\n".join(code), scope)
+    assert scope["results"]["plot"]["visualization"] == plot
+    assert plot["metadata"]["n_rows"] == 6
+    layout = plot["layout"]
+    for suffix, label in (("", "Proline (mg/L)"), ("2", "Moisture (%)")):
+        x, y = layout["xaxis" + suffix], layout["yaxis" + suffix]
+        assert x["title"] == "Reference — " + label
+        assert y["title"] == "Predicted — " + label
+        assert y["scaleanchor"] == "x" + suffix
+        points, line = [trace for trace in plot["data"] if trace["xaxis"] == "x" + suffix]
+        assert points["yaxis"] == line["yaxis"] == "y" + suffix
+        assert points["name"] == label.split()[0]
+        assert len(points["text"]) == len(points["customdata"]) == 3
+        assert line["x"] == line["y"] == x["range"] == y["range"]
+    assert layout["xaxis"]["range"][0] == pytest.approx(89.85)
+    assert layout["xaxis2"]["range"][1] < 4
+    assert layout["yaxis2"]["domain"][1] < layout["yaxis"]["domain"][0]
+    with pytest.raises(CanonicalPlotSpecError):
+        CanonicalPlotSpec.from_dict({**plot, "layout": {**layout, "xaxis3": {}}})
+    for names, units in [
+        (["Moisture", "Moisture"], ["%", "mg/L"]),
+        (["Moisture", "Proline"], ["%"]),
+        (["Moisture", "Proline"], [None, "mg/L"]),
+    ]:
+        meta.update(target_names=names, target_units=units)
+        assert "%" not in build_plot_result(comparison)["visualization"]["layout"]["xaxis2"]["title"]

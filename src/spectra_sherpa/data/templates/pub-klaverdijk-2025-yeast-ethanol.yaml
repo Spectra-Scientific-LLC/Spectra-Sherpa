@@ -92,13 +92,14 @@ template_data:
     name: prepared-yeast-bioreactor-fermentation
   publication:
     dataset_id: prepared-yeast-bioreactor-fermentation
-    status: reproduced
+    status: partly_reproduced
     citation: Klaverdijk, Ottens & Klijn (2025) Analytical and Bioanalytical Chemistry 417:1873–1884
     doi: 10.1007/s00216-025-05768-5
     protocol: Fingerprint 450–1800 cm⁻¹; EMSC (quadratic, mean reference); mean-centred PLS, 2 LV; three calibration
-      batches (38 samples), Venetian-blind 7-fold cross-validation; one unseen batch (13 samples) for prediction.
-    result: With EMSC refitted inside every fold, cross-validated error is within 5 % of the paper; the calibration
-      error and the unseen-batch error match exactly when the unseen batch is supplied.
+      batches (38 samples), Venetian-blind 7-fold cross-validation. The paper also predicts batch B4 (13 samples).
+    result: With EMSC refitted in each fold, RMSECV was 4.15 mM, 0.19 mM below the published 4.34 mM.
+    reason: The folds share batches, so nearby samples can fall in different folds. B4 was previously exposed and this
+      starter does not run it. It cannot establish independent validation.
     comparisons:
     - metric: Ethanol RMSECV (venetian 7)
       paper: 4.34 mM
@@ -106,6 +107,6 @@ template_data:
     - metric: Ethanol RMSEC
       paper: 3.67 mM
       sherpa: 3.67 mM
-    - metric: Ethanol RMSEP (unseen batch B4)
+    - metric: Ethanol RMSEP · Exploratory B4 (previously exposed)
       paper: 4.36 mM
-      sherpa: 4.36 mM (B4 supplied separately)
+      sherpa: 4.36 mM (separate replay)

@@ -115,6 +115,13 @@ def test_custody_capabilities_bind_the_current_registered_execution_contracts() 
     expected["spectra.scale-reference-json.v2"] = "e7c92ad00d9092e2ff90155f73f76f3cfc1ed387e387fae9bd827d036456c2cd"
     # Merging v0.7.1 into main combined the CV-ledger and import PLS implementations.
     expected[FITTED_PLS_STATE_SERIALIZER] = "ea333ae100f8810d70fda58eb7311d02a9d974c48480519739d7a8b05ffc045b"
+    assert (
+        fitted_state_custody_capability(
+            FITTED_PLS_STATE_SERIALIZER, expected[FITTED_PLS_STATE_SERIALIZER]
+        ).custody_class
+        == DATA_FREE_APPLICATION_STATE
+    )
+    expected[FITTED_PLS_STATE_SERIALIZER] = "f7de0d7e212f649347e7f877442c88d18e6c62aa40c538b3d7642ba6ccdbd936"
     assert observed == expected
     for serializer in expected:
         fitted_state_custody_capability(serializer, expected[serializer])

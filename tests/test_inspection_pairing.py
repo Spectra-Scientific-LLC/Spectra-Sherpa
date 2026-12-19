@@ -162,7 +162,7 @@ def test_empty_upgrade_and_reversible_empty_schema(tmp_path):
 
 
 @pytest.mark.parametrize("change", ["revoke", "replace", "expire", "disable", "privacy"])
-@pytest.mark.parametrize("operation", ["inspect_model", "list_models"])
+@pytest.mark.parametrize("operation", ["get_results", "list_runs"])
 async def test_grant_change_during_final_verification(managed, test_user, monkeypatch, change, operation):
     nav, pair = managed
     project = nav.projects["A"].id
@@ -170,8 +170,7 @@ async def test_grant_change_during_final_verification(managed, test_user, monkey
         first = await grant_inspection_project(
             db, test_user, pair.pairing_id, project, project_summaries=True, retained_results=True
         )
-    uid = nav.artifacts[0].artifact_uid
-    arguments = {"artifact_uid": uid} if operation == "inspect_model" else {"limit": 1}
+    arguments = {"run_id": nav.runs["ABaseline"].id} if operation == "get_results" else {"limit": 1}
     original = bridge.authorize_inspection_result
 
     async def verify(*args):

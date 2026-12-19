@@ -41,31 +41,54 @@ EXPECTED_NORMALIZED_RMSEP = {
 
 
 def _normalized_rmsep(dataset_id, predictions, group_models):
-    """Average the starter's test predictions per laboratory and level, then normalize."""
-    import numpy as np
-
-    import spectra_sherpa.sdk.data as sd
+    """Independent calculation from the pinned CSV and saved per-sample predictions."""
+    import csv
+    import hashlib
+    from collections import Counter, defaultdict
+    from decimal import Decimal
 
     bundle = Path(__file__).resolve().parents[1] / "src" / "spectra_sherpa" / "data" / "release_reference_datasets"
-    examples = {
-        item["id"]: item for item in json.loads((bundle / "examples.json").read_text(encoding="utf-8"))["examples"]
-    }
-    example = examples[dataset_id]
-    dataset = sd.read(bundle / example["files"][0]["name"], y=example["target_fields"][0])
-    table = dataset.sample_axis.sample_table
-    row_of = {str(sample): row for row, sample in enumerate(table["sample_id"])}
-    y = np.asarray(dataset.target, dtype=float).ravel()
-    cells: dict[tuple[str, str], list[tuple[float, float]]] = {}
-    for sample_id, prediction in zip(group_models["application_sample_ids"], predictions):
-        row = row_of[str(sample_id)]
-        key = (str(table["laboratory"][row]), str(table["source_sample"][row]))
-        cells.setdefault(key, []).append((float(np.ravel(prediction)[0]), y[row]))
+    examples = json.loads((bundle / "examples.json").read_text(encoding="utf-8"))["examples"]
+    member = next(item for item in examples if item["id"] == dataset_id)["files"][0]
+    raw = (bundle / member["name"]).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == member["sha256"]
+    calibration = defaultdict(list)
+    colloidal = dataset_id == "prepared-adenine-colloidal-gold"
+    excluded = Counter()
+    test = {}
+    for row in csv.DictReader(raw.decode().splitlines()[1:]):
+        role = row["sample_meta.source_partition"]
+        lab = row["sample_meta.laboratory"]
+        target = Decimal(row["Adenine"])
+        if role == "train":
+            calibration[lab].append(target)
+        elif role == "test":
+            key = row["sample_meta.sample_id"]
+            assert key not in test
+            test[key] = (lab, row["sample_meta.source_sample"], target)
+        elif role == "paper_excluded":
+            assert not colloidal and lab == "P06"
+            excluded[row["sample_meta.original_phase"]] += 1
+        else:
+            assert role == "blank"
+            excluded["blank_rows"] += 1
+    assert excluded == ({"blank_rows": 15} if colloidal else {"blank_rows": 45, "train": 81, "test": 45, "blank": 9})
+    assert sum(map(len, calibration.values())) == (135 if colloidal else 405)
+    ids = group_models["application_sample_ids"]
+    assert ids == list(test)
+    cells = defaultdict(list)
+    for key, prediction in zip(ids, predictions, strict=True):
+        lab, level, target = test[key]
+        cells[lab, level].append(Decimal(str(prediction[0])) - target)
+    assert len(calibration) == 5
+    assert set(cells) == {(lab, f"X{i}") for lab in calibration for i in range(1, 6)}
     errors = []
-    for (laboratory, _level), pairs in cells.items():
-        low, high = group_models["groups"][laboratory]["calibration_range"]
-        predicted, observed = np.mean(pairs, axis=0)
-        errors.append((predicted - observed) / (high - low))
-    return 100.0 * float(np.sqrt(np.mean(np.square(errors)))), len(errors)
+    for (lab, _), residuals in cells.items():
+        assert len(residuals) == (3 if colloidal else 9)
+        low, high = min(calibration[lab]), max(calibration[lab])
+        assert [float(low), float(high)] == group_models["groups"][lab]["calibration_range"]
+        errors.append((sum(residuals) / len(residuals) / (high - low)) ** 2)
+    return float(100 * (sum(errors) / len(errors)).sqrt()), len(errors)
 
 
 def _headline(value, field):
@@ -143,8 +166,23 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
             assert response.is_success, response.text
             values[port] = response.json()["value"]
         percent, count = _normalized_rmsep(dataset_id, values["default"], values["group_models"])
-        assert count == points
+        scored = await request(
+            "GET", f"runs/{run['run_id']}/outputs/eval_1/default", params={"project_id": project["id"]}
+        )
+        assert scored["value"]["normalized_rmsep_percent"] == pytest.approx(percent, abs=1e-9)
+        assert len(scored["value"]["cells"]) == count == points
         assert abs(percent - target_percent) <= 0.1
+        report = await request(
+            "GET", f"workflows/{workflow['id']}/export/report-data", params={"run_ids": str(run["run_id"])}
+        )
+        (shown,) = [
+            row["value"]
+            for row in report["runs"][0]["validation_summary"]["summary_rows"]
+            if row["label"].startswith("Normalized RMSEP (%)")
+        ]
+        value, population = shown.split(" · ")
+        assert float(value) == pytest.approx(percent, abs=1e-9)
+        assert population == "25 laboratory-level cells"
     dump = os.environ.get("PUBLICATION_TEMPLATE_DUMP")
     if dump:
         outputs = {}

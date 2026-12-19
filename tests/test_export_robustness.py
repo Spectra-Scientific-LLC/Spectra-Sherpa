@@ -156,3 +156,58 @@ def test_export_artifacts_handles_string_targets_and_arrays(tmp_path: Path, monk
     assert "class_a" in (out_dir / "spectra_target.csv").read_text(encoding="utf-8")
     assert "alpha" in (out_dir / "labels.csv").read_text(encoding="utf-8")
     assert (out_dir / "metrics_summary.json").exists()
+
+
+def test_same_second_exports_cannot_share_files(tmp_path, monkeypatch):
+    import zipfile
+    from datetime import datetime
+
+    from spectra_sherpa.app.services import export_utils
+
+    class FrozenClock:
+        @staticmethod
+        def now():
+            return datetime(2026, 12, 18, 8, 30, 0)
+
+    monkeypatch.setattr(export_utils, "datetime", FrozenClock)
+    monkeypatch.setenv("SPECTRA_SHERPA_EXPORT_DIR", str(tmp_path))
+    first = Path(export_utils.export_artifacts({"previous": np.arange(4)}, "Analysis"))
+    original = first.read_bytes()
+    second = Path(export_utils.export_artifacts({"current": np.arange(5)}, "Analysis"))
+    assert first != second and first.read_bytes() == original
+    with zipfile.ZipFile(second) as archive:
+        assert [Path(name).name for name in archive.namelist()] == ["current.csv"]
+
+
+def test_only_figures_bound_to_this_result_are_archived(tmp_path, monkeypatch):
+    import zipfile
+
+    from spectra_sherpa.app.services.export_utils import export_artifacts
+
+    plt = pytest.importorskip("matplotlib.pyplot")
+    monkeypatch.setenv("SPECTRA_SHERPA_EXPORT_DIR", str(tmp_path))
+    unrelated = plt.figure()
+    try:
+        unrelated.subplots().plot([0, 1], [20, 21])
+        with zipfile.ZipFile(export_artifacts({"result": 42})) as archive:
+            assert not any(name.endswith(".png") for name in archive.namelist())
+        from matplotlib.figure import Figure
+
+        bound = Figure()
+        bound.subplots().plot([0, 1], [2, 3])
+        with zipfile.ZipFile(export_artifacts({"model": {"scores": bound}})) as archive:
+            [image] = [name for name in archive.namelist() if name.endswith(".png")]
+            assert Path(image).name == "model_scores.png"
+            assert archive.read(image).startswith(b"\x89PNG")
+    finally:
+        plt.close(unrelated)
+
+
+@pytest.mark.parametrize("result", [{"../other": np.arange(2)}, {"node": {"../other": np.arange(2)}}])
+def test_result_names_cannot_leave_the_invocation_directory(tmp_path, monkeypatch, result):
+    from spectra_sherpa.app.services.export_utils import export_artifacts
+
+    monkeypatch.setenv("SPECTRA_SHERPA_EXPORT_DIR", str(tmp_path))
+    with pytest.raises(ValueError, match="filename components"):
+        export_artifacts(result)
+    assert not list(tmp_path.rglob("*.csv"))

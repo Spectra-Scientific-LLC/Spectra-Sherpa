@@ -1,8 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_DISPLAY_PREFERENCES } from "@/composables/useDisplayPreferences";
+import { buildRegressionComparisonPlot } from "@/utils/scientificPlots";
 import { displayPlot } from "@/utils/displayPlot";
 
 describe("display plot preferences", () => {
+  it.each(["screen", "panel", "print"] as const)("keeps the population on stacked response plots for %s", surface => {
+    const plot = buildRegressionComparisonPlot({
+      metadata: { target_names: ["Moisture", "Proline"], target_units: ["wt %", "mg/L"] },
+      data: [
+        { target: "Moisture", sample: "A", reference: 10, predicted: 9, residual: 1, role: "held_out_test" },
+        { target: "Proline", sample: "A", reference: 500, predicted: 505, residual: -5, role: "held_out_test" },
+      ],
+    });
+    const title = "Predicted vs Reference<br>test set";
+    for (const layout of [plot.layout, { ...plot.layout, title }]) {
+      const rendered = displayPlot(plot.data, layout, DEFAULT_DISPLAY_PREFERENCES, new Set(), surface);
+      expect(JSON.stringify(rendered.layout.title)).toContain(title);
+      expect(rendered.layout.yaxis2).toMatchObject({ scaleanchor: "x2" });
+    }
+  });
+
   it("reserves active spectra when excluded curves exceed the entire display limit", () => {
     const curves = Array.from({ length: 110 }, (_, index) => ({
       type: "scatter", mode: "lines", x: [1, 2], y: [index, index],
