@@ -21,6 +21,7 @@ from spectra_sherpa.app.services.inspection_evidence import (
     classification_facts,
     retained_context,
 )
+from spectra_sherpa.app.services.inspection_navigation import ArtifactUid
 from spectra_sherpa.app.services.inspection_readers import authorize_policy
 from spectra_sherpa.app.services.inspection_reproduction import RetainedReproduction, retained_reproduction
 from spectra_sherpa.app.services.inspection_runs import authorize_run_reader
@@ -36,6 +37,12 @@ Number = Annotated[float | int, Field(allow_inf_nan=False)]
 
 class ScientificArguments(RunArguments):
     pass
+
+
+class ResultArguments(ScientificArguments):
+    model_id: ArtifactUid | None = Field(
+        default=None, description="Limit results to one fitted model of this Run, by the model_id that get_run lists."
+    )
 
 
 class DiagnosticArguments(ScientificArguments):
@@ -69,6 +76,22 @@ class RegressionFact(ClosedModel):
     reference_mean: Number | None
 
 
+class ResultModel(ClosedModel):
+    model_id: Text
+    node_id: Text
+    label: Text | None
+    method: Text
+    evaluation_state: Literal["linked", "not_evaluated", "unverified", "unsupported", "unavailable"]
+
+
+class UnattributedResult(ClosedModel):
+    """A result of this Run that the saved evidence does not tie to the requested model."""
+
+    node_id: Text
+    kind: Literal["regression", "classification", "study_metric", "reproduction"]
+    reason: Literal["another_model", "unverified_link", "run_level"]
+
+
 class MetricSummary(ClosedModel):
     run_id: int
     evidence_identity: str
@@ -81,6 +104,9 @@ class MetricSummary(ClosedModel):
     study_read_gaps: list[StudyReadGap] = Field(default_factory=list, max_length=16)
     study_metrics: list[StudyMetric] = Field(default_factory=list, max_length=48)
     reproduction: RetainedReproduction | None = None
+    # Set only when the caller asked for one model.
+    model: ResultModel | None = None
+    unattributed_results: list[UnattributedResult] = Field(default_factory=list, max_length=256)
     limitations: list[str]
 
 
@@ -245,6 +271,53 @@ def _metrics(run, digest):
                 "This projection covers supported retained statistics, not every result family or validation claim.",
             ],
         ).model_dump(mode="json")
+
+
+def _model_metrics(run, digest, model_id):
+    """Keep results that the saved graph ties to one fit, and name the rest."""
+    from spectra_sherpa.app.services.inspection_run_models import _applied_evaluators, budgeted_run_models, reference
+
+    found = budgeted_run_models(run)
+    model = found.require(model_id)
+    summary = _metrics(run, digest)
+    own = {model.node_id} | {row.node_id for row in model.evaluations}
+    types = {node["node_id"]: node["node_type"] for node in found.graph["nodes"]}
+    claimed = _applied_evaluators(found.graph, types, model.node_id) - own
+    others = set()
+    for other in found.models:
+        if other.node_id not in (None, model.node_id):
+            others |= {other.node_id} | _applied_evaluators(found.graph, types, other.node_id)
+    left_out = []
+
+    def keep(rows, kind):
+        kept = []
+        for row in rows:
+            node = row["node_id"]
+            if node in own:
+                kept.append(row)
+                continue
+            reason = "unverified_link" if node in claimed else "another_model" if node in others else "run_level"
+            left_out.append((("node_id", node), ("kind", kind), ("reason", reason)))
+        return kept
+
+    summary["regression_results"] = keep(summary["regression_results"], "regression")
+    summary["classification_results"] = keep(summary["classification_results"], "classification")
+    summary["study_metrics"] = keep(summary["study_metrics"], "study_metric")
+    if summary["reproduction"] is not None:
+        left_out.append((("node_id", "__workflow__"), ("kind", "reproduction"), ("reason", "run_level")))
+        summary["reproduction"] = None
+    available = any(summary[key] for key in ("regression_results", "classification_results", "study_metrics"))
+    summary.update(
+        model=reference(model).model_dump(mode="json"),
+        unattributed_results=[dict(row) for row in dict.fromkeys(left_out)],
+        availability="available" if available else "unavailable",
+        reason=None if available else "No retained result is linked to this model.",
+    )
+    summary["limitations"].append(
+        "Results are limited to one model. retained_context and read gaps still describe the whole Run. "
+        "unattributed_results were not assigned by name or position."
+    )
+    return MetricSummary.model_validate(summary).model_dump(mode="json")
 
 
 COMPONENT_CURVE_BYTES = 2 * 1024 * 1024
@@ -425,15 +498,22 @@ async def _diagnostics(run, digest, arguments):
 
 
 async def read_scientific_facts(sessions, identity, arguments):
+    from spectra_sherpa.app.services.inspection_run_models import model_snapshot
+
+    model_id = getattr(arguments, "model_id", None)
     async with sessions() as session:
         run, digest = await authorize_scientific_reader(session, identity, arguments)
+        if model_id is not None:
+            run, _ = await model_snapshot(session, identity, arguments.run_id, digest)
     if isinstance(arguments, DiagnosticArguments):
         return await _diagnostics(run, digest, arguments)
+    if model_id is not None:
+        return await asyncio.to_thread(_model_metrics, run, digest, model_id)
     return await asyncio.to_thread(_metrics, run, digest)
 
 
-async def get_results(run_id, *, sessions, identity):
-    return await read_scientific_facts(sessions, identity, ScientificArguments(run_id=run_id))
+async def get_results(run_id, model_id=None, *, sessions, identity):
+    return await read_scientific_facts(sessions, identity, ResultArguments(run_id=run_id, model_id=model_id))
 
 
 async def get_diagnostics(run_id, node_id, response_index=0, *, sessions, identity):
@@ -449,12 +529,13 @@ def register_scientific_catalog(registry):
     for name, arguments, output, handler, description in (
         (
             "get_results",
-            ScientificArguments,
+            ResultArguments,
             MetricSummary,
             get_results,
             "Read retained model statistics, reproduction comparisons and per-source inclusion counts. "
             "Includes CV error and Q², pooled out-of-fold R², normalized RMSEP and PCA comparisons. "
             "RPD uses reference sample SD divided by RMSE. "
+            "Pass model_id from get_run for one fitted model. unattributed_results lists what it leaves out. "
             "Join retained_context.source_populations to get_run_settings by node_id. Counts precede branch filters. "
             "Each population source_digest binds the loaded data and source selection before workflow exclusions. "
             "Use get_run_settings for the target source identity. "

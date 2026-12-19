@@ -12,6 +12,7 @@ from spectra_sherpa.app.schemas.run_evidence import RunEvidence
 from spectra_sherpa.app.services import run_output_retention as retention
 from spectra_sherpa.app.services.dag.nodes.data.split_planner import materialize_split_outputs, plan_train_test_split
 from spectra_sherpa.app.services.dag.nodes.preprocessing.msc_node import MSCNode
+from spectra_sherpa.app.services.dag.nodes.preprocessing.normalize_node import NormalizeNode
 from spectra_sherpa.app.services.dag.nodes.preprocessing.smooth_node import SmoothNode
 from spectra_sherpa.app.services.retained_regression_comparison import _BoundedOutputReader
 from spectra_sherpa.app.services.saved_model_overview import heldout_regression_evaluator_nodes
@@ -21,7 +22,7 @@ from spectra_sherpa.app.services.saved_model_overview import heldout_regression_
 def paired(tmp_path, monkeypatch):
     monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
 
-    def build(smooth=False, leak=False):
+    def build(smooth=False, leak=False, snv=False):
         x = np.random.default_rng(4).normal(size=(16, 9)) + np.arange(9.0)
         y = np.arange(16.0)
         context = TargetContext(
@@ -56,6 +57,10 @@ def paired(tmp_path, monkeypatch):
             if smooth:
                 op = SmoothNode
                 params = dict(method="savitzky_golay", size=5, order=2)
+                kwargs = {}
+            elif snv:
+                op = NormalizeNode
+                params = dict(method="snv")
                 kwargs = {}
             else:
                 op = MSCNode
@@ -134,3 +139,14 @@ def test_unrelated_multi_input_does_not_hide_the_exact_fit(paired):
             dict(from_node_id=source, from_output="default", to_node_id="unrelated", to_input="datasets")
         )
     assert heldout_regression_evaluator_nodes(graph, "fit", read) == ["score"]
+
+
+def test_snv_branches_need_matching_settings_and_sample_local_replay(paired):
+    graph, read = paired(snv=True)
+    assert heldout_regression_evaluator_nodes(graph, "fit", read) == ["score"]
+    step = read("test", "default")["provenance"][-1]["parameters"]
+    step["transform_state"]["replay"] = "fitted"
+    assert heldout_regression_evaluator_nodes(graph, "fit", read) == []
+    step["transform_state"]["replay"] = "sample_local"
+    graph["nodes"][-1]["parameters"]["std_ddof"] = 1
+    assert heldout_regression_evaluator_nodes(graph, "fit", read) == []
