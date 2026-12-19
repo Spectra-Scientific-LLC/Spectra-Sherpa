@@ -9,13 +9,13 @@ partition. Folds 2–4 cover the deposit training partition. This is pooled
 out-of-fold evaluation across the whole cohort, with no independent holdout.
 [Paper, §2.2.1](https://doi.org/10.1016/j.saa.2025.125861)
 
-| Analyte | Paper Table 2 R² | Sherpa SIMPLS R² | Author-solver control R² | Sherpa within ±0.005 |
+| Analyte | Paper Table 2 R² | Sherpa SIMPLS R² | Author-solver control R² | Sherpa printed match |
 | --- | ---: | ---: | ---: | --- |
 | Glucose | 0.87 | 0.867856 | 0.857579 | Yes |
 | Sodium acetate | 0.43 | 0.424845 | 0.437322 | No |
 | Magnesium sulfate | 0.87 | 0.870986 | 0.872779 | Yes |
 
-The tolerance is half the last printed digit of Table 2. The replay uses
+Round once to two decimals with ties away from zero for Table 2. The replay uses
 the saved Anton 532 notebook settings. It crops to the instrument's
 300–3,500 cm⁻¹ range, fits the notebook's scatter correction with a
 negative-intensity penalty and a mean reference calculated from the

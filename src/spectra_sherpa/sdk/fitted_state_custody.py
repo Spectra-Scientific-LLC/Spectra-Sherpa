@@ -57,33 +57,6 @@ _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingP
             custody_class=DATA_FREE_APPLICATION_STATE,
             rationale="Merged CV-ledger and measurement-import implementations preserve fitted arrays and row custody.",
         ),
-        (
-            "spectrasherpa.model.fitted_linear_regression/1",
-            "0f4ab73e747dd555ca8d027574dc2d954a41fdbcbf80e1dbc26a7a769ba9095a",
-        ): FittedStateCustodyCapability(
-            serializer="spectrasherpa.model.fitted_linear_regression/1",
-            contract_digest="0f4ab73e747dd555ca8d027574dc2d954a41fdbcbf80e1dbc26a7a769ba9095a",
-            custody_class=DATA_FREE_APPLICATION_STATE,
-            rationale="Extracting the PCR dimension check preserves fitted arrays and training-row custody.",
-        ),
-        (
-            "spectrasherpa.model.fitted_pcr/1",
-            "77089d625740a45739d3f29efd43229d7a43e234a1622e326b55e10adfeddc8f",
-        ): FittedStateCustodyCapability(
-            serializer="spectrasherpa.model.fitted_pcr/1",
-            contract_digest="77089d625740a45739d3f29efd43229d7a43e234a1622e326b55e10adfeddc8f",
-            custody_class=DATA_FREE_APPLICATION_STATE,
-            rationale="Extracting the PCR dimension check preserves fitted arrays and training-row custody.",
-        ),
-        (
-            "spectrasherpa.model.fitted_svr/1",
-            "1e7d15f09f28e3a0af2caaf5c0ed7fd73b3472fec2d5feb53994eaf888c6c3ee",
-        ): FittedStateCustodyCapability(
-            serializer="spectrasherpa.model.fitted_svr/1",
-            contract_digest="1e7d15f09f28e3a0af2caaf5c0ed7fd73b3472fec2d5feb53994eaf888c6c3ee",
-            custody_class=RETAINS_TRAINING_ROWS,
-            rationale="Extracting the PCR dimension check preserves fitted arrays and training-row custody.",
-        ),
         # The CV ledger is a run output, outside each closed fitted-state serializer.
         (
             "spectrasherpa.model.fitted_linear_regression/1",

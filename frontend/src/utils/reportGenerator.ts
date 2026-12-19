@@ -44,6 +44,7 @@ export interface ReportRegressionResult {
   reference_min: number;
   reference_max: number;
   reference_sd: number | null;
+  prediction_rpd?: number | null;
   reference_mean?: number;
   observations?: { sample: string; reference: number; predicted: number }[];
   metrics: Record<string, number | string | null>;

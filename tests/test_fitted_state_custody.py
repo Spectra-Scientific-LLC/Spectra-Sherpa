@@ -122,17 +122,6 @@ def test_custody_capabilities_bind_the_current_registered_execution_contracts() 
         == DATA_FREE_APPLICATION_STATE
     )
     expected[FITTED_PLS_STATE_SERIALIZER] = "f7de0d7e212f649347e7f877442c88d18e6c62aa40c538b3d7642ba6ccdbd936"
-    # Preserve both sides of the preflight-only extraction, especially SVR row custody.
-    for serializer, successor in {
-        "spectrasherpa.model.fitted_linear_regression/1": (
-            "0f4ab73e747dd555ca8d027574dc2d954a41fdbcbf80e1dbc26a7a769ba9095a"
-        ),
-        "spectrasherpa.model.fitted_pcr/1": "77089d625740a45739d3f29efd43229d7a43e234a1622e326b55e10adfeddc8f",
-        "spectrasherpa.model.fitted_svr/1": "1e7d15f09f28e3a0af2caaf5c0ed7fd73b3472fec2d5feb53994eaf888c6c3ee",
-    }.items():
-        prior = fitted_state_custody_capability(serializer, expected[serializer])
-        assert fitted_state_custody_capability(serializer, successor).custody_class == prior.custody_class
-        expected[serializer] = successor
     assert observed == expected
     for serializer in expected:
         fitted_state_custody_capability(serializer, expected[serializer])

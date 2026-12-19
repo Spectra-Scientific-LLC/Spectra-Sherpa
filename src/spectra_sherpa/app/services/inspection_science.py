@@ -24,6 +24,7 @@ from spectra_sherpa.app.services.inspection_evidence import (
 from spectra_sherpa.app.services.inspection_readers import authorize_policy
 from spectra_sherpa.app.services.inspection_reproduction import RetainedReproduction, retained_reproduction
 from spectra_sherpa.app.services.inspection_runs import authorize_run_reader
+from spectra_sherpa.app.services.retained_study_metrics import StudyMetric, StudyReadGap
 from spectra_sherpa.app.services.tools.builtin.runs import RunArguments
 from spectra_sherpa.sdk.validate import REGRESSION_METRIC_FIELDS
 
@@ -64,6 +65,7 @@ class RegressionFact(ClosedModel):
     reference_min: Number | None
     reference_max: Number | None
     reference_sd: Number | None
+    prediction_rpd: Number | None = None
     reference_mean: Number | None
 
 
@@ -76,6 +78,8 @@ class MetricSummary(ClosedModel):
     classification_results: list[ClassificationFact] = Field(max_length=128)
     classification_read_gaps: list[ReadGap] = Field(max_length=128)
     retained_context: RetainedContext
+    study_read_gaps: list[StudyReadGap] = Field(default_factory=list, max_length=16)
+    study_metrics: list[StudyMetric] = Field(default_factory=list, max_length=48)
     reproduction: RetainedReproduction | None = None
     limitations: list[str]
 
@@ -207,6 +211,7 @@ def _metrics(run, digest):
                         )
                     },
                     reference_mean=record.get("reference_mean"),
+                    prediction_rpd=record.get("prediction_rpd") if record["role"] == "held_out_test" else None,
                     registry_version=metrics["registry_version"],
                     metrics={key: metrics.get(key) for key in sorted(REGRESSION_METRIC_FIELDS - {"registry_version"})},
                 )
@@ -214,13 +219,16 @@ def _metrics(run, digest):
         classification, classification_gaps = classification_facts(run, evidence)
         context = retained_context(run, evidence, reader)
         reproduction = retained_reproduction(run.user_id, evidence.outputs.get("__workflow__", {}).get("reproduction"))
-        available = bool(records or classification or reproduction)
+        study_metrics = summary["study_metrics"]
+        available = bool(records or classification or reproduction or study_metrics)
         return MetricSummary(
             run_id=run.id,
             evidence_identity=digest,
             availability="available" if available else "unavailable",
             reason=None if available else "No supported qualified statistics were retained.",
             reproduction=reproduction,
+            study_metrics=study_metrics,
+            study_read_gaps=summary["study_read_gaps"],
             regression_results=records,
             classification_results=classification,
             classification_read_gaps=classification_gaps,
@@ -228,6 +236,7 @@ def _metrics(run, digest):
             limitations=[
                 "Validation metrics are retained canonical statistics; "
                 "reference means are descriptive retained-value arithmetic.",
+                "Prediction RPD uses held-out reference sample SD divided by RMSEP.",
                 "No validation metric reconstruction or fit.",
                 "Cross-validation is not an external held-out test; population roles remain separate.",
                 "Missing or ambiguous units are not inferred. Missing metrics are not zero.",
@@ -443,8 +452,12 @@ def register_scientific_catalog(registry):
             ScientificArguments,
             MetricSummary,
             get_results,
-            "Read retained model statistics, published reproduction comparisons and per-source inclusion counts. "
+            "Read retained model statistics, reproduction comparisons and per-source inclusion counts. "
+            "Includes CV error and Q², pooled out-of-fold R², normalized RMSEP and PCA comparisons. "
+            "RPD uses reference sample SD divided by RMSE. "
             "Join retained_context.source_populations to get_run_settings by node_id. Counts precede branch filters. "
+            "Each population source_digest binds the loaded data and source selection before workflow exclusions. "
+            "Use get_run_settings for the target source identity. "
             "Exclusions can overlap. Flags alone do not establish outlier rejection. No raw rows or refit.",
         ),
         (

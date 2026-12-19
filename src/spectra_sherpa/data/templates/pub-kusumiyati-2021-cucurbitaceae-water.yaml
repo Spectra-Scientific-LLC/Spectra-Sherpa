@@ -104,7 +104,7 @@ template_data:
     doi: 10.1016/j.dib.2021.107458
     protocol: 'Raw absorbance, 381–1065 nm. The provider project RAW_PRED_WC uses mean-centered PCR with five PCs, 200 calibration fruits and 100 prediction fruits.'
     result: 'Predictive R² rounds to 0.82 and RMSEP to 0.89 percentage points. Sherpa’s sample SD divided by RMSEP gives RPD 2.402318.'
-    reason: 'The paper’s RPD formula and R² convention remain unresolved. The provider correlation rounds to 0.91 while Table 1 prints 0.90.'
+    reason: 'The paper’s RPD formula and R² convention remain unresolved. The provider correlation rounds to 0.91 while Table 1 prints 0.90. Predicting each commodity’s calibration mean, without spectra, gives R² 0.870 and RMSEP 0.771, better than this model. The pooled scores do not show prediction within a commodity.'
     comparisons:
     - metric: Water R² (prediction)
       paper: '0.82'

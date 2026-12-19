@@ -92,7 +92,7 @@ def _run_metrics(results: dict) -> list[str]:
 
 def _study_lines(results: dict) -> list[str]:
     """Project only retained summary fields, never source identities or raw PCA records."""
-    from spectra_sherpa.app.services.run_validation_summary import _add_fruit_rows, _add_study_rows
+    from spectra_sherpa.app.services.run_validation_summary import _add_study_rows
 
     lines = []
 
@@ -103,7 +103,6 @@ def _study_lines(results: dict) -> list[str]:
     _add_study_rows(results.get("study_metrics", []), add)
     for gap in results.get("study_read_gaps", []):
         lines.append(f"Study evidence ({gap['node_id'] or 'workflow'}) · {gap['reason']}")
-    _add_fruit_rows(results.get("fruit_comparison"), add)
     if report := results.get("reproduction"):
         status = report["status"]
         header = f"PCA explained variance · {status}"

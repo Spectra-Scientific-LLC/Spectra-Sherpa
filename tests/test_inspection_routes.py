@@ -240,3 +240,62 @@ async def test_desktop_inspection_validates_its_own_credential(endpoint):
         ).status_code == 403
         await client.delete(f"/projects/{project}/inspection-clients/{issued['client_id']}", headers=CONTROL)
         assert (await native.post("/api/v1" + path, headers=headers, json=body)).status_code == 403
+
+
+async def test_fixed_adapter_version_only_changes_wire_response(endpoint, monkeypatch):
+    from spectra_sherpa.app.services import inspection_bridge as bridge
+
+    client, project = endpoint
+    path = f"/projects/{project}/inspection-clients"
+    info = (
+        await client.post(path, json={**CREATE, "project_summaries": True, "retained_results": True}, headers=CONTROL)
+    ).json()
+    url = f"/inspection/{project}/{info['client_id']}/call"
+    token = {"Authorization": f"Bearer {info['credential']}"}
+    schema = "X-Sherpa-Inspection-Schema"
+    result = {"run_id": 3, "variant_parent_run_id": 2}
+    inspected = []
+
+    async def read(*args):
+        return result
+
+    async def authorize(session, identity, operation, parsed, full):
+        inspected.append(full["variant_parent_run_id"])
+
+    monkeypatch.setattr(bridge, "read_inspection", read)
+    monkeypatch.setattr(bridge, "authorize_inspection_result", authorize)
+    body = {"operation": "get_run_settings", "arguments": {"run_id": 3}}
+    assert (await client.post(url, headers=token, json=body)).json() == {"run_id": 3}
+    assert (await client.post(url, headers={**token, schema: "2"}, json=body)).json() == result
+    assert (await client.post(url, headers={**token, schema: "99"}, json=body)).status_code == 422
+    assert inspected == [2, 2]
+    await client.delete(f"{path}/{info['client_id']}", headers=CONTROL)
+    assert (await client.post(url, headers=token, json=body)).status_code == 403
+
+
+def test_legacy_results_preserve_supported_evidence_and_report_missing_metrics():
+    from spectra_sherpa.mcp.response_contract import legacy_response
+
+    result = {
+        "availability": "available",
+        "classification_results": [],
+        "regression_results": [{"rmsep": 2, "prediction_rpd": 3}],
+        "retained_context": {
+            "study_binding": {},
+            "source_populations": [{"count": 5, "source_digest": "abc", "provider_exclusions": []}],
+        },
+        "study_metrics": [{"value": 1}],
+        "study_read_gaps": [{"node_id": "cv"}],
+        "fruit_comparison": {},
+        "reproduction": {"pca": {}, "limitations": ["held out"]},
+    }
+    assert legacy_response("get_results", result) == {
+        "availability": "available",
+        "classification_results": [],
+        "regression_results": [{"rmsep": 2}],
+        "retained_context": {"source_populations": [{"count": 5}]},
+        "reproduction": {"limitations": ["held out"]},
+    }
+    assert result["regression_results"][0]["prediction_rpd"] == 3
+    only = legacy_response("get_results", {**result, "regression_results": [], "reproduction": None})
+    assert only["availability"] == "unavailable" and "adapter" in only["reason"]

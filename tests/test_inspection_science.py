@@ -116,6 +116,7 @@ async def test_metrics_match_workbench_and_independent_oracle(scientific_run):
     assert record["metrics"]["r2"] == pytest.approx(0.6)
     assert record["metrics"]["sep"] == pytest.approx((1 / 3) ** 0.5)
     assert record["metrics"]["n_samples"] == 4
+    assert record["prediction_rpd"] == pytest.approx(((5 / 3) / 0.5) ** 0.5)
     async with sessions() as session:
         run = await session.get(type(runs[0]), runs[0].id)
         expected = await asyncio.to_thread(validation_summary, run, definition)

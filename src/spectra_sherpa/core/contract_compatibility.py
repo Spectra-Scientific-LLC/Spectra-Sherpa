@@ -1858,6 +1858,7 @@ def saved_state_predecessor_is_compatible(
             *_v075_saved_state_compatibilities(),
             *_v076_native_response_saved_state_compatibilities(),
             *_v071_merge_saved_state_compatibilities(),
+            *_rpd_saved_state_compatibilities(),
         )
         if entry.predecessor_digest == predecessor
         and entry.consumer_digest == consumer
@@ -2404,8 +2405,109 @@ def _publisher_fold_csv_inspection_reader(current: NodeExecutionContract) -> Nod
     return previous
 
 
+# Held-out RPD adds a run statistic. Only the shared regression comparison
+# implementation changed. Pin each current reader and its published v0.7.8 identity.
+_RPD_READERS = {
+    "diagnostics.labeled_regression_evaluator": (
+        "5fb3155e8653307cd0bd233ff21990775e65f82649345d7e556918d2b43140f5",
+        "0923a28655702bcaa94e1a1ed08d39ee2a3834d572d75ac5244c7915f9559a35",
+    ),
+    "diagnostics.regression_evaluator": (
+        "a526994171d397bf1c261b4f5b0f0838485c87f72d43f72acd4ccd71be5e7e92",
+        "769f2b7129ae580721435b91c2df1fd11ee6e2400e8489d266643da74ae96684",
+    ),
+    "model.fitted_pls": (
+        "f7de0d7e212f649347e7f877442c88d18e6c62aa40c538b3d7642ba6ccdbd936",
+        "ea333ae100f8810d70fda58eb7311d02a9d974c48480519739d7a8b05ffc045b",
+    ),
+    "output.plot": (
+        "0501067966033ba47962779f5478427fd2a8bb7a492273dba0d00c63b84196ac",
+        "11fba9cd99089286b3afdc50ceeb9480631c1a14c02c7c7af26e446e5e5100a7",
+    ),
+    "selection.nested_cv": (
+        "ed879c6ac9763372b8cdcc81c49742101f77a47d3fabdf5445a64e3a9585dc5b",
+        "00f43bb552618fbf8cdcc49f7e12c33d28aa71b3f4206b558ef2ec0ea638245b",
+    ),
+}
+
+
+# The closed plot specification is shared by Plot and Contour. Only Plot
+# consumes response units. Neither change authorizes saved-state application.
+_RESPONSE_AXES_READERS = {
+    "output.plot": (
+        "868ffdae3098b4e43b04dbbfb0b3d0e83ba6231e9f76fc846e618ca390d0cea1",
+        _RPD_READERS["output.plot"][0],
+    ),
+    "output.contour": (
+        "0987ed51d7a21eaefe091cf92552abbb8635904abfaac20eaf369f872ee71360",
+        "c2c29525531a94c52eae4c6e88861de35ea7c085b3a12f67aab99f2e6b9b8854",
+    ),
+}
+
+
+def _response_axes_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    operation = current.payload["operation_id"]
+    pair = _RESPONSE_AXES_READERS.get(operation)
+    if pair is None or current.digest != pair[0]:
+        return current
+    if not isinstance(current, NodeExecutionContract):
+        raise ValueError("historical inspection requires a validated execution contract")
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    if operation == "output.plot":
+        payload["implementation_version"] = "2.2.0"
+        components[:] = [item for item in components if item["component_id"] != "spectra_sherpa.core.target_units"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.sdk.plot_spec":
+            component["digest"] = "49df5fd573b113df86a4f5812c3eef9afbbbec162172638a5d1b83cd1bf0d85f"
+        elif component["component_id"] == "spectra_sherpa.app.services.dag.nodes.output.plot_node":
+            component["digest"] = "a2ad8d2b43bbb774c1b82a8996e187a86f5238c0325348c3958dedf260dfe55a"
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("response axes inspection predecessor identity mismatch")
+    return previous
+
+
+def _rpd_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    pair = _RPD_READERS.get(current.payload["operation_id"])
+    if pair is None or current.digest != pair[0]:
+        return current
+    if not isinstance(current, NodeExecutionContract):
+        raise ValueError("historical inspection requires a validated execution contract")
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.app.services.dag.regression_comparison":
+            component["digest"] = "b02d5c5abc18c43bfa9117bc9125ba18ad9b25c00996507cee7380ea2aa147c0"
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("held-out RPD inspection predecessor identity mismatch")
+    return previous
+
+
+def _rpd_saved_state_compatibilities() -> tuple[SavedStateCompatibility, ...]:
+    """Direct PLS application pairs only, from the frozen list and the published producer."""
+    operation = "model.fitted_pls"
+    serializer = "spectra.sherpa-simpls-regression-json/9"
+    consumer, published = _RPD_READERS[operation]
+    sources = [
+        entry.predecessor_digest
+        for entry in _v071_merge_saved_state_compatibilities()
+        if entry.operation_id == operation and entry.consumer_digest == published and entry.serializer == serializer
+    ]
+    return tuple(SavedStateCompatibility(operation, source, consumer, serializer) for source in [*sources, published])
+
+
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     """Keep historical inspection on its exact preceding consumer identity."""
+    current = _response_axes_inspection_reader(current)
+    current = _rpd_inspection_reader(current)
     current = _publisher_fold_csv_inspection_reader(current)
     current = _csv_streaming_source_inspection_reader(current)
     current = _multipart_source_inspection_reader(current)

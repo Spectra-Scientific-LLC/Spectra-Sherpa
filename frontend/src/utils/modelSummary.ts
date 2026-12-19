@@ -139,6 +139,12 @@ const METHODS: Record<string, string> = {
   "model.mcr_als": "MCR-ALS",
 };
 
+export function compactModelMethod(method: string): string {
+  if (method === METHODS["model.fitted_pcr"]) return "PCR";
+  if (method === METHODS["model.fitted_pls"]) return "PLS";
+  return method;
+}
+
 const SUMMARY_KINDS = new Set(["regression_comparison", "metric_record", "statistics_summary"]);
 const EVALUATOR = /^diagnostics\.(labeled_)?(regression|classification)_evaluator(?:_v2)?$|^diagnostics\.cross_validation$|^selection\.nested_cv$/;
 
