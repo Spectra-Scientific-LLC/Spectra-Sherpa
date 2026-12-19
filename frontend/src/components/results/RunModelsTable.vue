@@ -36,7 +36,7 @@ const detailed = computed(() => rows.value.find(row => row.step === props.detail
 </script>
 
 <style scoped>
-.run-models { margin-bottom: 1rem; padding: 1rem 1.5rem; border-radius: 10px; background: var(--surface-card, #fff); }
+.run-models { margin-bottom: 1rem; padding: 1rem 1.5rem; border-radius: 10px; background: var(--surface-card); }
 .run-models h3 { margin-top: 0; }
 .run-models__scroll { overflow-x: auto; }
 .run-models table { border-collapse: collapse; width: 100%; }
