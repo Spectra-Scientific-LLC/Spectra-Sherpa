@@ -25,12 +25,12 @@ def local(monkeypatch):
     return config
 
 
-async def events(body):
+async def events(body, user_id=77):
     async def receive():
         return {"type": "http.request", "body": json.dumps(body).encode()}
 
     request = Request({"type": "http"}, receive)
-    response = await chat.chat_stream(request, SimpleNamespace(id=77))
+    response = await chat.chat_stream(request, SimpleNamespace(id=user_id))
     return [json.loads(chunk.removeprefix("data: ")) async for chunk in response.body_iterator]
 
 
@@ -78,6 +78,7 @@ async def test_facts_sources_and_provider_body_are_separate(local, monkeypatch):
         prediction={},
         settings={
             42: {
+                "limitations": ["Saved definition incomplete."],
                 "steps": [
                     {
                         "node_id": "split",
@@ -95,7 +96,7 @@ async def test_facts_sources_and_provider_body_are_separate(local, monkeypatch):
                         "settings": {"n_components": 9},
                         "settings_source": "effective",
                     },
-                ]
+                ],
             }
         },
         revalidate=AsyncMock(),
@@ -128,6 +129,7 @@ async def test_facts_sources_and_provider_body_are_separate(local, monkeypatch):
     assert "split · data.train_test_split · Train/Test Split: split_method=kennard_stone; test_size=0.25" in system
     assert "model · model.fitted_pls ← split: n_components=9" in system
     assert "asset_id" not in system
+    assert "Saved definition incomplete." in system
     assert captured[0]["messages"][-1] == {"role": "user", "content": body["message"]}
     assert evidence.revalidate.await_count == 2
 
@@ -287,13 +289,17 @@ def test_comparison_lists_only_the_settings_that_differ():
     def run(scale):
         return {
             "steps": [
-                {"node_id": "model", "settings": {"n_components": 3, "scale": scale}},
-                {"node_id": "split", "settings": {"split_method": "kennard_stone"}},
+                {"node_id": "model", "node_type": "model.fitted_pls", "settings": {"n_components": 3, "scale": scale}},
+                {
+                    "node_id": "split",
+                    "node_type": "data.train_test_split",
+                    "settings": {"split_method": "kennard_stone"},
+                },
             ]
         }
 
     assert byok_reply.setting_differences(run(False), run(True), 1, 2) == ["model.scale: Run #1 false · Run #2 true"]
-    assert byok_reply.setting_differences(run(False), run(False), 1, 2) == ["No setting differs between the two runs."]
+    assert byok_reply.setting_differences(run(False), run(False), 1, 2) == ["The recorded step settings match."]
 
 
 def test_followup_is_short_single_use_and_bound_to_selection_and_destination(local, monkeypatch):
@@ -345,3 +351,310 @@ async def test_interactive_followup_rechecks_access_and_uses_only_previous_compl
     access.side_effect = chat.InspectionAccessDenied("denied")
     refused = await events({**next_body, "continuation": second[-1]["continuation"]})
     assert refused[0]["type"] == "notice" and len(sent) == 2
+
+
+@pytest.mark.parametrize("verbose", [True, False])
+async def test_eight_step_workflow_keeps_scientific_context_with_unknown_capacity(local, monkeypatch, verbose):
+    nodes = [
+        (
+            "source",
+            "data.source",
+            [],
+            {
+                "role": "calibration",
+                "unit": "mg/L",
+                "target": "aqueous concentration",
+                "sample_id_column": "specimen",
+                "spectral_axis": "wavenumber",
+            },
+        ),
+        ("range", "selection.range", ["source"], {"unit": "cm⁻¹", "lower": 900, "upper": 1800}),
+        (
+            "split",
+            "data.train_test_split",
+            ["range"],
+            {"test_size": 0.2, "split_method": "kennard_stone", "group_column": "specimen", "random_state": 42},
+        ),
+        (
+            "smooth",
+            "preprocess.smooth",
+            ["split"],
+            {"window": 11, "polynomial_order": 2, "derivative": 1, "boundary": "interpolate"},
+        ),
+        ("scale", "preprocess.scale", ["smooth"], {"method": "center"}),
+        (
+            "model",
+            "model.fitted_pls",
+            ["scale"],
+            {"n_components": 5, "max_iter": 500, "scale": False, "tolerance": 1e-6, "algorithm": "nipals"},
+        ),
+        (
+            "cv",
+            "validation.cross_validation",
+            ["model", "scale"],
+            {"folds": 7, "validation_method": "group_k_fold", "group_column": "specimen", "refit_preprocessing": True},
+        ),
+        (
+            "predict",
+            "model.predict",
+            ["model", "split"],
+            {"role": "held-out test", "target": "aqueous concentration", "response_units": "mg/L"},
+        ),
+    ]
+    steps = [
+        dict(
+            node_id=node,
+            node_type=kind,
+            inputs=inputs,
+            settings=settings,
+            label=f"Step {i} of the synthetic concentration calibration for aqueous samples",
+        )
+        for i, (node, kind, inputs, settings) in enumerate(nodes)
+    ]
+    view = reading("workflow", workflow_id=3)
+    workflow = {"steps": steps, "limitations": ["No external validation recorded."]}
+    evidence = SimpleNamespace(
+        view=WorkbenchView.model_validate(view),
+        facts={"inspect_workflow": workflow},
+        prediction={},
+        settings={},
+        revalidate=AsyncMock(),
+    )
+    monkeypatch.setattr(chat, "read_workbench_evidence", AsyncMock(return_value=evidence))
+    captured = []
+
+    async def handler(request):
+        captured.append(json.loads(request.content))
+        return httpx.Response(
+            200, text='data: {"choices":[{"delta":{"content":"Check validation."}}]}\n\ndata: [DONE]\n\n'
+        )
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(handler), **kw))
+    question = "How can I improve this PLS workflow? 请说明交叉验证和预测误差的区别。"
+    body = dict(workbench_view=view, message=question, verbose=verbose)
+    await events(body)
+    assert len(captured) == 1
+    sent = captured[0]
+    prompt = sent["messages"][0]["content"]
+    assert sent["messages"][-1]["content"] == question
+    assert ("plain language" in prompt) is verbose
+    assert "predict · model.predict" in prompt and "← model, split" in prompt
+    assert all(
+        x in prompt
+        for x in ("n_components=5", "folds=7", "held-out test", "mg/L", "cm⁻¹", "No external validation recorded.")
+    )
+    if verbose:
+        assert len((prompt + question).encode()) + 600 + 128 > 4096
+    monkeypatch.setenv("SPECTRA_BYOK_CONTEXT_TOKENS", "256")
+    assert (await events(body))[1]["text"] == byok_reply.CONTEXT_TOO_SMALL
+    assert len(captured) == 1
+
+
+@pytest.mark.parametrize(
+    "status, error",
+    [
+        (400, {"code": "context_length_exceeded", "message": "private payload"}),
+        (200, {"type": "invalid_request_error", "message": "prompt is too long: private payload"}),
+        (401, {"message": "private payload"}),
+    ],
+)
+@pytest.mark.parametrize("provider", ["ollama", "anthropic"])
+async def test_context_rejection_is_distinct_and_redacted(local, monkeypatch, status, error, provider):
+    config = ChatEndpointConfig(provider, local.url, "test-only", "fixture", True)
+    monkeypatch.setattr(basic_chat, "get_config", lambda: config)
+
+    async def handler(request):
+        if status == 200:
+            return httpx.Response(status, text="data: " + json.dumps({"error": error}) + "\n\n")
+        return httpx.Response(status, json={"error": error})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(handler), **kw))
+    reply = await events({"message": "Explain calibration"})
+    assert reply[-1]["type"] == "error"
+    assert (reply[-1]["detail"] == byok_reply.PROVIDER_CONTEXT_EXCEEDED) is (status != 401)
+    assert "private payload" not in str(reply)
+
+
+def test_incomplete_settings_do_not_imply_equality_or_hide_known_changes():
+    def run(count):
+        return {
+            "steps": [
+                {
+                    "node_id": "load",
+                    "node_type": "data.file_load",
+                    "settings": {"source": {"path": {"omitted": "location"}}, "count": count},
+                }
+            ]
+        }
+
+    assert "incomplete" in byok_reply.setting_differences(run(1), run(1), 1, 2)[0]
+    lines = byok_reply.setting_differences(run(1), run(2), 1, 2)
+    assert "load.count" in lines[0] and "incomplete" in lines[-1]
+    missing = {"steps": [], "limitations": ["The run's saved workflow definition is unavailable."]}
+    assert "incomplete" in byok_reply.setting_differences(missing, missing, 1, 2)[0]
+
+
+@pytest.mark.parametrize("right_unit", ["mg", None])
+def test_comparison_uses_each_run_and_role_without_borrowing_units(right_unit):
+    def run(run_id, unit):
+        return {
+            "run_id": run_id,
+            "sections": [
+                {"role": "calibration", "population": {"response": "CalibrationOnly", "units": "g"}},
+                {"role": "held_out", "population": {"response": "Water", "units": unit}},
+            ],
+        }
+
+    values = {"left": 0.5, "right": 0.25}
+    comparison = {
+        "runs": [run(2, right_unit), run(1, "%")],
+        "sections": [
+            {
+                "role": "held_out",
+                "state": "descriptive_only",
+                "metric_values": {key: values for key in ("rmse", "mae", "sep", "bias", "r2", "rer")},
+            },
+            {"role": "outlier_challenge", "state": "unavailable", "metric_values": {}},
+        ],
+        "limitations": ["Retained comparison limitation."],
+    }
+    evidence = SimpleNamespace(
+        view=WorkbenchView(screen="compare", project_id=1, run_ids=[1, 2]),
+        facts={"compare_runs": comparison},
+        prediction={},
+        settings={},
+    )
+    lines = byok_reply.reply_facts(evidence)
+    assert "Water" in lines[1] and "side by side" in lines[1]
+    for label in ("RMSE", "MAE", "SEP", "BIAS"):
+        assert f"{label} · Run #1 0.5 % · Run #2 0.25" + (" mg" if right_unit else "") in lines
+    for label in ("R²", "RER"):
+        assert f"{label} · Run #1 0.5 · Run #2 0.25" in lines
+    assert lines[-1].startswith("Outlier challenge · ")
+    for short in (True, False):
+        prompt = byok_reply._prompt(evidence, lines, short=short, style="")
+        assert "Retained comparison limitation." in prompt
+        assert "CalibrationOnly" not in prompt
+    comparison["runs"][0]["sections"][1]["population"]["response"] = "Sugar"
+    assert "Run #1 Water · Run #2 Sugar" in byok_reply.reply_facts(evidence)[1]
+
+
+def test_nested_digests_are_local_even_when_they_are_the_only_difference():
+    def step(digest):
+        return dict(
+            node_id="data",
+            node_type="data.file_load",
+            inputs=[],
+            label="Fruit",
+            settings={
+                "target_authority": {"column": "Water", "units": "%", "source_digest": digest},
+                "sources": [{"id": "sha256:" + digest}, 42],
+                "file_digest": digest,
+            },
+        )
+
+    left, right = step("a" * 64), step("B" * 64)
+    for short in (True, False):
+        (line,) = byok_reply.step_lines([left], short=short)
+        assert "a" * 64 not in line and "file_digest" not in line
+        assert "Water" in line and "%" in line and "42" in line
+    changes = byok_reply.setting_differences({"steps": [left]}, {"steps": [right]}, 1, 2)
+    assert len(changes) == 3
+    assert all("differ" in line and "a" * 64 not in line and "B" * 64 not in line for line in changes)
+    right["settings"]["target_authority"]["units"] = "mg"
+    changed = byok_reply.setting_differences({"steps": [left]}, {"steps": [right]}, 1, 2)
+    assert any("mg" in line and "%" in line for line in changed)
+    assert "a" * 64 not in str(changed) and "B" * 64 not in str(changed)
+    assert left == step("a" * 64)
+
+
+def study_evidence(**results):
+    return SimpleNamespace(
+        view=WorkbenchView.model_validate(reading("results", run_id=42)),
+        prediction={},
+        settings={},
+        revalidate=AsyncMock(),
+        facts={"get_results": {"regression_results": [], "classification_results": [], **results}},
+    )
+
+
+async def test_study_scores_survive_budget_refusal_without_dispatch(local, monkeypatch):
+    evidence = study_evidence(
+        study_metrics=[
+            dict(
+                node_id="cv",
+                metric="Q²",
+                target=None,
+                units=None,
+                value=0.907827,
+                count=102,
+                population="calibration samples",
+            )
+        ],
+        study_read_gaps=[dict(node_id="cv", reason="Response units unavailable or ambiguous.")],
+        limitations=["Cross-validation is not an external held-out test."],
+    )
+    monkeypatch.setattr(chat, "read_workbench_evidence", AsyncMock(return_value=evidence))
+    monkeypatch.setattr(basic_chat, "stream_chat", AsyncMock(side_effect=AssertionError("provider called")))
+    monkeypatch.setenv("SPECTRA_BYOK_CONTEXT_TOKENS", "128")
+    response = await events({"message": "Explain the score", "workbench_view": reading("results", run_id=42)})
+    assert response[1]["text"] == byok_reply.CONTEXT_TOO_SMALL
+    lines = response[0]["lines"]
+    assert "Q² (cv) · 0.907827 · 102 calibration samples" in lines
+    assert any("Response units unavailable" in line for line in lines)
+    monkeypatch.delenv("SPECTRA_BYOK_CONTEXT_TOKENS")
+    prompt = byok_reply.explanation_prompt(evidence, lines, "Explain the score", 256)
+    assert "0.907827" in prompt and "not an external held-out test" in prompt
+
+
+def test_pca_explanation_uses_saved_status_and_separates_paper_from_run():
+    report = dict(
+        status="Partly reproduced",
+        reason=None,
+        expected=dict(
+            scope="Species modelling remains untested.",
+            status="Partly reproduced",
+            components=[dict(published_value="99.9")],
+        ),
+        pca={"plot_order_sha256": "a" * 64},
+        components=[
+            dict(
+                component=1,
+                published_value="65.5",
+                observed_percent=65.48488675,
+                absolute_tolerance="0.05",
+                within_tolerance=True,
+            )
+        ],
+    )
+    evidence = study_evidence(reproduction=report)
+    lines = byok_reply.reply_facts(evidence)
+    prompt = byok_reply.explanation_prompt(evidence, lines, "Explain PC1", 256)
+    assert "Partly reproduced" in prompt and "Species modelling remains untested" in prompt
+    assert "PC1 · published 65.5% · observed 65.484887%" in prompt
+    assert "99.9" not in prompt and "a" * 64 not in prompt
+    report.update(status="Unverified", reason="source_mismatch", components=[])
+    lines = byok_reply.reply_facts(evidence)
+    assert any("Unverified" in line and "source mismatch" in line for line in lines)
+    assert not any("65.5" in line or "Species modelling" in line or "reproduced" in line for line in lines)
+
+
+def test_fruit_explanation_preserves_unresolved_formula_and_provider_attribution():
+    item = dict(printed="0.82", observed=0.82497, outcome="printed_match")
+    fruit = dict(
+        publication_doi="fixture",
+        claim_revision=1,
+        prediction_r2=item,
+        rmsep_percent=item,
+        sample_sd_over_rmsep=dict(item, outcome="formula_unresolved"),
+        provider_correlation=item,
+        source_sha256="b" * 64,
+        partition_digest="c" * 64,
+    )
+    evidence = study_evidence(fruit_comparison=fruit)
+    prompt = byok_reply.explanation_prompt(evidence, byok_reply.reply_facts(evidence), "Explain PCR", 256)
+    assert "paper formula unresolved" in prompt
+    assert "Provider project 0.824970" in prompt and "Saved run 0.824970" in prompt
+    assert "b" * 64 not in prompt and "c" * 64 not in prompt
