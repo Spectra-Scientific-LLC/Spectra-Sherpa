@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 
@@ -25,6 +26,7 @@ from spectra_sherpa.app.services.inspection_nodes import NodeDescriptionArgument
 from spectra_sherpa.app.services.inspection_readers import (
     DatasetArguments,
     WorkflowArguments,
+    authorize_policy,
     authorize_reader,
     read_project_facts,
 )
@@ -152,6 +154,18 @@ class InspectionBridge:
         self._slots = asyncio.Semaphore(concurrency)
         self._timeout = timeout_seconds
 
+    @asynccontextmanager
+    async def discovery_slot(self):
+        try:
+            await asyncio.wait_for(self._slots.acquire(), timeout=self._timeout)
+        except TimeoutError as exc:
+            raise InspectionRefused("busy") from exc
+        try:
+            async with asyncio.timeout(self._timeout):
+                yield
+        finally:
+            self._slots.release()
+
     async def call(
         self,
         sessions: async_sessionmaker[AsyncSession],
@@ -161,10 +175,13 @@ class InspectionBridge:
         project_id: int,
         operation: str,
         arguments: dict[str, Any],
+        routed: bool = False,
         legacy_schema: bool = False,
     ) -> dict[str, Any]:
         async with sessions() as session:
-            identity = await authenticate_inspection_client(session, token, client_id=client_id, project_id=project_id)
+            identity = await authenticate_inspection_client(
+                session, token, client_id=client_id, project_id=project_id, routed=routed
+            )
         logged_operation = operation if operation in OPERATIONS else "unsupported"
         try:
             if operation not in OPERATIONS:
@@ -210,23 +227,39 @@ class InspectionBridge:
             # during inspection must prevent disclosure of the computed page.
             async with sessions() as session:
                 current = await authenticate_inspection_client(
-                    session, token, client_id=client_id, project_id=project_id
+                    session, token, client_id=client_id, project_id=project_id, routed=routed
                 )
                 if "metadata" not in current.disclosures:
                     raise InspectionRefused("disclosure_denied")
+                # Revocation followed by re-grant must not release an earlier read.
+                if current.client_id != identity.client_id or current.actor_id != identity.actor_id:
+                    raise InspectionAccessDenied("Inspection access denied")
                 await authorize_inspection_result(session, current, operation, parsed, result)
-                self._record(session, current, logged_operation, "success", len(encoded))
-                await session.commit()
+                data_types = sorted(session.info.get("inspection_data_types", ()))
+            # Reopening saved artifacts and checking comparison operands can outlive
+            # the grant. Use a fresh transaction after that work. Flushing the audit
+            # first serializes this short decision with SQLite grant writes. A denial
+            # rolls it back and the handler below records only the original identity.
+            async with sessions.begin() as session:
+                self.record(session, current, logged_operation, "success", len(encoded))
+                await session.flush()
+                final = await authenticate_inspection_client(
+                    session, token, client_id=client_id, project_id=project_id, routed=routed
+                )
+                if final != identity:
+                    raise InspectionAccessDenied("Inspection access denied")
+                if data_types:
+                    await authorize_policy(session, final, data_types)
             return response
         except (InspectionRefused, InspectionAccessDenied) as exc:
             code = exc.code if isinstance(exc, InspectionRefused) else "access_denied"
             async with sessions() as session:
-                self._record(session, identity, logged_operation, code)
+                self.record(session, identity, logged_operation, code)
                 await session.commit()
             raise
 
     @staticmethod
-    def _record(
+    def record(
         session: AsyncSession, identity: InspectionIdentity, operation: str, outcome: str, response_bytes: int = 0
     ) -> None:
         session.add(

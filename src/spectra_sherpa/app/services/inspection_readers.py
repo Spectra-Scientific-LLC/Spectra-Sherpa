@@ -64,6 +64,9 @@ async def authorize_policy(session: AsyncSession, identity: InspectionIdentity, 
     )
     if user is None or not user.is_active:
         raise InspectionRefused("access_denied")
+    # Remember requirements only, never the allow/deny decision. Nested readers
+    # can require additional data types for a particular retained result.
+    session.info.setdefault("inspection_data_types", set()).update(data_types)
     for data_type in data_types:
         if not await check_egress_permission(
             user,

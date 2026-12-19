@@ -2,7 +2,8 @@
 """Exercise an installed wheel through real Workbench HTTP and MCP stdio.
 
 Run with the interpreter into which the exact wheel[mcp] was installed. This
-probe creates an isolated local profile; it never uses a scientist's database.
+probe uses an isolated local profile. The Windows Actions job also creates
+and removes a disposable pairing in the runner's Credential Manager.
 """
 
 from __future__ import annotations
@@ -25,6 +26,37 @@ import httpx
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+# Keep the qualification expectation independent of the installed runtime registry.
+FIXED_READS = frozenset(
+    {
+        "list_node_types",
+        "describe_node_type",
+        "get_template",
+        "list_templates",
+        "validate_template_request",
+        "describe_dataset",
+        "inspect_workflow",
+        "list_runs",
+        "get_run",
+        "get_run_settings",
+        "get_results",
+        "get_diagnostics",
+        "compare_runs",
+    }
+)
+
+
+def verify_catalog(tools, *, managed=False):
+    expected = FIXED_READS | {"list_projects"} if managed else FIXED_READS
+    names = {tool.name for tool in tools}
+    if names != expected or len(tools) != len(expected):
+        raise AssertionError(
+            f"MCP catalog missing={sorted(expected - names)}, extra={sorted(names - expected)}, count={len(tools)}"
+        )
+    for tool in tools:
+        if tool.annotations is None or tool.annotations.read_only_hint is not True:
+            raise AssertionError(f"Missing read-only declaration for {tool.name}")
+
 
 def stop(process: subprocess.Popen) -> None:
     process.terminate()
@@ -35,8 +67,100 @@ def stop(process: subprocess.Popen) -> None:
         process.wait(timeout=5)
 
 
+def windows_actions() -> bool:
+    return (
+        sys.platform == "win32"
+        and os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("RUNNER_OS") == "Windows"
+    )
+
+
+async def verify_windows_storage(http, headers, root, env):
+    """Exercise only the pairing created in this temporary Workbench."""
+    if not windows_actions():
+        raise RuntimeError("Disposable Windows runner required")
+    from spectra_sherpa.mcp import managed_connection as vault
+    from spectra_sherpa.mcp.refusals import refusal_text
+
+    projects = []
+    for name in ("First grant", "Second grant", "Refused grant"):
+        response = await http.post("/projects", json={"name": name})
+        response.raise_for_status()
+        projects.append(response.json()["id"])
+    first, second, third = projects
+
+    async def grant(project, pair=None):
+        return await http.post(
+            f"/projects/{project}/inspection-pairings",
+            headers=headers,
+            json=dict(
+                assistant="Claude", pairing_id=pair, access="results", ttl_seconds=900, confirm_external_provider=True
+            ),
+        )
+
+    created = await grant(first)
+    created.raise_for_status()
+    pair = created.json()["pairing_id"]
+    try:
+        added = await grant(second, pair)
+        added.raise_for_status()
+        assert added.json()["pairing_id"] == pair
+        args = ["-m", "spectra_sherpa.cli", "mcp", "--pairing-id", pair]
+        params = StdioServerParameters(command=sys.executable, args=args, cwd=root, env=env)
+        async with asyncio.timeout(120), stdio_client(params) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            verify_catalog((await client.list_tools()).tools, managed=True)
+
+            async def discover():
+                result = await client.call_tool("list_projects", {})
+                assert not result.is_error
+                assert {p["project_id"] for p in result.structured_content["items"]} == {first, second}
+
+            await discover()
+            removed = await asyncio.to_thread(vault.forget, pair)
+            assert removed
+            restarted = await asyncio.to_thread(
+                subprocess.run,
+                [sys.executable, *args],
+                cwd=root,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=30,
+            )
+            assert restarted.returncode == 1 and not restarted.stdout
+            assert restarted.stderr.strip().endswith(b"Invalid inspection connection configuration")
+            assert b"ssmcp_" not in restarted.stderr
+            denied = await grant(third, pair)
+            assert denied.status_code == 503 and denied.json() == {"detail": "Protected assistant storage unavailable"}
+            absent = await http.get(f"/projects/{third}/inspection-clients", headers=headers)
+            absent.raise_for_status()
+            assert absent.json() == []
+            await discover()
+            disconnected = await http.delete(f"/inspection-pairings/{pair}", headers=headers)
+            disconnected.raise_for_status()
+            assert disconnected.json() == {"credential_removed": True}
+            for operation, arguments in (
+                ("list_projects", {}),
+                ("list_runs", {"project_id": first}),
+                ("list_runs", {"project_id": second}),
+            ):
+                refused = await client.call_tool(operation, arguments)
+                assert refused.is_error and refused.structured_content is None
+                assert len(refused.content) == 1 and refused.content[0].text == refusal_text("access_denied")
+            for project in (first, second):
+                records = await http.get(f"/projects/{project}/inspection-clients", headers=headers)
+                records.raise_for_status()
+                (record,) = records.json()
+                assert record["revoked_at"] is not None
+    finally:
+        if not vault.forget(pair):
+            raise RuntimeError("Disposable Windows pairing cleanup failed")
+
+
 async def qualify(root: Path) -> dict:
     import spectra_sherpa
+    from spectra_sherpa.mcp.refusals import refusal_text
 
     # Source tests are a separate gate and cannot stand in for installed proof.
     Path(spectra_sherpa.__file__).resolve().relative_to(Path(sysconfig.get_paths()["purelib"]).resolve())
@@ -134,22 +258,7 @@ async def qualify(root: Path) -> dict:
                         "sherpa_reading_run_evidence",
                     }
                     catalog = await client.list_tools()
-                    assert {tool.name for tool in catalog.tools} == {
-                        "list_node_types",
-                        "describe_node_type",
-                        "list_templates",
-                        "get_template",
-                        "validate_template_request",
-                        "describe_dataset",
-                        "inspect_workflow",
-                        "list_runs",
-                        "get_run",
-                        "get_run_settings",
-                        "get_results",
-                        "get_diagnostics",
-                        "compare_runs",
-                    }
-                    assert catalog.tools[0].annotations.read_only_hint is True
+                    verify_catalog(catalog.tools)
                     first = await client.call_tool("list_node_types", {"limit": 1})
                     assert not first.is_error and len(first.structured_content["items"]) == 1
                     detail = await client.call_tool("describe_node_type", {"node_type": "model.pca"})
@@ -183,6 +292,9 @@ async def qualify(root: Path) -> dict:
                     process = await start()
                     workflow_summary = await client.call_tool("inspect_workflow", {"workflow_id": workflow_id})
                     assert not workflow_summary.is_error and workflow_summary.structured_content["node_count"] == 0
+                    absent = await client.call_tool("get_run", {"run_id": 999999})
+                    assert absent.is_error and not absent.structured_content
+                    assert len(absent.content) == 1 and absent.content[0].text == refusal_text("object_unavailable")
                     run_page = await client.call_tool("list_runs", {})
                     assert not run_page.is_error and run_page.structured_content == {"runs": [], "next_offset": None}
                     seeded = subprocess.run(
@@ -201,6 +313,10 @@ async def qualify(root: Path) -> dict:
                     )
                     fixture = json.loads(seeded.stdout)
                     run_id = fixture["run_id"]
+                    filtered = await client.call_tool("list_runs", {})
+                    assert not filtered.is_error and run_id in {
+                        row["id"] for row in filtered.structured_content["runs"]
+                    }
                     metrics = await client.call_tool("get_results", {"run_id": run_id})
                     assert not metrics.is_error
                     record = metrics.structured_content["regression_results"][0]
@@ -255,6 +371,19 @@ async def qualify(root: Path) -> dict:
                     history.raise_for_status()
                     assert len(history.json()) >= 3
                     assert connection["credential"] not in history.text
+            native_checks = ()
+            if windows_actions():
+                await verify_windows_storage(http, headers, root, env)
+                stop(process)
+                process = await start()
+                remaining = await http.get("/inspection-pairings", headers=headers)
+                remaining.raise_for_status()
+                assert remaining.json() == []
+                native_checks = (
+                    "windows_credential_removal",
+                    "managed_restart_refusal",
+                    "managed_disconnect_two_projects",
+                )
         return {
             "client": "MCP Python SDK",
             "client_version": importlib.metadata.version("mcp"),
@@ -267,8 +396,10 @@ async def qualify(root: Path) -> dict:
                     "installed_workbench_startup",
                     "stdio_handshake",
                     "closed_tool_catalog",
+                    "model_page_and_missing_model_refusals",
                     "bounded_node_read",
                     "workflow_summary_read",
+                    "saved_workbook_and_filtered_runs",
                     "empty_run_navigation_read",
                     "seeded_retained_regression_numeric_oracle",
                     "seeded_retained_pca_quantile",
@@ -285,6 +416,7 @@ async def qualify(root: Path) -> dict:
                     "read_after_restart",
                     "revocation_after_restart",
                     "payload_free_local_history",
+                    *native_checks,
                 )
             },
         }
@@ -295,6 +427,8 @@ async def qualify(root: Path) -> dict:
 
 
 def main() -> None:
+    if not __debug__:
+        raise RuntimeError("Installed qualification requires assertions enabled")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wheel", type=Path, required=True)
     parser.add_argument("--source-revision", required=True)
@@ -312,7 +446,7 @@ def main() -> None:
         source_revision=args.source_revision,
         wheel_sha256=wheel_hash,
         wheel=args.wheel.name,
-        target_release="0.7.0",
+        target_release=result["package_version"],
     )
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(json.dumps(result, indent=2, sort_keys=True))
