@@ -29,6 +29,7 @@ from spectra_sherpa.app.services.inspection_grants import (
     renew_inspection_credential,
     revoke_inspection_credential,
 )
+from spectra_sherpa.mcp.response_contract import CURRENT_SCHEMA, SCHEMA_HEADER
 
 
 class BoundedInspectionRoute(APIRoute):
@@ -293,8 +294,12 @@ async def inspect(
         bridge = request.app.state.inspection_bridge = InspectionBridge()
     try:
         async with asyncio.timeout(20):
+            schema = request.headers.get(SCHEMA_HEADER)
+            if schema is not None and schema != CURRENT_SCHEMA:
+                raise InspectionRefused("invalid_arguments")
             return await bridge.call(
                 sessions,
+                legacy_schema=schema is None,
                 token=credentials.credentials,
                 client_id=client_id,
                 project_id=project_id,
