@@ -416,11 +416,29 @@ def _add_study_rows(run, definition, add):
         )
 
 
-def _validation_output_values(run, evidence, *, on_read_error=None):
+def _intermediate_spectral_defaults(definition):
+    """Use the retained graph and canonical port contracts, never the live editor."""
+    for node in (definition or {}).get("nodes", []):
+        try:
+            metadata = node_registry.get_metadata(node["node_type"])
+        except (KeyError, TypeError):
+            # Keep the normal bounded read for unknown historical operations.
+            continue
+        if metadata.category == "preprocessing" and any(
+            port.name == "default" and port.type_ref == "spectrasherpa://types/SpectralDataset/1.0"
+            for port in metadata.output_ports
+        ):
+            yield node["node_id"]
+
+
+def _validation_output_values(run, evidence, *, definition=None, on_read_error=None):
     """Skip unrelated large artifacts while bounding reads of validation evidence."""
     budget = 16 * 1024 * 1024
+    intermediates = set(_intermediate_spectral_defaults(definition))
     for node, ports in evidence.outputs.items():
         for port, item in ports.items():
+            if port == "default" and node in intermediates:
+                continue
             # Only these ports can contain a validation record or source-unit
             # signature handled below. Train/test matrices can each be many MB;
             # charging them to the report budget hides small exact CV records.
@@ -564,7 +582,7 @@ def _retained_validation_details(run, definition, *, include_row_level_plots=Fal
     }
     spectral_units = {}
     source_spectral_flags = []
-    for node, port, value in _validation_output_values(run, evidence):
+    for node, port, value in _validation_output_values(run, evidence, definition=definition):
         if node in source_nodes and port == "default":
             source_spectral_flags.append((value.get("metadata") or {}).get("is_spectra"))
         signature = _source_unit_signature(value) if node in source_nodes and port == "default" else None
