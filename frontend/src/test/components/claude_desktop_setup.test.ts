@@ -1,0 +1,121 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import PrimeVue from 'primevue/config';
+import ClaudeDesktopSetup from '@/views/settings/ClaudeDesktopSetup.vue';
+
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+vi.mock('@/api/client', () => ({ default: mocks }));
+
+const options = [
+  { value: 'catalog' as const, label: 'Methods only.', detail: '' },
+  { value: 'results' as const, label: 'Run results.', detail: '' },
+];
+const grant = (extra = {}) => ({
+  id: 1, name: 'Corn', connections: [{
+    client_id: 'g', project_id: 1, client_label: 'Claude', pairing_id: 'pair', project_summaries: true, retained_results: true,
+    expires_at: new Date(Date.now() + 3_600_000).toISOString(), revoked_at: null, last_success: null, ...extra,
+  }],
+});
+const projects = [{ id: 1, name: 'Corn', connections: [] }, { id: 2, name: 'Wheat', connections: [] }];
+const open = (props = {}) => mount(ClaudeDesktopSetup, {
+  props: { projectId: 1 as number | null, adapterInstalled: true, options, directory: projects, headers: { 'X-Spectra-Workbench': 'inspection' }, ...props },
+  global: { plugins: [PrimeVue] },
+});
+const button = (wrapper: ReturnType<typeof open>, text: string) => wrapper.findAll('button').find(b => b.text().includes(text))!;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  mocks.get.mockReset().mockResolvedValue({ data: { state: 'not_configured' } });
+  mocks.post.mockReset().mockResolvedValue({ data: { state: 'configured', pairing_id: 'pair' } });
+});
+afterEach(() => { vi.useRealTimers(); });
+
+describe('Claude Desktop setup', () => {
+  it('connects only after an explicit access choice, then waits for a real read', async () => {
+    const wrapper = open();
+    await flushPromises();
+    expect(button(wrapper, 'Agree and connect').attributes('disabled')).toBeDefined();
+    expect(wrapper.text()).toContain('to Anthropic');
+    await wrapper.get('input[value=results]').setValue(true);
+    await button(wrapper, 'Agree and connect').trigger('click');
+    await flushPromises();
+    expect(mocks.post).toHaveBeenCalledWith('/projects/1/claude-desktop',
+      { access: 'results', ttl_seconds: 86400, confirm_external_provider: true }, expect.anything());
+    expect(wrapper.emitted('changed')).toHaveLength(1);
+
+    // A success from before this setup is not proof that it works.
+    await wrapper.setProps({ directory: [grant({ last_success: new Date(Date.now() - 60_000).toISOString() })] });
+    expect(wrapper.text()).toContain('Quit Claude Desktop completely');
+    expect(wrapper.text()).not.toContain('Connected.');
+    vi.advanceTimersByTime(5000);
+    expect(wrapper.emitted('changed')).toHaveLength(2);
+    await wrapper.setProps({ directory: [grant({ last_success: new Date(Date.now() + 1000).toISOString() })] });
+    expect(wrapper.text()).toContain('Connected.');
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['not_installed', 'was not found'], ['invalid', 'left it unchanged'], ['not_writable', 'Quit Claude Desktop'],
+    ['unstable_location', 'Move it to Applications'], ['changed', 'changed while Sherpa'],
+  ])('explains %s and can check again', async (problem, text) => {
+    mocks.get.mockResolvedValueOnce({ data: { state: 'blocked', problem } });
+    const wrapper = open();
+    await flushPromises();
+    expect(wrapper.text()).toContain(text);
+    expect(wrapper.text()).toContain('Nothing was shared or changed');
+    expect(wrapper.find('input').exists()).toBe(false);
+    await button(wrapper, 'Check again').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Choose what Claude can read');
+    wrapper.unmount();
+  });
+
+  it('shows a refusal during setup without claiming access', async () => {
+    mocks.post.mockRejectedValueOnce({ response: { status: 409, data: { detail: 'changed' } } });
+    const wrapper = open();
+    await flushPromises();
+    await wrapper.get('input[value=catalog]').setValue(true);
+    await button(wrapper, 'Agree and connect').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Nothing was shared or changed');
+    expect(wrapper.emitted('changed')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('ignores expired, revoked and other-project access', async () => {
+    mocks.get.mockResolvedValue({ data: { state: 'configured', pairing_id: 'pair' } });
+    for (const directory of [[grant({ expires_at: '2020-01-01T00:00:00Z' })], [grant({ revoked_at: '2026-01-01T00:00:00Z' })], [{ id: 1, name: 'Corn', connections: [] }, { ...grant(), id: 2 }]]) {
+      const wrapper = open({ directory });
+      await flushPromises();
+      expect(wrapper.text()).toContain('Let Claude read Corn');
+      wrapper.unmount();
+    }
+  });
+
+  it('lets the scientist choose a project when none is open', async () => {
+    const wrapper = open({ projectId: null });
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('Agree and connect');
+    await wrapper.get('select[aria-label="Project for Claude"]').findAll('option')[2].setValue();
+    await wrapper.get('input[value=results]').setValue(true);
+    await button(wrapper, 'Agree and connect').trigger('click');
+    await flushPromises();
+    expect(mocks.post.mock.calls[0][0]).toBe('/projects/2/claude-desktop');
+    wrapper.unmount();
+  });
+
+  it('drops a late answer after the project changes', async () => {
+    let finish!: (value: unknown) => void;
+    mocks.post.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const wrapper = open();
+    await flushPromises();
+    await wrapper.get('input[value=results]').setValue(true);
+    await button(wrapper, 'Agree and connect').trigger('click');
+    await wrapper.setProps({ projectId: 2 });
+    finish({ data: { state: 'configured', pairing_id: 'pair' } });
+    await flushPromises();
+    expect(wrapper.text()).toContain('Let Claude read Wheat');
+    expect(wrapper.emitted('changed')).toBeUndefined();
+    wrapper.unmount();
+  });
+});

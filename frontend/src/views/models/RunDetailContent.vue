@@ -4,7 +4,7 @@
       <div class="run-detail__actions" role="group" aria-label="Run actions">
         <template v-for="action in headerActions" :key="action.label">
           <select v-if="action.items?.length" v-model="producedArtifactUid" class="p-inputtext p-inputtext-sm" aria-label="Fitted model to open">
-            <option value="">Choose a fitted model</option><option v-for="item in action.items" :key="item.label" :value="item.label">{{ item.label }}</option>
+            <option value="">Choose a fitted model</option><option v-for="item in action.items" :key="item.value || item.label" :value="item.value || item.label">{{ item.label }}</option>
           </select>
           <Button :label="action.label" :icon="action.icon" :title="action.title" :aria-label="action.ariaLabel || action.label" class="p-button-text p-button-sm" :disabled="action.disabled" @click="action.command?.()" />
         </template>
@@ -56,6 +56,9 @@
           <tr><th scope="row">Samples</th><td>{{ cv.samples }}</td></tr>
         </tbody>
       </table>
+      <RunModelsTable
+        :models="detail.fitted_models ?? []" :regression="modelSummary?.regression ?? null"
+        :step-labels="nodeLabels" :detailed-step="primaryModelNode(definition)?.node_id ?? null" />
       <ModelSummaryCard
 :summary="modelSummary" compact display="context" :titled="!actionsInMenu"
         :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
@@ -390,6 +393,8 @@ import RetainedApplicationFigures from '@/components/RetainedApplicationFigures.
 import RetainedRegressionFigures from '@/components/RetainedRegressionFigures.vue';
 import { buildPlsComponentCurvePlot } from '@/utils/scientificPlots';
 import ModelSummaryCard from '@/components/ModelSummaryCard.vue';
+import RunModelsTable from '@/components/results/RunModelsTable.vue';
+import { runModelNames, type RunModel } from '@/utils/runModels';
 import { buildModelSummary, compactModelMethod, primaryModelNode, publisherAnalyteLabel, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
 import { extractValidationLedgerRows, validationLedgerUnavailableReason, type ValidationLedgerRow } from '@/utils/validationLedger';
 import { evidenceScopeLabel, visibleEvidenceGapLabel, type EvidenceGap } from '@/utils/runEvidence';
@@ -415,6 +420,7 @@ interface Definition {
   edges: Array<{ from_node_id: string; to_node_id: string; from_output: string; to_input: string }>;
 }
 interface Detail {
+  fitted_models?: RunModel[];
   population_summary?: unknown;
   prediction_context?: PredictionContext | null;
   held_out_history?: Record<string, unknown> | null;
@@ -474,7 +480,7 @@ function openProducedModel() {
   if (!run?.project_id || !artifacts.includes(uid)) return;
   void router.push({ path: '/runs', query: { tab: 'models', project: run.project_id, artifact: uid } });
 }
-type RunAction = { label: string; icon?: string; title?: string; ariaLabel?: string; disabled?: boolean; command: () => void; items?: RunAction[] };
+type RunAction = { label: string; value?: string; icon?: string; title?: string; ariaLabel?: string; disabled?: boolean; command: () => void; items?: RunAction[] };
 const headerActions = computed<RunAction[]>(() => {
   const actions: RunAction[] = [{ label: 'History', icon: 'pi pi-arrow-left', ariaLabel: 'Back to Runs', command: backToRuns }];
   const run = detail.value?.run;
@@ -483,9 +489,10 @@ const headerActions = computed<RunAction[]>(() => {
   if (run.workflow_id) actions.push({ label: 'Report', icon: 'pi pi-file', command: openReport });
   if (run.status === 'completed' && run.source_type !== 'paired_evaluation') actions.push({ label: 'Open Deploy', icon: 'pi pi-send', command: () => { void router.push({ path: '/deploy', query: { run: run.id, project: run.project_id, application: `run:${run.id}` } }); } });
   const artifacts = run.produced_artifact_uids || [];
+  const modelNames = runModelNames(detail.value?.fitted_models ?? []);
   if (artifacts.length) actions.push({ label: 'Open model', disabled: !run.project_id || (artifacts.length > 1 && !producedArtifactUid.value), command: openProducedModel,
     // Responsive menus preserve explicit selection when the inline chooser is hidden.
-    items: artifacts.length > 1 ? artifacts.map(uid => ({ label: uid, command: () => { producedArtifactUid.value = uid; openProducedModel(); } })) : undefined });
+    items: artifacts.length > 1 ? artifacts.map(uid => ({ label: modelNames[uid] ?? uid, value: uid, command: () => { producedArtifactUid.value = uid; openProducedModel(); } })) : undefined });
   return actions;
 });
 const { actions: contextualActions, running: contextualRunning, error: contextualError, execute: executeContextualAction } = useContextualActions();

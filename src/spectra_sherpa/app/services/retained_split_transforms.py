@@ -34,12 +34,21 @@ def verified_split_pair(nodes, inputs, split, train, test, exact):
     """Admit two sibling transforms only with matching settings and row custody."""
     from spectra_sherpa.app.services.dag.fitted_input_identity import require_fitted_input_identity
     from spectra_sherpa.app.services.dag.nodes.preprocessing.msc_node import MSCNode, _validated_msc_state
+    from spectra_sherpa.app.services.dag.nodes.preprocessing.normalize_node import (
+        NormalizeNode,
+        _normalize_transform_state,
+    )
     from spectra_sherpa.app.services.dag.nodes.preprocessing.smooth_node import SmoothNode
 
+    operations = {
+        "preprocess.msc": MSCNode,
+        "preprocess.smooth": SmoothNode,
+        "preprocess.normalize": NormalizeNode,
+    }
     if exact is None or train == test:
         return False
     kind = nodes[train]["node_type"]
-    if kind != nodes[test]["node_type"] or kind not in {"preprocess.msc", "preprocess.smooth"}:
+    if kind != nodes[test]["node_type"] or kind not in operations:
         return False
     msc = kind == "preprocess.msc"
     for key, port in ((train, "X_train"), (test, "X_test")):
@@ -49,7 +58,7 @@ def verified_split_pair(nodes, inputs, split, train, test, exact):
         if inputs[key] != expected:
             return False
     try:
-        metadata = (MSCNode if msc else SmoothNode).metadata
+        metadata = operations[kind].metadata
         params = metadata.canonicalize_parameters(nodes[train]["parameters"])
         if params != metadata.canonicalize_parameters(nodes[test]["parameters"]):
             return False
@@ -57,6 +66,10 @@ def verified_split_pair(nodes, inputs, split, train, test, exact):
         held_out, right = _branch(exact, split, "test", test, kind)
         if left != right:
             return False
+        if kind == "preprocess.normalize":
+            # Every statistic comes from the spectrum itself, so equal settings
+            # and the sample-local replay record leave no training state to leak.
+            return left == {**params, "transform_state": _normalize_transform_state(training.data, params)}
         if not msc:
             return left == params
         state = left["transform_state"]

@@ -41,6 +41,23 @@ def test_appdir_preserves_backend_and_symlinks_and_launcher_arguments(tmp_path):
     assert (target / "spectrasherpa.png").is_file()
 
 
+def test_appimage_starts_only_the_adapter_for_claude(tmp_path):
+    root = tmp_path / "App"
+    (root / "resources/backend").mkdir(parents=True)
+    for path, name in (("SpectraSherpa", "window"), ("resources/backend/SpectraSherpa", "adapter")):
+        (root / path).write_text(f'#!/bin/sh\nprintf "{name}:%s\\n" "$*"\n')
+        (root / path).chmod(0o755)
+    launcher = root / "AppRun"
+    launcher.write_bytes((PACKAGE / "desktop/ubuntu/AppRun").read_bytes())
+
+    def start(*arguments):
+        return subprocess.run(["sh", str(launcher), *arguments], capture_output=True, text=True, check=True).stdout
+
+    assert start("mcp", "--pairing-id", "a b") == "adapter:mcp --pairing-id a b\n"
+    assert start() == "window:\n"
+    assert start("spectra://open") == "window:spectra://open\n"
+
+
 def test_checksum_mismatch_refuses_cached_build_tool(tmp_path):
     path = tmp_path / "tool"
     path.write_bytes(b"untrusted")

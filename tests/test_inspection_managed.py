@@ -92,7 +92,7 @@ async def test_pairing_lifecycle_and_restart(endpoint, protected, test_session, 
     assert (await read(first)).status_code in (401, 403)
     assert (await read(restarted)).status_code == 200
     disconnected = await client.delete(f"/inspection-pairings/{pairing}", headers=CONTROL)
-    assert disconnected.json() == {"credential_removed": True} and not entries
+    assert disconnected.json() == {"credential_removed": True, "settings_removed": True} and not entries
     assert (await read(restarted)).status_code in (401, 403)
     with pytest.raises(vault.ProtectionUnavailable):
         vault.load(pairing, project)
@@ -137,7 +137,7 @@ async def test_workbench_only_and_disconnect_when_locked(endpoint, protected):  
 
     backend.delete_password = locked
     result = await client.delete(f"/inspection-pairings/{pairing}", headers=CONTROL)
-    assert result.json() == {"credential_removed": False}
+    assert result.json() == {"credential_removed": False, "settings_removed": True}
     assert (await client.get("/inspection-pairings", headers=CONTROL)).json() == []
     stale = vault.load(pairing, project)
     refused = await client.post(
@@ -212,7 +212,7 @@ async def test_disconnect_confirms_absence_after_revocation(endpoint, protected,
         entries.clear()
 
     result = await client.delete(f"/inspection-pairings/{pairing}", headers=CONTROL)
-    assert result.json() == {"credential_removed": cleanup == "already_absent"}
+    assert result.json() == {"credential_removed": cleanup == "already_absent", "settings_removed": True}
     assert bool(entries) == (cleanup == "no_op")
     assert (await client.get("/inspection-pairings", headers=CONTROL)).json() == []
     refused = await client.post(
@@ -305,7 +305,7 @@ async def test_cancel_unlock_does_not_reprompt(endpoint, protected, test_session
         pair = (await client.post(path, json=PAIR, headers=CONTROL)).json()["pairing_id"]
         backend.delete_password = backend.get_password = cancelled
         response = await client.delete(f"/inspection-pairings/{pair}", headers=CONTROL)
-        assert response.json() == {"credential_removed": False}
+        assert response.json() == {"credential_removed": False, "settings_removed": True}
         assert entries and (await client.get("/inspection-pairings", headers=CONTROL)).json() == []
     else:
         if operation == "create":

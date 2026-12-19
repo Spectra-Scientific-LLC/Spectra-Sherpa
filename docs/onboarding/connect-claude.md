@@ -1,27 +1,62 @@
-# Connect Claude or ChatGPT to a Local Project
+# Connect Claude Desktop to a Local Project
 
 !!! abstract "Summary"
-    Let Claude Desktop, Claude Code or ChatGPT read one local project through a
-    read-only MCP connection: install the `mcp` extra, create a connection in
-    **Settings → Integrations**, paste the generated configuration, restart and
-    ask. The AI can list and compare runs but cannot run, change or delete anything.
+    Let Claude Desktop read one local project. Open **Settings → Integrations**,
+    choose what Claude can read, select **Agree and connect Claude Desktop** and
+    restart Claude. Claude can list and compare runs. It cannot run, change or
+    delete anything.
 
-Claude Desktop and Claude Code can read a local Spectra Sherpa project through a
-read-only connection. Claude can list your runs, compare validation errors and
-explain diagnostics. It cannot run, change or delete anything.
+## Connect in one step
 
-Open **Settings → Integrations → Set up Connection** and select **Claude** or
-**ChatGPT**. Keep Sherpa open while the desktop client reads the selected project.
-For ChatGPT Desktop on Windows, an existing project plugin can reuse your Claude
-connection. Restart ChatGPT, open a new local chat, click **+**, and select
-**Sherpa Project** followed by your project number. In OSS Sherpa Desktop on
-Windows, first-time users select an access level and expiry, then click
-**Agree and install ChatGPT plugin for Project …**. Sherpa uses the installed
-ChatGPT desktop CLI and its own bundled adapter. The credential is protected
-for your Windows user. If setup fails, use **Retry plugin installation** after
-addressing the message. The local browser Workbench retains manual setup.
+1. Select the project in Spectra Sherpa and open **Settings → Integrations**.
+2. Under **Claude Desktop**, choose what Claude can read and when access ends.
+3. Select **Agree and connect Claude Desktop**.
+4. Quit Claude Desktop completely and open it again. Keep Spectra Sherpa open.
+5. Ask: “List the runs in my project.” The page shows **Connected** after Claude
+   reads the project.
 
-## 1. Install the Claude adapter
+| Choice | Claude can read |
+|---|---|
+| Analysis methods only | The catalog of processing and modelling nodes; nothing from the project |
+| Methods and project summaries | Also the project's dataset and workflow summaries |
+| Methods, summaries and run results | Also run settings, validation metrics, diagnostics and comparisons |
+
+Claude sends what it reads to Anthropic to answer you. Raw spectra and sample
+identities are never shared, and the Data & Privacy settings still apply.
+
+Sherpa adds one entry named `spectra-sherpa` to Claude's settings and changes
+nothing else in that file. The entry contains no password. The password stays in
+the macOS Keychain, Windows Credential Manager or Linux Secret Service.
+
+To share another project, select it and repeat the steps. Claude uses the same
+entry. Repeating the steps for a connected project replaces its access level.
+
+## Stop access
+
+Under **MCP Connections**, select **Revoke** to stop one project, or
+**Disconnect** to stop all projects and remove the entry from Claude's settings.
+Access stops at once, including while Claude is open. It also stops when it
+expires.
+
+## If setup cannot finish
+
+No access is created when setup stops with one of these messages.
+
+| Message | What to do |
+|---|---|
+| Claude Desktop was not found | Install Claude Desktop and open it once |
+| The settings file has an error | Correct the JSON. Sherpa never rewrites a file it cannot read |
+| The settings file could not be changed, or changed during setup | Quit Claude Desktop and check again |
+| Sherpa runs from a temporary location | Move Sherpa to Applications, or install it, and open it from there |
+| Protected password storage is unavailable | Unlock the keychain or credential store and try again |
+
+If the page asks you to connect again after a Claude update, repeat the steps.
+Claude can rewrite its own settings.
+
+The rest of this page covers Claude Code, ChatGPT and manual setup under
+**Other ways to connect**.
+
+## Manual setup 1. Install the adapter
 
 The Windows installer includes the adapter. Its generated Claude configuration
 starts the bundled backend with `mcp`; no separate Python installation is needed.
@@ -36,22 +71,15 @@ Spectra Sherpa itself, see [Local Onboarding](local-30-minutes.md).
 python -m pip install "spectra-sherpa[mcp]"
 ```
 
-## 2. Create a connection
+## Manual setup 2. Create a connection
 
-Select the project first. Then choose what Claude can read:
-
-| Choice | Claude can read |
-|---|---|
-| Analysis methods only | The catalog of processing and modelling nodes; nothing from the project |
-| Methods and project summaries | Also the project's dataset and workflow summaries |
-| Methods, summaries and run results | Also run settings, validation metrics, diagnostics and comparisons |
-
-Raw spectra and sample identities are never shared, and the Data & Privacy
+Open **Other ways to connect**. Select the project, then choose what the assistant
+can read. Raw spectra and sample identities are never shared, and the Data & Privacy
 settings still apply. Choose an expiry, then select **Agree and create
 connection**. You are agreeing that Claude sends what it reads to its AI
 provider, Anthropic, to answer you.
 
-## 3. Add the connection to Claude
+## Manual setup 3. Add the connection
 
 The page then shows two values:
 
@@ -75,7 +103,7 @@ configuration for your Claude app:
 Claude keeps the credential in its own settings and gives it to the adapter as
 the `SPECTRA_INSPECTION_CREDENTIAL` environment variable.
 
-## 4. Restart Claude and ask
+## Manual setup 4. Restart and ask
 
 Spectra Sherpa must be running. Restart Claude:
 
@@ -100,19 +128,11 @@ Spectra Sherpa. After it finishes, ask Claude to show the saved run's
 expected and observed variance shares and the recorded result for each
 component. Claude reads the saved report through the same connection.
 
-## Stopping access
-
-Open **Manage connections**. Select **Refresh connections** to see the project's grants,
-then **Revoke** next to the connection you want to stop. Access stops immediately, even after a
-restart. Then remove the entry from Claude's configuration. The connection also
-stops when it expires; to continue, create a new connection and replace the
-entry.
-
 ## Troubleshooting
 
 - **Claude does not show Spectra Sherpa tools.** Check that Spectra Sherpa is
   running on the port in the configuration, then restart Claude.
 - **Claude reports that the adapter is not installed.** Install the adapter
-  (step 1) into the Python shown in the configuration's `command`.
+  (manual step 1) into the Python shown in the configuration's `command`.
 - **Every request is refused.** The connection was revoked or has expired.
   Create a new one and replace the entry in Claude.

@@ -82,7 +82,10 @@ async def test_navigation_matches_workbench_and_never_loads_scientific_fields(ru
     assert result["next_offset"] == 2
     assert "parameter" not in json.dumps(result) and "diagnostic" not in json.dumps(result)
     detail = await call(run_facts, "get_run", {"run_id": runs[2].id})
-    assert detail == result["runs"][0]
+    assert {name: detail[name] for name in result["runs"][0]} == result["runs"][0]
+    # Model evidence is absent from this legacy Run. Its artifact is listed without an inferred step.
+    assert detail["model_count"] == 1 and "diagnostic" not in json.dumps(detail)
+    assert [(m["node_id"], m["evaluation_state"]) for m in detail["models"]] == [(None, "unavailable")]
     last = await call(run_facts, "list_runs", {"limit": 2, "offset": 2})
     assert len(last["runs"]) == 1 and last["next_offset"] is None
 
@@ -237,3 +240,15 @@ async def test_recheck_complete_navigation_before_release(run_facts, monkeypatch
         assert row["workflow_name"] == "Revised sheet"
     else:
         assert fresh["display_name"] == "Revised run"
+
+
+async def test_unreadable_model_evidence_keeps_navigation_available(run_facts):
+    """Reading models is additional. It must not break Runs that navigation could already describe."""
+    sessions, _, runs, _ = run_facts
+    async with sessions() as session:
+        run = await session.get(ExecutionRun, runs[0].id)
+        run.diagnostics = {"old": "x" * (256 * 1024)}
+        await session.commit()
+    detail = await call(run_facts, "get_run", {"run_id": runs[0].id})
+    assert detail["id"] == runs[0].id and detail["models"] == [] and detail["evidence_identity"] is None
+    assert "could not be read" in detail["model_notes"][0]

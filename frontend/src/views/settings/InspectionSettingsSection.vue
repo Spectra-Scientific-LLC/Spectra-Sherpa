@@ -1,7 +1,11 @@
 <template>
   <section class="inspection-settings">
+    <ClaudeDesktopSetup
+      v-if="setupEnabled && setup" :project-id="project.currentProjectId ?? null"
+      :adapter-installed="setup.adapter_installed" :options="accessOptions" :directory="directory" :headers="headers"
+      @changed="refresh" />
     <details v-if="setupEnabled">
-    <summary>Set up Connection</summary>
+    <summary>Other ways to connect</summary>
     <fieldset class="client-picker" :disabled="busy">
       <legend>Choose your app</legend>
       <label v-for="option in clients" :key="option">
@@ -212,6 +216,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import InspectionLog from './InspectionLog.vue';
+import ClaudeDesktopSetup from './ClaudeDesktopSetup.vue';
 import api from '@/api/client';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
@@ -286,6 +291,8 @@ function status(c: components['schemas']['ProjectConnection']) {
   if (Date.parse(c.expires_at) <= Date.now()) return 'Expired';
   if (!props.setupEnabled) return 'External access disabled';
   if (!setup.value?.adapter_installed) return 'Adapter unavailable';
+  // A browser Workbench records no start time, so it cannot tell sessions apart.
+  if (c.last_success && !setup.value.started_at) return 'Verified';
   return c.last_success && setup.value.started_at && Date.parse(c.last_success) >= Date.parse(setup.value.started_at) ? 'Verified this session' : 'Awaiting verification';
 }
 const issued = ref<components['schemas']['CreatedInspectionClient'] | null>(null);
@@ -390,8 +397,9 @@ async function disconnect(pair: Pairing) {
     if (pairChoice.value === pair.pairing_id) pairChoice.value = '';
     confirmDisconnect.value = '';
     await refresh();
-    if (ticket.isCurrent()) message.value = data.credential_removed ? 'Disconnected from all projects.' :
-      'Access revoked for all projects. Sherpa could not confirm removal of the inactive credential from protected storage.';
+    if (ticket.isCurrent()) message.value = (data.credential_removed ? 'Disconnected from all projects.' :
+      'Access revoked for all projects. Sherpa could not confirm removal of the inactive credential from protected storage.')
+      + (data.settings_removed === false ? ' Claude Desktop still lists Sherpa in its settings. That entry no longer gives access.' : '');
   } catch {
     if (ticket.isCurrent()) error.value = 'Could not confirm disconnection. Check MCP Connections.';
   } finally { if (ticket.isCurrent()) busy.value = false; }

@@ -1,0 +1,196 @@
+"""G05 · One consent connects Claude Desktop. Failure or refusal leaves no access behind."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from sqlalchemy import select
+
+from spectra_sherpa.app.models.inspection_grant import InspectionGrant, InspectionPairing
+from spectra_sherpa.app.models.project import Project
+from spectra_sherpa.mcp import claude_desktop as claude
+from spectra_sherpa.mcp import managed_connection as vault
+from tests.test_inspection_managed import protected  # noqa: F401
+from tests.test_inspection_routes import CONTROL, endpoint  # noqa: F401
+
+BODY = {"access": "results", "ttl_seconds": 3600, "confirm_external_provider": True}
+USER = {"preferences": {"theme": "dark"}, "mcpServers": {"other": {"command": "npx", "env": {"KEY": "private"}}}}
+
+
+@pytest.fixture
+def settings(tmp_path, monkeypatch):
+    path = tmp_path / "Claude" / claude.CONFIG_NAME
+    path.parent.mkdir()
+    path.write_text(json.dumps(USER), encoding="utf-8")
+    monkeypatch.setattr(claude, "config_files", lambda: [path] if path.parent.is_dir() else [])
+    return path
+
+
+async def _active(session, model):
+    return (
+        await session.scalars(select(model).where(model.revoked_at.is_(None)).execution_options(populate_existing=True))
+    ).all()
+
+
+async def _read(client, pairing, project):
+    connection = vault.load(pairing, project)
+    return await client.post(
+        f"/inspection/{project}/{pairing}/call",
+        headers={"Authorization": f"Bearer {connection.credential}"},
+        json={"operation": "list_runs", "arguments": {}},
+    )
+
+
+async def test_connect_switch_retry_and_disconnect(
+    endpoint, protected, settings, test_session, test_user  # noqa: F811
+):
+    client, project = endpoint
+    entries, _ = protected
+    assert (await client.get("/claude-desktop", headers=CONTROL)).json()["state"] == "not_configured"
+    made = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    assert made.status_code == 201, made.text
+    pairing = made.json()["pairing_id"]
+    secret = vault.load(pairing, project).credential
+
+    # One entry, no secret, and everything else unchanged.
+    saved = json.loads(settings.read_text(encoding="utf-8"))
+    added = saved["mcpServers"].pop(claude.SERVER_NAME)
+    assert saved == USER
+    assert added["args"][-2:] == ["--pairing-id", pairing] and set(added) == {"command", "args"}
+    assert secret not in settings.read_text(encoding="utf-8") and secret not in made.text
+    assert (await client.get("/claude-desktop", headers=CONTROL)).json() == made.json()
+    assert (await _read(client, pairing, project)).status_code == 200
+
+    # Project B stays closed until it is granted, then uses the same entry.
+    other = Project(name="B", user_id=test_user.id)
+    test_session.add(other)
+    await test_session.commit()
+    assert (await _read(client, pairing, other.id)).status_code in (401, 403)
+    again = await client.post(f"/projects/{other.id}/claude-desktop", json=BODY, headers=CONTROL)
+    assert again.json()["pairing_id"] == pairing and len(entries) == 1
+    assert (await _read(client, pairing, other.id)).status_code == 200
+
+    # Repeating setup replaces the access level instead of adding a connection.
+    before = settings.read_bytes()
+    less = await client.post(f"/projects/{project}/claude-desktop", json={**BODY, "access": "catalog"}, headers=CONTROL)
+    assert less.status_code == 201 and settings.read_bytes() == before
+    assert len(await _active(test_session, InspectionPairing)) == 1
+    assert len(await _active(test_session, InspectionGrant)) == 2
+    assert (await _read(client, pairing, project)).status_code == 422
+    assert (await _read(client, pairing, other.id)).status_code == 200
+
+    # Claude can drop the entry when it rewrites its settings. Setup puts it back.
+    settings.write_text(json.dumps(USER), encoding="utf-8")
+    assert (await client.get("/claude-desktop", headers=CONTROL)).json()["state"] == "not_configured"
+
+    stale = vault.load(pairing, other.id)
+    await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    gone = await client.delete(f"/inspection-pairings/{pairing}", headers=CONTROL)
+    assert gone.json() == {"credential_removed": True, "settings_removed": True}
+    refused = await client.post(
+        f"/inspection/{other.id}/{pairing}/call",
+        headers={"Authorization": f"Bearer {stale.credential}"},
+        json={"operation": "list_runs", "arguments": {}},
+    )
+    assert refused.status_code in (401, 403)
+
+
+async def test_disconnect_removes_only_the_sherpa_entry(endpoint, protected, settings):  # noqa: F811
+    client, project = endpoint
+    made = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    await client.delete(f"/inspection-pairings/{made.json()['pairing_id']}", headers=CONTROL)
+    assert json.loads(settings.read_text(encoding="utf-8")) == USER
+
+
+@pytest.mark.parametrize("problem", ["invalid", "not_installed", "unstable_location", "not_writable", "changed"])
+async def test_blocked_setup_creates_no_access(
+    endpoint, protected, settings, test_session, monkeypatch, problem  # noqa: F811
+):
+    client, project = endpoint
+    entries, _ = protected
+    if problem == "invalid":
+        settings.write_text("{broken", encoding="utf-8")
+    elif problem == "not_installed":
+        settings.unlink(), settings.parent.rmdir()
+    elif problem == "unstable_location":
+        monkeypatch.setattr("sys.executable", "/Volumes/Sherpa/backend")
+    else:
+
+        def fail(*args):
+            raise claude.ClaudeConfigError(problem)
+
+        monkeypatch.setattr(claude, "_replace", fail)
+    before = settings.read_bytes() if settings.exists() else None
+    response = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    assert (response.status_code, response.json()) == (409, {"detail": problem})
+    assert not entries and not await _active(test_session, InspectionPairing)
+    assert not await _active(test_session, InspectionGrant)
+    assert (settings.read_bytes() if settings.exists() else None) == before
+
+
+async def test_locked_storage_leaves_settings_alone(endpoint, protected, settings, test_session):  # noqa: F811
+    client, project = endpoint
+    entries, backend = protected
+
+    def locked(*args):
+        raise RuntimeError("private failure")
+
+    backend.set_password = locked
+    before = settings.read_bytes()
+    response = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    assert response.status_code == 503 and "private" not in response.text
+    assert settings.read_bytes() == before and not entries
+    assert not await _active(test_session, InspectionPairing)
+
+
+async def test_lost_secret_is_replaced_and_the_old_identity_retired(
+    endpoint, protected, settings, test_session  # noqa: F811
+):
+    client, project = endpoint
+    entries, _ = protected
+    first = (await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)).json()["pairing_id"]
+    entries.clear()
+    second = (await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)).json()["pairing_id"]
+    assert second != first and claude.configured_pairings() == {second}
+    assert [row.id for row in await _active(test_session, InspectionPairing)] == [second]
+    assert len(await _active(test_session, InspectionGrant)) == 1
+
+
+async def test_only_the_workbench_can_start_setup_and_consent_is_required(endpoint, protected, settings):  # noqa: F811
+    client, project = endpoint
+    path = f"/projects/{project}/claude-desktop"
+    before = settings.read_bytes()
+    for headers in ({}, {**CONTROL, "Origin": "https://example.com"}, {**CONTROL, "Authorization": "Bearer ssmcp_x"}):
+        assert (await client.post(path, json=BODY, headers=headers)).status_code == 403
+        assert (await client.get("/claude-desktop", headers=headers)).status_code == 403
+    for body in ({**BODY, "confirm_external_provider": False}, {"access": "results", "ttl_seconds": 60}):
+        assert (await client.post(path, json=body, headers=CONTROL)).status_code == 422
+    assert settings.read_bytes() == before
+
+
+def test_linux_uses_the_appimage_file_and_not_its_mounted_copy(tmp_path, monkeypatch):
+    from spectra_sherpa.app.api.v1.routes import inspection
+
+    mounted = tmp_path / ".mount_SherpaXy"
+    backend = mounted / "resources/backend/SpectraSherpa"
+    backend.parent.mkdir(parents=True)
+    backend.write_text("")
+    image = tmp_path / "Applications/SpectraSherpa.AppImage"
+    image.parent.mkdir()
+    image.write_text("")
+    monkeypatch.setattr(inspection.sys, "platform", "linux")
+    monkeypatch.setattr(inspection.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(inspection.sys, "executable", str(backend))
+    monkeypatch.setenv("APPIMAGE", str(image))
+    monkeypatch.setenv("APPDIR", str(mounted))
+    assert inspection._adapter_command() == (str(image), ["mcp"])
+    claude.require_stable(inspection._adapter_command()[0])
+
+    # A moved image, or variables left by a different AppImage, give no stable path.
+    monkeypatch.setenv("APPDIR", str(tmp_path / "other"))
+    assert inspection._adapter_command() == (str(backend), ["mcp"])
+    monkeypatch.setenv("APPDIR", str(mounted))
+    image.unlink()
+    with pytest.raises(claude.ClaudeConfigError, match="unstable_location"):
+        claude.require_stable(inspection._adapter_command()[0])

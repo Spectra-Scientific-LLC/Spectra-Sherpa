@@ -139,7 +139,7 @@ async def verify_windows_storage(http, headers, root, env):
             await discover()
             disconnected = await http.delete(f"/inspection-pairings/{pair}", headers=headers)
             disconnected.raise_for_status()
-            assert disconnected.json() == {"credential_removed": True}
+            assert disconnected.json() == {"credential_removed": True, "settings_removed": True}
             for operation, arguments in (
                 ("list_projects", {}),
                 ("list_runs", {"project_id": first}),

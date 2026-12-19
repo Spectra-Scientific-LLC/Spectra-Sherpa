@@ -447,3 +447,21 @@ def deny_inference_network(monkeypatch):
     monkeypatch.setattr(socket, "socketpair", pair)
     monkeypatch.setattr(socket.socket, "connect", guard(real_connect))
     monkeypatch.setattr(socket.socket, "connect_ex", guard(real_connect_ex))
+
+
+@pytest.fixture(scope="session")
+def _installed_claude_settings():
+    from spectra_sherpa.mcp import claude_desktop
+
+    return frozenset(claude_desktop.config_files())
+
+
+@pytest.fixture(autouse=True)
+def _no_real_claude_settings(monkeypatch, _installed_claude_settings):
+    """Never read or change the settings of a Claude Desktop installed on the test machine."""
+    from spectra_sherpa.mcp import claude_desktop
+
+    find = claude_desktop.config_files
+    monkeypatch.setattr(
+        claude_desktop, "config_files", lambda: [p for p in find() if p not in _installed_claude_settings]
+    )
