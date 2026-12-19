@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Each workflow export gets its own folder and archive, so two exports with the same name cannot mix results.
 - Publication starters say what was and was not reproduced. Yeast, Turmeric, both Adenine studies, Walnut, Fruit and Anton 532 are now partly reproduced, with the reason shown.
 - The Adenine starters calculate the published normalized RMSEP. Reports show it only when it agrees with the saved predictions.
+- Diesel density now carries its unit (g/mL) and the provider's group names. Diesel data and projects saved with 0.7.8 still open.
 
 ### Changed
 
