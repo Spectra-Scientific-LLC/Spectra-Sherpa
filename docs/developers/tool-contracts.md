@@ -241,6 +241,14 @@ saved-model view. This run reader does not claim custody of a published model
 artifact. Its predictor screening describes calibration observations, not
 held-out classification performance or prediction correctness.
 
+Match a load step to its population by run and node ID. Where present,
+`settings.target_authority.source_digest` binds the response to a source file,
+scientific collection or collection manifest. The `source_digest` in
+`retained_context.source_populations` covers the loaded scientific data,
+custody and source binding before workflow exclusions. A different file ID
+can change that digest even when the file bytes match. Never substitute one
+digest for the other.
+
 Result context includes the recorded graph digest, workflow locator, typed
 retention inventory and source-population exclusion counts from the existing
 public authority. The source scope is before branch filtering; no current
@@ -336,10 +344,13 @@ It uses the existing OSS scientific-comparison authority for each calibration,
 training-CV, held-out and outlier-challenge role. The response preserves
 comparability states, supported scalar metrics and nullable population counts.
 Different populations or folds cannot become comparable because their scores match.
-`setting_differences` lists every executed setting that differs between the two
+`setting_differences` lists visible differences in recorded settings between the two
 runs, matched by step id (`left` is the first run; a step in only one run has a
-null `setting`), including inactive settings. It is null when either run's
-settings cannot be read. Saved output digests also cover per-run identifiers and
+null `setting`), including inactive settings. The limitations flag missing
+definitions, saved fallback settings and omitted values. A partial comparison
+retains known differences and returns null when none can be verified. Only a
+complete comparison can return an empty list. Matching settings alone cannot
+establish equal inputs or populations. Saved output digests also cover per-run identifiers and
 timestamps, so equal data can have different digests.
 
 Both runs are authorized and their bounded evidence snapshots are checked before

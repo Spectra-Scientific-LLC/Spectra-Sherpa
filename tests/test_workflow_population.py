@@ -387,3 +387,20 @@ def test_display_application_rebinds_only_a_valid_supervision_receipt():
     assert admit_attached_sample_table_supervision(admitted) is not None
     np.testing.assert_array_equal(admitted.sample_axis.include_mask, [True, True, True])
     np.testing.assert_array_equal(bound.sample_axis.include_mask, [True, False, True])
+
+
+def test_population_digest_binds_file_selection_before_workflow_exclusions():
+    data = source()
+
+    def load(file_id, exclusions=None):
+        return source_population_outputs(
+            data, node_id="load", source_binding={"experiment_id": 8, "file_id": file_id}, exclusions=exclusions
+        )["exclusions"]
+
+    initial = load(1)
+    assert load(2)["source_digest"] != initial["source_digest"]
+    curated = load(
+        1, {"source_digest": initial["source_digest"], "excluded_refs": [initial["rows"][0]["observation_ref"]]}
+    )
+    assert initial["source_digest"] == curated["source_digest"]
+    assert (initial["active_count"], curated["active_count"]) == (150, 149)

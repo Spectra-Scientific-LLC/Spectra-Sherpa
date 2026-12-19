@@ -12,6 +12,7 @@ import spectra_sherpa.app.services.dag.nodes  # noqa: F401
 from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
 from spectra_sherpa.app.services.dag.node_base import node_registry
 from spectra_sherpa.core.contract_compatibility import (
+    _rpd_inspection_reader,
     _source_holdout_inspection_reader,
     _v071_merge_bindings,
     _v075_import_bindings,
@@ -29,7 +30,7 @@ def test_exact_readers_preserve_all_scientific_declarations():
     assert bindings["baseline_public_revision"] == "90ee59001adcc1d08242371f950a7df59f779db8"
     for operation, entry in bindings["readers"].items():
         live = node_registry.get_metadata(operation).resolved_execution_contract()
-        current = _source_holdout_inspection_reader(live)
+        current = _source_holdout_inspection_reader(_rpd_inspection_reader(live))
         consumer = current.digest
         merge_reader = _v071_merge_bindings()["readers"].get(operation)
         if merge_reader is not None:

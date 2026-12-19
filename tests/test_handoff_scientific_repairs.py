@@ -637,6 +637,9 @@ def test_evaluator_legacy_origin_refusal_preserves_results_but_not_conflicting_i
             qualify_evaluation_result(result, receipt, source_results={"split": {"X_test": source}})
         return
     qualify_evaluation_result(result, receipt, source_results={"split": {"X_test": source}})
+    # Graph qualification adds only the held-out statistic. Legacy origin
+    # still prevents pairing, independently of the retained numerical values.
+    before["statistics"]["targets"][0]["prediction_rpd"] = pytest.approx(np.std(np.arange(4.0), ddof=1) / 0.1)
     assert comparison["statistics"] == before["statistics"]
     assert comparison["data"] == [{**row, "role": "held_out_test"} for row in before["data"]]
     assert comparison["metadata"]["sample_identity"] == "unavailable"

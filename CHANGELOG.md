@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Each workflow export gets its own folder and archive, so two exports with the same name cannot mix results.
 - Publication starters say what was and was not reproduced. Yeast, Turmeric, both Adenine studies, Walnut, Fruit and Anton 532 are now partly reproduced, with the reason shown.
 - The Adenine starters calculate the published normalized RMSEP. Reports show it only when it agrees with the saved predictions.
+- Naming or retrying a run no longer changes which run a model came from.
+- Run comparisons say when settings evidence is incomplete instead of implying the settings match.
+- Plots with several responses give each response its own axes and units.
+- Reports recheck saved cross-validation scores and the Öland comparison before showing them, and say when evidence is unavailable.
+- Held-out results include RPD, defined as the reference sample SD divided by RMSEP.
+- Models and results saved with 0.7.8 stay readable after these changes.
 - Diesel density now carries its unit (g/mL) and the provider's group names. Diesel data and projects saved with 0.7.8 still open.
 
 ### Changed

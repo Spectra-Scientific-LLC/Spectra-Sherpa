@@ -228,6 +228,7 @@ def _metrics(run, digest):
             limitations=[
                 "Validation metrics are retained canonical statistics; "
                 "reference means are descriptive retained-value arithmetic.",
+                "Prediction RPD uses held-out reference sample SD divided by RMSEP.",
                 "No validation metric reconstruction or fit.",
                 "Cross-validation is not an external held-out test; population roles remain separate.",
                 "Missing or ambiguous units are not inferred. Missing metrics are not zero.",
@@ -445,6 +446,8 @@ def register_scientific_catalog(registry):
             get_results,
             "Read retained model statistics, published reproduction comparisons and per-source inclusion counts. "
             "Join retained_context.source_populations to get_run_settings by node_id. Counts precede branch filters. "
+            "Each population source_digest binds the loaded data and source selection before workflow exclusions. "
+            "Use get_run_settings for the target source identity. "
             "Exclusions can overlap. Flags alone do not establish outlier rejection. No raw rows or refit.",
         ),
         (

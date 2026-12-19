@@ -562,13 +562,9 @@ def _saved_report_definition(
 
 
 def _saved_report_reproduction(run: ExecutionRun, definition_read: RetainedDefinitionRead) -> dict | None:
-    # The caller has already checked the same retained definition. Reuse its
-    # request-local reader to present the original comparison and tolerances.
+    from spectra_sherpa.app.services.inspection_reproduction import read_checked_comparison
+
     item = RunEvidence.model_validate(run.evidence_completeness).outputs.get("__workflow__", {}).get("reproduction")
     if item is None:
         return None
-    try:
-        comparison = definition_read.read(run.user_id, item)
-    except (ValueError, OSError, TypeError):
-        return None
-    return comparison if isinstance(comparison, dict) and comparison.get("schema_version") == 1 else None
+    return read_checked_comparison(run.user_id, item, definition_read.read)[1]

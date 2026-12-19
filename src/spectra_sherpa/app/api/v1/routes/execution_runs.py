@@ -191,6 +191,24 @@ async def create_run(
     # Client result fields are compatibility inputs only and never create a
     # scientific record.
     run = latest_auto
+    # Older clients collect every model ID in the results, including applied
+    # models. Label only products confirmed in both directions by the server.
+    artifacts = []
+    if run.produced_artifact_uids:
+        artifacts = list(
+            await session.scalars(
+                select(ModelArtifact).where(
+                    ModelArtifact.user_id == current_user.id,
+                    ModelArtifact.artifact_uid.in_(run.produced_artifact_uids),
+                    ModelArtifact.source_run_id == run.id,
+                    ModelArtifact.workflow_id == workflow_id,
+                    ModelArtifact.project_id == workflow.project_id,
+                    ModelArtifact.project_id == run.project_id,
+                    ModelArtifact.workflow_version_id == run.workflow_version_id,
+                )
+            )
+        )
+
     before_state = {
         "name": run.name,
         "notes": run.notes,
@@ -233,28 +251,10 @@ async def create_run(
         },
     )
 
-    if payload.produced_artifact_uids:
-        artifact_result = await session.execute(
-            select(ModelArtifact).where(
-                ModelArtifact.user_id == current_user.id,
-                ModelArtifact.artifact_uid.in_(payload.produced_artifact_uids),
-                ModelArtifact.workflow_id == workflow_id,
-                ModelArtifact.project_id == workflow.project_id,
-            )
-        )
-        artifacts = list(artifact_result.scalars().all())
-        found_uids = {artifact.artifact_uid for artifact in artifacts}
-        missing = [uid for uid in payload.produced_artifact_uids if uid not in found_uids]
-        if missing:
-            raise HTTPException(
-                status_code=400,
-                detail="Model artifacts must belong to the workflow and project being named",
-            )
-        for artifact in artifacts:
-            artifact.source_run_id = run.id
-            if not artifact.display_name or artifact.display_name == artifact.name:
-                node_part = f" — {artifact.node_id}" if artifact.node_id else ""
-                artifact.display_name = f"{artifact.model_type.upper()} — {payload.name}{node_part}"
+    for artifact in artifacts:
+        if not artifact.display_name or artifact.display_name == artifact.name:
+            node_part = f" — {artifact.node_id}" if artifact.node_id else ""
+            artifact.display_name = f"{artifact.model_type.upper()} — {payload.name}{node_part}"
 
     await session.commit()
     await session.refresh(run)

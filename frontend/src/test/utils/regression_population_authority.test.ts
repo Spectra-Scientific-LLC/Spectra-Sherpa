@@ -47,3 +47,36 @@ describe("regression comparison population authority", () => {
     expect(buildRegressionComparisonPlot([rows[1]]).layout.meta).toBeUndefined();
   });
 });
+
+describe("response-specific comparison axes", () => {
+  const data = [
+    { sample: "A", target: "Proline", reference: 100, predicted: 101, residual: -1, role: "held_out_test" },
+    { sample: "A", target: "Moisture", reference: 1, predicted: 1.1, residual: -0.1, role: "held_out_test" },
+    { sample: "B", target: "Moisture", reference: 2, predicted: 1.9, residual: 0.1, role: "calibration" },
+  ];
+  it("binds units by name even when the first rows arrive in reverse target order", () => {
+    const metadata = { target_names: ["Moisture", "Proline"], target_units: ["%", "mg/L"] };
+    const plot = buildRegressionComparisonPlot({ data, metadata });
+    expect(plot.layout.xaxis.title).toBe("Reference — Proline (mg/L)");
+    expect(plot.layout.yaxis2.title).toBe("Predicted — Moisture (%)");
+    expect(plot.layout.yaxis2.scaleanchor).toBe("x2");
+    expect(plot.layout.xaxis2.range[1]).toBeLessThan(3);
+    expect(plot.layout.xaxis.range[0]).toBeGreaterThan(90);
+    expect(plot.layout.yaxis2.domain[1]).toBeLessThan(plot.layout.yaxis.domain[0]);
+    const second = plot.data.filter(t => t.xaxis === "x2");
+    expect(second.map(t => t.yaxis)).toEqual(["y2", "y2", "y2"]);
+    expect(second.map(t => t.mode)).toEqual(["markers", "markers", "lines"]);
+    expect(second[2].x).toEqual(plot.layout.yaxis2.range);
+    expect(plot.layout.title.text).toContain("multiple populations");
+  });
+  it("does not borrow units from an absent, ambiguous or incomplete mapping", () => {
+    for (const metadata of [
+      { target_names: ["Moisture", "Proline"], target_units: [null, "mg/L"] },
+      { target_names: ["Moisture", "Moisture"], target_units: ["%", "mg/L"] },
+      { target_names: ["Moisture", "Proline"], target_units: ["%"] },
+      { target_units: ["%", "mg/L"] },
+    ]) {
+      expect(buildRegressionComparisonPlot({ data, metadata }).layout.xaxis2.title).toBe("Reference — Moisture");
+    }
+  });
+});

@@ -117,7 +117,22 @@ def build_regression_comparison(
 
     if sample_dataset is not None:
         bind_regression_sample_axis(comparison, sample_dataset)
+    retain_prediction_rpd(comparison)
     return comparison
+
+
+def retain_prediction_rpd(comparison: dict) -> None:
+    """Apply the current population role at construction and after executor qualification."""
+    for record in (comparison.get("statistics") or {}).get("targets", []):
+        record.pop("prediction_rpd", None)
+        if comparison["metadata"]["role"] != "held_out_test":
+            continue
+        sd = record.get("reference_sd")
+        rmsep = record["metrics"].get("rmse")
+        if sd is not None and rmsep is not None and rmsep > 0:
+            ratio = sd / rmsep
+            if np.isfinite(ratio):
+                record["prediction_rpd"] = ratio
 
 
 def bind_regression_sample_axis(comparison: dict, dataset: object) -> None:

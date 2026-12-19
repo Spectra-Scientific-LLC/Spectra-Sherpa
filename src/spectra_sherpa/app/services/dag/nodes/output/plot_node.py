@@ -15,6 +15,7 @@ from spectra_sherpa.app.lib.data_roles import get_dataset_data_role
 from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
 from spectra_sherpa.app.services.dag import presentation_limits, sheet_cv_presentation
 from spectra_sherpa.app.services.dag.stable_execution_contract import bind_stable_execution_contract
+from spectra_sherpa.core import target_units
 from spectra_sherpa.execution_contract_vocabulary import (
     LifecycleKind,
     ManagedOptimizationEligibility,
@@ -474,12 +475,31 @@ class PlotNode(Node):
                 numeric[name] = value
             normalized.append({**row, **numeric})
 
-        targets = list(dict.fromkeys(str(row["target"]) for row in normalized))
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for row in normalized:
+            grouped.setdefault(row["target"], []).append(row)
+        count = len(grouped)
+        if count * 2 > plot_spec_contract.MAX_CANONICAL_PLOT_TRACES:
+            raise ValueError("Too many responses for a single plot. Select fewer responses.")
+        meta = comparison.get("metadata") or {}
+        if not isinstance(meta, dict):
+            raise ValueError("Regression comparison metadata must be a mapping")
+        roles = {row["role"] for row in normalized}
+        role = next(iter(roles)) if len(roles) == 1 else "multiple_populations"
+        context = role.replace("_", " ")
+        if count == 1:
+            context = f"{next(iter(grouped))} · {context}"
+        layout: dict[str, Any] = {"title": f"Predicted vs Reference — {context}", "showlegend": False}
+        if count > 1:
+            layout["title"] = f"Predicted vs Reference<br>{context}"
+            layout["height"] = 360 * count
         traces: list[dict[str, Any]] = []
-        for target in targets:
-            selected = [row for row in normalized if row["target"] == target]
+        for index, (target, selected) in enumerate(grouped.items()):
+            suffix = str(index + 1) if index else ""
+            binding = {"xaxis": f"x{suffix}", "yaxis": f"y{suffix}"} if count > 1 else {}
             traces.append(
                 {
+                    **binding,
                     "x": [row["reference"] for row in selected],
                     "y": [row["predicted"] for row in selected],
                     "text": [row["sample"] for row in selected],
@@ -495,57 +515,52 @@ class PlotNode(Node):
                 }
             )
 
-        values = [float(row[name]) for row in normalized for name in ("reference", "predicted")]
-        minimum = min(values)
-        maximum = max(values)
-        padding = (maximum - minimum) * 0.05 or 0.1
-        axis_range = [minimum - padding, maximum + padding]
-        traces.append(
-            {
-                "x": axis_range,
-                "y": axis_range,
-                "type": "scatter",
-                "mode": "lines",
-                "line": {"color": "#94a3b8", "dash": "dash", "width": 1.5},
-                "name": "1:1 Line",
-                "showlegend": False,
-                "hoverinfo": "skip",
+            values = [row[name] for row in selected for name in ("reference", "predicted")]
+            low, high = min(values), max(values)
+            padding = (high - low) * 0.05 or 0.1
+            axis_range = [low - padding, high + padding]
+            traces.append(
+                {
+                    **binding,
+                    "x": axis_range,
+                    "y": axis_range,
+                    "type": "scatter",
+                    "mode": "lines",
+                    "line": {"color": "#94a3b8", "dash": "dash", "width": 1.5},
+                    "name": "1:1 Line",
+                    "showlegend": False,
+                    "hoverinfo": "skip",
+                }
+            )
+            unit = target_units.resolve_response_units(meta.get("target_names"), meta.get("target_units"), target)
+            label = f"{target} ({unit.value})" if unit.value else target
+            xaxis: dict[str, Any] = {"title": f"Reference — {label}", "range": axis_range, "constrain": "domain"}
+            yaxis = {
+                "title": f"Predicted — {label}",
+                "range": axis_range,
+                "scaleanchor": f"x{suffix}",
+                "scaleratio": 1,
+                "constrain": "domain",
             }
-        )
-        role = str(normalized[0]["role"]).replace("_", " ")
-        single_target = targets[0] if len(targets) == 1 else None
-        title_suffix = f"{single_target} · {role}" if single_target else role
-        reference_title = f"Reference — {single_target}" if single_target else "Reference"
-        predicted_title = f"Predicted — {single_target}" if single_target else "Predicted"
+            if count > 1:
+                # Reserve space between panels for tick labels and titles.
+                step = 1 / (count - 0.25)
+                xaxis.update(anchor=f"y{suffix}", automargin=True)
+                yaxis.update(
+                    anchor=f"x{suffix}", automargin=True, domain=[(count - index - 1) * step, 1 - index * step]
+                )
+            layout[f"xaxis{suffix}"] = xaxis
+            layout[f"yaxis{suffix}"] = yaxis
         return {
             "visualization": {
-                # ``plot_type`` describes the renderer primitive.  The
-                # scientific meaning remains explicit in ``source_schema``;
-                # inventing a renderer-only type would unnecessarily widen
-                # the portable plot-spec vocabulary.
                 "plot_type": "scatter",
                 "data": traces,
-                "layout": {
-                    "title": f"Predicted vs Reference — {title_suffix}",
-                    "xaxis": {
-                        "title": reference_title,
-                        "range": axis_range,
-                        "constrain": "domain",
-                    },
-                    "yaxis": {
-                        "title": predicted_title,
-                        "range": axis_range,
-                        "scaleanchor": "x",
-                        "scaleratio": 1,
-                        "constrain": "domain",
-                    },
-                    "showlegend": len(targets) > 1,
-                },
+                "layout": layout,
                 "metadata": {
                     "source_schema": regression_comparison_contract.REGRESSION_COMPARISON_SCHEMA,
                     "n_rows": len(normalized),
-                    "n_targets": len(targets),
-                    "role": normalized[0]["role"],
+                    "n_targets": count,
+                    "role": role,
                 },
             }
         }
@@ -2016,7 +2031,7 @@ bind_stable_execution_contract(
     runtime_family=RuntimeFamily.SHERPA_NATIVE,
     lifecycle_kind=LifecycleKind.STATELESS_TRANSFORM,
     implementation_id="spectrasherpa.output.plot",
-    implementation_version="2.2.0",
+    implementation_version="2.3.0",
     implementation_modules=(
         comparison_identity,
         sample_identity,
@@ -2025,6 +2040,7 @@ bind_stable_execution_contract(
         plot_spec_contract,
         regression_comparison_contract,
         stats_summary_contract,
+        target_units,
     ),
     implementation_distributions=("numpy",),
     runtime_requirements=(("numpy", "1.26.4"),),

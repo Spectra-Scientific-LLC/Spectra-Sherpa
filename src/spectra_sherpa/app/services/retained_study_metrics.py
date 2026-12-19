@@ -15,9 +15,39 @@ class StudyMetric(BaseModel):
     node_id: str = Field(min_length=1, max_length=256)
     metric: Literal["RMSECV", "Q²", "Normalized RMSEP (%)", "Pooled out-of-fold R²"]
     target: Literal["glucose", "Na_acetate", "Mg_SO4"] | None = None
+    units: str | None = Field(default=None, min_length=1, max_length=128)
     value: float
     count: int = Field(gt=0)
     population: Literal["calibration samples", "spectra", "laboratory-level cells"]
+
+
+class StudyReadGap(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    node_id: str | None = Field(default=None, min_length=1, max_length=256)
+    reason: Literal["Study evidence unavailable or unverified.", "Response units unavailable or ambiguous."]
+
+
+def _cv_units(definition, key, observations, exact):
+    """Use the evaluator's saved input, never another model or the spectral signal unit."""
+    from spectra_sherpa.app.lib.sherpa_dataset import TargetContext
+    from spectra_sherpa.core.target_units import resolve_target_units
+
+    (edge,) = (e for e in definition.get("edges", []) if e["to_node_id"] == key and e["to_input"] == "default")
+    dataset = exact(edge["from_node_id"], edge["from_output"])
+    targets = [v[0] if isinstance(v, list) and len(v) == 1 else v for v in dataset["target"]]
+    if targets != observations or any(type(v) not in (int, float) for v in targets):
+        return None
+    context = TargetContext.model_validate(dataset["target_context"])
+    names = set(context.target_names or ())
+    names.update(v for v in (context.target_name, context.selected_target) if v)
+    if len(names) > 1:
+        return None
+    declarations = [context.target_units] if context.target_units is not None else []
+    if context.target_units_by_name:
+        (name,) = names
+        declarations.append(context.target_units_by_name.get(name))
+    unit = resolve_target_units(declarations).value
+    return unit if unit and len(unit) <= 128 else None
 
 
 def _panel_rows(dataset, role):
@@ -95,15 +125,70 @@ def _check_panel(definition, node, data, exact):
         raise ValueError("Laboratory cells differ from retained predictions")
 
 
-def _facts(node, kind, data):
+def _check_cv(data):
+    """Check a saved calibration curve without refitting a model or assigning historical folds."""
+    import numpy as np
+
+    from spectra_sherpa.app.services.dag.nodes.modeling.calibration_cv_node import _q2
+
+    n, folds, repeats, selected = (data[k] for k in ("n_samples", "folds", "repeats", "selected_components"))
+    if any(type(v) is not int or v < 1 for v in (n, folds, repeats, selected)) or not 2 <= folds <= n:
+        raise ValueError("Invalid calibration design")
+    row = data["selected"]
+    if selected > len(data["curve"]) or row["components"] != selected or data["curve"][selected - 1] != row:
+        raise ValueError("Selected score differs from the saved curve")
+
+    def vector(key):
+        values = data[key]
+        if (
+            not isinstance(values, list)
+            or len(values) != n
+            or any(type(v) not in (int, float) or not isfinite(v) for v in values)
+        ):
+            raise ValueError("Incomplete calibration observations or predictions")
+        return np.asarray(values, dtype=float)
+
+    y, predictions = vector("observations"), vector("out_of_fold_predictions")
+    if repeats > 1:
+        # The curve averages repeat scores, whereas the output vector averages predictions.
+        if data["cv_method"] != "random" or "held_out_fold" in data:
+            raise ValueError("Unexpected repeat design")
+        return
+    if "held_out_fold" in data:
+        assignment = data["held_out_fold"]
+        if (
+            not isinstance(assignment, list)
+            or len(assignment) != n
+            or any(type(v) is not int or not 1 <= v <= folds for v in assignment)
+            or len(set(assignment)) != folds
+        ):
+            raise ValueError("Invalid held-out fold membership")
+        if data["cv_method"] == "venetian" and any(v != i % folds + 1 for i, v in enumerate(assignment)):
+            raise ValueError("Unexpected Venetian fold order")
+    rmsecv = float(np.sqrt(np.mean((predictions - y) ** 2)))
+    q2 = _q2(y, predictions)
+    if not np.isclose(row["rmsecv"], rmsecv, rtol=1e-12, atol=1e-12) or (
+        (row["q2"] is None) != (q2 is None) or q2 is not None and not np.isclose(row["q2"], q2, rtol=1e-12, atol=1e-12)
+    ):
+        raise ValueError("Calibration metrics disagree with out-of-fold predictions")
+
+
+def _facts(node, kind, data, *, response_units=None):
     def fact(metric, value, count, population, target=None):
         if type(value) not in (int, float) or not isfinite(value):
             raise ValueError("Invalid retained metric")
         return StudyMetric(
-            node_id=node, metric=metric, target=target, value=value, count=count, population=population
+            node_id=node,
+            metric=metric,
+            target=target,
+            value=value,
+            count=count,
+            population=population,
+            units=response_units if metric == "RMSECV" else "%" if metric == "Normalized RMSEP (%)" else None,
         ).model_dump()
 
     if kind == "diagnostics.calibration_cv":
+        _check_cv(data)
         row = data["selected"]
         return [
             fact(label, row[key], data["n_samples"], "calibration samples")
@@ -125,7 +210,7 @@ def _facts(node, kind, data):
     return [fact("Pooled out-of-fold R²", m["sherpa_r2"], 270, "spectra", m["target"]) for m in data["metrics"]]
 
 
-def retained_study_metrics(run, definition, *, publisher_folds=None):
+def retained_study_metrics(run, definition, *, publisher_folds=None, read_gaps=None):
     """Only accept an exact node output from the stored definition. Never use current canvas values."""
     if not isinstance(definition, dict) or getattr(run, "status", None) != "completed":
         return []
@@ -135,11 +220,28 @@ def retained_study_metrics(run, definition, *, publisher_folds=None):
         for n in (definition.get("nodes") or [])
         if isinstance(n, dict) and isinstance(n.get("node_type"), str) and n["node_type"] in kinds
     ]
-    if not nodes or len(nodes) > 16:
+
+    def gap(key=None, *, units=False):
+        if read_gaps is not None:
+            reason = (
+                "Response units unavailable or ambiguous." if units else "Study evidence unavailable or unverified."
+            )
+            read_gaps.append(
+                StudyReadGap(
+                    node_id=key if isinstance(key, str) and 0 < len(key) <= 256 else None, reason=reason
+                ).model_dump()
+            )
+
+    if not nodes:
+        return []
+    if len(nodes) > 16:
+        gap()
         return []
     try:
         evidence = RunEvidence.model_validate(run.evidence_completeness or {})
     except (AttributeError, ValueError):
+        for node in nodes:
+            gap(node.get("node_id"))
         return []
     budget = 4 * 1024 * 1024
 
@@ -153,20 +255,28 @@ def retained_study_metrics(run, definition, *, publisher_folds=None):
 
     facts = []
     for node in nodes:
+        key = node.get("node_id")
+        if not isinstance(key, str) or not 0 < len(key) <= 256:
+            gap()
+            continue
         try:
-            key = node["node_id"]
             data = exact(key, "default")
             if node["node_type"] == "diagnostics.group_normalized_rmsep":
                 _check_panel(definition, node, data, exact)
-            if node["node_type"] == "selection.anton_publisher_replay" and "study_binding" in definition:
-                from spectra_sherpa.app.services.study_identity import confirmed_anton_binding
-
-                if confirmed_anton_binding(definition, data) is None:
-                    continue
-            values = _facts(key, node["node_type"], data)
+            units = None
+            if node["node_type"] == "diagnostics.calibration_cv":
+                try:
+                    units = _cv_units(definition, key, data["observations"], exact)
+                except (AttributeError, KeyError, TypeError, ValueError, OverflowError, OSError):
+                    pass
+            values = _facts(key, node["node_type"], data, response_units=units)
+            if not values:
+                raise ValueError("No verified metrics")
+            if node["node_type"] == "diagnostics.calibration_cv" and units is None:
+                gap(key, units=True)
             if values and node["node_type"] == "selection.anton_publisher_replay" and publisher_folds is not None:
                 publisher_folds[key] = len(data["fold_evidence"])
             facts.extend(values)
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, OSError):
-            continue
+            gap(key)
     return facts

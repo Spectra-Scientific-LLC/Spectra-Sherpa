@@ -292,3 +292,26 @@ def test_classification_labels_come_only_from_verified_evaluation_branch(qualifi
     if qualified and not wrong_count:
         assert [row["sample"] for row in comparison["data"]] == labels
         assert [row["correct"] for row in comparison["data"]] == [True, False]
+
+
+@pytest.mark.parametrize(
+    "actual, predicted, expected",
+    [
+        ([1, 2, 3], [2, 3, 4], 1.0),
+        ([1, 2, 3], [1, 2, 3], None),
+        ([1], [2], None),
+    ],
+)
+def test_prediction_rpd_tracks_executor_role(actual, predicted, expected):
+    from spectra_sherpa.app.services.dag.node_base import NodeResult
+    from spectra_sherpa.app.services.dag.population_authority import qualify_evaluation_result
+    from spectra_sherpa.app.services.dag.regression_comparison import build_regression_comparison
+
+    comparison = build_regression_comparison(actual, predicted, role="unqualified_evaluation")
+    result = NodeResult(outputs={"comparison": comparison})
+    record = comparison["statistics"]["targets"][0]
+    assert "prediction_rpd" not in record
+    qualify_evaluation_result(result, {"role": "held_out_test", "qualification": "graph_verified"})
+    assert record.get("prediction_rpd") == expected
+    qualify_evaluation_result(result, {"role": "calibration"})
+    assert "prediction_rpd" not in record
