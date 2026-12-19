@@ -470,6 +470,7 @@ async def project_model_overview(
     from spectra_sherpa.app.models.workflow_version import WorkflowVersion
     from spectra_sherpa.app.schemas.run_evidence import RunEvidence
     from spectra_sherpa.app.services.model_store import get_model_store, verify_model_artifact_storage_record
+    from spectra_sherpa.app.services.retained_regression_comparison import _BoundedOutputReader
     from spectra_sherpa.app.services.run_output_retention import read_output
     from spectra_sherpa.app.services.saved_model_overview import (
         heldout_evaluator_nodes,
@@ -647,7 +648,12 @@ async def project_model_overview(
                         evaluator_nodes = (
                             heldout_evaluator_nodes(definition, model.node_id)
                             if model.model_type == "plsda"
-                            else heldout_regression_evaluator_nodes(definition, model.node_id)
+                            else await to_thread(
+                                heldout_regression_evaluator_nodes,
+                                definition,
+                                model.node_id,
+                                _BoundedOutputReader(run, evidence) if definition_receipt is not None else None,
+                            )
                         )
                         for node_id in evaluator_nodes:
                             retained = evidence.outputs.get(node_id, {}).get("default")

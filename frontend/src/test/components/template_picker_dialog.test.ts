@@ -706,8 +706,22 @@ it("late closed-picker failure cannot overwrite reopened portfolio", async () =>
     const labels = wrapper.findAll("button").map((button) => button.text());
     expect(labels).toContain("Use Bundled Example");
     expect(labels.some((label) => label.startsWith("Use Sheet Data") || label.startsWith("Use Current Data"))).toBe(false);
-    await wrapper.findAll("button").find((button) => button.text() === "Use Bundled Example")!.trigger("click");
+    const example = () => wrapper.findAll("button").find(button => button.text() === "Use Bundled Example")!;
+    let reject!: (reason: Error) => void;
+    mocks.openTemplateAsSheet.mockImplementationOnce(() => new Promise((_, no) => { reject = no; }));
+    const launch = example();
+    await Promise.all([launch.trigger("click"), launch.trigger("click")]);
+    expect(mocks.openTemplateAsSheet).toHaveBeenCalledOnce();
+    reject(new Error("Example files are unavailable."));
     await flushPromises();
+    expect(wrapper.emitted("sheet-opened")).toBeUndefined();
+    expect(mocks.toastAdd).toHaveBeenCalledWith(expect.objectContaining({ detail: "Example files are unavailable." }));
+
+    mocks.openTemplateAsSheet.mockResolvedValueOnce({ name: "Klaverdijk 2025 Yeast" });
+    await example().trigger("click");
+    await flushPromises();
+    expect(mocks.openTemplateAsSheet).toHaveBeenCalledTimes(2);
+    expect(wrapper.emitted("sheet-opened")).toHaveLength(1);
     expect(mocks.openTemplateAsSheet).toHaveBeenCalledWith(
       expect.anything(), expect.anything(), expect.objectContaining({ launchMode: "example" }),
     );

@@ -202,7 +202,20 @@ class CanonicalPlotSpec:
                     raise CanonicalPlotSpecError(f"data[{index}].meta must contain point-aligned workflow navigation")
                 trace["meta"] = navigation
             traces.append(trace)
-        closed_layout = _closed_mapping(layout, path="layout", allowed=_LAYOUT_FIELDS)
+        # Admit extra Cartesian pairs only when referenced together by a trace.
+        # The trace limit also bounds the number of possible subplot axes.
+        pairs = {str(i) for i in range(2, len(traces) + 1)}
+        axes: set[str] = set()
+        for trace in traces:
+            xref = trace.get("xaxis")
+            if (
+                isinstance(xref, str)
+                and xref.startswith("x")
+                and xref[1:] in pairs
+                and trace.get("yaxis") == "y" + xref[1:]
+            ):
+                axes.update(("xaxis" + xref[1:], "yaxis" + xref[1:]))
+        closed_layout = _closed_mapping(layout, path="layout", allowed=_LAYOUT_FIELDS.union(axes))
         closed_metadata = _json_safe(metadata or {}, path="metadata")
         if not isinstance(closed_metadata, dict):
             raise CanonicalPlotSpecError("metadata must be an object")

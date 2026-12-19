@@ -101,7 +101,8 @@ describe("TemplateGallery provenance toggle", () => {
     await wrapper.get('[data-testid="provenance-reproduced"]').trigger("click");
     expect(wrapper.findAll(".template-card h5").map((node) => node.text())).toEqual(["Klaverdijk 2025 Yeast"]);
     const summary = wrapper.get('[data-testid="publication-summary"]');
-    expect(summary.text()).toContain("Agrees with the reported result");
+    expect(summary.text()).toContain("Reference preview · Agrees with the reported result");
+    expect(summary.get("thead").text()).toContain("Sherpa reference");
     expect(summary.text()).toContain("4.34 mM");
     expect(summary.get("a").attributes("href")).toBe("https://doi.org/10.1007/s00216-025-05768-5");
 

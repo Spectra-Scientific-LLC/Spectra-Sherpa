@@ -1420,7 +1420,6 @@ async function handleSaveRun(): Promise<void> {
       node_statuses: nodeStatuses,
       integrity_hash: workflowStore.workflowHash || undefined,
       executed_at: new Date().toISOString(),
-      produced_artifact_uids: extractModelIds(results),
     });
     await loadModels();
 
@@ -1440,30 +1439,6 @@ async function handleSaveRun(): Promise<void> {
     });
   } finally {
     saving.value = false;
-  }
-}
-
-function extractModelIds(results: Record<string, unknown>): string[] {
-  const ids = new Set<string>();
-  for (const value of Object.values(results)) {
-    collectModelIds(value, ids);
-  }
-  return [...ids];
-}
-
-function collectModelIds(value: unknown, ids: Set<string>): void {
-  if (!value || typeof value !== "object") return;
-  if (Array.isArray(value)) {
-    for (const item of value) collectModelIds(item, ids);
-    return;
-  }
-  const record = value as Record<string, unknown>;
-  for (const key of ["model_id", "artifact_uid"]) {
-    const candidate = record[key];
-    if (typeof candidate === "string" && candidate) ids.add(candidate);
-  }
-  for (const child of Object.values(record)) {
-    if (child && typeof child === "object") collectModelIds(child, ids);
   }
 }
 
