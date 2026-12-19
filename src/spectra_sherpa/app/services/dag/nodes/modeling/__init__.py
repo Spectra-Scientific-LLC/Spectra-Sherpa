@@ -24,6 +24,7 @@ from . import (  # noqa: F401
     fitted_pls_node,
     fitted_regression_nodes,
     group_calibration_node,
+    group_normalized_rmsep_node,
     ica_node,
     library_compare_node,
     load_apply_node,

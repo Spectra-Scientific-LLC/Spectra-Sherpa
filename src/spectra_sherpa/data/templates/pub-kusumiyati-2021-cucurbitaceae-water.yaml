@@ -99,20 +99,16 @@ template_data:
     name: prepared-mendeley-cucurbitaceae-fruits-visnir
   publication:
     dataset_id: prepared-mendeley-cucurbitaceae-fruits-visnir
-    status: reproduced
+    status: partly_reproduced
     citation: Kusumiyati et al. (2021) Data in Brief 39:107458
     doi: 10.1016/j.dib.2021.107458
-    protocol: 'Provider split: 200 calibration, 100 prediction samples; raw absorbance 381–1065 nm; principal component
-      regression (5 PCs; the paper does not state the count).'
-    result: Prediction-set R², RMSE and RPD match the paper's raw-spectrum model; the second-derivative model matches
-      too (R² 0.840, RMSE 0.855, RPD 2.51).
+    protocol: 'Raw absorbance, 381–1065 nm. The provider project RAW_PRED_WC uses mean-centered PCR with five PCs, 200 calibration fruits and 100 prediction fruits.'
+    result: 'Predictive R² rounds to 0.82 and RMSEP to 0.89 percentage points. Sherpa’s sample SD divided by RMSEP gives RPD 2.402318.'
+    reason: 'The paper’s RPD formula and R² convention remain unresolved. The provider correlation rounds to 0.91 while Table 1 prints 0.90.'
     comparisons:
     - metric: Water R² (prediction)
       paper: '0.82'
-      sherpa: '0.825'
-    - metric: Water RMSE
+      sherpa: '0.824974'
+    - metric: Water RMSEP (%)
       paper: '0.89'
-      sherpa: '0.894'
-    - metric: RPD
-      paper: '2.40'
-      sherpa: '2.40'
+      sherpa: '0.894086'
