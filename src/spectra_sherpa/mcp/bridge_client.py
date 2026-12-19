@@ -15,6 +15,7 @@ from uuid import UUID
 import httpx
 
 from spectra_sherpa.mcp.refusals import REFUSALS, refusal_text
+from spectra_sherpa.mcp.response_contract import CURRENT_SCHEMA, SCHEMA_HEADER
 
 MAX_REQUEST_BYTES = 8192
 MAX_RESPONSE_BYTES = 64 * 1024
@@ -115,7 +116,11 @@ async def inspect(connection: Connection, operation: str, arguments: dict[str, A
                 "POST",
                 url,
                 content=payload,
-                headers={"Authorization": f"Bearer {connection.credential}", "Content-Type": "application/json"},
+                headers={
+                    "Authorization": f"Bearer {connection.credential}",
+                    "Content-Type": "application/json",
+                    SCHEMA_HEADER: CURRENT_SCHEMA,
+                },
             ) as response:
                 if response.status_code != 200:
                     raise BridgeUnavailable(refusal_text(await _refusal_code(response)))
