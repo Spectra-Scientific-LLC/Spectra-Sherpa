@@ -13,6 +13,7 @@ from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
 from spectra_sherpa.app.services.reproduction_evidence import (
     _variance_comparison,
     oland_claim,
+    oland_graph_issue,
     oland_population_issue,
 )
 
@@ -87,10 +88,28 @@ async def test_oland_workbench_replay(auth_client, test_session, monkeypatch):
         assert row["absolute_tolerance"] == expected["absolute_tolerance"]
         assert abs(Decimal(str(row["difference_pp"]))) <= Decimal(expected["absolute_tolerance"])
         assert row["within_tolerance"]
+    # Independently diagonalize the sample Gram matrix from all 317 CSV columns.
+    x = np.loadtxt(BUNDLED_PACK / claim["source"]["bundled_file"], delimiter=",", skiprows=2, usecols=range(1, 318))
+    assert x.shape == (104, 317)
+    z = (x - x.mean(axis=0)) / x.std(axis=0)
+    gram = z @ z.T / (len(z) - 1)
+    eigenvalues = np.linalg.eigvalsh(gram)[::-1][:10]
+    np.testing.assert_allclose(
+        [row["observed_percent"] for row in comparison["components"]],
+        eigenvalues * 100 / np.trace(gram),
+        rtol=1e-9,
+        atol=0,
+    )
 
     report = await request("GET", f"workflows/{workflow['id']}/export/report-data", params={"run_ids": run["run_id"]})
     assert report["runs"][0]["reproduction"] == comparison
-    assert any(node["node_type"] == "model.pca" for node in report["runs"][0]["saved_definition"]["nodes"])
+    saved = report["runs"][0]["saved_definition"]
+    assert any(node["node_type"] == "model.pca" for node in saved["nodes"])
+    # A repeated step id must not hide behind the last copy.
+    graph = {"nodes": saved["nodes"], "edges": saved["edges"]}
+    assert oland_graph_issue(graph, claim) is None
+    repeated = {**graph, "nodes": [{**saved["nodes"][0], "node_type": "data.unknown"}, *saved["nodes"]]}
+    assert oland_graph_issue(repeated, claim) == "settings_mismatch"
 
 
 @pytest.mark.asyncio
