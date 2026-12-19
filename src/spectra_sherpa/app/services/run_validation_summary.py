@@ -310,6 +310,7 @@ def validation_summary(
                 "Bias is predicted minus reference; SEP is bias-corrected residual SD with n-1 denominator. "
                 "Reference replicate weighting, bias significance and ASTM compliance are not established.",
             )
+        _add_study_rows(run, definition, add)
     except (ValueError, TypeError, KeyError, AttributeError, OSError):
         add(
             "Detailed validation evidence",
@@ -394,11 +395,50 @@ def _fold_count_rows(node, plan):
     ]
 
 
-def _validation_output_values(run, evidence, *, on_read_error=None):
+def _add_study_rows(run, definition, add):
+    """Report only scores that agree with the retained predictions behind them."""
+    from spectra_sherpa.app.services.retained_study_metrics import retained_study_metrics
+
+    publisher_folds: dict[str, int] = {}
+    metrics = retained_study_metrics(run, definition, publisher_folds=publisher_folds)
+    for node, count in publisher_folds.items():
+        add(
+            f"Cross-validation design ({node})",
+            f"{count} publisher folds, grouped by acquisition well. No independent holdout.",
+            summary=True,
+        )
+    for metric in metrics:
+        target = f" · {metric['target']}" if metric["target"] else ""
+        add(
+            f"{metric['metric']}{target} ({metric['node_id']})",
+            f"{metric['value']} · {metric['count']} {metric['population']}",
+            summary=True,
+        )
+
+
+def _intermediate_spectral_defaults(definition):
+    """Use the retained graph and canonical port contracts, never the live editor."""
+    for node in (definition or {}).get("nodes", []):
+        try:
+            metadata = node_registry.get_metadata(node["node_type"])
+        except (KeyError, TypeError):
+            # Keep the normal bounded read for unknown historical operations.
+            continue
+        if metadata.category == "preprocessing" and any(
+            port.name == "default" and port.type_ref == "spectrasherpa://types/SpectralDataset/1.0"
+            for port in metadata.output_ports
+        ):
+            yield node["node_id"]
+
+
+def _validation_output_values(run, evidence, *, definition=None, on_read_error=None):
     """Skip unrelated large artifacts while bounding reads of validation evidence."""
     budget = 16 * 1024 * 1024
+    intermediates = set(_intermediate_spectral_defaults(definition))
     for node, ports in evidence.outputs.items():
         for port, item in ports.items():
+            if port == "default" and node in intermediates:
+                continue
             # Only these ports can contain a validation record or source-unit
             # signature handled below. Train/test matrices can each be many MB;
             # charging them to the report budget hides small exact CV records.
@@ -542,7 +582,7 @@ def _retained_validation_details(run, definition, *, include_row_level_plots=Fal
     }
     spectral_units = {}
     source_spectral_flags = []
-    for node, port, value in _validation_output_values(run, evidence):
+    for node, port, value in _validation_output_values(run, evidence, definition=definition):
         if node in source_nodes and port == "default":
             source_spectral_flags.append((value.get("metadata") or {}).get("is_spectra"))
         signature = _source_unit_signature(value) if node in source_nodes and port == "default" else None

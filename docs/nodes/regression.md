@@ -196,7 +196,7 @@ a result used the corrected implementation; retain run/source identity.
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/regression.md", "node_types": ["model.apply_fitted_linear_regression", "model.apply_fitted_pcr", "model.apply_fitted_pls", "model.apply_fitted_svr", "model.fitted_linear_regression", "model.fitted_pcr", "model.fitted_pls", "model.fitted_svr", "model.group_calibration", "model.linear_regression", "model.load_apply", "model.pcr", "model.predict_regression", "model.svr"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/regression.md", "node_types": ["diagnostics.group_normalized_rmsep", "model.apply_fitted_linear_regression", "model.apply_fitted_pcr", "model.apply_fitted_pls", "model.apply_fitted_svr", "model.fitted_linear_regression", "model.fitted_pcr", "model.fitted_pls", "model.fitted_svr", "model.group_calibration", "model.linear_regression", "model.load_apply", "model.pcr", "model.predict_regression", "model.svr"]} -->
 
 ## Registry reference
 
@@ -207,6 +207,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 
 | Node | Operation |
 | --- | --- |
+| Fornasaro normalized RMSEP | <code>diagnostics.group_normalized_rmsep</code> |
 | Apply Linear Regression | <code>model.apply_fitted_linear_regression</code> |
 | Apply PCR | <code>model.apply_fitted_pcr</code> |
 | Apply PLS1 / PLS2 Model (SIMPLS) | <code>model.apply_fitted_pls</code> |
@@ -221,6 +222,23 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Train PCR Regression | <code>model.pcr</code> |
 | Predict Regression | <code>model.predict_regression</code> |
 | Train SVR Regression | <code>model.svr</code> |
+
+### Fornasaro normalized RMSEP (`diagnostics.group_normalized_rmsep`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/TargetMatrix/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| input | <code>application</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| input | <code>fits</code> | <code>spectrasherpa://types/ValidationResult/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/ValidationResult/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>replicates</code> | <code>select</code> | <code>true</code> | <code>3</code> | <code>[{&quot;label&quot;: &quot;3&quot;, &quot;value&quot;: 3}, {&quot;label&quot;: &quot;9&quot;, &quot;value&quot;: 9}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | — |
 
 ### Apply Linear Regression (`model.apply_fitted_linear_regression`)
 

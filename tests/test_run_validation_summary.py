@@ -529,3 +529,41 @@ def test_comparison_units_do_not_erase_selection(names, units, state):
     result = _retained_target_unit_context(run, definition, "eval", "Moisture", comparison=comparison)
     assert result.state == state
     assert result.value == ("%" if state == "recorded" else None)
+
+
+def test_validation_budget_skips_only_typed_intermediate_spectra():
+    from spectra_sherpa.app.services.run_validation_summary import ValidationReadBudgetExceeded
+
+    definition = {
+        "nodes": [
+            {"node_id": "source", "node_type": "data.file_load"},
+            {"node_id": "der", "node_type": "preprocess.derivative"},
+            {"node_id": "norm", "node_type": "preprocess.normalize"},
+            {"node_id": "score", "node_type": "diagnostics.labeled_regression_evaluator"},
+        ]
+    }
+    evidence = retention.retain_run_outputs(
+        1,
+        {
+            "source": {"default": {"type": "SherpaDataset"}},
+            "der": {"default": {"type": "SherpaDataset"}},
+            "norm": {"default": {"type": "SherpaDataset"}, "comparison": {"report": True}},
+            "score": {"default": {"report": True}},
+        },
+        {},
+    )
+    for node in ("der", "norm"):
+        evidence["outputs"][node]["default"]["byte_count"] = 17 * 1024 * 1024
+    run = SimpleNamespace(user_id=1)
+
+    def read():
+        return [
+            (n, p)
+            for n, p, _ in _validation_output_values(run, RunEvidence.model_validate(evidence), definition=definition)
+        ]
+
+    assert read() == [("source", "default"), ("norm", "comparison"), ("score", "default")]
+    for node in definition["nodes"][1:3]:
+        node["node_type"] = "historical.unknown"
+    with pytest.raises(ValidationReadBudgetExceeded):
+        read()

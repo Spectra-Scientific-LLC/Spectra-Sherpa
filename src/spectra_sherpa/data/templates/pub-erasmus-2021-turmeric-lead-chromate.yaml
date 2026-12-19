@@ -68,16 +68,18 @@ template_data:
     name: prepared-turmeric-lead-chromate
   publication:
     dataset_id: prepared-turmeric-lead-chromate
-    status: reproduced
+    status: partly_reproduced
     citation: Erasmus et al. (2021) Food Control 121:107714
     doi: 10.1016/j.foodcont.2020.107714
-    protocol: 70 samples (0–10 % w/w); 1750–200 cm⁻¹; linear baseline; SNV normalization (the paper does not name
-      the type); mean-centred PLS, 2 factors.
-    result: Leave-one-out R² and RMSE agree with the published model within 2 %.
+    protocol: 70 samples (0–10 % w/w), 1750–200 cm⁻¹, two-factor PLS. Sherpa assumes a lower convex hull baseline, SNV
+      and leave-one-out validation.
+    result: Leave-one-out RMSECV was 1.008 % w/w and Q² was 0.911.
+    reason: The paper describes a linear baseline and normalization without naming the anchors or the method. It does
+      not specify the validation split or R² formula, so the scores may measure different things.
     comparisons:
-    - metric: R²
-      paper: '0.913'
-      sherpa: '0.911'
-    - metric: RMSE (% w/w)
-      paper: '0.993'
-      sherpa: '1.008'
+    - metric: Error (% w/w)
+      paper: RMSE 0.993
+      sherpa: RMSECV 1.008
+    - metric: Explained variation
+      paper: R² 0.913
+      sherpa: Q² 0.911
