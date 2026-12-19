@@ -21,7 +21,7 @@ not been published. Unsigned Actions smoke artifacts are development candidates.
 | --- | --- |
 | Apple Silicon Mac | `SpectraSherpa-VERSION-macos-arm64.dmg` |
 | Windows x64 | `SpectraSherpa-VERSION-windows-x86_64.exe` |
-| Ubuntu 24.04 LTS (x86-64) | `SpectraSherpa-VERSION-ubuntu-x86_64.AppImage` |
+| Ubuntu 22.04 LTS (x86-64), from v0.7.9 | `SpectraSherpa-VERSION-ubuntu-x86_64.AppImage` |
 
 0.7.8 is the first release built with installers for all three. Check
 **About This Mac** for Apple Silicon; the DMG is not a universal binary, and
@@ -74,7 +74,9 @@ Launch the copied application. The first time, macOS asks whether to open an
 app downloaded from the internet; choose **Open**. SpectraSherpa opens its own
 native window.
 
-### Ubuntu 24.04
+### Ubuntu 22.04
+
+The v0.7.8 AppImage needs Ubuntu 24.04 and does not start on 22.04.
 
 Move the AppImage to a stable place and make it executable:
 
@@ -84,7 +86,14 @@ mv -- SpectraSherpa-VERSION-ubuntu-x86_64.AppImage "$HOME/Applications/SpectraSh
 chmod +x "$HOME/Applications/SpectraSherpa.AppImage"
 ```
 
-Ubuntu 24.04 restricts the user namespaces the app's sandbox needs, so it needs
+Install the AppImage runtime library and start the application:
+
+```bash
+sudo apt-get install libfuse2
+"$HOME/Applications/SpectraSherpa.AppImage"
+```
+
+**Only on Ubuntu 24.04:** it restricts the user namespaces the app's sandbox needs, so it needs
 a one-time AppArmor policy for this exact path. The AppImage prints its own
 policy; read it, then install it:
 

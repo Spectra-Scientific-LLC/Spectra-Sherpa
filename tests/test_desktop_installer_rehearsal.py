@@ -93,7 +93,7 @@ def test_only_the_gated_job_can_reach_signing_secrets():
 def test_rehearsal_covers_apple_silicon_ubuntu_and_supported_pythons():
     jobs = _workflow()["jobs"]
     assert jobs["macos-installer"]["runs-on"] == "macos-26"
-    assert jobs["linux-installer"]["runs-on"] == "ubuntu-24.04"
+    assert jobs["linux-installer"]["runs-on"] == "ubuntu-22.04"
     assert jobs["macos-wheel-profiles"]["runs-on"] == "macos-26"
     constraint = tomllib.loads((PACKAGE / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["poetry"][
         "dependencies"
@@ -423,6 +423,10 @@ def _policy_host(tmp_path: Path, monkeypatch, *, existing: bytes | None):
     if existing is not None:
         policy.write_bytes(existing)
     monkeypatch.setattr(rehearsal, "APPARMOR_POLICY", policy)
+    # These cases describe a host that restricts user namespaces, such as Ubuntu 24.04.
+    restriction = tmp_path / "restricted"
+    restriction.write_text("1\n")
+    monkeypatch.setattr(rehearsal, "USERNS_RESTRICTION", restriction)
     calls: list[tuple[str, ...]] = []
 
     def fake_run(*command, **kwargs):
@@ -570,3 +574,18 @@ def test_signed_dmg_cannot_change_between_verification_and_uninstall(tmp_path, m
     with pytest.raises(RuntimeError, match="Installer changed"):
         rehearsal.rehearse(options)
     assert not (options.home / "Applications/SpectraSherpa.app").exists()
+
+
+@pytest.mark.parametrize("setting", [None, "0\n"])
+def test_ubuntu_22_04_gets_no_sandbox_policy(tmp_path, monkeypatch, setting):
+    policy, calls = _policy_host(tmp_path, monkeypatch, existing=None)
+    restriction = tmp_path / "unrestricted"
+    if setting is not None:
+        restriction.write_text(setting)
+    monkeypatch.setattr(rehearsal, "USERNS_RESTRICTION", restriction)
+    monkeypatch.setattr(rehearsal, "hardened_smoke", _fake_smoke)
+    options = _linux_options(tmp_path)
+    options.install_sandbox_policy = True
+    receipt = rehearsal.rehearse(options)
+    assert receipt["userns_restricted"] is False and receipt["sandbox_policy_installed"] is False
+    assert not policy.exists() and not any(call[0] == "sudo" for call in calls)

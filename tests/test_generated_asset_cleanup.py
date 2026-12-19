@@ -114,7 +114,7 @@ def test_publication_postgres_proof_is_required_in_existing_linux_lane():
     source = (PACKAGE_ROOT / ".github/workflows/ci.yml").read_text()
     backend = source.split("  backend:", 1)[1].split("  desktop-shell:", 1)[0]
     assert "publication-postgres:" in backend
-    assert "matrix.os == 'ubuntu-latest' && matrix.install_profile == 'postgres'" in backend
+    assert "matrix.os == 'ubuntu-22.04' && matrix.install_profile == 'postgres'" in backend
     assert "PUBLICATION_TEST_POSTGRES_URL:" in backend
     assert "REQUIRE_PUBLICATION_POSTGRES:" in backend
     admission = 'export SPECTRA_ADMISSION_TEST_DATABASE_URL="$PUBLICATION_TEST_POSTGRES_URL"'

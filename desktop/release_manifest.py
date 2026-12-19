@@ -159,7 +159,7 @@ def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsa
         expected = smoke.get("appimage_sha256")
         if (
             smoke.get("schema_version") != 1
-            or smoke.get("platform") != "ubuntu-24.04-x86_64"
+            or smoke.get("platform") != "ubuntu-22.04-x86_64"
             or smoke.get("source_commit") != commit
             or smoke.get("native_startup_and_restart") != "passed"
             or smoke.get("sandbox_bypass") is not False

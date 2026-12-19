@@ -34,7 +34,7 @@ jobs:
     # Operator may publish source/pip before scheduling signed installers.
     if: ${{ vars.DESKTOP_RELEASE_PAUSED != 'true' && !inputs.windows_rehearsal && !inputs.macos_rehearsal }}
     name: Ubuntu AppImage qualification
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     environment: desktop-release
     permissions:
@@ -66,7 +66,7 @@ jobs:
       - name: Install Ubuntu desktop prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfuse2t64 libnss3 libatk-bridge2.0-0 libgbm1 libasound2t64 xvfb dbus-x11 gnome-keyring apparmor-utils
+          sudo apt-get install -y libfuse2 libnss3 libatk-bridge2.0-0 libgbm1 libasound2 xvfb dbus-x11 gnome-keyring apparmor-utils
       - name: Build and qualify Ubuntu AppImage
         run: bash desktop/ubuntu/build.sh
       - name: Retain Ubuntu evidence

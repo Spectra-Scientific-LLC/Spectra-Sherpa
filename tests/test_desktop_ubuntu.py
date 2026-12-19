@@ -75,7 +75,7 @@ def test_ubuntu_precedes_signed_native_builds_and_is_part_of_release():
     assert public["jobs"]["build"]["needs"] == "ubuntu"
     assert set(public["jobs"]["upload"]["needs"]) == {"ubuntu", "build"}
     ubuntu = public["jobs"]["ubuntu"]
-    assert ubuntu["runs-on"] == "ubuntu-24.04"
+    assert ubuntu["runs-on"] == "ubuntu-22.04"
     assert "ubuntu-x86_64" in str(ubuntu)
     for name, record in json.loads((PACKAGE / "desktop/ubuntu/tools.json").read_text()).items():
         assert len(record["sha256"]) == 64
@@ -178,3 +178,34 @@ PYTHON"""
             assert run.returncode == 0, run.stderr
             assert receipt["native_startup_and_restart"] == "passed"
             assert (evidence / "SHA256SUMS").read_text().startswith(receipt["appimage_sha256"])
+
+
+def test_a_binary_that_needs_a_newer_c_library_fails_the_build(tmp_path, capsys):
+    glibc = load("glibc")
+    tree = tmp_path / "app"
+    (tree / "lib").mkdir(parents=True)
+    (tree / "lib/ok.so").write_bytes(b"\x7fELF...\x00GLIBC_2.2.5\x00GLIBC_2.35\x00")
+    (tree / "notes.txt").write_bytes(b"\x00GLIBC_2.99\x00")
+    receipt = tmp_path / "evidence/glibc.json"
+    assert glibc.main(str(tree), str(receipt)) == 0
+    assert json.loads(receipt.read_text())["highest_needed"] == "GLIBC_2.35"
+    (tree / "lib/new.so").write_bytes(b"\x7fELF...\x00GLIBC_2.4\x00GLIBC_2.38\x00")
+    assert glibc.main(str(tree), str(receipt)) == 1
+    assert json.loads(receipt.read_text())["newer_than_baseline"] == {"lib/new.so": "GLIBC_2.38"}
+    assert glibc.main(str(tmp_path / "evidence")) == 1
+    capsys.readouterr()
+
+
+def test_build_checks_the_c_library_and_grants_namespaces_only_where_restricted():
+    script = (PACKAGE / "desktop/ubuntu/build.sh").read_text()
+    package = script.index("run package")
+    check = script.index("desktop/ubuntu/glibc.py")
+    guard = script.index("apparmor_restrict_unprivileged_userns")
+    assert package < check < guard < script.index("sudo install") < script.index("\nfi\n") < script.index("qualify.sh")
+    assert "--no-sandbox" not in script
+
+
+def test_every_ubuntu_job_uses_the_supported_release():
+    for path in sorted((PACKAGE / ".github/workflows").glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        assert "ubuntu-latest" not in text and "ubuntu-24.04" not in text, path.name

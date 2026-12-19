@@ -44,7 +44,7 @@ def test_exact_artifact_id_crosses_all_supported_qualification_rows() -> None:
 
     assert "artifact-ids: ${{ needs.build.outputs.artifact_id }}" in qualify
     assert "merge-multiple: true" in qualify
-    assert "os: [ubuntu-latest, macos-latest, windows-latest]" in qualify
+    assert "os: [ubuntu-22.04, macos-latest, windows-latest]" in qualify
     assert 'python: ["3.11", "3.12"]' in qualify
     assert "kind: [wheel, sdist]" in qualify
     assert "verify-manifest" in qualify
@@ -236,8 +236,8 @@ def test_protected_helper_survives_product_tag_checkout(tmp_path: Path, workflow
 # Desktop applications ship for these platforms from the public repository,
 # so public CI qualifies all three on push to main, weekly and on manual
 # dispatch; pull requests run on Ubuntu (docs/dev/dual-repo-ci-policy.md).
-NATIVE_DESKTOP_PLATFORMS = {"ubuntu-latest", "windows-latest", "macos-latest"}
-PR_PLATFORMS = {"ubuntu-latest"}
+NATIVE_DESKTOP_PLATFORMS = {"ubuntu-22.04", "windows-latest", "macos-latest"}
+PR_PLATFORMS = {"ubuntu-22.04"}
 _PLATFORM_EXPRESSION = re.compile(
     r"^\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(?P<pr>\[[^']*\])' \|\| '(?P<other>\[[^']*\])'\) \}\}$"
 )

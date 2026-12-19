@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Linux application is built for Ubuntu 22.04. The 0.7.8 AppImage needed a newer system library and did not start there.
 - The dataset list sits above the plots on My Dataset.
 - The read-only AI connection reports each run's source digest and separates provider validation and quarantine samples from other exclusions. Assistants set up with v0.7.8 keep working and receive the earlier fields.
 

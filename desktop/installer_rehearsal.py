@@ -35,6 +35,7 @@ SCHEMA_VERSION = "spectra-desktop-installer-rehearsal/1"
 BUNDLE_ID = "ai.spectrascientific.sherpa"
 SENTINEL_NAME = "installer-preservation.txt"
 APPARMOR_POLICY = Path("/etc/apparmor.d/spectrasherpa-appimage")
+USERNS_RESTRICTION = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
 DESKTOP_ENTRY_NAME = "spectrasherpa.desktop"
 
 
@@ -246,6 +247,14 @@ def install_appimage(appimage: Path, install_root: Path, applications: Path) -> 
     return target, entry
 
 
+def userns_restricted() -> bool:
+    """Ubuntu 24.04 restricts user namespaces. Ubuntu 22.04 does not and cannot parse the grant."""
+    try:
+        return USERNS_RESTRICTION.read_text(encoding="ascii").strip() == "1"
+    except OSError:
+        return False
+
+
 class SandboxPolicy:
     """The rehearsal's AppArmor grant, restoring exactly what was there before.
 
@@ -336,7 +345,8 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
                 raise RuntimeError("Installed AppImage differs from candidate")
             receipt["identity"] = {"desktop_entry": DESKTOP_ENTRY_NAME, "version": version}
             receipt["installer"] = "per-user AppImage with desktop entry"
-            if options.install_sandbox_policy:
+            receipt["userns_restricted"] = userns_restricted()
+            if options.install_sandbox_policy and receipt["userns_restricted"]:
                 policy.install(executable)
                 receipt["sandbox_policy_preexisting"] = policy.previous is not None
             receipt["sandbox_policy_installed"] = policy.installed

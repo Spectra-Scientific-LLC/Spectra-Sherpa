@@ -27,7 +27,7 @@ concurrency:
 jobs:
   wheel:
     name: Build one public wheel
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -295,7 +295,7 @@ jobs:
 
   linux-installer:
     name: Ubuntu x86_64 AppImage install/uninstall
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -311,7 +311,7 @@ jobs:
       - name: Install Ubuntu desktop prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfuse2t64 libnss3 libatk-bridge2.0-0 libgbm1 libasound2t64 xvfb dbus-x11 gnome-keyring apparmor-utils
+          sudo apt-get install -y libfuse2 libnss3 libatk-bridge2.0-0 libgbm1 libasound2 xvfb dbus-x11 gnome-keyring apparmor-utils
       - name: Build and qualify the AppImage
         env:
           BUILD_COMMIT: ${{ github.sha }}

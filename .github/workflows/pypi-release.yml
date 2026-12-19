@@ -30,7 +30,7 @@ concurrency:
 jobs:
   build:
     name: Build exact public-tag artifacts
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -192,7 +192,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-22.04, macos-latest, windows-latest]
         python: ["3.11", "3.12"]
         kind: [wheel, sdist]
     defaults:
@@ -245,7 +245,7 @@ jobs:
   publish:
     name: Publish the qualified bytes with Trusted Publishing
     needs: [build, qualify]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 15
     environment:
       name: pypi

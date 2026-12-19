@@ -384,7 +384,7 @@ def test_ubuntu_stages_only_the_appimage_that_passed_on_the_release_host(tmp_pat
         stage()
     passed = dict(
         schema_version=1,
-        platform="ubuntu-24.04-x86_64",
+        platform="ubuntu-22.04-x86_64",
         source_commit=SHA,
         sandbox_bypass=False,
         native_startup_and_restart="passed",
@@ -393,7 +393,7 @@ def test_ubuntu_stages_only_the_appimage_that_passed_on_the_release_host(tmp_pat
     for change in (
         {"source_commit": "b" * 40},
         {"native_startup_and_restart": "failed"},
-        {"platform": "ubuntu-22.04-x86_64"},
+        {"platform": "ubuntu-24.04-x86_64"},
         {"sandbox_bypass": True},
         {"appimage_sha256": None},
     ):

@@ -27,7 +27,7 @@ concurrency:
 jobs:
   references:
     name: Standalone reference preflight
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -38,7 +38,7 @@ jobs:
   lint:
     name: Lint
     needs: references
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
 
@@ -100,7 +100,7 @@ jobs:
       matrix:
         # Ubuntu on pull requests; Linux, macOS and Windows on push to main,
         # weekly and manual dispatch. Keep in sync with desktop-shell.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-22.04"]' || '["ubuntu-22.04", "windows-latest", "macos-latest"]') }}
         install_profile:
           - base
           - postgres
@@ -108,7 +108,7 @@ jobs:
         test_shard: ${{ fromJSON(github.event_name == 'pull_request' && '["runtime", "remaining"]' || '["full"]') }}
     services:
       publication-postgres:
-        image: ${{ matrix.os == 'ubuntu-latest' && matrix.install_profile == 'postgres' && 'postgres:16' || '' }}
+        image: ${{ matrix.os == 'ubuntu-22.04' && matrix.install_profile == 'postgres' && 'postgres:16' || '' }}
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
@@ -183,8 +183,8 @@ jobs:
         env:
           PYTEST_ADDOPTS: --durations=0 --durations-min=0
           TEST_SHARD: ${{ matrix.test_shard }}
-          PUBLICATION_TEST_POSTGRES_URL: ${{ matrix.os == 'ubuntu-latest' && matrix.install_profile == 'postgres' && 'postgresql+asyncpg://postgres@127.0.0.1:5432/postgres' || '' }}
-          REQUIRE_PUBLICATION_POSTGRES: ${{ matrix.os == 'ubuntu-latest' && matrix.install_profile == 'postgres' && '1' || '0' }}
+          PUBLICATION_TEST_POSTGRES_URL: ${{ matrix.os == 'ubuntu-22.04' && matrix.install_profile == 'postgres' && 'postgresql+asyncpg://postgres@127.0.0.1:5432/postgres' || '' }}
+          REQUIRE_PUBLICATION_POSTGRES: ${{ matrix.os == 'ubuntu-22.04' && matrix.install_profile == 'postgres' && '1' || '0' }}
         run: |
           set -o pipefail
           export SPECTRA_ADMISSION_TEST_DATABASE_URL="$PUBLICATION_TEST_POSTGRES_URL"
@@ -248,7 +248,7 @@ jobs:
           retention-days: 7
 
       - name: Public evidence and governance check
-        if: matrix.os == 'ubuntu-latest' && matrix.install_profile == 'base' && matrix.test_shard != 'remaining'
+        if: matrix.os == 'ubuntu-22.04' && matrix.install_profile == 'base' && matrix.test_shard != 'remaining'
         run: make evidence-check
 
   desktop-shell:
@@ -259,7 +259,7 @@ jobs:
       fail-fast: false
       matrix:
         # Same platform rule as the backend matrix.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-22.04"]' || '["ubuntu-22.04", "windows-latest", "macos-latest"]') }}
     env:
       # Unit tests exercise the shell modules with Node only; packaging and
       # the Electron binary belong to desktop-release.yml.
@@ -285,7 +285,7 @@ jobs:
   scp-compat:
     name: SCP Compat (3.11 / ${{ matrix.scp_version }})
     needs: references
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
@@ -336,7 +336,7 @@ jobs:
   frontend:
     name: Frontend Build
     needs: references
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -432,7 +432,7 @@ jobs:
       fail-fast: false
       matrix:
         # Qualify the actual launcher and browser, not only Python/shell tests.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-22.04"]' || '["ubuntu-22.04", "windows-latest", "macos-latest"]') }}
     defaults:
       run:
         shell: bash
@@ -500,7 +500,7 @@ jobs:
   security:
     name: Security Scan
     needs: references
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
 
@@ -528,7 +528,7 @@ jobs:
   docs:
     name: Docs Build & Hygiene
     needs: references
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
 
@@ -571,7 +571,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-22.04"]' || '["ubuntu-22.04", "windows-latest", "macos-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -617,7 +617,7 @@ jobs:
     name: CI verdict
     if: ${{ always() }}
     needs: ['references', 'lint', 'backend', 'desktop-shell', 'scp-compat', 'frontend', 'scientific-browser', 'security', 'docs', 'mcp-inspection']
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - name: Require every CI job to pass
         env:
