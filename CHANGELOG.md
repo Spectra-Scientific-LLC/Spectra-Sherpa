@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - My Dataset keeps the plotted dataset, the title and the workflow source together. Previously, with several datasets in one project, the plot could show one dataset while Build workflow sent another.
 - Build workflow stays unavailable while the selected dataset is not previewed, and says how to continue.
 - Choosing a different example dataset no longer keeps the first starter's name or selection. A library import opens the dataset it created.
+- Opening an example again uses the original data. If the project's copy was edited or is missing, Sherpa imports a fresh copy and keeps the earlier one.
+- Each workflow export gets its own folder and archive, so two exports with the same name cannot mix results.
 
 ### Changed
 
