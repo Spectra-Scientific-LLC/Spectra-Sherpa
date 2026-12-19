@@ -98,7 +98,7 @@ describe('Local AI connection setup and history', () => {
     const wrapper = mountSettings();
     await flushPromises();
     await wrapper.findAll('label').find(l => l.text().startsWith('Renew access for'))!.get('select').setValue('604800');
-    await wrapper.get('button[aria-label="Renew access for Claude"]').trigger('click');
+    await wrapper.get('button[aria-label="Renew access for Claude · Project 1"]').trigger('click');
     await flushPromises();
     expect(mocks.post).toHaveBeenCalledWith('/projects/1/inspection-clients/client-a/renew',
       { ttl_seconds: 604800 }, expect.anything());
@@ -195,6 +195,123 @@ describe('Local AI connection setup and history', () => {
     await flushPromises();
     mocks.auth.sessionRevision++;
     await nextTick();
+    expect(wrapper.find('input[readonly]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('Managed project grants', () => {
+  const pair = { assistant: 'Claude', pairing_id: '12345678-1111-4444-8888-123456789abc' };
+  it('identifies same-name pairings across grants, log filters and project actions', async () => {
+    const other = { ...pair, pairing_id: '87654321-1111-4444-8888-123456789abc' };
+    const left = { ...connection, pairing_id: pair.pairing_id };
+    const right = { ...connection, client_id: 'client-b', pairing_id: other.pairing_id };
+    const second = { ...right, project_id: 2, client_id: 'client-c' };
+    const projects = [{ id: 1, name: 'First', connections: [left, right] },
+      { id: 2, name: 'Second', connections: [second] }];
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === '/inspection-setup') return { data: setup };
+      if (url === '/inspection-pairings') return { data: [pair, other] };
+      if (url === '/inspection-projects') return { data: projects };
+      if (url === '/inspection-log') return { data: [{ ...right, id: 3, project_name: 'First', operation: 'list_models' }] };
+      return { data: [] };
+    });
+    const wrapper = mountSettings();
+    await flushPromises();
+    const log = wrapper.get('details.log');
+    const filter = log.findAll('select')[1];
+    expect(filter.findAll('option').map(o => o.text())).toEqual([
+      'All connections', 'Claude · 12345678 · 1', 'Claude · 87654321 · 1', 'Claude · 87654321 · 2',
+    ]);
+    await filter.setValue(right.client_id);
+    await log.get('form').trigger('submit');
+    await flushPromises();
+    expect(mocks.get).toHaveBeenCalledWith('/inspection-log', expect.objectContaining({
+      params: expect.objectContaining({ client_id: right.client_id }),
+    }));
+    expect(log.get('tbody').text()).toContain('Claude · 87654321');
+    expect(wrapper.get('article').findAll('strong').map(el => el.text())).toEqual(['Claude · 12345678', 'Claude · 87654321']);
+    await wrapper.get('button[aria-label="Renew access for Claude · 87654321 · Project 2"]').trigger('click');
+    await flushPromises();
+    expect(mocks.post).toHaveBeenCalledWith('/projects/2/inspection-clients/client-c/renew', expect.anything(), expect.anything());
+    await wrapper.get('button[aria-label="Revoke Claude · 87654321 · Project 1"]').trigger('click');
+    await flushPromises();
+    expect(mocks.delete).toHaveBeenCalledTimes(1);
+    expect(mocks.delete).toHaveBeenCalledWith('/projects/1/inspection-clients/client-b', expect.anything());
+    expect(wrapper.html()).not.toContain(connection.credential);
+    wrapper.unmount();
+  });
+  it('keeps colliding short IDs distinct and identifies duplicate fixed grants', async () => {
+    const other = { ...pair, pairing_id: '12345678-2222-4444-8888-123456789abc' };
+    const grants = [
+      { ...connection, client_id: 'managed-a', pairing_id: pair.pairing_id },
+      { ...connection, client_id: 'managed-b', pairing_id: other.pairing_id },
+      { ...connection, client_id: 'aaaaaaaa-1000', client_label: 'Shared' },
+      { ...connection, client_id: 'bbbbbbbb-2000', client_label: 'Shared' },
+    ];
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === '/inspection-setup') return { data: setup };
+      if (url === '/inspection-pairings') return { data: [pair, other] };
+      return { data: [{ id: 1, name: 'First', connections: grants }] };
+    });
+    const wrapper = mountSettings();
+    await flushPromises();
+    expect(wrapper.get('article').findAll('strong').map(el => el.text())).toEqual([
+      'Claude · ' + pair.pairing_id, 'Claude · ' + other.pairing_id, 'Shared · aaaaaaaa', 'Shared · bbbbbbbb',
+    ]);
+    const servers = wrapper.findAll('[data-snippet="protected"]').map(el => Object.keys(JSON.parse(el.text()).mcpServers)[0]);
+    expect(new Set(servers).size).toBe(2);
+    wrapper.unmount();
+  });
+  it('uses the chosen project and never renders a managed credential', async () => {
+    let paired = false;
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === '/inspection-setup') return { data: setup };
+      if (url === '/inspection-pairings') return { data: paired ? [pair] : [] };
+      if (url === '/inspection-projects') return { data: [
+        { id: 1, name: 'First', connections: [] },
+        { id: 2, name: 'Second', connections: paired ? [{ ...connection, project_id: 2, pairing_id: pair.pairing_id }] : [] },
+      ] };
+      return { data: [] };
+    });
+    mocks.post.mockImplementation(async () => { paired = true; return { data: pair }; });
+    mocks.delete.mockResolvedValue({ data: { credential_removed: false } });
+    const wrapper = mountSettings();
+    await flushPromises();
+    await wrapper.get('[aria-label="Connection method"]').setValue('new');
+    await wrapper.get('[aria-label="Grant project"]').setValue('2');
+    await issue(wrapper);
+    await flushPromises();
+    expect(mocks.post).toHaveBeenCalledWith('/projects/2/inspection-pairings', {
+      assistant: 'Claude', pairing_id: null, access: 'results', ttl_seconds: 86400, confirm_external_provider: true,
+    }, expect.anything());
+    const config = JSON.parse(wrapper.get('[data-snippet="protected"]').text());
+    expect(config.mcpServers['sherpa-12345678']).toEqual({
+      command: setup.command, args: [...setup.args, '--pairing-id', pair.pairing_id],
+    });
+    expect(wrapper.html()).not.toContain(connection.credential);
+    await wrapper.get('[aria-label="Grant project"]').setValue('1');
+    await issue(wrapper, 'summaries');
+    await flushPromises();
+    expect(mocks.post).toHaveBeenLastCalledWith('/projects/1/inspection-pairings',
+      expect.objectContaining({ pairing_id: pair.pairing_id, access: 'summaries' }), expect.anything());
+    await wrapper.get('.pair button').trigger('click');
+    expect(mocks.delete).not.toHaveBeenCalled();
+    await wrapper.get('.pair button').trigger('click');
+    await flushPromises();
+    expect(mocks.delete).toHaveBeenCalledWith('/inspection-pairings/' + pair.pairing_id, expect.anything());
+    expect(wrapper.text()).toContain('Access revoked for all projects. Sherpa could not confirm removal');
+    wrapper.unmount();
+  });
+  it('keeps access closed if protected storage fails', async () => {
+    mocks.post.mockRejectedValueOnce({ response: { status: 503 } });
+    const wrapper = mountSettings();
+    await flushPromises();
+    await wrapper.get('[aria-label="Connection method"]').setValue('new');
+    await issue(wrapper);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Protected storage is unavailable');
+    expect(mocks.post).toHaveBeenCalledTimes(1);
     expect(wrapper.find('input[readonly]').exists()).toBe(false);
     wrapper.unmount();
   });

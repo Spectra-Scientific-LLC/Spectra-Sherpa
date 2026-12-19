@@ -211,6 +211,9 @@ class InspectionBridge:
                 )
                 if "metadata" not in current.disclosures:
                     raise InspectionRefused("disclosure_denied")
+                # Revocation followed by re-grant must not release an earlier read.
+                if current.client_id != identity.client_id or current.actor_id != identity.actor_id:
+                    raise InspectionAccessDenied("Inspection access denied")
                 await authorize_inspection_result(session, current, operation, parsed, result)
                 self._record(session, current, logged_operation, "success", len(encoded))
                 await session.commit()
