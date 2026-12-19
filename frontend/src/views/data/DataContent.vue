@@ -2766,6 +2766,9 @@ const activeLibraryImportJob = ref<JobInfo | null>(null);
 const activeLibraryImportExperimentId = ref<number | null>(null);
 type LibrarySpectrumPayload = SpectrumPayload & { librarySelector?: HitranLibrarySelector };
 const librarySpectra = reactive<Record<string, LibrarySpectrumPayload>>({});
+// Keep the accepted arrays with the basket row, outside serialized drafts.
+// Restored rows reacquire from their saved settings, never from a later preview.
+const basketSpectra = new WeakMap<LibraryRow, LibrarySpectrumPayload>();
 const librarySpectrumLoadingKeys = reactive(new Set<string>());
 const librarySpectrumProgress = reactive<
   Record<string, { progress: number; message: string | null }>
@@ -4194,16 +4197,29 @@ function nistSpectrumToPayload(
   };
 }
 
-async function pollLibrarySpectrumLoadJob(jobId: number, entry: LibraryRow): Promise<JobInfo> {
+const spectrumScope = useScopedRequest(
+  () => [
+    authStore.user?.id, authStore.sessionRevision, projectStore.currentProjectId, librarySource.value,
+    libraryResolutionCm1.value, libraryWavenumberMin.value, libraryWavenumberMax.value,
+    libraryTemperatureK.value, libraryPressureAtm.value,
+  ],
+  clearHitranLibrarySpectra,
+);
+
+async function pollLibrarySpectrumLoadJob(
+  jobId: number, entry: LibraryRow, isCurrent: () => boolean,
+): Promise<void> {
   while (true) {
     await new Promise((resolve) => window.setTimeout(resolve, 2000));
+    if (!isCurrent()) return;
     const response = await api.get<JobInfo>(`/jobs/${jobId}`);
+    if (!isCurrent()) return;
     const status = response.data.status;
     librarySpectrumProgress[entry.key] = {
       progress: response.data.progress,
       message: response.data.progress_message || null,
     };
-    if (status === "completed") return response.data;
+    if (status === "completed") return;
     if (status === "failed" || status === "cancelled") {
       throw new Error(
         response.data.error_message || response.data.progress_message || "Spectrum load failed",
@@ -4212,7 +4228,9 @@ async function pollLibrarySpectrumLoadJob(jobId: number, entry: LibraryRow): Pro
   }
 }
 
-async function fetchLibrarySpectrum(entry: LibraryRow): Promise<LibrarySpectrumPayload> {
+async function fetchLibrarySpectrum(
+  entry: LibraryRow, isCurrent: () => boolean,
+): Promise<LibrarySpectrumPayload | undefined> {
   if (entry.source === "nist") {
     if (entry.id == null) throw new Error("NIST library row is missing an id");
     const response = await api.get<NistLibrarySpectrumResponse>(
@@ -4229,6 +4247,7 @@ async function fetchLibrarySpectrum(entry: LibraryRow): Promise<LibrarySpectrumP
     message?: string | null;
     spectrum?: SpectrumPayload | null;
   }>("/synthesis/spectrum/load", params);
+  if (!isCurrent()) return;
   if (loadResponse.data.spectrum) return { ...loadResponse.data.spectrum, librarySelector };
   if (!loadResponse.data.queued || !loadResponse.data.job_id) {
     throw new Error(
@@ -4239,7 +4258,8 @@ async function fetchLibrarySpectrum(entry: LibraryRow): Promise<LibrarySpectrumP
     progress: 0,
     message: loadResponse.data.message || "HITRAN spectrum queued",
   };
-  await pollLibrarySpectrumLoadJob(loadResponse.data.job_id, entry);
+  await pollLibrarySpectrumLoadJob(loadResponse.data.job_id, entry, isCurrent);
+  if (!isCurrent()) return;
   const cached = await api.get<SpectrumPayload>("/synthesis/spectrum", { params });
   return { ...cached.data, librarySelector };
 }
@@ -4264,10 +4284,16 @@ async function loadLibrarySpectrum(entry: LibraryRow): Promise<void> {
 async function runLibrarySpectrumLoad(entry: LibraryRow): Promise<void> {
   activeLibrarySpectrumLoadKey.value = entry.key;
   librarySpectrumLoadingKeys.add(entry.key);
+  const ticket = spectrumScope.capture();
+  const option = entry.selected_xsec_option;
+  const isCurrent = () => ticket.isCurrent() && entry.selected_xsec_option === option;
   try {
-    librarySpectra[entry.key] = await fetchLibrarySpectrum(entry);
+    const spectrum = await fetchLibrarySpectrum(entry, isCurrent);
+    if (!spectrum || !isCurrent()) return;
+    librarySpectra[entry.key] = spectrum;
     activeLibraryPreviewKey.value = entry.key;
   } catch (err) {
+    if (!isCurrent()) return;
     toast.add({
       severity: "error",
       summary: "Spectrum Load Failed",
@@ -4305,6 +4331,7 @@ function addLibraryToBasket(entry: LibraryRow) {
   if (!librarySpectra[entry.key]) return;
   selectedLibraryKeys.add(entry.key);
   selectedLibraryRows[entry.key] = { ...entry, frozen_settings: freezeLibrarySettings(entry) };
+  basketSpectra.set(selectedLibraryRows[entry.key], librarySpectra[entry.key]);
   if (!libraryDatasetName.value.trim()) {
     libraryDatasetName.value = defaultLibraryDatasetName();
   }
@@ -5007,6 +5034,8 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
     async function importStandardLibrary() {
       const componentSpecs = hitranRows.map((entry) => {
         const frozen = entry.frozen_settings ?? freezeLibrarySettings(entry);
+        // The sampled axis may stop short of the requested cache bounds.
+        if (frozen.acquisition) return frozen.acquisition;
         return {
           component_id:
             entry.source === "hitran_xsec"
@@ -5026,7 +5055,7 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
         };
       });
       const loadedSpectra = hitranRows
-        .map((entry) => librarySpectra[entry.key])
+        .map((entry) => basketSpectra.get(entry))
         .filter((spectrum): spectrum is SpectrumPayload => Boolean(spectrum))
         .map((spectrum) => ({
           component_id: spectrum.component_id,
@@ -6195,21 +6224,6 @@ function onDataTabSelected(tabIndex: number) {
   if (tabIndex === TAB_MY_DATASET) void ensureInitialContentsSelection();
   if (tabIndex === TAB_IMPORT) void resumeStarterImport();
 }
-
-watch(
-  () => [
-    libraryResolutionCm1.value,
-    libraryWavenumberMin.value,
-    libraryWavenumberMax.value,
-    libraryTemperatureK.value,
-    libraryPressureAtm.value,
-  ],
-  () => {
-    if (librarySource.value === "hitran") {
-      clearHitranLibrarySpectra();
-    }
-  },
-);
 
 watch(
   () => [

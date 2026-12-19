@@ -4618,6 +4618,88 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     expect(headers.indexOf("Review / Basket")).toBeLessThan(headers.indexOf("Compound"));
   });
 
+  it("discards a queued HITRAN preview after a temperature change", async () => {
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    vm.librarySource = "hitran";
+    await flushPromises();
+    const row = { key: "hitran:2", source: "hitran", component_id: "hitran:2" };
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { queued: true, job_id: 77 } });
+    vi.useFakeTimers();
+    try {
+      const loading = vm.loadLibrarySpectrum(row);
+      await flushPromises();
+      vm.libraryTemperatureK = 310;
+      await flushPromises();
+      vi.mocked(api.get).mockResolvedValueOnce({ data: { status: "completed" } })
+        .mockResolvedValueOnce({ data: { ...row, wavenumber: [2300], intensity: [1] } });
+      await vi.advanceTimersByTimeAsync(2100);
+      await loading;
+      vm.addLibraryToBasket(row);
+      expect(vm.librarySpectra[row.key]).toBeUndefined();
+      expect(vm.selectedLibraryKeys.has(row.key)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reacquires a restored basket from the original request without reusing a newer preview", async () => {
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    vm.librarySource = "hitran";
+    vm.libraryWavenumberMin = 2321;
+    vm.libraryWavenumberMax = 2369;
+    const row = { key: "hitran:2", source: "hitran", component_id: "hitran:2" };
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { spectrum: {
+      ...row, wavenumber: [2321.0012, 2368.9012], intensity: [1, 0],
+    } } });
+    await vm.loadLibrarySpectrum(row);
+    vm.addLibraryToBasket(row);
+    vm.persistDataDraftNow();
+    wrapper.unmount();
+
+    const restored = mountDataContent();
+    await flushPromises();
+    const next = restored.vm as unknown as DataContentVm;
+    next.libraryTemperatureK = 310;
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { spectrum: {
+      ...row, wavenumber: [2321, 2369], intensity: [0, 1],
+    } } });
+    await next.loadLibrarySpectrum(row);
+    expect(next.librarySpectra[row.key].intensity).toEqual([0, 1]);
+    await next.onImportSelectedLibraryDatasets();
+    const payload = mocks.dataStore.importLibraryDatasets.mock.calls.at(-1)?.[1];
+    expect(payload.spectra).toEqual([]);
+    expect(payload.component_specs).toEqual([{
+      component_id: "hitran:2", resolution_cm1: 0.1, wavenumber_min: 2321, wavenumber_max: 2369,
+      temperature_k: 293, pressure_atm: 1,
+    }]);
+  });
+
+  it("keeps the basket spectrum when previewing the same gas at a new temperature", async () => {
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as DataContentVm;
+    vm.librarySource = "hitran";
+    const row = { key: "hitran:2", source: "hitran", component_id: "hitran:2" };
+    for (const temperature of [293, 310]) {
+      vm.libraryTemperatureK = temperature;
+      await flushPromises();
+      vi.mocked(api.post).mockResolvedValueOnce({ data: { spectrum: {
+        ...row, wavenumber: [2300, 2301], intensity: [temperature, 0],
+      } } });
+      await vm.loadLibrarySpectrum(row);
+      if (temperature === 293) vm.addLibraryToBasket(row);
+    }
+    expect(vm.librarySpectra[row.key].intensity).toEqual([310, 0]);
+    await vm.onImportSelectedLibraryDatasets();
+    const payload = mocks.dataStore.importLibraryDatasets.mock.calls.at(-1)?.[1];
+    expect(payload.component_specs[0].temperature_k).toBe(293);
+    expect(payload.spectra[0].intensity).toEqual([293, 0]);
+  });
+
   it("exposes HITRAN line-by-line temperature and pressure for spectrum loading", async () => {
     const wrapper = mountDataContentWithRenderedColumns();
     await flushPromises();
@@ -4746,22 +4828,9 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
 
     const vm = wrapper.vm as unknown as DataContentVm;
     vm.librarySource = "hitran";
-    vm.selectedLibraryKeys.add("hitran:2");
-    vm.selectedLibraryRows["hitran:2"] = {
-      key: "hitran:2",
-      source: "hitran",
-      component_id: "hitran:2",
-      compound_name: "Carbon dioxide",
-      formula: "CO2",
-      source_label: "HITRAN LBL",
-      frozen_settings: {
-        component_id: "hitran:2",
-        resolution_cm1: 1,
-        wavenumber_min: 2300,
-        wavenumber_max: 2302,
-        temperature_k: 293,
-        pressure_atm: 1,
-      },
+    const row = {
+      key: "hitran:2", source: "hitran", component_id: "hitran:2",
+      compound_name: "Carbon dioxide", source_label: "HITRAN LBL",
     };
     vm.librarySpectra["hitran:2"] = {
       component_id: "hitran:2",
@@ -4775,6 +4844,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       apodization: "Voigt",
     };
 
+    vm.addLibraryToBasket(row);
     await vm.onImportSelectedLibraryDatasets();
     await flushPromises();
 

@@ -192,7 +192,7 @@ test("Starter and catalog datasets keep distinct names and sources after reload"
   expect(population.source_digest).toMatch(/^[a-f0-9]{64}$/);
 });
 
-// Only the upstream spectrum and search are synthetic. Use the real import, storage and plot.
+// The provider search, job and spectra are synthetic. Use the real import, storage and plot.
 test("HITRAN basket replaces the prior dataset preview after import and reload", async ({ page, request }) => {
   const { project, ids } = await projectWithBoth(request, "library");
   const name = "Synthetic CO2 selection";
@@ -200,13 +200,21 @@ test("HITRAN basket replaces the prior dataset preview after import and reload",
   await page.route("**/synthesis/search?*", route => route.fulfill({ json: {
     components: [{ id: "hitran:2", name: "Carbon dioxide", formula: "CO2" }],
   } }));
-  await page.route("**/synthesis/spectrum/load", route => route.fulfill({ json: {
-    queued: false, spectrum: {
-      component_id: "hitran:2", source: "hitran", name: "Carbon dioxide",
-      wavenumber: axis, intensity: axis.map(x => 1e-22 * Math.exp(-((x - 2350) ** 2))),
-      y_quantity: "cross_section", y_units: "cm^2 molecule^-1", resolution_cm1: 0.1, apodization: "Voigt",
-    },
-  } }));
+  const temperatures: number[] = [];
+  const spectrum = (peak: number) => ({
+    component_id: "hitran:2", source: "hitran", name: "Carbon dioxide",
+    wavenumber: axis, intensity: axis.map(x => 1e-22 * Math.exp(-((x - peak) ** 2))),
+    y_quantity: "cross_section", y_units: "cm^2 molecule^-1", resolution_cm1: 0.1, apodization: "Voigt",
+  });
+  await page.route("**/synthesis/spectrum/load", route => {
+    const temperature = route.request().postDataJSON().temperature_k;
+    temperatures.push(temperature);
+    return route.fulfill({ json: temperature === 293
+      ? { queued: true, job_id: 77001 }
+      : { queued: false, spectrum: spectrum(2320) } });
+  });
+  await page.route("**/jobs/77001", route => route.fulfill({ json: { status: "completed", progress: 100 } }));
+  await page.route("**/synthesis/spectrum?*", route => route.fulfill({ json: spectrum(2350) }));
   await page.goto(`/data?project=${project.id}&section=my-dataset&experiment=${ids.iris}`);
   await expectShown(page, "iris");
   const expand = page.getByRole("button", { name: "Expand navigation", exact: true });
@@ -221,6 +229,14 @@ test("HITRAN basket replaces the prior dataset preview after import and reload",
   await page.getByPlaceholder("Search HITRAN species...").press("Enter");
   await page.locator('[data-action="library_load_spectrum"]').first().click();
   await page.locator('[data-action="library_add_to_basket"]').first().click();
+  // A second preview of CO2 must not replace the accepted 293 K spectrum.
+  await page.locator("#library-temperature").fill("310");
+  await page.locator("#library-temperature").press("Tab");
+  const load = page.locator('[data-action="library_load_spectrum"]').first();
+  await expect(load).toHaveText("Load spectrum");
+  await load.click();
+  await expect(load).toHaveText("Preview");
+  expect(temperatures).toEqual([293, 310]);
   await page.locator("#library-dataset-name").fill(name);
   await page.getByRole("button", { name: "Add to My Dataset", exact: true }).first().click();
   for (const reload of [false, true]) {
@@ -230,7 +246,7 @@ test("HITRAN basket replaces the prior dataset preview after import and reload",
     await expect(preview(page, "iris")).not.toBeChecked();
     // A spectral plot may reverse the point order. Compare the complete axis
     // and its paired peak, so reversing only the x coordinates cannot pass.
-    await expect.poll(() => page.locator(".plotly-canvas").first().evaluate(el => {
+    await expect.poll(() => page.locator(".plotly-canvas:visible").first().evaluate(el => {
       const trace = (el as HTMLElement & { data?: { x: number[]; y: number[] }[] }).data?.[0];
       if (!trace?.x || !trace.y) return null;
       const x = Array.from(trace.x);
