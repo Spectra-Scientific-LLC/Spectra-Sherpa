@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import tomllib
 from argparse import Namespace
@@ -147,6 +148,12 @@ def test_desktop_entry_quotes_the_installed_path():
     entry = rehearsal.desktop_entry(PurePosixPath("/home/scientist/Applications/SpectraSherpa.AppImage"))
     assert 'Exec="/home/scientist/Applications/SpectraSherpa.AppImage" %U' in entry
     assert "--no-sandbox" not in entry
+
+
+@pytest.fixture(autouse=True)
+def _stand_in_adapter(request, monkeypatch):
+    if not request.node.name.startswith("test_installed_adapter_must"):
+        monkeypatch.setattr(rehearsal, "adapter_starts_alone", lambda executable: None)
 
 
 def _linux_options(tmp_path: Path) -> Namespace:
@@ -589,3 +596,24 @@ def test_ubuntu_22_04_gets_no_sandbox_policy(tmp_path, monkeypatch, setting):
     receipt = rehearsal.rehearse(options)
     assert receipt["userns_restricted"] is False and receipt["sandbox_policy_installed"] is False
     assert not policy.exists() and not any(call[0] == "sudo" for call in calls)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The AppImage launcher needs a POSIX shell")
+@pytest.mark.parametrize(
+    "body,accepted",
+    [
+        ("echo 'Invalid inspection connection configuration' >&2; exit 1", True),
+        ("echo 'Invalid inspection connection configuration' >&2; echo noise; exit 1", False),
+        ("echo 'cannot open display' >&2; exit 1", False),
+        ("exit 0", False),
+    ],
+)
+def test_installed_adapter_must_refuse_cleanly_without_the_window(tmp_path, body, accepted):
+    image = tmp_path / "SpectraSherpa.AppImage"
+    image.write_text(f'#!/bin/sh\n[ "$1" = mcp ] || exit 9\n{body}\n')
+    image.chmod(0o755)
+    if accepted:
+        rehearsal.adapter_starts_alone(image)
+    else:
+        with pytest.raises(RuntimeError, match="did not start cleanly"):
+            rehearsal.adapter_starts_alone(image)

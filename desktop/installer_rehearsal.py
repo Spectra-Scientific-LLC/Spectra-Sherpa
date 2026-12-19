@@ -292,6 +292,25 @@ class SandboxPolicy:
         self.installed = False
 
 
+def adapter_starts_alone(executable: Path) -> None:
+    """Start the installed AppImage as Claude Desktop does, with a connection that does not exist.
+
+    A clean refusal proves that the launcher reached the bundled adapter without
+    opening the application. Standard output must stay free for protocol messages.
+    """
+    unknown = "00000000-0000-4000-8000-000000000000"
+    result = subprocess.run(
+        [str(executable), "mcp", "--pairing-id", unknown],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=120,
+        check=False,
+    )
+    if result.returncode == 0 or result.stdout or "Invalid inspection connection" not in result.stderr:
+        raise RuntimeError(f"Installed adapter did not start cleanly: {result.returncode} {result.stderr[-400:]}")
+
+
 # --- Rehearsal ----------------------------------------------------------------
 
 
@@ -357,6 +376,9 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
         if options.target == "linux" and sha256(executable) != original_digest:
             raise RuntimeError("Installed AppImage changed during rehearsal")
         receipt["installed_smoke"] = "passed"
+        if options.target == "linux":
+            adapter_starts_alone(executable)
+            receipt["installed_adapter"] = "starts without the application window"
         before = tree_digest(smoke_data)
         if not before:
             raise RuntimeError("The installed smoke created no persisted data")
