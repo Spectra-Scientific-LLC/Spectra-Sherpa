@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Choosing a different example dataset no longer keeps the first starter's name or selection. A library import opens the dataset it created.
 - Opening an example again uses the original data. If the project's copy was edited or is missing, Sherpa imports a fresh copy and keeps the earlier one.
 - Each workflow export gets its own folder and archive, so two exports with the same name cannot mix results.
+- Publication starters say what was and was not reproduced. Yeast, Turmeric, both Adenine studies, Walnut, Fruit and Anton 532 are now partly reproduced, with the reason shown.
+- The Adenine starters calculate the published normalized RMSEP. Reports show it only when it agrees with the saved predictions.
 
 ### Changed
 

@@ -310,6 +310,7 @@ def validation_summary(
                 "Bias is predicted minus reference; SEP is bias-corrected residual SD with n-1 denominator. "
                 "Reference replicate weighting, bias significance and ASTM compliance are not established.",
             )
+        _add_study_rows(run, definition, add)
     except (ValueError, TypeError, KeyError, AttributeError, OSError):
         add(
             "Detailed validation evidence",
@@ -392,6 +393,27 @@ def _fold_count_rows(node, plan):
         (f"Fold {index} ({node})", f"{len(fold['train'])} training rows; {len(fold['test'])} validation rows")
         for index, fold in enumerate(plan["folds"], 1)
     ]
+
+
+def _add_study_rows(run, definition, add):
+    """Report only scores that agree with the retained predictions behind them."""
+    from spectra_sherpa.app.services.retained_study_metrics import retained_study_metrics
+
+    publisher_folds: dict[str, int] = {}
+    metrics = retained_study_metrics(run, definition, publisher_folds=publisher_folds)
+    for node, count in publisher_folds.items():
+        add(
+            f"Cross-validation design ({node})",
+            f"{count} publisher folds, grouped by acquisition well. No independent holdout.",
+            summary=True,
+        )
+    for metric in metrics:
+        target = f" · {metric['target']}" if metric["target"] else ""
+        add(
+            f"{metric['metric']}{target} ({metric['node_id']})",
+            f"{metric['value']} · {metric['count']} {metric['population']}",
+            summary=True,
+        )
 
 
 def _validation_output_values(run, evidence, *, on_read_error=None):

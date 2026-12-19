@@ -8,19 +8,80 @@ from spectra_sherpa.app.services.retained_study_metrics import retained_study_me
 from spectra_sherpa.app.services.run_output_retention import retain_run_outputs
 
 
-def test_retained_metric_projection_is_closed_and_requires_completion():
-    raw = {"cells": [{"label": "private"}] * 25, "normalized_rmsep_percent": 13.2642, "other": "private"}
-    run = SimpleNamespace(
-        user_id=1, status="completed", evidence_completeness=retain_run_outputs(1, {"test": {"default": raw}}, {})
+def panel():
+    from spectra_sherpa.app.services.dag.nodes.modeling.group_normalized_rmsep_node import normalized_rmsep
+
+    def dataset(role, labs, levels, targets):
+        count = len(labs)
+        table = dict(
+            sample_id=[f"{role}-{i}" for i in range(count)],
+            laboratory=labs,
+            source_sample=levels,
+            source_partition=[role] * count,
+        )
+        return dict(type="SherpaDataset", n_samples=count, y_axis={"sample_table": table}, target=targets)
+
+    labs = list("ABCDE")
+    test = dataset(
+        "test",
+        [lab for lab in labs for _ in range(15)],
+        [f"X{i}" for i in range(1, 6) for _ in range(3)] * 5,
+        [0.0] * 75,
     )
-    definition = {"nodes": [{"node_id": "test", "node_type": "diagnostics.group_normalized_rmsep"}]}
+    train = dataset("train", [lab for lab in labs for _ in range(2)], ["C1", "C2"] * 5, [0.0, 1.0] * 5)
+    table = test["y_axis"]["sample_table"]
+    fits = dict(
+        group_column="laboratory",
+        application_sample_ids=table["sample_id"].copy(),
+        groups={lab: dict(calibration_range=[0.0, 1.0], n_application=15, n_calibration=2) for lab in labs},
+    )
+    pred = [[0.0] for _ in range(75)]
+    pred[-3:] = [[1.0]] * 3
+    context = SimpleNamespace(n_samples=75, sample_axis=SimpleNamespace(sample_table=table), target=test["target"])
+    raw = normalized_rmsep(pred, context, fits, replicates=3)
+    raw["other"] = "private"
+    outputs = {
+        "test": {"default": raw},
+        "model": {"default": pred, "group_models": fits},
+        "train": {"default": train},
+        "rows": {"default": test},
+    }
+    edges = [
+        dict(from_node_id=src, from_output=port, to_node_id=dest, to_input=name)
+        for src, port, dest, name in (
+            ("model", "default", "test", "default"),
+            ("model", "group_models", "test", "fits"),
+            ("rows", "default", "test", "application"),
+            ("rows", "default", "model", "default"),
+            ("train", "default", "model", "calibration"),
+        )
+    ]
+    definition = {
+        "nodes": [
+            {"node_id": "test", "node_type": "diagnostics.group_normalized_rmsep", "parameters": {"replicates": 3}},
+            {"node_id": "model", "node_type": "model.group_calibration"},
+            {"node_id": "train", "node_type": "data.filter_samples"},
+            {"node_id": "rows", "node_type": "data.filter_samples"},
+        ],
+        "edges": edges,
+    }
+    return outputs, definition
+
+
+def retained(outputs):
+    return SimpleNamespace(user_id=1, status="completed", evidence_completeness=retain_run_outputs(1, outputs, {}))
+
+
+def test_retained_metric_projection_is_closed_and_requires_completion():
+    outputs, definition = panel()
+    run = retained(outputs)
     facts = retained_study_metrics(run, definition)
     assert facts == [
         {
             "node_id": "test",
             "metric": "Normalized RMSEP (%)",
             "target": None,
-            "value": 13.2642,
+            "value": 20.0,
             "population": "laboratory-level cells",
             "count": 25,
         }
@@ -38,3 +99,57 @@ def test_malformed_sample_count_withholds_cv(malformed):
     )
     definition = {"nodes": [{"node_id": "cv", "node_type": "diagnostics.calibration_cv"}]}
     assert retained_study_metrics(run, definition) == []
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [
+        "duplicate",
+        "wrong_total",
+        "duplicate_replicate",
+        "wrong_count",
+        "missing_predictions",
+        "prediction",
+        "range",
+        "replicates",
+        "overlap",
+        "ids",
+        "edge",
+        "missing_fit",
+        "wrong_role",
+        "changed_target",
+    ],
+)
+def test_adenine_withholds_inconsistent_retained_panel(issue):
+    outputs, definition = panel()
+    data = outputs["test"]["default"]
+    rows = outputs["rows"]["default"]["y_axis"]["sample_table"]
+    if issue == "duplicate":
+        data["cells"][0] = data["cells"][1]
+    elif issue == "duplicate_replicate":
+        rows.update(source_batch=["1"] * 75, source_replica=["a"] * 75)
+    elif issue == "wrong_count":
+        outputs["model"]["group_models"]["groups"]["B"]["n_application"] = 14
+    elif issue == "wrong_total":
+        data["normalized_rmsep_percent"] = 13.0
+    elif issue == "missing_predictions":
+        del outputs["model"]["default"]
+    elif issue == "prediction":
+        outputs["model"]["default"][1] = [0.5]
+    elif issue == "range":
+        outputs["model"]["group_models"]["groups"]["A"]["calibration_range"] = [0.0, 2.0]
+    elif issue == "replicates":
+        definition["nodes"][0]["parameters"]["replicates"] = 9
+    elif issue == "overlap":
+        outputs["train"]["default"]["y_axis"]["sample_table"]["sample_id"][0] = rows["sample_id"][0]
+    elif issue == "ids":
+        rows["sample_id"].reverse()
+    elif issue == "edge":
+        definition["edges"].append(definition["edges"][0])
+    elif issue == "missing_fit":
+        del outputs["model"]["group_models"]
+    elif issue == "wrong_role":
+        rows["source_partition"][0] = "train"
+    elif issue == "changed_target":
+        outputs["rows"]["default"]["target"][0] = 1.0
+    assert retained_study_metrics(retained(outputs), definition) == []

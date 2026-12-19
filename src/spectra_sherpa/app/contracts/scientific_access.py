@@ -32,6 +32,7 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
         "preprocess.msc",
         "preprocess.smooth",
         "preprocess.derivative",
+        "diagnostics.group_normalized_rmsep",
         "baseline.penalized_ls",
         "selection.variable_select",
         "selection.anton_publisher_replay",
