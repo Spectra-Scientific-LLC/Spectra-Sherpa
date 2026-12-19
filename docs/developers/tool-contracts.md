@@ -319,6 +319,15 @@ how to use the read operations soundly and grant no authority. It advertises no
 resources, licensed skills or write tools, and supplies no workflow creation or
 execution instructions.
 
+A fixed-project stdio adapter sends `X-Sherpa-Inspection-Schema: 2` to
+Workbench. An existing v0.7.8 adapter sends no schema header and validates
+closed response objects. For that route, Workbench returns the earlier
+`get_run_settings` and `get_results` fields. Update the adapter to see RPD, study
+metrics, evidence gaps and extended population details.
+Managed project discovery uses the current schema. The header selects a
+response format only. Workbench checks the full retained evidence and the
+current grant for both formats.
+
 Compatibility must be reported by executed client/version and artifact. The
 qualification harness `scripts/qualify_mcp_install.py` exercises the MCP Python
 SDK against an installed wheel and records startup, stdio reads, write refusal,

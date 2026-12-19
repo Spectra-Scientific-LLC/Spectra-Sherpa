@@ -35,9 +35,6 @@ FIXED_READS = frozenset(
         "list_templates",
         "validate_template_request",
         "describe_dataset",
-        "list_workflows",
-        "list_models",
-        "inspect_model",
         "inspect_workflow",
         "list_runs",
         "get_run",
@@ -45,7 +42,6 @@ FIXED_READS = frozenset(
         "get_results",
         "get_diagnostics",
         "compare_runs",
-        "compare_models",
     }
 )
 
@@ -146,8 +142,8 @@ async def verify_windows_storage(http, headers, root, env):
             assert disconnected.json() == {"credential_removed": True}
             for operation, arguments in (
                 ("list_projects", {}),
-                ("list_workflows", {"project_id": first}),
-                ("list_workflows", {"project_id": second}),
+                ("list_runs", {"project_id": first}),
+                ("list_runs", {"project_id": second}),
             ):
                 refused = await client.call_tool(operation, arguments)
                 assert refused.is_error and refused.structured_content is None
@@ -294,25 +290,11 @@ async def qualify(root: Path) -> dict:
                     stop(process)
                     env["EGRESS_ENABLED"] = "true"
                     process = await start()
-                    sheets = await client.call_tool("list_workflows", {})
-                    assert not sheets.is_error
-                    assert [row["workflow_id"] for row in sheets.structured_content["items"]] == [workflow_id]
                     workflow_summary = await client.call_tool("inspect_workflow", {"workflow_id": workflow_id})
                     assert not workflow_summary.is_error and workflow_summary.structured_content["node_count"] == 0
-                    models = await client.call_tool("list_models", {"workflow_id": workflow_id})
-                    assert not models.is_error and models.structured_content == {
-                        "schema_version": "sherpa-navigation/1",
-                        "items": [],
-                        "next_offset": None,
-                    }
-                    missing_ids = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"]
-                    for operation, arguments in (
-                        ("inspect_model", {"artifact_uid": missing_ids[0]}),
-                        ("compare_models", {"artifact_uids": missing_ids}),
-                    ):
-                        absent = await client.call_tool(operation, arguments)
-                        assert absent.is_error and not absent.structured_content
-                        assert len(absent.content) == 1 and absent.content[0].text == refusal_text("object_unavailable")
+                    absent = await client.call_tool("get_run", {"run_id": 999999})
+                    assert absent.is_error and not absent.structured_content
+                    assert len(absent.content) == 1 and absent.content[0].text == refusal_text("object_unavailable")
                     run_page = await client.call_tool("list_runs", {})
                     assert not run_page.is_error and run_page.structured_content == {"runs": [], "next_offset": None}
                     seeded = subprocess.run(
@@ -331,7 +313,7 @@ async def qualify(root: Path) -> dict:
                     )
                     fixture = json.loads(seeded.stdout)
                     run_id = fixture["run_id"]
-                    filtered = await client.call_tool("list_runs", {"workflow_id": workflow_id})
+                    filtered = await client.call_tool("list_runs", {})
                     assert not filtered.is_error and run_id in {
                         row["id"] for row in filtered.structured_content["runs"]
                     }

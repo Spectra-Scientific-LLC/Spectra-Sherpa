@@ -1899,6 +1899,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspection-pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Pairings */
+        get: operations["list_pairings_api_v1_inspection_pairings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspection-pairings/{pairing_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect Pairing */
+        delete: operations["disconnect_pairing_api_v1_inspection_pairings__pairing_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspection-projects": {
         parameters: {
             query?: never;
@@ -1930,6 +1964,23 @@ export interface paths {
         get: operations["inspection_setup_api_v1_inspection_setup_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspection/{client_id}/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Pairing */
+        post: operations["inspect_pairing_api_v1_inspection__client_id__call_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2818,6 +2869,26 @@ export interface paths {
         put?: never;
         /** Renew Client */
         post: operations["renew_client_api_v1_projects__project_id__inspection_clients__client_id__renew_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/inspection-pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair Project
+         * @description Only the trusted adapter and Workbench access the protected credential.
+         */
+        post: operations["pair_project_api_v1_projects__project_id__inspection_pairings_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6161,6 +6232,11 @@ export interface components {
             /** Units */
             units: string;
         };
+        /** DisconnectResult */
+        DisconnectResult: {
+            /** Credential Removed */
+            credential_removed: boolean;
+        };
         /**
          * EgressSettingsSummary
          * @description Summary of all egress settings for a user
@@ -7787,6 +7863,28 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** PairProject */
+        PairProject: {
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "catalog" | "summaries" | "results";
+            /**
+             * Assistant
+             * @enum {string}
+             */
+            assistant: "Claude" | "ChatGPT";
+            /**
+             * Confirm External Provider
+             * @constant
+             */
+            confirm_external_provider: true;
+            /** Pairing Id */
+            pairing_id?: string | null;
+            /** Ttl Seconds */
+            ttl_seconds: number;
+        };
         /** PairedEvaluationRequest */
         PairedEvaluationRequest: {
             /**
@@ -7813,6 +7911,13 @@ export interface components {
              * @default 42
              */
             seed?: number;
+        };
+        /** PairingInfo */
+        PairingInfo: {
+            /** Assistant */
+            assistant: string;
+            /** Pairing Id */
+            pairing_id: string;
         };
         /** PlannedFactor */
         PlannedFactor: {
@@ -7950,6 +8055,8 @@ export interface components {
             expires_at: string;
             /** Last Success */
             last_success: string | null;
+            /** Pairing Id */
+            pairing_id?: string | null;
             /** Project Id */
             project_id: number;
             /** Project Summaries */
@@ -15231,6 +15338,57 @@ export interface operations {
             };
         };
     };
+    list_pairings_api_v1_inspection_pairings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairingInfo"][];
+                };
+            };
+        };
+    };
+    disconnect_pairing_api_v1_inspection_pairings__pairing_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pairing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisconnectResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     inspection_projects_api_v1_inspection_projects_get: {
         parameters: {
             query?: never;
@@ -15267,6 +15425,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InspectionSetup"];
+                };
+            };
+        };
+    };
+    inspect_pairing_api_v1_inspection__client_id__call_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectionCallRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -17139,6 +17334,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InspectionClientInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pair_project_api_v1_projects__project_id__inspection_pairings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairProject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairingInfo"];
                 };
             };
             /** @description Validation Error */

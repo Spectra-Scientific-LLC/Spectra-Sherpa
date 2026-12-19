@@ -16,6 +16,7 @@ import uvicorn
 from fastapi import FastAPI
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from scripts.qualify_mcp_install import verify_catalog
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from spectra_sherpa.app.api.v1.routes import inspection as routes
@@ -185,6 +186,8 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
             async with stdio_client(params) as (read, write):
                 async with ClientSession(read, write, read_timeout_seconds=10) as client:
                     initialized = await client.initialize()
+                    check_navigation(initialized.instructions, managed=False)
+                    assert credential.token not in initialized.instructions
                     # Generic guidance is served as prompts; resources stay closed.
                     assert initialized.capabilities.prompts is not None
                     assert initialized.capabilities.resources is None
@@ -196,22 +199,12 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     guidance = await client.get_prompt("sherpa_calibration_journey")
                     assert "validate_template_request" in guidance.messages[0].content.text
                     listing = await client.list_tools()
-                    assert {tool.name for tool in listing.tools} == {
-                        "list_node_types",
-                        "describe_node_type",
-                        "get_template",
-                        "list_templates",
-                        "validate_template_request",
-                        "describe_dataset",
-                        "inspect_workflow",
-                        "list_runs",
-                        "get_run",
-                        "get_run_settings",
-                        "get_results",
-                        "get_diagnostics",
-                        "compare_runs",
-                    }
-                    assert listing.tools[0].annotations.read_only_hint is True
+                    verify_catalog(listing.tools)
+                    evidence = await client.get_prompt("sherpa_reading_run_evidence")
+                    descriptions = {tool.name: tool.description for tool in listing.tools}
+                    assert "target_authority.source_digest" in descriptions["get_run_settings"]
+                    assert "population source_digest" in descriptions["get_results"]
+                    assert "file checksum" in evidence.messages[0].content.text
                     result = await client.call_tool("list_node_types", {"limit": 1})
                     assert not result.is_error and len(result.structured_content["items"]) == 1
                     node = await client.call_tool("describe_node_type", {"node_type": "model.pca"})
@@ -377,3 +370,160 @@ def test_template_digest_binds_scientific_changes_and_ignores_presentation():
     science = deepcopy(original)
     science["governed_procedure"]["tunable"] = {}
     assert template_digest(template["slug"], science) != template_digest(template["slug"], original)
+
+
+async def test_managed_stdio_restart_and_live_project_selection(
+    test_session, test_engine, test_user, monkeypatch, tmp_path
+):
+    """Exercise the real CLI and desktop boundary with an isolated, in-memory test keyring."""
+    import json
+    import secrets
+
+    import httpx
+
+    from spectra_sherpa.app.core import security
+    from spectra_sherpa.app.core.config import app_config
+    from spectra_sherpa.app.models.data_egress import UserEgressDefaults
+    from spectra_sherpa.app.models.workflow import Workflow
+    from spectra_sherpa.app.services.dag import node_registry
+    from spectra_sherpa.app.services.inspection_grants import grant_inspection_project, pair_inspection_client
+    from spectra_sherpa.desktop_session import DesktopAccess
+
+    assert node_registry.list_catalog_nodes()
+    monkeypatch.setattr(app_config, "mode", "local")
+    monkeypatch.setattr(security, "is_egress_enabled", lambda: True)
+    test_session.add(UserEgressDefaults(user_id=test_user.id, allow_llm_context=True, allow_llm_chat=True))
+    a, b = [Project(name="Repeated", user_id=test_user.id) for _ in range(2)]
+    test_session.add_all([a, b])
+    await test_session.flush()
+    sheets = [Workflow(name="Baseline", project_id=p.id, user_id=test_user.id, sheet_order=0) for p in (a, b)]
+    test_session.add_all(sheets)
+    pair = await pair_inspection_client(test_session, test_user, "Claude")
+    grant = await grant_inspection_project(test_session, test_user, pair.pairing_id, a.id, project_summaries=True)
+    await test_session.commit()
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    app = FastAPI(**fastapi_telemetry_options())
+    app.include_router(routes.router, prefix="/api/v1")
+    app.dependency_overrides[routes.inspection_sessions] = lambda: sessions
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    base = f"http://127.0.0.1:{sock.getsockname()[1]}"
+    server = uvicorn.Server(
+        uvicorn.Config(DesktopAccess(app, secrets.token_urlsafe(32)), log_level="error", lifespan="off")
+    )
+    serving = asyncio.create_task(server.serve(sockets=[sock]))
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=[
+            "-c",
+            "import os,types; from spectra_sherpa.mcp import managed_connection as v; "
+            "v._vault=lambda:types.SimpleNamespace(get_password=lambda *_:os.environ['TEST_RECORD']); "
+            "from spectra_sherpa.cli import main; main()",
+            "mcp",
+            "--pairing-id",
+            pair.pairing_id,
+        ],
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+            "DATA_DIR": str(tmp_path),
+            "TEST_RECORD": json.dumps({"origin": base, "id": pair.pairing_id, "token": pair.token, "profile": None}),
+        },
+    )
+    try:
+        async with asyncio.timeout(10):
+            while not server.started:
+                if serving.done():
+                    await serving
+                await asyncio.sleep(0.01)
+        async with httpx.AsyncClient(base_url=base, trust_env=False) as probe:
+            path = f"/api/v1/inspection/{pair.pairing_id}/call"
+            headers = {"Authorization": f"Bearer {pair.token}"}
+            assert (await probe.post(path, headers={**headers, "Origin": base})).status_code == 403
+            assert (await probe.post("/api/v1/inspection-pairings", headers=headers)).status_code == 403
+            assert (await probe.get(path, headers=headers)).status_code == 403
+        for restart in (False, True):
+            async with (
+                asyncio.timeout(40),
+                stdio_client(params) as (reader, writer),
+                ClientSession(reader, writer) as client,
+            ):
+                initialized = await client.initialize()
+                check_navigation(initialized.instructions, managed=True)
+                assert pair.token not in initialized.instructions and pair.pairing_id not in initialized.instructions
+                assert "Repeated" not in initialized.instructions and "Baseline" not in initialized.instructions
+                tools = (await client.list_tools()).tools
+                verify_catalog(tools, managed=True)
+                assert "project_id" in next(t for t in tools if t.name == "inspect_workflow").input_schema["required"]
+                assert (await client.call_tool("inspect_workflow", {"workflow_id": sheets[0].id})).is_error
+                if not restart:
+                    before = await client.call_tool("list_projects", {})
+                    assert before.structured_content["items"] == [{"name": "Repeated", "project_id": a.id}]
+                    async with sessions.begin() as db:
+                        await grant_inspection_project(db, test_user, pair.pairing_id, b.id, project_summaries=True)
+                    for p, sheet in zip((a, b), sheets, strict=True):
+                        result = await client.call_tool(
+                            "inspect_workflow", {"project_id": p.id, "workflow_id": sheet.id}
+                        )
+                        assert not result.is_error and result.structured_content["name"] == "Baseline"
+                    async with sessions.begin() as db:
+                        await revoke_inspection_credential(db, test_user, grant.client_id)
+                page = await client.call_tool("list_projects", {})
+                assert page.structured_content["items"] == [{"name": "Repeated", "project_id": b.id}]
+                for p, sheet, denied in ((a, sheets[0], True), (b, sheets[1], False)):
+                    arguments = {"project_id": p.id, "workflow_id": sheet.id}
+                    assert (await client.call_tool("inspect_workflow", arguments)).is_error == denied
+    finally:
+        server.should_exit = True
+        await serving
+        sock.close()
+
+
+def check_navigation(text, *, managed):
+    assert text and "read-only" in text and "ask" in text
+    assert ("list_projects" in text) == managed
+    assert ("project_id" in text) == managed
+    assert ("fixed project" in text) != managed
+    for term in ("list_runs", "get_run_settings", "get_results", "node_id", "comparable"):
+        assert term in text
+    for absent in ("list_workflows", "list_models", "inspect_model", "compare_models"):
+        assert absent not in text
+
+
+def test_qualification_rejects_catalog_drift():
+    from types import SimpleNamespace
+
+    from scripts.qualify_mcp_install import FIXED_READS
+
+    def tool(name, read=True):
+        return SimpleNamespace(name=name, annotations=SimpleNamespace(read_only_hint=read))
+
+    fixed = [tool(name) for name in sorted(FIXED_READS)]
+    verify_catalog(fixed)
+    for changed in (
+        fixed[:-1],
+        [*fixed, fixed[0]],
+        [*fixed, tool("run_workflow")],
+        [*fixed, tool("list_projects")],
+        [*fixed[:-1], tool(fixed[-1].name, False)],
+        [*fixed[:-1], SimpleNamespace(name=fixed[-1].name, annotations=None)],
+    ):
+        with pytest.raises(AssertionError):
+            verify_catalog(changed)
+    with pytest.raises(AssertionError):
+        verify_catalog(fixed, managed=True)
+    verify_catalog([*fixed, tool("list_projects")], managed=True)
+
+
+def test_native_removal_is_windows_ci_only(monkeypatch):
+    from scripts.qualify_mcp_install import windows_actions
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("RUNNER_OS", "Windows")
+    for platform in ("linux", "darwin"):
+        monkeypatch.setattr(sys, "platform", platform)
+        assert not windows_actions()
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert windows_actions()
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    assert not windows_actions()
