@@ -63,6 +63,7 @@ from spectra_sherpa.app.lib.reference_materialization import (
 )
 from spectra_sherpa.app.lib.registered_reference_storage import (
     RegisteredReferenceStorageError,
+    is_superseded_reference,
     read_registered_reference_sidecar,
     write_registered_reference_sidecar,
 )
@@ -1571,7 +1572,7 @@ def _require_external_reference_identity(
         expected = portable_reference_manifest(projection_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Project external-reference projection is unsupported") from exc
-    if value != expected:
+    if value != expected and not is_superseded_reference(value):
         raise HTTPException(status_code=400, detail="Project external-reference identity differs from the registry")
     if expected["member_size_bytes"] != saved_size or expected["member_sha256"] != saved_sha256:
         raise HTTPException(status_code=400, detail="Project external-reference member binding is inconsistent")
