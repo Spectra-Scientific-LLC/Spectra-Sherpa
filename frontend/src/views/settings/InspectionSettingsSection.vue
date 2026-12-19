@@ -152,7 +152,9 @@
       <div v-for="pair in pairings" :key="pair.pairing_id" class="pair">
         <strong>{{ pair.assistant }} · {{ shortId(pair.pairing_id) }}</strong>
         <Button
-v-if="confirmDisconnect !== pair.pairing_id" :disabled="busy" label="Disconnect" class="p-button-outlined p-button-sm"
+          v-if="confirmDisconnect !== pair.pairing_id" :disabled="busy"
+          :aria-label="'Disconnect ' + pair.assistant + ' · ' + shortId(pair.pairing_id)"
+          label="Disconnect" class="p-button-outlined p-button-sm"
           @click="confirmDisconnect = pair.pairing_id" />
         <template v-else>
           <Button label="Disconnect from all projects" :disabled="busy" class="p-button-danger p-button-sm" @click="disconnect(pair)" />
@@ -168,26 +170,28 @@ v-if="confirmDisconnect !== pair.pairing_id" :disabled="busy" label="Disconnect"
         <h4>{{ item.name }} · Project {{ item.id }}</h4>
         <p v-if="!item.connections.length">No MCP connections.</p>
         <ul v-else><li v-for="connection in item.connections" :key="connection.client_id">
-          <strong>{{ connection.client_label }}</strong> · {{ status(connection) }} · {{ accessSummary(connection) }}<br>
+          <strong>{{ connectionLabel(connection) }}</strong> · {{ status(connection) }} · {{ accessSummary(connection) }}<br>
           Client <code>{{ connection.client_id }}</code> · Expires {{ localTime(connection.expires_at) }}
           · Last successful request {{ localTime(connection.last_success) }}
-          <Button
-            v-if="setupEnabled && !connection.revoked_at"
-            label="Renew access"
-            :aria-label="'Renew access for ' + connection.client_label"
-            icon="pi pi-clock"
-            class="p-button-outlined p-button-sm"
-            :disabled="busy"
-            @click="renew(item.id, connection.client_id)"
-          />
-          <Button
-            v-if="!connection.revoked_at"
-            :label="'Revoke ' + connection.client_label"
-            icon="pi pi-ban"
-            class="p-button-outlined p-button-danger p-button-sm"
-            :disabled="busy"
-            @click="revoke(item.id, connection.client_id)"
-          />
+          <div v-if="!connection.revoked_at" class="grant-actions">
+            <Button
+              v-if="setupEnabled"
+              label="Renew access"
+              :aria-label="'Renew access for ' + actionTarget(connection)"
+              icon="pi pi-clock"
+              class="p-button-outlined p-button-sm"
+              :disabled="busy"
+              @click="renew(item.id, connection.client_id)"
+            />
+            <Button
+              :label="'Revoke ' + connection.client_label"
+              :aria-label="'Revoke ' + actionTarget(connection)"
+              icon="pi pi-ban"
+              class="p-button-outlined p-button-danger p-button-sm"
+              :disabled="busy"
+              @click="revoke(item.id, connection.client_id)"
+            />
+          </div>
         </li></ul>
       </article>
       <details v-if="setup" :open="portChanged">
@@ -199,7 +203,7 @@ v-if="confirmDisconnect !== pair.pairing_id" :disabled="busy" label="Disconnect"
         <p>Ask the client about this project, then open Communications Log to verify a successful request.</p>
       </details>
     </details>
-    <InspectionLog :key="String(auth.user?.id) + ':' + auth.sessionRevision" :directory="directory" />
+    <InspectionLog :key="String(auth.user?.id) + ':' + auth.sessionRevision" :directory="directory" :connection-label="connectionLabel" />
     <p v-if="message" role="status">{{ message }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
   </section>
@@ -240,7 +244,7 @@ const pairings = ref<Pairing[]>([]);
 const pairChoice = ref('');
 const confirmDisconnect = ref('');
 const target = ref<number | null>(project.currentProjectId ?? null);
-const shortId = (id: string) => id.slice(0, 8);
+
 const clientPairs = computed(() => pairings.value.filter(pair => pair.assistant === client.value));
 const alreadyGranted = computed(() => !!pairChoice.value && !!directory.value.find(item => item.id === target.value)
   ?.connections.some(c => c.pairing_id === pairChoice.value && !c.revoked_at));
@@ -248,6 +252,33 @@ const directInstall = computed(() => client.value === 'ChatGPT' && !!window.spec
 const pluginSetup = computed(() => windowsPluginSetup.replace('__PROJECT_ID__', String(project.currentProjectId)));
 const auth = useAuthStore();
 const directory = ref<components['schemas']['ProjectConnections'][]>([]);
+// Keep the same pairing recognizable across projects. A short ID is only a display hint.
+const identities = computed(() => {
+  const grants = directory.value.flatMap(item => item.connections);
+  const ids = new Set([...pairings.value.map(p => p.pairing_id), ...grants.map(c => c.pairing_id ?? c.client_id)]);
+  const prefixes = new Map<string, number>();
+  for (const id of ids) {
+    const prefix = id.slice(0, 8);
+    prefixes.set(prefix, (prefixes.get(prefix) ?? 0) + 1);
+  }
+  const abbreviated = (id: string) => (prefixes.get(id.slice(0, 8)) ?? 0) > 1 ? id : id.slice(0, 8);
+  const labels = new Map<string, string>();
+  const counts = new Map<string, number>();
+  for (const c of grants) counts.set(c.client_label, (counts.get(c.client_label) ?? 0) + 1);
+  for (const c of grants) {
+    const id = c.pairing_id ?? c.client_id;
+    labels.set(c.client_id, c.pairing_id || (counts.get(c.client_label) ?? 0) > 1
+      ? `${c.client_label} · ${abbreviated(id)}` : c.client_label);
+  }
+  return { labels, abbreviated };
+});
+const shortId = (id: string) => identities.value.abbreviated(id);
+function connectionLabel(c: Pick<ConnectionInfo, 'client_id' | 'client_label'>) {
+  return identities.value.labels.get(c.client_id) ?? `${c.client_label} · ${shortId(c.client_id)}`;
+}
+function actionTarget(c: components['schemas']['ProjectConnection']) {
+  return `${connectionLabel(c)} · Project ${c.project_id}`;
+}
 const portChanged = computed(() => !!setup.value?.previous_port && String(setup.value.previous_port) !== new URL(setup.value.workbench_url).port);
 const localTime = (value: string | null) => value ? new Date(value).toLocaleString() : 'never';
 function status(c: components['schemas']['ProjectConnection']) {
@@ -439,7 +470,7 @@ async function renew(projectId: number, clientId: string) {
     const { data } = await api.post<ConnectionInfo>(`/projects/${projectId}/inspection-clients/${clientId}/renew`,
       { ttl_seconds: renewSeconds.value }, { headers });
     if (ticket.isCurrent()) {
-      message.value = `${data.client_label} access renewed until ${localTime(data.expires_at)}.`;
+      message.value = `${connectionLabel(data)} access renewed until ${localTime(data.expires_at)}.`;
       await refresh();
     }
   } catch {
@@ -481,7 +512,9 @@ watch(identity, () => { void refresh(); }, { immediate: true });
 .inspection-settings { display: grid; gap: 1rem; }
 .inspection-settings > details { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; padding: 1rem; min-width: 0; }
 summary { cursor: pointer; font-weight: 600; }
-.pair { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+.grant-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .5rem 1rem; }
+.pair details { min-width: 0; max-width: 100%; }
+.pair { overflow-wrap: anywhere; display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
 select, input { min-width: 0; max-width: 100%; }
 article, .steps li, form { min-width: 0; overflow-wrap: anywhere; }
 .client-picker { display: flex; flex-wrap: wrap; margin-top: 1rem; }

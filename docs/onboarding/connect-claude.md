@@ -12,8 +12,13 @@ explain diagnostics. It cannot run, change or delete anything.
 
 Open **Settings → Integrations → Set up Connection** and select **Claude** or
 **ChatGPT**. Keep Sherpa open while the desktop client reads the selected project.
-For ChatGPT Desktop on Windows, an existing project plugin can reuse your Claude
-connection. Restart ChatGPT, open a new local chat, click **+**, and select
+Give each assistant its own pairing or fixed connection so you can revoke it
+independently. If a legacy Windows plugin and Claude read the same credential,
+they share access, expiry and audit history. Confirm a separate connection for
+each app before retiring a shared grant.
+
+For an installed ChatGPT project plugin on Windows, restart ChatGPT, open a new
+local chat, click **+**, and select
 **Sherpa Project** followed by your project number. In OSS Sherpa Desktop on
 Windows, first-time users select an access level and expiry, then click
 **Agree and install ChatGPT plugin for Project …**. Sherpa uses the installed
@@ -42,7 +47,9 @@ For a managed connection, choose **Pair a new Claude with protected storage**,
 select the project, access and expiry, then confirm. Under **MCP Connections**,
 open **Protected adapter setup** for that assistant. Copy its configuration
 once into your stdio client. For each additional project, select the existing
-pairing in Sherpa and grant access. Use a separate pairing for each assistant.
+pairing in Sherpa and grant access. Match the ID beside the assistant name in
+**MCP Connections** to the project grant and **Communications Log**. Two
+Claude pairings can have different access to the same project.
 
 Ask the assistant to list the projects it can read, then choose a project
 and ask for its saved workflow sheets. If names repeat, use the project ID.
@@ -95,14 +102,15 @@ Spectra Sherpa must be running. Restart Claude:
 - **Claude Desktop:** quit it and open it again.
 - **Claude Code:** start a new session.
 
-Then ask, for example:
+Try this request after opening the project in Sherpa.
 
 > Using Spectra Sherpa, list the runs in my project and compare their validation
 > errors.
 
-Expand **Communications Log** on the same page and click **Refresh log** after
-asking your question. Match the time, connection label, operation and outcome.
-Clients using the same credential appear under the same connection label.
+Expand **Communications Log** on the same page and click **Apply filters** after
+asking your question. Use the project and connection filters to match the time,
+operation and outcome. For duplicate single-project names, match the ID
+suffix to the start of the client ID in **MCP Connections**.
 
 ## Review a published comparison
 
@@ -113,13 +121,19 @@ Spectra Sherpa. After it finishes, ask Claude to show the saved run's
 expected and observed variance shares and the recorded result for each
 component. Claude reads the saved report through the same connection.
 
-## Stopping access
+## Renew or stop access
 
-Open **Manage connections**. Select **Refresh connections** to see the project's grants,
-then **Revoke** next to the connection you want to stop. Access stops immediately, even after a
-restart. Then remove the entry from Claude's configuration. The connection also
-stops when it expires; to continue, create a new connection and replace the
-entry.
+In **Settings → Integrations → MCP Connections**, find the project and check
+the ID beside the assistant name before changing a grant.
+
+- To extend an active or expired grant, select a duration under **Renew access
+  for**, then click **Renew access** on that grant.
+- To stop access to one project, click **Revoke** on its grant. The pairing
+  keeps its other projects. Removing a configuration entry alone leaves the
+  grant in Sherpa.
+- To stop a managed pairing everywhere, click **Disconnect** beside the pairing
+  and confirm **Disconnect from all projects**. Remove its entry from the
+  assistant. Other pairings keep their grants.
 
 ## Troubleshooting
 
@@ -127,5 +141,7 @@ entry.
   running on the port in the configuration, then restart Claude.
 - **Claude reports that the adapter is not installed.** Install the adapter
   (step 1) into the Python shown in the configuration's `command`.
-- **Every request is refused.** The connection was revoked or has expired.
-  Create a new one and replace the entry in Claude.
+- **Every request is refused.** Check the grant status in **MCP Connections**
+  and the project's sharing settings. Renew an expired grant. If access was
+  revoked, grant it again only if you intend to restore it. A revoked fixed
+  connection requires a new configuration.

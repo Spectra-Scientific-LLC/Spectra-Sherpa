@@ -5,7 +5,7 @@
       <label>Project <select v-model="projectId" @change="clientId = ''"><option value="">All projects</option>
         <option v-for="p in directory" :key="p.id" :value="p.id">{{ p.name }} · {{ p.id }}</option></select></label>
       <label>Connection <select v-model="clientId"><option value="">All connections</option>
-        <option v-for="c in clients" :key="c.client_id" :value="c.client_id">{{ c.client_label }} · {{ c.project_id }}</option></select></label>
+        <option v-for="c in clients" :key="c.client_id" :value="c.client_id">{{ connectionLabel(c) }} · {{ c.project_id }}</option></select></label>
       <label>Period <select v-model="days"><option value="">All time</option><option value="1">Last 24 hours</option>
         <option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="custom">Date range</option></select></label>
       <template v-if="days === 'custom'"><label>From <input type="datetime-local" v-model="start" required /></label>
@@ -26,7 +26,7 @@
     <p v-if="loading" role="status">Loading requests…</p>
     <p v-else-if="!rows.length && !error">No recorded requests match these filters.</p>
     <div v-if="rows.length" class="results"><table><thead><tr><th v-for="key in visible" :key="key">{{ fields[key] }}</th></tr></thead>
-      <tbody><tr v-for="row in rows" :key="row.id"><td v-for="key in visible" :key="key">{{ key === 'created_at' ? new Date(row.created_at).toLocaleString() : row[key] }}</td></tr></tbody></table></div>
+      <tbody><tr v-for="row in rows" :key="row.id"><td v-for="key in visible" :key="key">{{ key === 'created_at' ? new Date(row.created_at).toLocaleString() : key === 'client_label' ? connectionLabel(row) : row[key] }}</td></tr></tbody></table></div>
     <Button v-if="more" label="Load older requests" class="p-button-outlined" :disabled="loading" @click="load(true)" />
   </details>
 </template>
@@ -39,7 +39,10 @@ import api from '@/api/client';
 import type { components } from '@/types/api/v1';
 
 type Row = components['schemas']['ProjectCall'];
-const props = defineProps<{ directory: components['schemas']['ProjectConnections'][] }>();
+const props = defineProps<{
+  directory: components['schemas']['ProjectConnections'][];
+  connectionLabel: (client: Pick<Row, 'client_id' | 'client_label'>) => string;
+}>();
 const fields = { created_at: 'Time', project_name: 'Project', client_label: 'Connection', operation: 'Operation',
   outcome: 'Outcome', response_bytes: 'Response bytes', project_id: 'Project ID', client_id: 'Client ID', id: 'Request ID' };
 type Column = keyof typeof fields;
@@ -90,6 +93,7 @@ async function load(older: boolean) {
 .log { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; padding: 1rem; min-width: 0; }
 summary { cursor: pointer; font-weight: 600; }
 form, details > label { display: inline-flex; align-items: end; flex-wrap: wrap; gap: .75rem; margin: .75rem .5rem .75rem 0; }
+form, form label, select { min-width: 0; max-width: 100%; }
 form label { display: grid; gap: .25rem; }
 .results { overflow: auto; margin-top: .75rem; }
 table { border-collapse: collapse; width: 100%; }

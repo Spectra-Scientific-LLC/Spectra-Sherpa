@@ -98,7 +98,7 @@ describe('Local AI connection setup and history', () => {
     const wrapper = mountSettings();
     await flushPromises();
     await wrapper.findAll('label').find(l => l.text().startsWith('Renew access for'))!.get('select').setValue('604800');
-    await wrapper.get('button[aria-label="Renew access for Claude"]').trigger('click');
+    await wrapper.get('button[aria-label="Renew access for Claude · Project 1"]').trigger('click');
     await flushPromises();
     expect(mocks.post).toHaveBeenCalledWith('/projects/1/inspection-clients/client-a/renew',
       { ttl_seconds: 604800 }, expect.anything());
@@ -202,6 +202,67 @@ describe('Local AI connection setup and history', () => {
 
 describe('Managed project grants', () => {
   const pair = { assistant: 'Claude', pairing_id: '12345678-1111-4444-8888-123456789abc' };
+  it('identifies same-name pairings across grants, log filters and project actions', async () => {
+    const other = { ...pair, pairing_id: '87654321-1111-4444-8888-123456789abc' };
+    const left = { ...connection, pairing_id: pair.pairing_id };
+    const right = { ...connection, client_id: 'client-b', pairing_id: other.pairing_id };
+    const second = { ...right, project_id: 2, client_id: 'client-c' };
+    const projects = [{ id: 1, name: 'First', connections: [left, right] },
+      { id: 2, name: 'Second', connections: [second] }];
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === '/inspection-setup') return { data: setup };
+      if (url === '/inspection-pairings') return { data: [pair, other] };
+      if (url === '/inspection-projects') return { data: projects };
+      if (url === '/inspection-log') return { data: [{ ...right, id: 3, project_name: 'First', operation: 'list_models' }] };
+      return { data: [] };
+    });
+    const wrapper = mountSettings();
+    await flushPromises();
+    const log = wrapper.get('details.log');
+    const filter = log.findAll('select')[1];
+    expect(filter.findAll('option').map(o => o.text())).toEqual([
+      'All connections', 'Claude · 12345678 · 1', 'Claude · 87654321 · 1', 'Claude · 87654321 · 2',
+    ]);
+    await filter.setValue(right.client_id);
+    await log.get('form').trigger('submit');
+    await flushPromises();
+    expect(mocks.get).toHaveBeenCalledWith('/inspection-log', expect.objectContaining({
+      params: expect.objectContaining({ client_id: right.client_id }),
+    }));
+    expect(log.get('tbody').text()).toContain('Claude · 87654321');
+    expect(wrapper.get('article').findAll('strong').map(el => el.text())).toEqual(['Claude · 12345678', 'Claude · 87654321']);
+    await wrapper.get('button[aria-label="Renew access for Claude · 87654321 · Project 2"]').trigger('click');
+    await flushPromises();
+    expect(mocks.post).toHaveBeenCalledWith('/projects/2/inspection-clients/client-c/renew', expect.anything(), expect.anything());
+    await wrapper.get('button[aria-label="Revoke Claude · 87654321 · Project 1"]').trigger('click');
+    await flushPromises();
+    expect(mocks.delete).toHaveBeenCalledTimes(1);
+    expect(mocks.delete).toHaveBeenCalledWith('/projects/1/inspection-clients/client-b', expect.anything());
+    expect(wrapper.html()).not.toContain(connection.credential);
+    wrapper.unmount();
+  });
+  it('keeps colliding short IDs distinct and identifies duplicate fixed grants', async () => {
+    const other = { ...pair, pairing_id: '12345678-2222-4444-8888-123456789abc' };
+    const grants = [
+      { ...connection, client_id: 'managed-a', pairing_id: pair.pairing_id },
+      { ...connection, client_id: 'managed-b', pairing_id: other.pairing_id },
+      { ...connection, client_id: 'aaaaaaaa-1000', client_label: 'Shared' },
+      { ...connection, client_id: 'bbbbbbbb-2000', client_label: 'Shared' },
+    ];
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === '/inspection-setup') return { data: setup };
+      if (url === '/inspection-pairings') return { data: [pair, other] };
+      return { data: [{ id: 1, name: 'First', connections: grants }] };
+    });
+    const wrapper = mountSettings();
+    await flushPromises();
+    expect(wrapper.get('article').findAll('strong').map(el => el.text())).toEqual([
+      'Claude · ' + pair.pairing_id, 'Claude · ' + other.pairing_id, 'Shared · aaaaaaaa', 'Shared · bbbbbbbb',
+    ]);
+    const servers = wrapper.findAll('[data-snippet="protected"]').map(el => Object.keys(JSON.parse(el.text()).mcpServers)[0]);
+    expect(new Set(servers).size).toBe(2);
+    wrapper.unmount();
+  });
   it('uses the chosen project and never renders a managed credential', async () => {
     let paired = false;
     mocks.get.mockImplementation(async (url: string) => {
