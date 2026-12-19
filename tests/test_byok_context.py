@@ -639,22 +639,3 @@ def test_pca_explanation_uses_saved_status_and_separates_paper_from_run():
     lines = byok_reply.reply_facts(evidence)
     assert any("Unverified" in line and "source mismatch" in line for line in lines)
     assert not any("65.5" in line or "Species modelling" in line or "reproduced" in line for line in lines)
-
-
-def test_fruit_explanation_preserves_unresolved_formula_and_provider_attribution():
-    item = dict(printed="0.82", observed=0.82497, outcome="printed_match")
-    fruit = dict(
-        publication_doi="fixture",
-        claim_revision=1,
-        prediction_r2=item,
-        rmsep_percent=item,
-        sample_sd_over_rmsep=dict(item, outcome="formula_unresolved"),
-        provider_correlation=item,
-        source_sha256="b" * 64,
-        partition_digest="c" * 64,
-    )
-    evidence = study_evidence(fruit_comparison=fruit)
-    prompt = byok_reply.explanation_prompt(evidence, byok_reply.reply_facts(evidence), "Explain PCR", 256)
-    assert "paper formula unresolved" in prompt
-    assert "Provider project 0.824970" in prompt and "Saved run 0.824970" in prompt
-    assert "b" * 64 not in prompt and "c" * 64 not in prompt

@@ -314,7 +314,7 @@ def validation_summary(
             "Unavailable or unverified; no missing count, plot or independence claim is inferred.",
             summary=True,
         )
-    study_metrics, study_read_gaps = _add_study_rows(run, definition, add)
+    study_metrics, study_read_gaps = _add_study_evidence(run, definition, add)
     return {
         "schema_version": "spectrasherpa-readable-validation/1",
         "run_id": run.id,
@@ -408,7 +408,7 @@ def _add_reference_rows(result, label, add):
         add(f"RPD (sample SD / RMSEP) {label}", result["prediction_rpd"])
 
 
-def _add_study_rows(run, definition, add):
+def _add_study_evidence(run, definition, add):
     """Report only scores that agree with the retained predictions behind them."""
     from spectra_sherpa.app.services.retained_study_metrics import retained_study_metrics
 
@@ -421,6 +421,13 @@ def _add_study_rows(run, definition, add):
             f"{count} publisher folds, grouped by acquisition well. No independent holdout.",
             summary=True,
         )
+    _add_study_rows(metrics, add)
+    for gap in read_gaps:
+        add(f"Study evidence ({gap['node_id'] or 'unidentified step'})", gap["reason"], summary=True)
+    return metrics, read_gaps
+
+
+def _add_study_rows(metrics, add):
     for metric in metrics:
         target = f" · {metric['target']}" if metric["target"] else ""
         add(
@@ -428,9 +435,6 @@ def _add_study_rows(run, definition, add):
             f"{metric['value']}{_unit_suffix(metric['units'])} · {metric['count']} {metric['population']}",
             summary=True,
         )
-    for gap in read_gaps:
-        add(f"Study evidence ({gap['node_id'] or 'unidentified step'})", gap["reason"], summary=True)
-    return metrics, read_gaps
 
 
 def _unit_suffix(units):
