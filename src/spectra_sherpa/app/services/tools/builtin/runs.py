@@ -94,6 +94,8 @@ async def get_run(run_id: int, *, session: Any = None, user: Any = None, project
 
 def inspection_run_catalog() -> ToolRegistry:
     """Confine project-context-only interfaces to the MCP discovery instance."""
+    from spectra_sherpa.app.services.inspection_run_models import RunDetail
+
     registry = ToolRegistry()
     registry.register(
         ToolDefinition(
@@ -116,8 +118,9 @@ def inspection_run_catalog() -> ToolRegistry:
         ToolDefinition(
             name="get_run",
             description=(
-                "Read one retained run's navigation facts; "
-                "status is not scientific validity or evidence completeness."
+                "Read one retained run's navigation facts and the models it fitted, each with a stable model_id, "
+                "training step, settings and verified evaluations. "
+                "Status is not scientific validity or evidence completeness."
             ),
             category=ToolCategory.workflow,
             requires_user=True,
@@ -128,7 +131,7 @@ def inspection_run_catalog() -> ToolRegistry:
             disclosure=["metadata"],
             mcp_name="get_run",
             parameters=RunArguments.model_json_schema(),
-            output_schema=RunListItem.model_json_schema(),
+            output_schema=RunDetail.model_json_schema(),
         ),
         get_run,
     )

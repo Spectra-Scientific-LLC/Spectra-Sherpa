@@ -10,9 +10,17 @@ def legacy_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
     """Project a copy only. Authorization still examines every original reference."""
     if operation == "get_run_settings":
         return {k: v for k, v in result.items() if k != "variant_parent_run_id"}
+    if operation == "get_run":
+        added = {"evidence_identity", "model_count", "models", "model_notes"}
+        return {k: v for k, v in result.items() if k not in added}
+    if operation == "compare_runs":
+        projected = {k: v for k, v in result.items() if k != "model_ranking"}
+        projected["runs"] = [{k: v for k, v in row.items() if k != "model"} for row in result["runs"]]
+        return projected
     if operation != "get_results":
         return result
-    projected = {k: v for k, v in result.items() if k not in {"study_metrics", "study_read_gaps", "fruit_comparison"}}
+    added = {"study_metrics", "study_read_gaps", "fruit_comparison", "model", "unattributed_results"}
+    projected = {k: v for k, v in result.items() if k not in added}
     projected["regression_results"] = [
         {k: v for k, v in row.items() if k != "prediction_rpd"} for row in result["regression_results"]
     ]

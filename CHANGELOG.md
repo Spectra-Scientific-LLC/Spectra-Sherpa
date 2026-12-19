@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AI chat explanations keep response units and study limits, withhold file fingerprints, and say when a question is too long for the model instead of failing silently.
 - Diesel density now carries its unit (g/mL) and the provider's group names. Diesel data and projects saved with 0.7.8 still open.
 
+### Added
+
+- The read-only AI connection lists each model fitted in a run, with its settings and the evaluations that belong to it.
+- It can read one model's results and compare two models of the same run. It says which has the lower held-out error only when both were scored on the same samples with recorded units, and otherwise says why not.
+- Held-out results after SNV or per-spectrum scaling on each side of a split are now tied to the model they scored.
+
 ### Changed
 
 - The dataset list sits above the plots on My Dataset.

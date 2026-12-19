@@ -210,9 +210,18 @@ to 2,048 characters in the database query before decoding, with oversize refusal
 rather than silently truncated facts. The existing 64 KiB response and concurrency
 limits also apply. Pages are live navigation, not immutable revision snapshots.
 
+`get_run` also lists up to 32 models the run fitted. Each has the `model_id` its
+training step retained, the step, label, method, settings, preparation steps and
+evaluations. `evaluation_state` is `linked` only when the saved graph and outputs
+prove that the evaluator scored this fit on the held-out split. An evaluator that
+cites the fit without proof gives `unverified`. A model whose training step cannot
+be shown is `unavailable`. The reader uses the run's own evidence, not the current
+worksheet or the live model record. If that evidence cannot be read, the
+navigation facts are still returned with no models.
+
 ## Retained scientific facts
 
-`get_results(run_id)` projects supported saved regression statistics through the
+`get_results(run_id, model_id=None)` projects supported saved regression statistics through the
 existing Workbench summary authority. Calibration, cross-validation, held-out
 and unqualified evaluation roles stay distinct. Target units preserve recorded,
 missing or ambiguous state. Validation metrics are retained canonical outputs;
@@ -223,6 +232,11 @@ CV and test split labels remain distinct; a split label does not establish
 independent validation. Unqualified legacy accuracy fields are not promoted
 to performance claims. Class labels and confusion-matrix observation identities
 are withheld. This is not every result family or validation claim.
+
+With `model_id`, only results tied to that fit are returned. `unattributed_results`
+names each result left out and whether it belongs to another model, has an
+unproven link or describes the whole run. A model of another run or project is
+refused in the same way as one that does not exist.
 
 `get_diagnostics(run_id, node_id, response_index=0)` projects whole-population
 saved PCA/PLS/PLS-DA diagnostic facts through the existing public diagnostic authority.
@@ -322,7 +336,7 @@ execution instructions.
 A fixed-project stdio adapter sends `X-Sherpa-Inspection-Schema: 2` to
 Workbench. An existing v0.7.8 adapter sends no schema header and validates
 closed response objects. For that route, Workbench returns the earlier
-`get_run_settings` and `get_results` fields. Update the adapter to see RPD, study
+`get_run`, `get_run_settings`, `get_results` and `compare_runs` fields. Update the adapter to see RPD, study
 metrics, evidence gaps and extended population details.
 Managed project discovery uses the current schema. The header selects a
 response format only. Workbench checks the full retained evidence and the
@@ -339,8 +353,8 @@ and main-branch qualification. Desktop packaging remains outside this probe.
 
 ### Consented two-run comparison
 
-`compare_runs` accepts exactly two distinct runs in the connected project and
-requires retained-result consent plus metadata, metrics and statistics disclosure.
+`compare_runs` accepts two distinct runs in the connected project, or one run with
+two of its models as described below. It requires retained-result consent plus metadata, metrics and statistics disclosure.
 It uses the existing OSS scientific-comparison authority for each calibration,
 training-CV, held-out and outlier-challenge role. The response preserves
 comparability states, supported scalar metrics and nullable population counts.
@@ -360,6 +374,17 @@ time and concurrency limits apply. Source diagnostics used by the existing
 authority are bounded and included in snapshot identity. Sample identities, raw
 values, dataset-use payloads and free-form reasons are withheld. Detailed evidence
 remains available in Workbench; no private Advisor interpretation is reused.
+
+#### Two models in one run
+
+Pass one run in `run_ids` and two distinct `model_ids`. The first is left. The same
+comparison authority is used, with each side limited to its own fit. Run-level
+cross-validation is not tied to a fit and is reported as unavailable.
+
+`model_ranking` orders the fits by held-out RMSE only when each has exactly one
+proven held-out evaluation and both use identical samples, reference values,
+response and recorded units. Otherwise it is `not_ranked` with a reason.
+Calibration results are never ranked. Two-run comparisons have no ranking.
 
 This operation does not choose ambiguous outputs, recommend a winner, qualify
 classification ranking or change runs. Existing OSS holdout inspection remains
