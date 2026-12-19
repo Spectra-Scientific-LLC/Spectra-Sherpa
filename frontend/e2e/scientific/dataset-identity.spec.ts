@@ -104,8 +104,16 @@ test("Starter and catalog datasets keep distinct names and sources after reload"
   const walnut = "Walnut moisture";
   const anton = "Bioprocess analytes · Anton Paar 532 nm";
   const checkbox = (name: string) => page.getByRole("checkbox", { name: "Preview " + name, exact: true }).first();
+  const importReference = async () => {
+    const imported = page.waitForResponse(response =>
+      response.request().method() === "POST" && /\/experiments\/\d+\/import-reference$/.test(response.url()),
+    );
+    await button("Add to My Dataset").click();
+    expect((await imported).status()).toBe(201);
+  };
   const shown = async (name: string, shape: RegExp) => {
-    await expect(page.getByRole("heading", { name, exact: true, level: 1 })).toBeVisible();
+    // The heading follows catalog refresh and matrix construction on large datasets.
+    await expect(page.getByRole("heading", { name, exact: true, level: 1 })).toBeVisible({ timeout: 60_000 });
     await expect(checkbox(name)).toBeChecked();
     await expect(page.getByText(shape).first()).toBeVisible();
     await expect(page.locator(".js-plotly-plot:visible").first()).toBeVisible();
@@ -121,7 +129,7 @@ test("Starter and catalog datasets keep distinct names and sources after reload"
   await page.getByRole("option", { name: /Walnut moisture/ }).click();
   await dialog.getByText("PLS Regression Calibration", { exact: true }).first()
     .locator("xpath=ancestor::*[.//button][1]").getByText("Start", { exact: true }).click();
-  await button("Add to My Dataset").click();
+  await importReference();
   await shown(walnut, /136 samples · 860 points/);
   const walnutId = Number(new URL(page.url()).searchParams.get("experiment"));
   expect(walnutId).toBeGreaterThan(0);
@@ -131,7 +139,7 @@ test("Starter and catalog datasets keep distinct names and sources after reload"
   await page.getByPlaceholder("Name, provider, or target").fill("Anton 532");
   await page.locator(".ref-dataset-item:visible").filter({ hasText: "Anton Paar 532" }).first()
     .locator(".ref-ds-label").click();
-  await button("Add to My Dataset").click();
+  await importReference();
   await shown(anton, /270 samples · 1,601 points/);
   await page.reload();
   await shown(anton, /270 samples · 1,601 points/);
