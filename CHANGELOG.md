@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Models and results saved with 0.7.8 stay readable after these changes.
 - Revoking a project grant stops a read that is already in progress, including while saved evidence is being checked.
 - AI connections set up with 0.7.8 keep working. Reconnect to see RPD, cross-validation scores and other new fields.
+- AI chat explanations keep response units and study limits, withhold file fingerprints, and say when a question is too long for the model instead of failing silently.
 - Diesel density now carries its unit (g/mL) and the provider's group names. Diesel data and projects saved with 0.7.8 still open.
 
 ### Changed

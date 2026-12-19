@@ -26,8 +26,9 @@ NETWORK_CLIENT = re.compile(
 # module -> why it may connect (destination), or "hosted" when it is a
 # Spectra Scientific hosted-service client that the desktop bundle excludes.
 REVIEWED = {
-    "spectra_sherpa.app.services.chat_providers.anthropic": "user-configured AI provider (BYOK)",
-    "spectra_sherpa.app.services.chat_providers.openai_compatible": "user-configured AI provider (BYOK)",
+    "spectra_sherpa.app.services.chat_providers.anthropic": "BYOK provider connection test",
+    "spectra_sherpa.app.services.chat_providers.base": "BYOK stream to validated endpoint, no env proxies or redirects",
+    "spectra_sherpa.app.services.chat_providers.openai_compatible": "BYOK provider connection test",
     "spectra_sherpa.app.services.synthesis": "NIST WebBook / HITRAN reference data, on request",
     "spectra_sherpa.app.api.v1.routes.synthesis": "error types for reference-data downloads",
     "spectra_sherpa.app.api.v1.routes.datasets": "error types for reference-data downloads",
