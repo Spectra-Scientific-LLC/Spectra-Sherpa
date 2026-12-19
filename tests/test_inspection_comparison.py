@@ -47,6 +47,7 @@ async def test_comparison_matches_authority_and_independent_rmse(compared_runs):
         ("different-node-1", None),
         ("different-node-2", None),
     }
+    assert any("exploratory" in note for note in result["limitations"])
     encoded = json.dumps(result)
     for secret in (
         "sample_ids",
@@ -122,3 +123,30 @@ async def test_changed_second_run_refuses_computed_disclosure(compared_runs, mon
     monkeypatch.setattr("spectra_sherpa.app.services.inspection_bridge.read_comparison", changed)
     with pytest.raises(InspectionRefused, match="retained_evidence_changed"):
         await call(compared_runs, "compare_runs", {"run_ids": [run.id for run in runs[:2]]})
+
+
+@pytest.mark.parametrize("hidden", ["location", "large", "depth"])
+async def test_incomplete_settings_cannot_establish_equality(compared_runs, monkeypatch, hidden):
+    from spectra_sherpa.app.services import inspection_settings as settings
+
+    ids = [run.id for run in compared_runs[2][:2]]
+
+    async def read(sessions, identity, arguments):
+        marker = "a" if arguments.run_id == ids[0] else "b"
+        value = {
+            "location": {"path": f"/private/{marker}"},
+            "large": marker * 50000,
+            "depth": [[[[[[[[[marker]]]]]]]]],
+        }[hidden]
+        notes = []
+        steps = settings.project_steps(
+            [{"node_id": "load", "node_type": "data.file_load"}], [], {"load": {"selection": value}}, notes
+        )
+        return {"steps": steps, "limitations": notes}
+
+    monkeypatch.setattr(settings, "read_run_settings", read)
+    result = await call(compared_runs, "compare_runs", {"run_ids": ids})
+    assert result["setting_differences"] is None
+    assert any("incomplete" in note for note in result["limitations"])
+    assert "/private/" not in json.dumps(result)
+    assert any(row["state"] == "comparable" for row in result["sections"])

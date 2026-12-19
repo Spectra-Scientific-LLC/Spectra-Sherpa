@@ -67,8 +67,8 @@ class ComparisonSection(ClosedModel):
 class ComparisonSummary(ClosedModel):
     runs: list[ComparedRun] = Field(min_length=2, max_length=2)
     sections: list[ComparisonSection] = Field(max_length=4)
-    # Every executed setting that differs (left = first run), matched by step id;
-    # null when either run's settings cannot be read.
+    # Visible recorded settings that differ (left = first run), matched by step id;
+    # null if incomplete with no visible changes. See limitations.
     setting_differences: list[SettingDifference] | None = None
     limitations: list[str]
 
@@ -83,7 +83,7 @@ async def authorize_comparison(session, identity, arguments, result=None):
     return snapshots
 
 
-def _comparison(snapshots, differences=None):
+def _comparison(snapshots, differences, settings_note):
     from spectra_sherpa.app.services.run_output_retention import retained_read_budget
     from spectra_sherpa.app.services.scientific_comparison import compare_saved_run_evidence
 
@@ -125,17 +125,15 @@ def _comparison(snapshots, differences=None):
             setting_differences=differences,
             limitations=[
                 "OSS comparison qualification stays separate for each evaluation role; no recommendation or ranking.",
+                "Matching held-out rows do not prove prior independence. Reusing a test set for model selection "
+                "is exploratory.",
                 "Descriptive statistics do not establish comparability; unavailable evidence is not a zero score.",
                 "Sample identities, row values and free-form reasons are withheld; inspect Workbench for details.",
                 "Classification results remain inspectable; classification evaluation ranking is unsupported.",
                 "Ambiguous outputs require inspection in Workbench; this interface does not choose a result pairing.",
-                (
-                    "setting_differences lists every executed setting that differs; an empty list means the runs "
-                    "used the same settings. Saved output digests also cover per-run identifiers and timestamps, "
-                    "so equal data can have different digests."
-                    if differences is not None
-                    else "The runs' executed settings could not both be read; use get_run_settings for each run."
-                ),
+                settings_note or "An empty setting_differences list means the recorded step settings match.",
+                "Matching settings do not establish identical data or populations. "
+                "Saved output digests also cover per-run identifiers and timestamps.",
             ],
         ).model_dump(mode="json")
 
@@ -143,8 +141,8 @@ def _comparison(snapshots, differences=None):
 async def _setting_differences(sessions, identity, run_ids):
     from spectra_sherpa.app.services.inspection_settings import (
         RunSettingsArguments,
+        compare_recorded_settings,
         read_run_settings,
-        setting_differences,
     )
 
     try:
@@ -152,17 +150,15 @@ async def _setting_differences(sessions, identity, run_ids):
             await read_run_settings(sessions, identity, RunSettingsArguments(run_id=run_id)) for run_id in run_ids
         ]
     except ValueError:
-        return None
-    if any("workflow definition is unavailable" in note for note in left["limitations"] + right["limitations"]):
-        return None
-    return setting_differences(left["steps"], right["steps"])
+        return None, "Settings comparison is incomplete because a run's settings could not be read."
+    return compare_recorded_settings(left, right)
 
 
 async def read_comparison(sessions, identity, arguments):
     async with sessions() as session:
         snapshots = await authorize_comparison(session, identity, arguments)
-    differences = await _setting_differences(sessions, identity, arguments.run_ids)
-    return await asyncio.to_thread(_comparison, snapshots, differences)
+    differences, note = await _setting_differences(sessions, identity, arguments.run_ids)
+    return await asyncio.to_thread(_comparison, snapshots, differences, note)
 
 
 async def compare_runs(run_ids, *, sessions, identity):

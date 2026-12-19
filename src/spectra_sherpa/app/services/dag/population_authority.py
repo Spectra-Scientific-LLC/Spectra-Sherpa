@@ -285,6 +285,10 @@ def qualify_evaluation_result(
         comparison.setdefault("metadata", {}).update(role=role, population_authority=receipt)
         for row in comparison.get("data", []):
             row["role"] = role
+        if comparison.get("schema_version") == "spectrasherpa-regression-comparison/1":
+            from .regression_comparison import retain_prediction_rpd
+
+            retain_prediction_rpd(comparison)
         # Graph authority identifies an exact row-preserving split branch. Do not
         # borrow labels merely because another dataset has the same row count.
         population = receipt.get("population")
