@@ -291,9 +291,7 @@ def validation_summary(
             label = f"{result['role']} ({result['node_id']}/{result['source_port']}; {result['target']})"
             add(f"Regression population {label}", f"{result['metrics']['n_samples']} samples; units: {result['units']}")
             add(f"Reference range {label}", f"{result['reference_min']} to {result['reference_max']}")
-            if result.get("reference_mean") is not None:
-                add(f"Reference mean {label}", result["reference_mean"])
-            add(f"Reference SD {label}", result["reference_sd"])
+            _add_reference_rows(result, label, add)
             for observation in result.get("observations", []):
                 add(
                     f"Observation {observation['sample']} — {label}",
@@ -310,13 +308,13 @@ def validation_summary(
                 "Bias is predicted minus reference; SEP is bias-corrected residual SD with n-1 denominator. "
                 "Reference replicate weighting, bias significance and ASTM compliance are not established.",
             )
-        _add_study_rows(run, definition, add)
     except (ValueError, TypeError, KeyError, AttributeError, OSError):
         add(
             "Detailed validation evidence",
             "Unavailable or unverified; no missing count, plot or independence claim is inferred.",
             summary=True,
         )
+    study_metrics, study_read_gaps = _add_study_rows(run, definition, add)
     return {
         "schema_version": "spectrasherpa-readable-validation/1",
         "run_id": run.id,
@@ -324,6 +322,8 @@ def validation_summary(
         "summary_rows": summary_rows,
         "figures": figures,
         "regression_results": regression_results,
+        "study_metrics": study_metrics,
+        "study_read_gaps": study_read_gaps,
     }
 
 
@@ -343,6 +343,11 @@ def _stored_statistics(statistics, *, role, node_id, source_port, units):
         metrics = record["metrics"]
         if type(metrics.get("n_samples")) is not int or metrics["n_samples"] < 1:
             raise ValueError("Invalid retained regression population")
+        rpd = record.get("prediction_rpd")
+        if rpd is not None and (
+            role != "held_out_test" or type(rpd) not in (int, float) or not math.isfinite(rpd) or rpd < 0
+        ):
+            raise ValueError("Invalid retained prediction RPD")
         for value in [record["reference_min"], record["reference_max"], record["reference_sd"], *metrics.values()]:
             if isinstance(value, (int, float)) and not math.isfinite(value):
                 raise ValueError("Nonfinite retained regression statistics")
@@ -395,12 +400,21 @@ def _fold_count_rows(node, plan):
     ]
 
 
+def _add_reference_rows(result, label, add):
+    if result.get("reference_mean") is not None:
+        add(f"Reference mean {label}", result["reference_mean"])
+    add(f"Reference SD {label}", result["reference_sd"])
+    if result.get("prediction_rpd") is not None:
+        add(f"RPD (sample SD / RMSEP) {label}", result["prediction_rpd"])
+
+
 def _add_study_rows(run, definition, add):
     """Report only scores that agree with the retained predictions behind them."""
     from spectra_sherpa.app.services.retained_study_metrics import retained_study_metrics
 
     publisher_folds: dict[str, int] = {}
-    metrics = retained_study_metrics(run, definition, publisher_folds=publisher_folds)
+    read_gaps: list[dict] = []
+    metrics = retained_study_metrics(run, definition, publisher_folds=publisher_folds, read_gaps=read_gaps)
     for node, count in publisher_folds.items():
         add(
             f"Cross-validation design ({node})",
@@ -411,9 +425,17 @@ def _add_study_rows(run, definition, add):
         target = f" · {metric['target']}" if metric["target"] else ""
         add(
             f"{metric['metric']}{target} ({metric['node_id']})",
-            f"{metric['value']} · {metric['count']} {metric['population']}",
+            f"{metric['value']}{_unit_suffix(metric['units'])} · {metric['count']} {metric['population']}",
             summary=True,
         )
+    for gap in read_gaps:
+        add(f"Study evidence ({gap['node_id'] or 'unidentified step'})", gap["reason"], summary=True)
+    return metrics, read_gaps
+
+
+def _unit_suffix(units):
+    # The normalized RMSEP label already carries its percent sign.
+    return f" {units}" if units and units != "%" else ""
 
 
 def _intermediate_spectral_defaults(definition):

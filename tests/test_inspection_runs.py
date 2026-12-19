@@ -191,3 +191,49 @@ def test_project_context_run_interfaces_do_not_leak_into_provider_catalogs():
         assert {definition.name for definition in catalog.list_definitions()} == {"list_runs", "get_run"}
     assert tool_registry.get("list_runs") is None and tool_registry.get("get_run") is None
     assert tool_registry.to_openai_tools() == before
+
+
+@pytest.mark.parametrize(
+    "operation,change",
+    [
+        ("list_runs", "continuation"),
+        ("list_runs", "sheet_name"),
+        ("get_run", "sheet_name"),
+        ("get_run", "run_name"),
+    ],
+)
+async def test_recheck_complete_navigation_before_release(run_facts, monkeypatch, operation, change):
+    from spectra_sherpa.app.services import inspection_bridge
+
+    sessions, _, runs, _ = run_facts
+    original = inspection_bridge.read_inspection
+
+    async def change_after_read(*args, **kwargs):
+        result = await original(*args, **kwargs)
+        async with sessions.begin() as session:
+            if change == "continuation":
+                # Only the third run authorizes the next-page hint.
+                assert result["next_offset"] == 2
+                run = await session.get(ExecutionRun, runs[0].id)
+                run.project_id = None
+            elif change == "sheet_name":
+                sheet = await session.get(Workflow, runs[-1].workflow_id)
+                sheet.name = "Revised sheet"
+            else:
+                run = await session.get(ExecutionRun, runs[-1].id)
+                run.name = "Revised run"
+        return result
+
+    monkeypatch.setattr(inspection_bridge, "read_inspection", change_after_read)
+    arguments = {"limit": 2} if operation == "list_runs" else {"run_id": runs[-1].id}
+    with pytest.raises(InspectionRefused, match="object_unavailable"):
+        await call(run_facts, operation, arguments)
+    monkeypatch.setattr(inspection_bridge, "read_inspection", original)
+    fresh = await call(run_facts, operation, arguments)
+    if change == "continuation":
+        assert fresh["next_offset"] is None and len(fresh["runs"]) == 2
+    elif change == "sheet_name":
+        row = fresh["runs"][0] if operation == "list_runs" else fresh
+        assert row["workflow_name"] == "Revised sheet"
+    else:
+        assert fresh["display_name"] == "Revised run"

@@ -82,6 +82,7 @@ def test_retained_metric_projection_is_closed_and_requires_completion():
             "metric": "Normalized RMSEP (%)",
             "target": None,
             "value": 20.0,
+            "units": "%",
             "population": "laboratory-level cells",
             "count": 25,
         }
@@ -153,3 +154,85 @@ def test_adenine_withholds_inconsistent_retained_panel(issue):
     elif issue == "changed_target":
         outputs["rows"]["default"]["target"][0] = 1.0
     assert retained_study_metrics(retained(outputs), definition) == []
+
+
+@pytest.mark.parametrize(
+    "change", ["none", "legacy", "repeat", "fold", "shape", "observed", "rmsecv", "q2", "selected"]
+)
+def test_cv_projection_requires_consistent_saved_evidence(change):
+    # Two folds with one unit of error on every row. The mean prediction of
+    # several repeats cannot be used to reconstruct their mean RMSECV.
+    selected = {"components": 2, "rmsecv": 1.0, "q2": 0.2}
+    raw = dict(
+        n_samples=4,
+        selected_components=2,
+        selected=selected,
+        curve=[{}, dict(selected)],
+        cv_method="venetian",
+        folds=2,
+        repeats=1,
+        held_out_fold=[1, 2, 1, 2],
+        observations=[1, 2, 3, 4],
+        out_of_fold_predictions=[2, 3, 4, 5],
+    )
+    if change in {"legacy", "repeat"}:
+        del raw["held_out_fold"]
+    if change == "repeat":
+        raw.update(repeats=2, cv_method="random", out_of_fold_predictions=[1, 2, 3, 4])
+    elif change == "fold":
+        raw["held_out_fold"] = [1, 1, 2, 2]
+    elif change == "shape":
+        raw["out_of_fold_predictions"].pop()
+    elif change == "observed":
+        raw["observations"][0] = 10
+    elif change in {"rmsecv", "q2"}:
+        selected[change] = raw["curve"][1][change] = 0.0
+    elif change == "selected":
+        selected["components"] = 1
+    definition = {"nodes": [{"node_id": "cv", "node_type": "diagnostics.calibration_cv"}]}
+    result = retained_study_metrics(retained({"cv": {"default": raw}}), definition)
+    if change in {"none", "legacy", "repeat"}:
+        assert [row["value"] for row in result] == [1.0, 0.2]
+    else:
+        assert result == []
+
+
+@pytest.mark.parametrize("defect", ["missing", "oversized", "invalid", "manifest"])
+def test_unavailable_study_is_reported_without_a_number(defect):
+    from spectra_sherpa.app.services.run_validation_summary import validation_summary
+
+    outputs, definition = panel()
+    if defect == "missing":
+        del outputs["test"]
+    if defect == "invalid":
+        outputs["test"]["default"]["normalized_rmsep_percent"] = 987
+    run = retained(outputs)
+    run.id, run.params_snapshot, run.source_metadata, run.diagnostics = 7, {}, {}, {}
+    if defect == "oversized":
+        run.evidence_completeness["outputs"]["test"]["default"]["byte_count"] = 4 * 1024 * 1024 + 1
+    if defect == "manifest":
+        run.evidence_completeness = {}
+    report = validation_summary(run, definition)
+    assert report["study_metrics"] == []
+    assert report["study_read_gaps"] == [{"node_id": "test", "reason": "Study evidence unavailable or unverified."}]
+    assert any(
+        row["label"] == "Study evidence (test)" and "unavailable" in row["value"] for row in report["summary_rows"]
+    )
+
+
+def test_cv_unit_requires_the_saved_response_and_matching_rows():
+    from spectra_sherpa.app.services.retained_study_metrics import _cv_units
+
+    definition = {"edges": [dict(from_node_id="load", from_output="default", to_node_id="cv", to_input="default")]}
+    data = dict(target=[1, 2], units="absorbance", target_context={"target_names": ["ethanol"], "target_units": "mM"})
+
+    def exact(key, port):
+        assert (key, port) == ("load", "default")
+        return data
+
+    assert _cv_units(definition, "cv", [1, 2], exact) == "mM"
+    assert _cv_units(definition, "cv", [2, 1], exact) is None
+    data["target_context"]["target_names"].append("glucose")
+    assert _cv_units(definition, "cv", [1, 2], exact) is None
+    data["target_context"] = {}
+    assert _cv_units(definition, "cv", [1, 2], exact) is None

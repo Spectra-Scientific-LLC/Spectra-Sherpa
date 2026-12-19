@@ -1440,6 +1440,9 @@ async def _execute_saved_workflow(
         raise
 
     executor = None
+    # An executor can repeat a UID already in storage. Only this invocation's
+    # committed inserts can establish new training provenance.
+    produced_uids: list[str] = []
 
     async def check_pack_publication() -> None:
         await require_pack_execution(pack_binding.required, pack_authorizer)
@@ -1641,6 +1644,7 @@ async def _execute_saved_workflow(
 
         await check_pack_publication()
 
+        pending_uids: list[str] = []
         # Persist model artifacts to DB (if any training nodes ran)
         if executor and getattr(executor, "saved_artifacts", None):
             from spectra_sherpa.app.services.model_store import persist_model_artifact_records
@@ -1650,7 +1654,7 @@ async def _execute_saved_workflow(
                 if batch_binding is not None
                 else await _training_dataset_id_from_workflow(session, workflow)
             )
-            await persist_model_artifact_records(
+            created_models = await persist_model_artifact_records(
                 session,
                 executor.saved_artifacts,
                 user_id=user_id,
@@ -1659,6 +1663,8 @@ async def _execute_saved_workflow(
                 project_id=wf_project_id,
                 training_dataset_id=training_dataset_id,
             )
+
+            pending_uids = [model.artifact_uid for model in created_models]
 
         # Update workflow execution timestamp.
         #
@@ -1678,6 +1684,7 @@ async def _execute_saved_workflow(
         # record of what ran.
         workflow.last_executed_at = datetime.utcnow()
         await session.commit()
+        produced_uids = pending_uids
 
         error_msg = "; ".join(serialization_errors) if serialization_errors else None
         executor_status = executor.status.value
@@ -1760,7 +1767,7 @@ async def _execute_saved_workflow(
             final_status=final_status,
             error_msg=error_msg,
             integrity_hash=wf_integrity_hash,
-            produced_artifact_uids=list(dict.fromkeys(a["artifact_uid"] for a in (executor.saved_artifacts or []))),
+            produced_artifact_uids=produced_uids,
             saved_artifacts=list(executor.saved_artifacts or []),
             params_snapshot=wf_params_snapshot,
             input_ports=input_ports_record,
@@ -1905,7 +1912,7 @@ async def _execute_saved_workflow(
                     if batch_binding is not None
                     else await _training_dataset_id_from_workflow(session, workflow)
                 )
-                await persist_model_artifact_records(
+                created_models = await persist_model_artifact_records(
                     session,
                     executor.saved_artifacts,
                     user_id=user_id,
@@ -1914,7 +1921,9 @@ async def _execute_saved_workflow(
                     project_id=wf_project_id,
                     training_dataset_id=training_dataset_id,
                 )
+                pending_uids = [model.artifact_uid for model in created_models]
                 await session.commit()
+                produced_uids.extend(pending_uids)
             except Exception as art_err:
                 logger.warning("Could not persist model artifacts from partial run: %s", art_err)
                 try:
@@ -2014,9 +2023,7 @@ async def _execute_saved_workflow(
             final_status=response_status,
             error_msg=error_msg,
             integrity_hash=wf_integrity_hash,
-            produced_artifact_uids=list(
-                dict.fromkeys(a["artifact_uid"] for a in (getattr(executor, "saved_artifacts", None) or []))
-            ),
+            produced_artifact_uids=produced_uids,
             saved_artifacts=list(getattr(executor, "saved_artifacts", None) or []),
             params_snapshot=wf_params_snapshot,
             source_metadata=_build_source_metadata(

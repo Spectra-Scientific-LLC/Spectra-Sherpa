@@ -9,11 +9,16 @@ type Layout = Record<string, unknown>;
  * scientific payload intact, but give every rendered/exported graph one title. */
 function cleanPlotLayout(layout: Layout): Layout {
   const title = layout.title;
-  const oneLine = (value: string) => value.split(/<br\s*\/?\s*>/i, 1)[0];
+  // Stacked response plots wrap the evaluation population onto the second
+  // line. It identifies which observations support the comparison.
+  const titleText = (value: string) =>
+    layout.xaxis2 && layout.yaxis2 && /^Predicted vs Reference<br>[^<>]+$/.test(value)
+      ? value
+      : value.split(/<br\s*\/?\s*>/i, 1)[0];
   const cleanTitle = typeof title === "string"
-    ? oneLine(title)
+    ? titleText(title)
     : title && typeof title === "object" && typeof (title as Layout).text === "string"
-      ? { ...(title as Layout), text: oneLine((title as Layout).text as string) }
+      ? { ...(title as Layout), text: titleText((title as Layout).text as string) }
       : title;
   const annotations = Array.isArray(layout.annotations)
     ? layout.annotations.flatMap((raw: unknown) => {

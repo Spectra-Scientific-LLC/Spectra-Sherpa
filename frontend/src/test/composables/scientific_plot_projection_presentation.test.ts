@@ -86,11 +86,13 @@ describe("canonical scientific presentation projection", () => {
     ]);
     expect(plot.plotData.value.map((trace: any) => trace.name)).toEqual([
       "Moisture",
+      "1:1 Line",
       "Oil",
       "1:1 Line",
     ]);
     expect(plot.plotData.value[0].x).toEqual([10, 11]);
     expect(plot.plotData.value[0].y).toEqual([9.8, 11.2]);
+    expect(plot.plotData.value[2]).toMatchObject({ x: [4, 5], y: [4.1, 4.9], xaxis: "x2", yaxis: "y2" });
   });
 
   it("renders typed explained variance without reading diagnostics", () => {

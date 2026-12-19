@@ -8,7 +8,7 @@ import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
 
 import { refusedScientificPlot, scientificPlotRefusal } from "@/utils/scientificPlotState";
 import { normalizeSampleLabel } from "@/utils/sampleLabels";
-import { evaluationRoleLabel, scientificResponseUnit } from "@/utils/scientificDisplay";
+import { evaluationRoleLabel, scientificMetricContext, scientificResponseUnit, scientificTargetMetricContext } from "@/utils/scientificDisplay";
 import { observationTraceMetadata } from "@/utils/workflowPopulation";
 
 // Plotly accepts a broad, renderer-defined payload. Keep scientific inputs
@@ -346,45 +346,72 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
   if (rows.length === 0) return refusedScientificPlot("Regression comparison has no valid sample, target, role and finite response rows.", SCIENTIFIC_PLOT_LAYOUT);
   const targets = Array.from(new Set(rows.map((row) => row.target)));
   const roles = Array.from(new Set(rows.map((row) => row.role)));
-  // A calibration row must never inherit a held-out claim from the first row.
-  const groups = targets.flatMap((target) => roles
-    .filter((role) => rows.some((row) => row.target === target && row.role === role))
-    .map((role) => ({ target, role })));
-  const traces: PlotRecord[] = groups.map(({ target, role }, index) => {
-    const selected = rows.filter((row) => row.target === target && row.role === role);
-    return {
-      type: "scatter",
-      mode: "markers",
-      x: selected.map((row) => row.reference),
-      y: selected.map((row) => row.predicted),
-      text: selected.map((row) => row.sample),
-      customdata: selected.map((row) => [row.residual, row.role]),
-      marker: { size: 8, opacity: 0.8, color: ROLE_COLORS[role] ?? SCIENTIFIC_COLORS.observationStrong },
-      name: roles.length > 1 ? `${target} · ${evaluationRoleLabel(role).toLowerCase()}` : target,
-      hovertemplate:
-        "Sample %{text}<br>Reference: %{x:.15g}<br>Predicted: %{y:.15g}<br>Residual: %{customdata[0]:.15g}<br>Role: %{customdata[1]}<extra>%{fullData.name}</extra>",
-      legendgroup: String(index),
+  const context = scientificMetricContext(value);
+  const names = context.target_names;
+  const units = context.target_units;
+  const named = Array.isArray(names) && Array.isArray(units) && names.length === units.length
+    && names.every(name => typeof name === "string" && name) && new Set(names).size === names.length;
+  const axes: PlotRecord = {};
+  const traces: PlotRecord[] = [];
+  const multi = targets.length > 1;
+  targets.forEach((target, index) => {
+    const panel = rows.filter(row => row.target === target);
+    const suffix = index ? String(index + 1) : "";
+    const binding = multi ? { xaxis: `x${suffix}`, yaxis: `y${suffix}` } : {};
+    // A calibration row must never inherit a held-out claim from the first row.
+    for (const role of roles) {
+      const selected = panel.filter(row => row.role === role);
+      if (!selected.length) continue;
+      traces.push({
+        ...binding,
+        type: "scatter",
+        mode: "markers",
+        x: selected.map((row) => row.reference),
+        y: selected.map((row) => row.predicted),
+        text: selected.map((row) => row.sample),
+        customdata: selected.map((row) => [row.residual, row.role]),
+        marker: { size: 8, opacity: 0.8, color: ROLE_COLORS[role] ?? SCIENTIFIC_COLORS.observationStrong },
+        name: roles.length > 1 ? `${target} · ${evaluationRoleLabel(role).toLowerCase()}` : target,
+        hovertemplate:
+          "Sample %{text}<br>Reference: %{x:.15g}<br>Predicted: %{y:.15g}<br>Residual: %{customdata[0]:.15g}<br>Role: %{customdata[1]}<extra>%{fullData.name}</extra>",
+        legendgroup: String(traces.length),
+      });
+    }
+    let min = Infinity;
+    let max = -Infinity;
+    for (const row of panel) {
+      min = Math.min(min, row.reference, row.predicted);
+      max = Math.max(max, row.reference, row.predicted);
+    }
+    const pad = (max - min) * 0.05 || 0.1;
+    const range = [min - pad, max + pad];
+    traces.push({
+      ...binding, type: "scatter", mode: "lines", x: range, y: range,
+      line: { color: SCIENTIFIC_COLORS.reference, dash: "dash", width: 1.5 },
+      name: "1:1 Line", showlegend: false, hoverinfo: "skip",
+    });
+    let unit: string | null = null;
+    if (named && names.includes(target)) {
+      unit = scientificResponseUnit(scientificTargetMetricContext(context, names.indexOf(target), target));
+    } else if (!multi && names === undefined && (!Array.isArray(units) || units.length === 1)) {
+      unit = scientificResponseUnit(context);
+    }
+    const label = unit ? `${target} (${unit})` : target;
+    const step = 1 / (targets.length - 0.25);
+    axes[`xaxis${suffix}`] = {
+      ...SCIENTIFIC_PLOT_LAYOUT.xaxis, title: `Reference — ${label}`, range, constrain: "domain",
+      ...(multi ? { anchor: binding.yaxis, automargin: true } : {}),
     };
-  });
-  const values = rows.flatMap((row) => [row.reference, row.predicted]);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const pad = (max - min) * 0.05 || 0.1;
-  traces.push({
-    type: "scatter",
-    mode: "lines",
-    x: [min - pad, max + pad],
-    y: [min - pad, max + pad],
-    line: { color: SCIENTIFIC_COLORS.reference, dash: "dash", width: 1.5 },
-    name: "1:1 Line",
-    showlegend: false,
-    hoverinfo: "skip",
+    axes[`yaxis${suffix}`] = {
+      ...SCIENTIFIC_PLOT_LAYOUT.yaxis, title: `Predicted — ${label}`, range, constrain: "domain",
+      scaleanchor: `x${suffix}`, scaleratio: 1,
+      ...(multi ? {
+        anchor: binding.xaxis, automargin: true, domain: [(targets.length - index - 1) * step, 1 - index * step],
+      } : {}),
+    };
   });
   const role = roles.length === 1 ? evaluationRoleLabel(roles[0]).toLowerCase() : "multiple populations";
   const targetContext = targets.length === 1 ? `${targets[0]} · ${role}` : role;
-  const axisRange = [min - pad, max + pad];
-  const unit = scientificResponseUnit(value);
-  const responseLabel = `${targets.length === 1 ? targets[0] : "Response"}${unit ? ` (${unit})` : ""}`;
   return {
     data: traces,
     layout: presentationReadyLayout({
@@ -393,24 +420,12 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
         ? { producer_statistics: (value as { statistics?: unknown }).statistics ?? null }
         : undefined,
       title: {
-        text: `Predicted vs Reference — ${targetContext}`,
+        text: multi ? `Predicted vs Reference<br>${role}` : `Predicted vs Reference — ${targetContext}`,
         font: { size: 14, color: SCIENTIFIC_COLORS.ink },
       },
-      xaxis: {
-        ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord),
-        title: `Reference — ${responseLabel}`,
-        range: axisRange,
-        constrain: "domain",
-      },
-      yaxis: {
-        ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord),
-        title: `Predicted — ${responseLabel}`,
-        range: axisRange,
-        scaleanchor: "x",
-        scaleratio: 1,
-        constrain: "domain",
-      },
-      showlegend: groups.length > 1,
+      ...axes,
+      ...(multi ? { height: 360 * targets.length } : {}),
+      showlegend: roles.length > 1,
       // Beneath the square plot area, so the populations' key does not shrink it.
       legend: { orientation: "h", x: 0, xanchor: "left", y: -0.22, yanchor: "top" },
     }, false),

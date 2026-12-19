@@ -372,7 +372,7 @@ describe("deterministic short scientific report", () => {
     const data = fixture();
     data.runs![0].validation_summary!.regression_results = ["calibration", "held_out_test"].map((role, i) => ({
       node_id: "pls", source_port: i ? "comparison" : "calibration_comparison", target: "Glucose (wt %)",
-      units: "wt %", role, reference_min: 0, reference_max: 30, reference_sd: 8,
+      units: "wt %", role, reference_min: 0, reference_max: 30, reference_sd: 8, prediction_rpd: i ? 18.5142 : null,
       unit_context: { state: "recorded" as const, value: "wt %" },
       metrics: { n_samples: i ? 20 : 80, r2: i ? -0.25 : 0.95, rmse: 0.4321, bias: 0, sep: 0.2, slope: 1, intercept: 0 },
       bias_definition: "predicted_minus_reference",
@@ -386,6 +386,8 @@ describe("deterministic short scientific report", () => {
     expect(output).toContain("Held-out test (recorded role)");
     expect(output).toContain("RMSEC (wt %): 0.4321");
     expect(output).toContain("RMSEP (wt %): 0.4321");
+    expect(output).toContain("RPD uses the held-out reference sample SD");
+    expect(output).toContain("18.51");
     expect(output).toContain("did not improve on predicting the held-out reference mean");
     expect(output).toContain("Bias (wt %): 0");
     expect(output).toContain("SEP (wt %): 0.2");
