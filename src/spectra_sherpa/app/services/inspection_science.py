@@ -443,7 +443,9 @@ def register_scientific_catalog(registry):
             ScientificArguments,
             MetricSummary,
             get_results,
-            "Read retained model statistics and published reproduction comparisons; no raw rows or refit.",
+            "Read retained model statistics, published reproduction comparisons and per-source inclusion counts. "
+            "Join retained_context.source_populations to get_run_settings by node_id. Counts precede branch filters. "
+            "Exclusions can overlap. Flags alone do not establish outlier rejection. No raw rows or refit.",
         ),
         (
             "get_diagnostics",

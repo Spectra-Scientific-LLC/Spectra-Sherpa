@@ -1023,230 +1023,6 @@
           <button v-if="focusedDatasetDetail" type="button" class="dataset-focus-back" @click="openMyDatasetView('overview')">
             <i class="pi pi-arrow-left" aria-hidden="true"></i> Back to My Dataset
           </button>
-          <DataStoryCard
-            v-show="!focusedDatasetDetail"
-            :source-key="dataStorySourceKey"
-            :ready="Boolean(dataStoryInspectedSource) && !dataStore.fileInfoLoading && !dataStore.experimentFilesLoading && !plotDatasetsLoading && storyContentsReadyFor === dataStore.fileInfo"
-            :inspected-source="dataStoryInspectedSource"
-            :unavailable-reason="dataStoryUnavailableReason"
-          />
-
-          <ProcessSelectionPanel v-if="!focusedDatasetDetail && datasetProcessSources.length"
-            :sources="datasetProcessSources" :allowed-sample-ids="datasetProcessAllowedIds" :scope-key="JSON.stringify(dataScopeIdentity())"
-            :disabled="datasetViewBusy" @selection="datasetProcessChoice = $event"
-            @preview="datasetProcessPreview = $event" />
-          <div v-if="!focusedDatasetDetail && datasetProcessChoice !== null" class="process-portfolio-action">
-            <Button label="Use selection in Data Portfolio" outlined size="small"
-              :disabled="!datasetCurationSource || sampleInclusion.loading || !Object.values(datasetProcessChoice).some(ids=>ids.length)"
-              @click="useProcessPortfolioSelection" />
-            <small>Preview only until you save a Data Portfolio. Select compatible Data Views for modeling.</small>
-            <p v-if="processPortfolioMessage" role="status">{{ processPortfolioMessage }}</p>
-          </div>
-          <div v-show="!focusedDatasetDetail" class="dataset-results-board">
-          <div class="dataset-preview-shell">
-            <SelectedSpectraPlotPanel
-              :target-name="analysisChoice.target || null"
-              :plot-datasets="datasetProcessChoice === null ? plotDatasetSources : datasetProcessPlots"
-              :plot-dataset-count="datasetProcessChoice === null ? plottedExperimentIds.length : datasetProcessPlots.length"
-              :plot-file-count="datasetProcessChoice === null ? plottedFileCount : datasetProcessPlots.reduce((n,source)=>n+source.selectedFileCount,0)"
-              :plot-datasets-loading="datasetProcessChoice === null ? plotDatasetsLoading || dataStore.fileInfoLoading || dataStore.experimentFilesLoading : datasetProcessPreview === null"
-              :plot-datasets-error="datasetProcessChoice === null ? plotDatasetsError : null"
-              :active-experiment-id="dataStore.activeExperimentId"
-              :active-file-name="
-                dataStore.activeFilePath ? extractFileName(dataStore.activeFilePath) : null
-              "
-              @harmonize="goToWorkflow('preprocess.wavenumber_align')"
-            >
-              <template #controls>
-                <div v-once id="active-dataset-display-settings" class="dataset-display-settings-target" />
-              </template>
-            </SelectedSpectraPlotPanel>
-          </div>
-          <div class="dataset-results-side">
-          <aside v-if="datasetTargetSummary.rows.length" class="dataset-targets-card" aria-label="Targets">
-            <h2>Targets</h2>
-            <table>
-              <thead><tr><th scope="col">Target</th><th scope="col">Min</th><th scope="col">Max</th><th scope="col">Mean</th><th scope="col">SD</th></tr></thead>
-              <tbody>
-                <tr v-for="row in datasetTargetSummary.rows" :key="row.name" :aria-current="row.name === analysisChoice.target ? 'true' : undefined">
-                  <th scope="row">{{ row.name }}<small v-if="row.units" class="dataset-target-units"> ({{ row.units }})</small></th>
-                  <td>{{ formatTargetValue(row.min, row) }}</td><td>{{ formatTargetValue(row.max, row) }}</td>
-                  <td>{{ formatTargetValue(row.mean, row) }}</td><td>{{ row.sd == null ? "—" : formatTargetValue(row.sd, row) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </aside>
-              <SelectionsCard
-                v-if="dataStore.activeExperimentId && selectionsDatasetName && focusedDatasetDetail !== 'samples'"
-                class="dataset-selections-card"
-                :dataset-name="selectionsDatasetName"
-                :total-samples="originalSourceSampleCount ?? null"
-                :default-target="analysisChoice.target || null"
-                :groups="selectionGroups"
-                :active-id="currentPortfolioView?.id ?? null"
-                :busy="datasetViewBusy"
-                :error="datasetViewError || undefined"
-                @show="showSelection"
-                @show-default="showDefaultDatasetView"
-                @remove="removeSelection"
-              >
-                <template #save>
-                  <div class="dataset-view-actions">
-                    <InputText
-                      v-model="newDatasetViewName"
-                      aria-label="New dataset name"
-                      placeholder="Selection name"
-                      maxlength="120"
-                    />
-                    <textarea
-                      v-if="curationAction && curationAction !== 'mixed'"
-                      v-model="curationReason"
-                      aria-label="Reason for sample correction"
-                      placeholder="Reason for sample correction"
-                      maxlength="2000"
-                      rows="2"
-                    />
-                    <Button
-                      label="Save selection"
-                      class="p-button-sm"
-                      :loading="datasetViewBusy"
-                      :disabled="
-                        !newDatasetViewName.trim() ||
-                        !analysisSelectionHydrated ||
-                        dataStore.fileInfoLoading ||
-                        curationAction === 'mixed' ||
-                        (!!curationAction && !curationReason.trim()) ||
-                        (!curationAction &&
-                          currentPortfolioView?.selection.schema_version ===
-                            'spectrasherpa-dataset-view/2')
-                      "
-                      @click="savePortfolio"
-                    />
-                  </div>
-                  <p
-                    v-if="currentPortfolioView?.selection.schema_version === 'spectrasherpa-dataset-view/2'"
-                    role="status"
-                  >
-                    {{ currentPortfolioView?.name }} includes
-                    {{ currentPortfolioView?.selection.included_count }} samples. Source files and
-                    past results remain unchanged.
-                  </p>
-                </template>
-              </SelectionsCard>
-          </div>
-          </div>
-          <!-- Samples is where selections are curated, so they are saved there too. -->
-          <div v-if="focusedDatasetDetail === 'samples'" class="dataset-results-side dataset-results-side--focus">
-              <SelectionsCard
-                v-if="dataStore.activeExperimentId && selectionsDatasetName"
-                class="dataset-selections-card"
-                :dataset-name="selectionsDatasetName"
-                :total-samples="originalSourceSampleCount ?? null"
-                :default-target="analysisChoice.target || null"
-                :groups="selectionGroups"
-                :active-id="currentPortfolioView?.id ?? null"
-                :busy="datasetViewBusy"
-                :error="datasetViewError || undefined"
-                @show="showSelection"
-                @show-default="showDefaultDatasetView"
-                @remove="removeSelection"
-              >
-                <template #save>
-                  <div class="dataset-view-actions">
-                    <InputText
-                      v-model="newDatasetViewName"
-                      aria-label="New dataset name"
-                      placeholder="Selection name"
-                      maxlength="120"
-                    />
-                    <textarea
-                      v-if="curationAction && curationAction !== 'mixed'"
-                      v-model="curationReason"
-                      aria-label="Reason for sample correction"
-                      placeholder="Reason for sample correction"
-                      maxlength="2000"
-                      rows="2"
-                    />
-                    <Button
-                      label="Save selection"
-                      class="p-button-sm"
-                      :loading="datasetViewBusy"
-                      :disabled="
-                        !newDatasetViewName.trim() ||
-                        !analysisSelectionHydrated ||
-                        dataStore.fileInfoLoading ||
-                        curationAction === 'mixed' ||
-                        (!!curationAction && !curationReason.trim()) ||
-                        (!curationAction &&
-                          currentPortfolioView?.selection.schema_version ===
-                            'spectrasherpa-dataset-view/2')
-                      "
-                      @click="savePortfolio"
-                    />
-                  </div>
-                  <p
-                    v-if="currentPortfolioView?.selection.schema_version === 'spectrasherpa-dataset-view/2'"
-                    role="status"
-                  >
-                    {{ currentPortfolioView?.name }} includes
-                    {{ currentPortfolioView?.selection.included_count }} samples. Source files and
-                    past results remain unchanged.
-                  </p>
-                </template>
-              </SelectionsCard>
-          </div>
-          <ContextualActions v-if="datasetActionContext" :context="datasetActionContext" />
-          <DataContentsPanel
-            show-overview
-            :focus-evidence="route.query.focus === 'samples' || route.query.focus === 'metadata' ? route.query.focus : undefined"
-            :focus-target="route.query.focus === 'target'"
-            :scope-key="JSON.stringify(dataScopeIdentity())"
-            :show-data-story="false"
-            display-settings-target="#active-dataset-display-settings"
-            :active-dataset-name="selectedExperimentName"
-            :selected-file-count="activeSelectedFileCount"
-            :selected-file-names="activeSelectedFileNames"
-            :sample-inclusion-enabled="Boolean(datasetCurationSource)"
-            :sample-inclusion="displaySampleInclusion"
-            :matrix-asset-id="inspectionAssetId"
-            :initial-analysis-target="requestedAnalysisSelection.target"
-            :initial-analysis-group="requestedAnalysisSelection.group"
-            :analysis-selection-hydrated="analysisSelectionHydrated"
-            :analysis-selection-status="analysisSelectionStatus"
-            @analysis-choice="onAnalysisChoice"
-            @analysis-selection-commit="onAnalysisSelectionCommit"
-            @measured-samples-published="measuredSamplesRevision += 1"
-            @toggle-sample="curationPanel?.toggleSample($event)"
-            @contents-ready="storyContentsReadyFor = $event"
-          >
-            <template #source-collection>
-              <CollectionDefinitionPanel
-                v-if="dataStore.activeExperimentId"
-                embedded
-                :experiment-id="dataStore.activeExperimentId"
-                :refresh-key="collectionDefinitionRefreshKey"
-                :file-types="activeCollectionFileTypes"
-                :allow-definition-import="!activeDatasetIsGoverned"
-                :governed-source="activeDatasetIsGoverned"
-                @changed="onCollectionDefinitionChanged"
-              />
-            </template>
-            <template #sample-curation>
-              <DatasetCurationPanel
-                v-if="datasetCurationSource"
-                ref="curationPanel"
-                embedded
-                controls-only
-                auto-load
-                :source="datasetCurationSource"
-                :prepare-source="prepareDatasetCurationSource"
-                :disabled="datasetViewBusy || dataStore.fileInfoLoading"
-                @selection-changed="curationAction = $event"
-                @inclusion-changed="sampleInclusion = $event"
-                @saved="onCuratedPortfolioSaved"
-              />
-            </template>
-          </DataContentsPanel>
           <h2 v-show="!focusedDatasetDetail" class="my-dataset-files-heading">Datasets and files</h2>
           <div v-show="!focusedDatasetDetail" class="load-panels">
             <!-- Dataset list (left) -->
@@ -1491,6 +1267,230 @@
               </div>
             </div>
           </div>
+          <DataStoryCard
+            v-show="!focusedDatasetDetail"
+            :source-key="dataStorySourceKey"
+            :ready="Boolean(dataStoryInspectedSource) && !dataStore.fileInfoLoading && !dataStore.experimentFilesLoading && !plotDatasetsLoading && storyContentsReadyFor === dataStore.fileInfo"
+            :inspected-source="dataStoryInspectedSource"
+            :unavailable-reason="dataStoryUnavailableReason"
+          />
+
+          <ProcessSelectionPanel v-if="!focusedDatasetDetail && datasetProcessSources.length"
+            :sources="datasetProcessSources" :allowed-sample-ids="datasetProcessAllowedIds" :scope-key="JSON.stringify(dataScopeIdentity())"
+            :disabled="datasetViewBusy" @selection="datasetProcessChoice = $event"
+            @preview="datasetProcessPreview = $event" />
+          <div v-if="!focusedDatasetDetail && datasetProcessChoice !== null" class="process-portfolio-action">
+            <Button label="Use selection in Data Portfolio" outlined size="small"
+              :disabled="!datasetCurationSource || sampleInclusion.loading || !Object.values(datasetProcessChoice).some(ids=>ids.length)"
+              @click="useProcessPortfolioSelection" />
+            <small>Preview only until you save a Data Portfolio. Select compatible Data Views for modeling.</small>
+            <p v-if="processPortfolioMessage" role="status">{{ processPortfolioMessage }}</p>
+          </div>
+          <div v-show="!focusedDatasetDetail" class="dataset-results-board">
+          <div class="dataset-preview-shell">
+            <SelectedSpectraPlotPanel
+              :target-name="analysisChoice.target || null"
+              :plot-datasets="datasetProcessChoice === null ? plotDatasetSources : datasetProcessPlots"
+              :plot-dataset-count="datasetProcessChoice === null ? plottedExperimentIds.length : datasetProcessPlots.length"
+              :plot-file-count="datasetProcessChoice === null ? plottedFileCount : datasetProcessPlots.reduce((n,source)=>n+source.selectedFileCount,0)"
+              :plot-datasets-loading="datasetProcessChoice === null ? plotDatasetsLoading || dataStore.fileInfoLoading || dataStore.experimentFilesLoading : datasetProcessPreview === null"
+              :plot-datasets-error="datasetProcessChoice === null ? plotDatasetsError : null"
+              :active-experiment-id="dataStore.activeExperimentId"
+              :active-file-name="
+                dataStore.activeFilePath ? extractFileName(dataStore.activeFilePath) : null
+              "
+              @harmonize="goToWorkflow('preprocess.wavenumber_align')"
+            >
+              <template #controls>
+                <div v-once id="active-dataset-display-settings" class="dataset-display-settings-target" />
+              </template>
+            </SelectedSpectraPlotPanel>
+          </div>
+          <div class="dataset-results-side">
+          <aside v-if="datasetTargetSummary.rows.length" class="dataset-targets-card" aria-label="Targets">
+            <h2>Targets</h2>
+            <table>
+              <thead><tr><th scope="col">Target</th><th scope="col">Min</th><th scope="col">Max</th><th scope="col">Mean</th><th scope="col">SD</th></tr></thead>
+              <tbody>
+                <tr v-for="row in datasetTargetSummary.rows" :key="row.name" :aria-current="row.name === analysisChoice.target ? 'true' : undefined">
+                  <th scope="row">{{ row.name }}<small v-if="row.units" class="dataset-target-units"> ({{ row.units }})</small></th>
+                  <td>{{ formatTargetValue(row.min, row) }}</td><td>{{ formatTargetValue(row.max, row) }}</td>
+                  <td>{{ formatTargetValue(row.mean, row) }}</td><td>{{ row.sd == null ? "—" : formatTargetValue(row.sd, row) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </aside>
+              <SelectionsCard
+                v-if="dataStore.activeExperimentId && selectionsDatasetName && focusedDatasetDetail !== 'samples'"
+                class="dataset-selections-card"
+                :dataset-name="selectionsDatasetName"
+                :total-samples="originalSourceSampleCount ?? null"
+                :default-target="analysisChoice.target || null"
+                :groups="selectionGroups"
+                :active-id="currentPortfolioView?.id ?? null"
+                :busy="datasetViewBusy"
+                :error="datasetViewError || undefined"
+                @show="showSelection"
+                @show-default="showDefaultDatasetView"
+                @remove="removeSelection"
+              >
+                <template #save>
+                  <div class="dataset-view-actions">
+                    <InputText
+                      v-model="newDatasetViewName"
+                      aria-label="New dataset name"
+                      placeholder="Selection name"
+                      maxlength="120"
+                    />
+                    <textarea
+                      v-if="curationAction && curationAction !== 'mixed'"
+                      v-model="curationReason"
+                      aria-label="Reason for sample correction"
+                      placeholder="Reason for sample correction"
+                      maxlength="2000"
+                      rows="2"
+                    />
+                    <Button
+                      label="Save selection"
+                      class="p-button-sm"
+                      :loading="datasetViewBusy"
+                      :disabled="
+                        !newDatasetViewName.trim() ||
+                        !analysisSelectionHydrated ||
+                        dataStore.fileInfoLoading ||
+                        curationAction === 'mixed' ||
+                        (!!curationAction && !curationReason.trim()) ||
+                        (!curationAction &&
+                          currentPortfolioView?.selection.schema_version ===
+                            'spectrasherpa-dataset-view/2')
+                      "
+                      @click="savePortfolio"
+                    />
+                  </div>
+                  <p
+                    v-if="currentPortfolioView?.selection.schema_version === 'spectrasherpa-dataset-view/2'"
+                    role="status"
+                  >
+                    {{ currentPortfolioView?.name }} includes
+                    {{ currentPortfolioView?.selection.included_count }} samples. Source files and
+                    past results remain unchanged.
+                  </p>
+                </template>
+              </SelectionsCard>
+          </div>
+          </div>
+          <!-- Samples is where selections are curated, so they are saved there too. -->
+          <div v-if="focusedDatasetDetail === 'samples'" class="dataset-results-side dataset-results-side--focus">
+              <SelectionsCard
+                v-if="dataStore.activeExperimentId && selectionsDatasetName"
+                class="dataset-selections-card"
+                :dataset-name="selectionsDatasetName"
+                :total-samples="originalSourceSampleCount ?? null"
+                :default-target="analysisChoice.target || null"
+                :groups="selectionGroups"
+                :active-id="currentPortfolioView?.id ?? null"
+                :busy="datasetViewBusy"
+                :error="datasetViewError || undefined"
+                @show="showSelection"
+                @show-default="showDefaultDatasetView"
+                @remove="removeSelection"
+              >
+                <template #save>
+                  <div class="dataset-view-actions">
+                    <InputText
+                      v-model="newDatasetViewName"
+                      aria-label="New dataset name"
+                      placeholder="Selection name"
+                      maxlength="120"
+                    />
+                    <textarea
+                      v-if="curationAction && curationAction !== 'mixed'"
+                      v-model="curationReason"
+                      aria-label="Reason for sample correction"
+                      placeholder="Reason for sample correction"
+                      maxlength="2000"
+                      rows="2"
+                    />
+                    <Button
+                      label="Save selection"
+                      class="p-button-sm"
+                      :loading="datasetViewBusy"
+                      :disabled="
+                        !newDatasetViewName.trim() ||
+                        !analysisSelectionHydrated ||
+                        dataStore.fileInfoLoading ||
+                        curationAction === 'mixed' ||
+                        (!!curationAction && !curationReason.trim()) ||
+                        (!curationAction &&
+                          currentPortfolioView?.selection.schema_version ===
+                            'spectrasherpa-dataset-view/2')
+                      "
+                      @click="savePortfolio"
+                    />
+                  </div>
+                  <p
+                    v-if="currentPortfolioView?.selection.schema_version === 'spectrasherpa-dataset-view/2'"
+                    role="status"
+                  >
+                    {{ currentPortfolioView?.name }} includes
+                    {{ currentPortfolioView?.selection.included_count }} samples. Source files and
+                    past results remain unchanged.
+                  </p>
+                </template>
+              </SelectionsCard>
+          </div>
+          <ContextualActions v-if="datasetActionContext" :context="datasetActionContext" />
+          <DataContentsPanel
+            show-overview
+            :focus-evidence="route.query.focus === 'samples' || route.query.focus === 'metadata' ? route.query.focus : undefined"
+            :focus-target="route.query.focus === 'target'"
+            :scope-key="JSON.stringify(dataScopeIdentity())"
+            :show-data-story="false"
+            display-settings-target="#active-dataset-display-settings"
+            :active-dataset-name="selectedExperimentName"
+            :selected-file-count="activeSelectedFileCount"
+            :selected-file-names="activeSelectedFileNames"
+            :sample-inclusion-enabled="Boolean(datasetCurationSource)"
+            :sample-inclusion="displaySampleInclusion"
+            :matrix-asset-id="inspectionAssetId"
+            :initial-analysis-target="requestedAnalysisSelection.target"
+            :initial-analysis-group="requestedAnalysisSelection.group"
+            :analysis-selection-hydrated="analysisSelectionHydrated"
+            :analysis-selection-status="analysisSelectionStatus"
+            @analysis-choice="onAnalysisChoice"
+            @analysis-selection-commit="onAnalysisSelectionCommit"
+            @measured-samples-published="measuredSamplesRevision += 1"
+            @toggle-sample="curationPanel?.toggleSample($event)"
+            @contents-ready="storyContentsReadyFor = $event"
+          >
+            <template #source-collection>
+              <CollectionDefinitionPanel
+                v-if="dataStore.activeExperimentId"
+                embedded
+                :experiment-id="dataStore.activeExperimentId"
+                :refresh-key="collectionDefinitionRefreshKey"
+                :file-types="activeCollectionFileTypes"
+                :allow-definition-import="!activeDatasetIsGoverned"
+                :governed-source="activeDatasetIsGoverned"
+                @changed="onCollectionDefinitionChanged"
+              />
+            </template>
+            <template #sample-curation>
+              <DatasetCurationPanel
+                v-if="datasetCurationSource"
+                ref="curationPanel"
+                embedded
+                controls-only
+                auto-load
+                :source="datasetCurationSource"
+                :prepare-source="prepareDatasetCurationSource"
+                :disabled="datasetViewBusy || dataStore.fileInfoLoading"
+                @selection-changed="curationAction = $event"
+                @inclusion-changed="sampleInclusion = $event"
+                @saved="onCuratedPortfolioSaved"
+              />
+            </template>
+          </DataContentsPanel>
           <div
             v-if="canReopenSynthesisRecipe || canReopenLibraryBasket"
             class="builder-reopen-actions"
@@ -2300,15 +2300,25 @@ async function deleteDatasetView(view: DatasetView): Promise<void> {
   }));
 }
 
+const clearedPreview = ref<number | null>(null);
+const previewMismatch = computed(() => {
+  const active = dataStore.activeExperimentId;
+  if (active == null) return plottedExperimentIds.value.length > 0;
+  if (clearedPreview.value === active && !hasExperimentPlotSelection(active)) return true;
+  return (plottedExperimentIds.value.length > 0 && !plottedExperimentIds.value.includes(active)) ||
+    (plotDatasetSources.value.length > 0 && !plotDatasetSources.value.some(source => source.experimentId === active));
+});
 const workflowHandoffBusy = computed(
   () =>
     activeTab.value === TAB_MY_DATASET &&
     dataStore.activeExperimentId != null &&
-    (dataStore.fileInfoLoading || analysisChoice.value.readiness === null),
+    (previewMismatch.value || plotDatasetsLoading.value || dataStore.fileInfoLoading || analysisChoice.value.readiness === null),
 );
 const workflowHandoffTitle = computed(() =>
   workflowHandoffBusy.value
-    ? dataStore.fileInfoError ||
+    ? (previewMismatch.value && !plotDatasetsLoading.value &&
+        `Preview ${selectedExperimentName.value} to build a workflow from it.`) ||
+      dataStore.fileInfoError ||
       "Inspecting the active dataset before choosing an analysis starter."
     : "Choose an analysis starter for the current data.",
 );
@@ -2755,6 +2765,9 @@ const activeLibraryImportJob = ref<JobInfo | null>(null);
 const activeLibraryImportExperimentId = ref<number | null>(null);
 type LibrarySpectrumPayload = SpectrumPayload & { librarySelector?: HitranLibrarySelector };
 const librarySpectra = reactive<Record<string, LibrarySpectrumPayload>>({});
+// Keep the accepted arrays with the basket row, outside serialized drafts.
+// Restored rows reacquire from their saved settings, never from a later preview.
+const basketSpectra = new WeakMap<LibraryRow, LibrarySpectrumPayload>();
 const librarySpectrumLoadingKeys = reactive(new Set<string>());
 const librarySpectrumProgress = reactive<
   Record<string, { progress: number; message: string | null }>
@@ -3356,7 +3369,7 @@ const allExperimentsPlotted = computed(
     dataStore.experiments.length > 0 &&
     dataStore.experiments
       .slice(0, MAX_PLOTTED_DATASETS)
-      .every((experiment) => plotFileSelections.value[experiment.id] === null),
+      .every((experiment) => isExperimentFullyPlotted(experiment.id)),
 );
 const someExperimentsPlotted = computed(
   () => plottedExperimentIds.value.length > 0 && !allExperimentsPlotted.value,
@@ -4183,16 +4196,29 @@ function nistSpectrumToPayload(
   };
 }
 
-async function pollLibrarySpectrumLoadJob(jobId: number, entry: LibraryRow): Promise<JobInfo> {
+const spectrumScope = useScopedRequest(
+  () => [
+    authStore.user?.id, authStore.sessionRevision, projectStore.currentProjectId, librarySource.value,
+    libraryResolutionCm1.value, libraryWavenumberMin.value, libraryWavenumberMax.value,
+    libraryTemperatureK.value, libraryPressureAtm.value,
+  ],
+  clearHitranLibrarySpectra,
+);
+
+async function pollLibrarySpectrumLoadJob(
+  jobId: number, entry: LibraryRow, isCurrent: () => boolean,
+): Promise<void> {
   while (true) {
     await new Promise((resolve) => window.setTimeout(resolve, 2000));
+    if (!isCurrent()) return;
     const response = await api.get<JobInfo>(`/jobs/${jobId}`);
+    if (!isCurrent()) return;
     const status = response.data.status;
     librarySpectrumProgress[entry.key] = {
       progress: response.data.progress,
       message: response.data.progress_message || null,
     };
-    if (status === "completed") return response.data;
+    if (status === "completed") return;
     if (status === "failed" || status === "cancelled") {
       throw new Error(
         response.data.error_message || response.data.progress_message || "Spectrum load failed",
@@ -4201,7 +4227,9 @@ async function pollLibrarySpectrumLoadJob(jobId: number, entry: LibraryRow): Pro
   }
 }
 
-async function fetchLibrarySpectrum(entry: LibraryRow): Promise<LibrarySpectrumPayload> {
+async function fetchLibrarySpectrum(
+  entry: LibraryRow, isCurrent: () => boolean,
+): Promise<LibrarySpectrumPayload | undefined> {
   if (entry.source === "nist") {
     if (entry.id == null) throw new Error("NIST library row is missing an id");
     const response = await api.get<NistLibrarySpectrumResponse>(
@@ -4218,6 +4246,7 @@ async function fetchLibrarySpectrum(entry: LibraryRow): Promise<LibrarySpectrumP
     message?: string | null;
     spectrum?: SpectrumPayload | null;
   }>("/synthesis/spectrum/load", params);
+  if (!isCurrent()) return;
   if (loadResponse.data.spectrum) return { ...loadResponse.data.spectrum, librarySelector };
   if (!loadResponse.data.queued || !loadResponse.data.job_id) {
     throw new Error(
@@ -4228,7 +4257,8 @@ async function fetchLibrarySpectrum(entry: LibraryRow): Promise<LibrarySpectrumP
     progress: 0,
     message: loadResponse.data.message || "HITRAN spectrum queued",
   };
-  await pollLibrarySpectrumLoadJob(loadResponse.data.job_id, entry);
+  await pollLibrarySpectrumLoadJob(loadResponse.data.job_id, entry, isCurrent);
+  if (!isCurrent()) return;
   const cached = await api.get<SpectrumPayload>("/synthesis/spectrum", { params });
   return { ...cached.data, librarySelector };
 }
@@ -4253,10 +4283,16 @@ async function loadLibrarySpectrum(entry: LibraryRow): Promise<void> {
 async function runLibrarySpectrumLoad(entry: LibraryRow): Promise<void> {
   activeLibrarySpectrumLoadKey.value = entry.key;
   librarySpectrumLoadingKeys.add(entry.key);
+  const ticket = spectrumScope.capture();
+  const option = entry.selected_xsec_option;
+  const isCurrent = () => ticket.isCurrent() && entry.selected_xsec_option === option;
   try {
-    librarySpectra[entry.key] = await fetchLibrarySpectrum(entry);
+    const spectrum = await fetchLibrarySpectrum(entry, isCurrent);
+    if (!spectrum || !isCurrent()) return;
+    librarySpectra[entry.key] = spectrum;
     activeLibraryPreviewKey.value = entry.key;
   } catch (err) {
+    if (!isCurrent()) return;
     toast.add({
       severity: "error",
       summary: "Spectrum Load Failed",
@@ -4294,6 +4330,7 @@ function addLibraryToBasket(entry: LibraryRow) {
   if (!librarySpectra[entry.key]) return;
   selectedLibraryKeys.add(entry.key);
   selectedLibraryRows[entry.key] = { ...entry, frozen_settings: freezeLibrarySettings(entry) };
+  basketSpectra.set(selectedLibraryRows[entry.key], librarySpectra[entry.key]);
   if (!libraryDatasetName.value.trim()) {
     libraryDatasetName.value = defaultLibraryDatasetName();
   }
@@ -4574,20 +4611,34 @@ const previewRefOverrides = computed(() =>
   previewRefKey.value ? (refOverrides[previewRefKey.value] ?? {}) : {},
 );
 
+function chooseReference(ds: ReferenceDatasetOption) {
+  const key = dsKey(ds);
+  const intent = pendingAnalysisStarterIntent();
+  if (intent && key !== `${intent.source}::${intent.name}`) {
+    // A different reference cannot inherit the original starter or its suggested name.
+    if (importDatasetName.value === intent.label) importDatasetName.value = "";
+    window.sessionStorage.removeItem(DATA_ENTRY_DATASET_KEY);
+    window.sessionStorage.removeItem(DATA_ENTRY_MODE_KEY);
+    window.sessionStorage.removeItem(DATA_ENTRY_PROJECT_KEY);
+    appliedAnalysisStarterIntent = null;
+  }
+  selectedRefDatasets.clear();
+  selectedRefDatasets.add(key);
+  previewRefKey.value = key;
+}
+
 function toggleRefDataset(ds: ReferenceDatasetOption) {
   const key = dsKey(ds);
   if (selectedRefDatasets.has(key)) {
     selectedRefDatasets.delete(key);
     if (previewRefKey.value === key) previewRefKey.value = null;
   } else {
-    selectedRefDatasets.clear();
-    selectedRefDatasets.add(key);
-    previewRefKey.value = key;
+    chooseReference(ds);
   }
 }
 
 function previewReferenceDataset(ds: ReferenceDatasetOption) {
-  previewRefKey.value = dsKey(ds);
+  chooseReference(ds);
 }
 
 function removeReferenceSelection(key: string) {
@@ -4699,6 +4750,9 @@ async function onImportSelectedDatasets(): Promise<boolean> {
       setExperimentPlotSelection(admittedExperimentId, [{ id, file_path, stage }]);
     }
     await showExperimentContents(admittedExperimentId, initialFileId);
+    if (request.isCurrent() && dataStore.activeExperimentId === admittedExperimentId && activeTab.value === TAB_MY_DATASET) {
+      await replaceDataRoute({ path: "/data", query: { section: "my-dataset", experiment: String(admittedExperimentId) } });
+    }
     return request.isCurrent();
   } catch (err: unknown) {
     if (!request.isCurrent()) return false;
@@ -4898,9 +4952,7 @@ async function pollLibraryImportJob(jobId: number, experimentId: number, dataset
     clearLibraryBasket();
     libraryDatasetName.value = "";
     await refreshProjectContext();
-    activeTab.value = TAB_MY_DATASET;
-    persistActiveDataTab();
-    await showExperimentContents(experimentId);
+    await openImportedLibrary(experimentId, true);
     window.setTimeout(() => {
       activeLibraryImportJob.value = null;
       activeLibraryImportExperimentId.value = null;
@@ -4926,6 +4978,14 @@ function startLibraryImportPolling(jobId: number, experimentId: number, datasetN
   libraryImportPollTimer = window.setInterval(() => {
     void pollLibraryImportJob(jobId, experimentId, datasetName);
   }, 2000);
+}
+
+async function openImportedLibrary(experimentId: number, queued = false) {
+  // The inventory read when a job is queued predates the saved files.
+  if (queued) await dataStore.fetchExperiments();
+  const experiment = dataStore.experiments.find(item => item.id === experimentId);
+  if (!experiment || dataStore.activeExperimentId !== experimentId) return;
+  await onExperimentSelect(experiment, { alreadySelected: !queued });
 }
 
 async function importLibraryRows(selectedRows: LibraryRow[]) {
@@ -4974,6 +5034,8 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
     async function importStandardLibrary() {
       const componentSpecs = hitranRows.map((entry) => {
         const frozen = entry.frozen_settings ?? freezeLibrarySettings(entry);
+        // The sampled axis may stop short of the requested cache bounds.
+        if (frozen.acquisition) return frozen.acquisition;
         return {
           component_id:
             entry.source === "hitran_xsec"
@@ -4993,7 +5055,7 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
         };
       });
       const loadedSpectra = hitranRows
-        .map((entry) => librarySpectra[entry.key])
+        .map((entry) => basketSpectra.get(entry))
         .filter((spectrum): spectrum is SpectrumPayload => Boolean(spectrum))
         .map((spectrum) => ({
           component_id: spectrum.component_id,
@@ -5064,9 +5126,7 @@ async function importLibraryRows(selectedRows: LibraryRow[]) {
     clearLibraryBasket();
     libraryDatasetName.value = "";
     await refreshProjectContext();
-    activeTab.value = TAB_MY_DATASET;
-    persistActiveDataTab();
-    await showExperimentContents(created.id);
+    await openImportedLibrary(created.id);
   } catch (err: unknown) {
     toast.add({
       severity: "error",
@@ -5169,7 +5229,7 @@ function applyAnalysisStarterIntent(): boolean {
   const intent = pendingAnalysisStarterIntent();
   // A goal started with the user's own files names no catalog source; it
   // only carries the planned starter template to the Workflow builder.
-  if (!intent || intent.source === "upload") {
+  if (!intent || intent.imported_experiment_id != null || intent.source === "upload") {
     appliedAnalysisStarterIntent = null;
     return false;
   }
@@ -5775,6 +5835,7 @@ function workflowSelectionForExperiment(experimentId: number): PlotFileSelection
 }
 
 async function goToWorkflow(addNode?: string) {
+  if (previewMismatch.value || plotDatasetsLoading.value) return;
   if (projectStore.currentProjectId == null) {
     toast.add({ severity: "warn", summary: "Select a project", detail: "Choose a project before opening this dataset in Workflow. Your current selection has not been changed.", life: 6000 });
     return;
@@ -5885,6 +5946,10 @@ async function goToWorkflow(addNode?: string) {
     });
     return;
   }
+  if (
+    dataStore.activeExperimentId !== experimentId || previewMismatch.value || plotDatasetsLoading.value ||
+    (experimentId != null && plotFileSelections.value[experimentId] !== selection)
+  ) return;
   const workflowIds = workflowExperimentIds();
   const mixedStageDataset = workflowIds.find((experimentId) => {
     const selection = workflowSelectionForExperiment(experimentId);
@@ -6055,6 +6120,14 @@ onMounted(async () => {
   if (!ticket.isCurrent()) return;
   if (tabChoiceCurrent() && pendingAnalysisStarterIntent()) await catalogsReady;
   if (!ticket.isCurrent()) return;
+  // A deep link may be newer than the last persisted draft. Keep an overlay
+  // only when it includes the requested dataset, preserving its file subset.
+  const linkedId = queryNumber(entryQuery.experimentId ?? entryQuery.experiment);
+  if (linkedId != null && dataStore.experiments.some(item => item.id === linkedId) &&
+      !hasExperimentPlotSelection(linkedId) && plottedExperimentIds.value.length) {
+    plotFileSelections.value = {};
+    restoredInspection = null;
+  }
   await dataStore.restoreActiveExperimentForCurrentProject();
   if (!ticket.isCurrent()) return;
   syncGuidedExampleSession();
@@ -6117,6 +6190,7 @@ watch(
 watch(
   () => dataStore.activeExperimentId,
   (experimentId) => {
+    clearedPreview.value = null;
     void refreshActiveExperimentMetadata(experimentId);
   },
   { immediate: true },
@@ -6150,21 +6224,6 @@ function onDataTabSelected(tabIndex: number) {
   if (tabIndex === TAB_MY_DATASET) void ensureInitialContentsSelection();
   if (tabIndex === TAB_IMPORT) void resumeStarterImport();
 }
-
-watch(
-  () => [
-    libraryResolutionCm1.value,
-    libraryWavenumberMin.value,
-    libraryWavenumberMax.value,
-    libraryTemperatureK.value,
-    libraryPressureAtm.value,
-  ],
-  () => {
-    if (librarySource.value === "hitran") {
-      clearHitranLibrarySpectra();
-    }
-  },
-);
 
 watch(
   () => [
@@ -6277,14 +6336,15 @@ function hasExperimentPlotSelection(experimentId: number): boolean {
 }
 
 function isExperimentFullyPlotted(experimentId: number): boolean {
-  return (
-    hasExperimentPlotSelection(experimentId) && plotFileSelections.value[experimentId] === null
-  );
+  const selection = plotFileSelections.value[experimentId];
+  if (selection === null) return true;
+  return Array.isArray(selection) && selection.length > 0 &&
+    selection.length === dataStore.experiments.find(item => item.id === experimentId)?.file_count;
 }
 
 function isExperimentPartlyPlotted(experimentId: number): boolean {
   const selection = plotFileSelections.value[experimentId];
-  return Array.isArray(selection) && selection.length > 0;
+  return Array.isArray(selection) && selection.length > 0 && !isExperimentFullyPlotted(experimentId);
 }
 
 function isFilePlotted(file: ExperimentFile): boolean {
@@ -6443,6 +6503,21 @@ async function loadPlottedDatasets(
   plotDatasetsLoading.value = false;
 }
 
+// Keep intentional overlays while the primary source is included. A sole
+// remaining preview becomes the source for inspection and workflow together.
+async function reconcilePreviewFocus() {
+  const ids = plottedExperimentIds.value;
+  clearedPreview.value = ids.length === 0 ? dataStore.activeExperimentId : null;
+  if (ids.length === 1 && ids[0] !== dataStore.activeExperimentId) {
+    const next = dataStore.experiments.find(item => item.id === ids[0]);
+    if (next) {
+      await onExperimentSelect(next);
+      return;
+    }
+  }
+  await loadPlottedDatasets();
+}
+
 async function onPlotExperimentToggle(
   experiment: ExperimentSummary,
   checked: boolean,
@@ -6478,7 +6553,7 @@ async function onPlotExperimentToggle(
   } else {
     setExperimentPlotSelection(experiment.id, undefined);
   }
-  await loadPlottedDatasets();
+  await reconcilePreviewFocus();
 }
 
 // My Dataset leads with the spectra: the active dataset is previewed once when it
@@ -6549,7 +6624,7 @@ async function onPlotFileToggle(file: ExperimentFile, checked: boolean): Promise
     inspectionAssetId.value = null;
     pendingInspection.value = null;
     dataStore.clearInspection();
-    await loadPlottedDatasets();
+    await reconcilePreviewFocus();
     return;
   }
   const selectedPackageViews = selected
@@ -6601,7 +6676,7 @@ async function useOnlyDataView(file: ExperimentFile): Promise<void> {
 async function onPlotAllExperiments(checked: boolean): Promise<void> {
   if (!checked) {
     plotFileSelections.value = {};
-    await loadPlottedDatasets();
+    await reconcilePreviewFocus();
     return;
   }
   plotFileSelections.value = Object.fromEntries(
@@ -6916,7 +6991,7 @@ async function ensureInitialContentsSelection() {
 
 async function onExperimentSelect(
   exp: ExperimentSummary | null,
-  options: { preserveComparisons?: boolean } = {},
+  options: { preserveComparisons?: boolean; alreadySelected?: boolean } = {},
 ) {
   if (!exp) return;
   navigation.choose();
@@ -6941,7 +7016,7 @@ async function onExperimentSelect(
       setExperimentPlotSelection(exp.id, retainedSelection);
     }
   }
-  await dataStore.selectExperiment(exp.id);
+  if (!options.alreadySelected) await dataStore.selectExperiment(exp.id);
   if (!ticket.isCurrent() || dataStore.activeExperimentId !== exp.id) return;
   if (dataStore.experimentFilesRefusal) return;
   if (!hasExperimentPlotSelection(exp.id) && dataStore.experimentFiles.length > 0) {
@@ -6960,6 +7035,8 @@ async function onExperimentSelect(
   activateDataTab(TAB_MY_DATASET, tabChoiceCurrent);
   await showExperimentContents(exp.id);
   if (!ticket.isCurrent() || dataStore.activeExperimentId !== exp.id) return;
+  // Commit the preview before changing the URL. A reload can beat the draft timer.
+  persistDataDraftNow();
   const queryWithoutFile = { ...route.query };
   delete queryWithoutFile.fileId;
   // Normalize legacy aliases: experimentId would otherwise beat the new experiment.
@@ -7645,7 +7722,7 @@ function formatDate(dateStr: string): string {
 
 .load-panels {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 16px;
   align-items: start;
   margin-bottom: 1rem;
@@ -7659,7 +7736,7 @@ function formatDate(dateStr: string): string {
   display: flex;
   flex-direction: column;
   min-height: 12rem;
-  max-height: min(30rem, 55vh);
+  max-height: min(22rem, 40vh);
   overflow: hidden;
   padding: 0.75rem;
 }
@@ -9037,7 +9114,7 @@ function formatDate(dateStr: string): string {
     grid-template-columns: 1fr;
   }
 }
-.my-dataset-files-heading { margin: 1.5rem 0 .5rem; font-size: 1rem; font-weight: 600; }
+.my-dataset-files-heading { margin: 0 0 .5rem; font-size: 1rem; font-weight: 600; }
 /* Import sources as cards, each saying what it brings in, as the Load board draws them. */
 .import-source { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .65rem; min-width: 0; margin: .5rem 0 1rem; padding: 0; border: 0; }
 .import-source legend { padding: 0 0 .4rem; font-weight: 600; }

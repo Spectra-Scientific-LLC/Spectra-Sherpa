@@ -48,6 +48,8 @@ class RetainedOutputFact(ClosedModel):
 class PopulationFact(ClosedModel):
     node_id: Text
     availability: Literal["available", "unavailable"]
+    source_digest: Digest | None = None
+    provider_exclusions: dict[Literal["val", "quarantine"], Annotated[int, Field(ge=0)]] | None = None
     source_count: int | None = Field(default=None, ge=0)
     active_count: int | None = Field(default=None, ge=0)
     source_excluded_count: int | None = Field(default=None, ge=0)
