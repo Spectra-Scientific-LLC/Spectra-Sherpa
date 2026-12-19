@@ -173,8 +173,8 @@ async def inspection_setup(request: Request, user: User = Depends(get_current_us
     host = "[::1]" if request.url.hostname == "::1" else "127.0.0.1"
     return InspectionSetup(
         workbench_url=f"http://{host}:{request.url.port or 80}",
-        command=sys.executable,
-        args=["mcp"] if getattr(sys, "frozen", False) else ["-m", "spectra_sherpa", "mcp"],
+        command=_adapter_command()[0],
+        args=_adapter_command()[1],
         credential_env="SPECTRA_INSPECTION_CREDENTIAL",
         previous_port=getattr(request.app.state, "workbench_previous_port", None),
         started_at=getattr(request.app.state, "workbench_started_at", None),
@@ -500,6 +500,52 @@ class PairingInfo(BaseModel):
 
 class DisconnectResult(BaseModel):
     credential_removed: bool
+    settings_removed: bool = Field(
+        default=True, description="No Claude Desktop settings file still names this connection."
+    )
+
+
+ClaudeProblem = Literal["not_installed", "unreadable", "invalid", "not_writable", "unstable_location", "changed"]
+
+
+class ClaudeDesktopStatus(BaseModel):
+    """Read from Claude's settings each time. Claude can rewrite them while it runs."""
+
+    state: Literal["not_configured", "configured", "blocked"]
+    problem: ClaudeProblem | None = None
+    pairing_id: str | None = None
+
+
+class ConnectClaudeDesktop(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    access: Literal["catalog", "summaries", "results"]
+    ttl_seconds: int = Field(ge=1, le=MAX_TTL_SECONDS)
+    confirm_external_provider: Literal[True]
+
+
+def _adapter_command() -> tuple[str, list[str]]:
+    return sys.executable, ["mcp"] if getattr(sys, "frozen", False) else ["-m", "spectra_sherpa", "mcp"]
+
+
+def _listener_origin(request: Request) -> str:
+    """The actual ASGI listener, never a Host header supplied by a client."""
+    from spectra_sherpa.mcp import managed_connection as vault
+
+    server = request.scope.get("server")
+    if not server:
+        raise vault.ProtectionUnavailable()
+    host = "[::1]" if server[0] == "::1" else "127.0.0.1"
+    return f"http://{host}:{server[1] or 80}"
+
+
+def _access_options(access: str) -> dict[str, Any]:
+    return dict(
+        disclosures=(
+            frozenset({"metadata", "metrics", "statistics"}) if access == "results" else frozenset({"metadata"})
+        ),
+        project_summaries=access != "catalog",
+        retained_results=access == "results",
+    )
 
 
 @router.get("/inspection-pairings")
@@ -537,14 +583,8 @@ async def pair_project(
         if body.pairing_id is None:
             created = await pair_inspection_client(session, user, body.assistant)
             pairing_id = created.pairing_id
-            # Bind to the actual ASGI listener, never a Host header supplied by a client.
-            server = request.scope.get("server")
-            if not server:
-                raise vault.ProtectionUnavailable()
-            host = "[::1]" if server[0] == "::1" else "127.0.0.1"
-            origin = f"http://{host}:{server[1] or 80}"
             profile = get_default_data_dir() if is_desktop() else None
-            await asyncio.to_thread(vault.store, pairing_id, created.token, origin, profile)
+            await asyncio.to_thread(vault.store, pairing_id, created.token, _listener_origin(request), profile)
         else:
             pairing_id = body.pairing_id
             pair = await session.scalar(
@@ -566,13 +606,7 @@ async def pair_project(
             pairing_id,
             project_id,
             ttl_seconds=body.ttl_seconds,
-            disclosures=(
-                frozenset({"metadata", "metrics", "statistics"})
-                if body.access == "results"
-                else frozenset({"metadata"})
-            ),
-            project_summaries=body.access != "catalog",
-            retained_results=body.access == "results",
+            **_access_options(body.access),
         )
         await session.commit()
     except BaseException as exc:
@@ -605,4 +639,124 @@ async def disconnect_pairing(
         raise HTTPException(404, "Assistant connection not found") from None
     # Refuse any subsequent read even when the OS vault is locked or unavailable.
     await session.commit()
-    return DisconnectResult(credential_removed=await asyncio.to_thread(vault.forget, pairing_id))
+    from spectra_sherpa.mcp import claude_desktop
+
+    return DisconnectResult(
+        credential_removed=await asyncio.to_thread(vault.forget, pairing_id),
+        settings_removed=await asyncio.to_thread(claude_desktop.remove, pairing_id),
+    )
+
+
+async def _active_claude_pairing(session: AsyncSession, user: User, named: set[str]) -> InspectionPairing | None:
+    """The pairing that Claude's settings already name, if this user still holds it."""
+    if len(named) != 1:
+        return None
+    return await session.scalar(
+        select(InspectionPairing).where(
+            InspectionPairing.id == next(iter(named)),
+            InspectionPairing.user_id == user.id,
+            InspectionPairing.client_label == "Claude",
+            InspectionPairing.revoked_at.is_(None),
+        )
+    )
+
+
+@router.get("/claude-desktop")
+async def claude_desktop_status(
+    request: Request, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+) -> ClaudeDesktopStatus:
+    from spectra_sherpa.mcp import claude_desktop
+
+    _workbench_control(request)
+    try:
+        claude_desktop.require_stable(_adapter_command()[0])
+        await asyncio.to_thread(claude_desktop.check)
+        named = await asyncio.to_thread(claude_desktop.configured_pairings)
+    except claude_desktop.ClaudeConfigError as exc:
+        return ClaudeDesktopStatus(state="blocked", problem=exc.problem)
+    pair = await _active_claude_pairing(session, user, named)
+    if pair is None:
+        return ClaudeDesktopStatus(state="not_configured")
+    return ClaudeDesktopStatus(state="configured", pairing_id=pair.id)
+
+
+@router.post("/projects/{project_id}/claude-desktop", status_code=201)
+async def connect_claude_desktop(
+    project_id: int,
+    body: ConnectClaudeDesktop,
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> ClaudeDesktopStatus:
+    """Grant one project and add Sherpa to Claude Desktop, or leave both as they were.
+
+    The settings entry names a pairing. Its secret stays in protected storage.
+    """
+    from spectra_sherpa._paths import get_default_data_dir
+    from spectra_sherpa.app.core.desktop_policy import is_desktop
+    from spectra_sherpa.mcp import claude_desktop
+    from spectra_sherpa.mcp import managed_connection as vault
+
+    _workbench_control(request)
+    await require_project(project_id, user.id, session, operation="read")
+    if importlib.util.find_spec("mcp") is None:
+        raise HTTPException(503, "Install the local MCP adapter")
+    command, args = _adapter_command()
+    created = None
+    try:
+        # Understand every settings file before creating any access.
+        claude_desktop.require_stable(command)
+        await asyncio.to_thread(claude_desktop.check)
+        named = await asyncio.to_thread(claude_desktop.configured_pairings)
+        profile = get_default_data_dir() if is_desktop() else None
+        origin = _listener_origin(request)
+        pair = await _active_claude_pairing(session, user, named)
+        if pair is not None:
+            try:
+                saved = await asyncio.to_thread(vault.load, pair.id)
+                usable = hashlib.sha256(saved.credential.encode()).hexdigest() == pair.token_digest
+                if usable and (saved.base_url, saved.desktop_profile) != (origin, profile):
+                    # Workbench moved to another port or profile. Keep the same identity.
+                    await asyncio.to_thread(vault.store, pair.id, saved.credential, origin, profile)
+            except vault.WriteLocked:
+                raise
+            except vault.ProtectionUnavailable:
+                usable = False
+            if not usable:
+                # Its secret is gone, so no assistant can use it. Retire it with this change.
+                await disconnect_inspection_client(session, user, pair.id)
+                pair = None
+        if pair is None:
+            created = await pair_inspection_client(session, user, "Claude")
+            pairing_id = created.pairing_id
+            await asyncio.to_thread(vault.store, pairing_id, created.token, origin, profile)
+        else:
+            pairing_id = pair.id
+            link = await session.get(InspectionProjectLink, (pairing_id, project_id), populate_existing=True)
+            previous = await session.get(InspectionGrant, link.grant_id) if link is not None else None
+            if previous is not None and previous.revoked_at is None:
+                # Repeating setup replaces this project's access with the new choice.
+                await revoke_inspection_credential(session, user, previous.id)
+        await grant_inspection_project(
+            session, user, pairing_id, project_id, ttl_seconds=body.ttl_seconds, **_access_options(body.access)
+        )
+        entry = claude_desktop.Entry(command, (*args, "--pairing-id", pairing_id))
+        await asyncio.to_thread(claude_desktop.configure, entry)
+        try:
+            await session.commit()
+        except BaseException:
+            if created is not None:
+                await asyncio.to_thread(claude_desktop.remove, pairing_id)
+            raise
+    except BaseException as exc:
+        await session.rollback()
+        if created is not None and not isinstance(exc, vault.WriteLocked):
+            await asyncio.to_thread(vault.forget, created.pairing_id)
+        if isinstance(exc, claude_desktop.ClaudeConfigError):
+            raise HTTPException(409, exc.problem) from None
+        if isinstance(exc, vault.ProtectionUnavailable):
+            raise HTTPException(503, "Protected assistant storage unavailable") from None
+        if isinstance(exc, InspectionAccessDenied):
+            raise HTTPException(403, "Project grant refused") from None
+        raise
+    return ClaudeDesktopStatus(state="configured", pairing_id=pairing_id)

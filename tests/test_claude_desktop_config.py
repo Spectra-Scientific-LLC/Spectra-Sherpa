@@ -1,0 +1,170 @@
+"""Claude's settings file belongs to the user. Sherpa may change one entry in it and nothing else."""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import sys
+
+import pytest
+
+from spectra_sherpa.mcp import claude_desktop as claude
+
+PAIR, OTHER = "6f1d7e1a-0000-4000-8000-000000000001", "6f1d7e1a-0000-4000-8000-000000000002"
+USER = {
+    "preferences": {"theme": "dark", "größe": 1.5, "nested": {"keep": [1, None, True]}},
+    "mcpServers": {"lab-files": {"command": "npx", "env": {"TOKEN": "private"}}},
+    "z-last": "order",
+}
+
+
+def entry(pairing=PAIR, command="/Applications/Sherpa.app/Contents/backend"):
+    return claude.Entry(command, ("mcp", "--pairing-id", pairing))
+
+
+@pytest.fixture
+def config(tmp_path, monkeypatch):
+    folder = tmp_path / "Claude"
+    folder.mkdir()
+    path = folder / claude.CONFIG_NAME
+    monkeypatch.setattr(claude, "config_files", lambda: [path] if folder.is_dir() else [])
+    return path
+
+
+def test_entry_is_added_without_touching_anything_else(config):
+    config.write_text(json.dumps(USER, ensure_ascii=False), encoding="utf-8")
+    os.chmod(config, 0o640)
+    claude.configure(entry())
+    saved = json.loads(config.read_text(encoding="utf-8"))
+    assert saved["mcpServers"].pop(claude.SERVER_NAME) == entry().as_json()
+    assert saved == USER and list(saved) == list(USER)
+    assert "größe" in config.read_text(encoding="utf-8")
+    if sys.platform != "win32":
+        assert stat.S_IMODE(config.stat().st_mode) == 0o640
+    assert [p.name for p in config.parent.iterdir()] == [claude.CONFIG_NAME]
+
+
+def test_repeating_setup_keeps_one_entry_and_does_not_rewrite(config):
+    claude.configure(entry())
+    first = config.stat().st_mtime_ns, config.read_bytes()
+    claude.configure(entry())
+    assert (config.stat().st_mtime_ns, config.read_bytes()) == first
+    claude.configure(entry(OTHER))
+    assert list(json.loads(config.read_bytes())["mcpServers"]) == [claude.SERVER_NAME]
+    assert claude.configured_pairings() == {OTHER}
+
+
+def test_new_or_empty_file_is_private(config):
+    claude.configure(entry())
+    if sys.platform != "win32":
+        assert stat.S_IMODE(config.stat().st_mode) == 0o600
+    config.write_bytes(b" \n")
+    claude.configure(entry())
+    assert claude.configured_pairings() == {PAIR}
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b'{"mcpServers": {},}',
+        b'{"preferences": 1, "preferences": 2}',
+        b'{"mcpServers": []}',
+        b"[]",
+        b"\xff\xfe\x00",
+        b'// comment\n{"mcpServers": {}}',
+        json.dumps({"mcpServers": {claude.SERVER_NAME: {"command": "someone-else"}}}).encode(),
+    ],
+)
+def test_a_file_that_is_not_understood_is_never_changed(config, content):
+    config.write_bytes(content)
+    with pytest.raises(claude.ClaudeConfigError, match="invalid"):
+        claude.configure(entry())
+    assert config.read_bytes() == content
+
+
+def test_a_change_made_during_setup_is_not_overwritten(config, monkeypatch):
+    config.write_text(json.dumps(USER), encoding="utf-8")
+    real = os.fsync
+
+    def claude_saves(handle):
+        real(handle)
+        config.write_text('{"preferences": "new"}', encoding="utf-8")
+
+    monkeypatch.setattr(claude.os, "fsync", claude_saves)
+    with pytest.raises(claude.ClaudeConfigError, match="changed"):
+        claude.configure(entry())
+    assert config.read_text(encoding="utf-8") == '{"preferences": "new"}'
+    assert [p.name for p in config.parent.iterdir()] == [claude.CONFIG_NAME]
+
+
+def test_removal_takes_only_the_matching_entry(config):
+    config.write_text(json.dumps(USER), encoding="utf-8")
+    claude.configure(entry())
+    assert claude.remove(OTHER) and claude.configured_pairings() == {PAIR}
+    assert claude.remove(PAIR)
+    assert json.loads(config.read_bytes()) == USER
+
+
+def test_a_second_installation_that_fails_restores_the_first(tmp_path, monkeypatch):
+    paths = []
+    for name in ("store", "classic"):
+        (tmp_path / name).mkdir()
+        paths.append(tmp_path / name / claude.CONFIG_NAME)
+        paths[-1].write_text(json.dumps(USER), encoding="utf-8")
+    before = [p.read_bytes() for p in paths]
+    monkeypatch.setattr(claude, "config_files", lambda: paths)
+    real = claude._replace
+
+    def fail_second(path, old, new):
+        if path == paths[1]:
+            raise claude.ClaudeConfigError("not_writable")
+        real(path, old, new)
+
+    monkeypatch.setattr(claude, "_replace", fail_second)
+    with pytest.raises(claude.ClaudeConfigError, match="not_writable"):
+        claude.configure(entry())
+    assert [p.read_bytes() for p in paths] == before
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "/Volumes/Sherpa/Sherpa.app/Contents/backend",
+        "/private/var/folders/x/AppTranslocation/y/Sherpa.app/backend",
+        "/tmp/.mount_SherpaAb12/backend",
+    ],
+)
+def test_a_launch_path_that_will_disappear_is_refused(config, command):
+    with pytest.raises(claude.ClaudeConfigError, match="unstable_location"):
+        claude.configure(entry(command=command))
+    assert not config.exists()
+
+
+def test_missing_claude_is_reported(config):
+    config.parent.rmdir()
+    with pytest.raises(claude.ClaudeConfigError, match="not_installed"):
+        claude.configure(entry())
+
+
+def test_windows_uses_the_packaged_app_folder_and_the_classic_one(tmp_path, monkeypatch):
+    packaged = tmp_path / "Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude"
+    classic = tmp_path / "Roaming/Claude"
+    packaged.mkdir(parents=True), classic.mkdir(parents=True)
+    monkeypatch.setattr(claude.sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+    assert claude.config_files() == [packaged / claude.CONFIG_NAME, classic / claude.CONFIG_NAME]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX links")
+def test_a_linked_settings_file_stays_linked(config, tmp_path):
+    synced = tmp_path / "synced.json"
+    synced.write_text(json.dumps(USER), encoding="utf-8")
+    config.symlink_to(synced)
+    claude.configure(entry())
+    assert config.is_symlink() and claude.SERVER_NAME in json.loads(synced.read_bytes())["mcpServers"]
+
+
+def test_the_suite_cannot_reach_installed_settings(_installed_claude_settings):
+    assert not set(claude.config_files()) & _installed_claude_settings

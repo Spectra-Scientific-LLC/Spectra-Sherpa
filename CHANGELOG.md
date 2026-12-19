@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AI chat explanations keep response units and study limits, withhold file fingerprints, and say when a question is too long for the model instead of failing silently.
 - Diesel density now carries its unit (g/mL) and the provider's group names. Diesel data and projects saved with 0.7.8 still open.
 
+### Added
+
+- Connect Claude Desktop in one step from Settings. Sherpa asks for consent, adds one entry to Claude's settings without a password, and shows when Claude has read the project. If setup cannot finish, no access is created and the settings file is left as it was.
+
 ### Changed
 
 - The dataset list sits above the plots on My Dataset.

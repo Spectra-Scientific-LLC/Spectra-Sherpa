@@ -487,6 +487,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/claude-desktop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Claude Desktop Status */
+        get: operations["claude_desktop_status_api_v1_claude_desktop_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/config": {
         parameters: {
             query?: never;
@@ -2672,6 +2689,28 @@ export interface paths {
         get: operations["project_dataset_portfolios_api_v1_projects__project_id__choices_dataset_portfolios_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/claude-desktop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Claude Desktop
+         * @description Grant one project and add Sherpa to Claude Desktop, or leave both as they were.
+         *
+         *     The settings entry names a pairing. Its secret stays in protected storage.
+         */
+        post: operations["connect_claude_desktop_api_v1_projects__project_id__claude_desktop_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5598,6 +5637,21 @@ export interface components {
             stage?: "raw" | "preprocessed" | "synthetic";
         };
         /**
+         * ClaudeDesktopStatus
+         * @description Read from Claude's settings each time. Claude can rewrite them while it runs.
+         */
+        ClaudeDesktopStatus: {
+            /** Pairing Id */
+            pairing_id?: string | null;
+            /** Problem */
+            problem?: ("not_installed" | "unreadable" | "invalid" | "not_writable" | "unstable_location" | "changed") | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_configured" | "configured" | "blocked";
+        };
+        /**
          * CollectionDefinitionReceipt
          * @description Bounded scientist-facing status for one experiment collection definition.
          */
@@ -5820,6 +5874,21 @@ export interface components {
             parallel_pls_cv?: boolean;
             /** Workers */
             workers: number;
+        };
+        /** ConnectClaudeDesktop */
+        ConnectClaudeDesktop: {
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "catalog" | "summaries" | "results";
+            /**
+             * Confirm External Provider
+             * @constant
+             */
+            confirm_external_provider: true;
+            /** Ttl Seconds */
+            ttl_seconds: number;
         };
         /** CreateInspectionClient */
         CreateInspectionClient: {
@@ -6236,6 +6305,12 @@ export interface components {
         DisconnectResult: {
             /** Credential Removed */
             credential_removed: boolean;
+            /**
+             * Settings Removed
+             * @description No Claude Desktop settings file still names this connection.
+             * @default true
+             */
+            settings_removed?: boolean;
         };
         /**
          * EgressSettingsSummary
@@ -12285,6 +12360,26 @@ export interface operations {
             };
         };
     };
+    claude_desktop_status_api_v1_claude_desktop_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaudeDesktopStatus"];
+                };
+            };
+        };
+    };
     get_config_api_v1_config_get: {
         parameters: {
             query?: never;
@@ -16905,6 +17000,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connect_claude_desktop_api_v1_projects__project_id__claude_desktop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectClaudeDesktop"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaudeDesktopStatus"];
                 };
             };
             /** @description Validation Error */

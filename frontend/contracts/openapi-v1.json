@@ -2308,6 +2308,55 @@
         "title": "CanonicalProjectSourceBindingRequest",
         "type": "object"
       },
+      "ClaudeDesktopStatus": {
+        "description": "Read from Claude's settings each time. Claude can rewrite them while it runs.",
+        "properties": {
+          "pairing_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing Id"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_installed",
+                  "unreadable",
+                  "invalid",
+                  "not_writable",
+                  "unstable_location",
+                  "changed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
+          "state": {
+            "enum": [
+              "not_configured",
+              "configured",
+              "blocked"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "ClaudeDesktopStatus",
+        "type": "object"
+      },
       "CollectionDefinitionReceipt": {
         "additionalProperties": false,
         "description": "Bounded scientist-facing status for one experiment collection definition.",
@@ -2923,6 +2972,38 @@
           "workers"
         ],
         "title": "ComputeUpdate",
+        "type": "object"
+      },
+      "ConnectClaudeDesktop": {
+        "additionalProperties": false,
+        "properties": {
+          "access": {
+            "enum": [
+              "catalog",
+              "summaries",
+              "results"
+            ],
+            "title": "Access",
+            "type": "string"
+          },
+          "confirm_external_provider": {
+            "const": true,
+            "title": "Confirm External Provider",
+            "type": "boolean"
+          },
+          "ttl_seconds": {
+            "maximum": 2592000.0,
+            "minimum": 1.0,
+            "title": "Ttl Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "access",
+          "ttl_seconds",
+          "confirm_external_provider"
+        ],
+        "title": "ConnectClaudeDesktop",
         "type": "object"
       },
       "CreateInspectionClient": {
@@ -4166,6 +4247,12 @@
         "properties": {
           "credential_removed": {
             "title": "Credential Removed",
+            "type": "boolean"
+          },
+          "settings_removed": {
+            "default": true,
+            "description": "No Claude Desktop settings file still names this connection.",
+            "title": "Settings Removed",
             "type": "boolean"
           }
         },
@@ -19452,6 +19539,35 @@
         ]
       }
     },
+    "/api/v1/claude-desktop": {
+      "get": {
+        "operationId": "claude_desktop_status_api_v1_claude_desktop_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeDesktopStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Claude Desktop Status",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
     "/api/v1/config": {
       "get": {
         "description": "Get client-safe configuration with database-aware LLM status.\n\nChecks both environment variables AND database for API keys,\nproviding accurate availability information to the frontend.\n\nReturns configuration without sensitive data (API keys).\nUsed by frontend to determine available features.",
@@ -27489,6 +27605,67 @@
         "summary": "Project Dataset Portfolios",
         "tags": [
           "project-choices"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/claude-desktop": {
+      "post": {
+        "description": "Grant one project and add Sherpa to Claude Desktop, or leave both as they were.\n\nThe settings entry names a pairing. Its secret stays in protected storage.",
+        "operationId": "connect_claude_desktop_api_v1_projects__project_id__claude_desktop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectClaudeDesktop"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeDesktopStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Connect Claude Desktop",
+        "tags": [
+          "inspection"
         ]
       }
     },

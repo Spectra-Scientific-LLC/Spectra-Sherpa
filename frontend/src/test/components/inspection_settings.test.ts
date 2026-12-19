@@ -66,7 +66,7 @@ describe('Local AI connection setup and history', () => {
   });
   it('shows independent collapsed sections and keeps log access when setup is disabled', async () => {
     const wrapper = mountSettings();
-    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['Set up Connection', 'MCP Connections', 'Communications Log']);
+    expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['Other ways to connect', 'MCP Connections', 'Communications Log']);
     expect(wrapper.findAll('section > details[open]')).toHaveLength(1);
     await wrapper.setProps({ setupEnabled: false });
     expect(wrapper.findAll('section > details > summary').map(s => s.text())).toEqual(['MCP Connections', 'Communications Log']);
