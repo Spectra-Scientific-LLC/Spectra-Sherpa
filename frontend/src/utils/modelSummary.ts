@@ -139,6 +139,10 @@ const METHODS: Record<string, string> = {
   "model.mcr_als": "MCR-ALS",
 };
 
+export function modelMethodLabel(nodeType: string): string {
+  return METHODS[nodeType] ?? nodeType;
+}
+
 export function compactModelMethod(method: string): string {
   if (method === METHODS["model.fitted_pcr"]) return "PCR";
   if (method === METHODS["model.fitted_pls"]) return "PLS";

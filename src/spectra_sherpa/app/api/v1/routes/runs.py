@@ -1010,7 +1010,22 @@ async def inspect_run_evidence(
 
     prediction_context = retained_prediction_context(source)
     lineage = (await project_run_lineage(session, current_user.id, project_id, [run])).get(run.id)
+    produced = list(run.produced_artifact_uids or [])
+    fitted_models: list[dict[str, Any]] = []
+    if len(produced) > 1:
+        # Links only. Scores stay behind their own retained-output reads.
+        from spectra_sherpa.app.services.inspection_run_models import workbench_run_models
+
+        fitted_models = await to_thread(
+            workbench_run_models,
+            current_user.id,
+            run.integrity_hash,
+            deepcopy(run.evidence_completeness),
+            deepcopy(run.params_snapshot),
+            produced,
+        )
     response = {
+        "fitted_models": fitted_models,
         "lineage": lineage.model_dump(mode="json") if lineage is not None else None,
         "prediction_context": prediction_context,
         "held_out_history": source.get("held_out_history"),

@@ -322,3 +322,12 @@ async def test_earlier_assistants_receive_the_earlier_fields(two_models):
     assert not {"model", "unattributed_results"} & set(results) and len(results["regression_results"]) == 4
     compared = await case.call("compare_runs", legacy=True, run_ids=[case.run, other])
     assert "model_ranking" not in compared and all("model" not in row for row in compared["runs"])
+
+
+async def test_run_page_gets_the_same_links_without_scores(two_models):
+    case = await two_models()
+    listed = (await case.call("get_run", run_id=case.run))["models"]
+    response = await case.client.get(f"/api/v1/runs/{case.run}/evidence", params={"project_id": case.project})
+    assert response.is_success, response.text
+    assert response.json()["fitted_models"] == listed
+    assert "rmse" not in str(listed) and "metrics" not in str(listed)

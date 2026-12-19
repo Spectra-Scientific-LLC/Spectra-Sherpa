@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any, Literal
 
 from pydantic import Field, JsonValue
@@ -226,6 +227,21 @@ def budgeted_run_models(run) -> RunModels:
 
     with retained_read_budget(MAX_FILE_READ_BYTES):
         return read_run_models(run)
+
+
+def workbench_run_models(user_id, integrity_hash, evidence, params, produced) -> list[dict[str, Any]]:
+    """The same links for the Run page. An unreadable record lists no models."""
+    run = SimpleNamespace(
+        user_id=user_id,
+        integrity_hash=integrity_hash,
+        evidence_completeness=evidence,
+        params_snapshot=params,
+        produced_artifact_uids=produced,
+    )
+    try:
+        return [model.model_dump(mode="json") for model in budgeted_run_models(run).models]
+    except (ValueError, TypeError, KeyError, AttributeError, OSError):
+        return []
 
 
 async def model_snapshot(session, identity, run_id, previous=None):
