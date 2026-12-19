@@ -7,6 +7,7 @@ identity without coupling the DAG tree to the application-service layer.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
@@ -20,6 +21,27 @@ from spectra_sherpa.app.lib.reference_materialization import portable_reference_
 REGISTERED_REFERENCE_SIDECAR_SCHEMA = "spectra-sherpa-registered-reference-source/1"
 MAX_REGISTERED_REFERENCE_SIDECAR_BYTES = 64 * 1024
 _SIDECAR_KEYS = frozenset({"schema_version", "portable_reference"})
+
+# 0.7.9 corrected the Diesel labels and added the density unit. The archive,
+# member and spectra digests did not change. Re-admit only the exact records
+# published by 0.7.8 and read them with the corrected description.
+_SUPERSEDED_REFERENCES = {
+    "public-diesel-d4052-v1": "418b78bf24a339c6565ccf6b22ca687676b31d33e206199436d9bfddb8f1ca90",
+    "public-diesel-high-level-d4052-v1": "e6775f25391e8e64592a557e42b9130dd591e2013a46c43ffa5ad5669cf1e347",
+    "public-diesel-low-level-b-d4052-v1": "b2a939fa387c35f5ff7ac88f8b8e887d7f8b1bcea598d81223c89d302f77bf51",
+}
+
+
+def is_superseded_reference(value: Mapping[str, Any]) -> bool:
+    """Recognize one exact earlier description of an unchanged registered member."""
+    published = _SUPERSEDED_REFERENCES.get(str(value.get("projection_id")))
+    if published is None:
+        return False
+    try:
+        encoded = json.dumps(dict(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    except (TypeError, ValueError):
+        return False
+    return hashlib.sha256(encoded).hexdigest() == published
 
 
 class RegisteredReferenceStorageError(ValueError):
@@ -115,7 +137,7 @@ def _validated_portable_reference(
         and "source_scope" in expected
     ):
         candidate["source_scope"] = expected["source_scope"]
-    if candidate != expected:
+    if candidate != expected and not (allow_legacy_source_scope and is_superseded_reference(candidate)):
         raise RegisteredReferenceStorageError("registered reference sidecar differs from the active registry")
     return expected
 
@@ -131,6 +153,7 @@ __all__ = [
     "MAX_REGISTERED_REFERENCE_SIDECAR_BYTES",
     "REGISTERED_REFERENCE_SIDECAR_SCHEMA",
     "RegisteredReferenceStorageError",
+    "is_superseded_reference",
     "read_registered_reference_sidecar",
     "registered_reference_sidecar_path",
     "remove_registered_reference_sidecar",

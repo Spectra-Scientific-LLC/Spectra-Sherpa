@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reports recheck saved cross-validation scores and the Öland comparison before showing them, and say when evidence is unavailable.
 - Held-out results include RPD, defined as the reference sample SD divided by RMSEP.
 - Models and results saved with 0.7.8 stay readable after these changes.
+- Diesel density now carries its unit (g/mL) and the provider's group names. Diesel data and projects saved with 0.7.8 still open.
 
 ### Changed
 
