@@ -409,7 +409,13 @@ the limits above. Normal startup messages do not enter protocol stdout.
 A handshake's client name grants no authority. Tool listing checks the live
 Workbench credential; each call repeats admission in Workbench. Existing
 connections survive Workbench restart, while revocation remains effective after
-restart. The adapter advertises two generic guidance prompts,
+restart. During initialization, the local adapter explains how to resolve
+ambiguous names and trace a saved model to the run and node that trained it.
+Managed connections describe project discovery. Fixed connections stay within
+their configured project. These instructions contain no project records or
+credentials and confer no access.
+
+The adapter advertises two generic guidance prompts,
 `sherpa_calibration_journey` and `sherpa_reading_run_evidence`, which explain
 how to use the read operations soundly and grant no authority. It advertises no
 resources, licensed skills or write tools, and supplies no workflow creation or

@@ -8,6 +8,26 @@ import json
 from spectra_sherpa.mcp.bridge_client import BridgeUnavailable, Connection, DesktopRestarting, inspect
 
 
+def _navigation(*, managed: bool) -> str:
+    # Initialization precedes authorization. Never include names, IDs or grant state.
+    scope = (
+        "Use list_projects and pass the chosen project_id on project reads."
+        if managed
+        else "This connection reads one fixed project."
+    )
+    return (
+        f"Sherpa is read-only here. {scope} "
+        "Use list_workflows to find sheets and list_runs with workflow_id to find saved runs. "
+        "Follow next_offset for more results. Names can repeat. If a target is ambiguous, ask which one "
+        "the scientist means. Never choose by active tab or recency alone. "
+        "Use list_models, then pass artifact_uid to inspect_model. Use training.run_id for "
+        "get_run_settings and get_results. Match training.node_id within that run. "
+        "Missing links are unknown. Never substitute the current graph. "
+        "Compare within one project. For compare_models quote metrics only where state is comparable, "
+        "separate calibration from held-out results and report limitations."
+    )
+
+
 def create_server(connection: Connection):
     # Kept behind the CLI subcommand: base Workbench imports never require MCP.
     import mcp.types as types
@@ -68,6 +88,7 @@ def create_server(connection: Connection):
     return Server(
         "spectra-sherpa-inspection",
         version=__version__,
+        instructions=_navigation(managed=connection.discover),
         on_list_tools=list_tools,
         on_call_tool=call_tool,
         on_list_prompts=list_prompts,

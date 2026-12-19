@@ -195,6 +195,8 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
             async with stdio_client(params) as (read, write):
                 async with ClientSession(read, write, read_timeout_seconds=10) as client:
                     initialized = await client.initialize()
+                    check_navigation(initialized.instructions, managed=False)
+                    assert credential.token not in initialized.instructions
                     # Generic guidance is served as prompts; resources stay closed.
                     assert initialized.capabilities.prompts is not None
                     assert initialized.capabilities.resources is None
@@ -463,7 +465,10 @@ async def test_managed_stdio_restart_and_live_project_selection(
                 stdio_client(params) as (reader, writer),
                 ClientSession(reader, writer) as client,
             ):
-                await client.initialize()
+                initialized = await client.initialize()
+                check_navigation(initialized.instructions, managed=True)
+                assert pair.token not in initialized.instructions and pair.pairing_id not in initialized.instructions
+                assert "Repeated" not in initialized.instructions and "Baseline" not in initialized.instructions
                 tools = (await client.list_tools()).tools
                 verify_catalog(tools, managed=True)
                 assert "project_id" in next(t for t in tools if t.name == "list_workflows").input_schema["required"]
@@ -486,6 +491,27 @@ async def test_managed_stdio_restart_and_live_project_selection(
         server.should_exit = True
         await serving
         sock.close()
+
+
+def check_navigation(text, *, managed):
+    assert text and "read-only" in text and "ask" in text
+    assert ("list_projects" in text) == managed
+    assert ("project_id" in text) == managed
+    assert ("fixed project" in text) != managed
+    for term in (
+        "list_workflows",
+        "workflow_id",
+        "list_runs",
+        "list_models",
+        "inspect_model",
+        "artifact_uid",
+        "training.run_id",
+        "training.node_id",
+        "get_run_settings",
+        "compare_models",
+        "comparable",
+    ):
+        assert term in text
 
 
 def test_qualification_rejects_catalog_drift():
