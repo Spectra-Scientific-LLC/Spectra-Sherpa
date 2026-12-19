@@ -32,11 +32,55 @@ def test_windows_rehearsal_has_no_release_tag_and_is_not_publishable(tmp_path, m
         json.dumps({"build_commit": SHA, "version": shell["version"], "dependency_provenance": dependency_fixture()})
     )
     output = tmp_path / "candidate"
+    signatures = tmp_path / "desktop/signing-evidence"
+    signatures.mkdir()
+    proof = signatures / "windows-installer-signatures.json"
+    sha = release.digest(installer)
+    proof.write_text(json.dumps({"installer": {"sha256": sha}, "uninstaller": {"sha256": "c" * 64}}))
+    smoke = signatures / "windows-silent-install.json"
+    tested = dict(
+        schema_version=1,
+        source_commit=SHA,
+        installer_sha256=sha,
+        uninstaller_sha256="c" * 64,
+        install_exit_code=0,
+        uninstall_exit_code=0,
+        profile_preserved=True,
+    )
+    smoke.write_text(json.dumps(tested), encoding="utf-8-sig")
     receipt = release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
     record = json.loads(receipt.read_text())
     assert record["tag"] is None and record["rehearsal_only"] is True
     assert f"-rehearsal-{SHA[:12]}" in record["asset"]
     assert record["sha256"] == release.digest(output / record["asset"])
+    for change in (
+        {"schema_version": True},
+        {"source_commit": "b" * 40},
+        {"installer_sha256": "a" * 64},
+        {"uninstaller_sha256": "d" * 64},
+        {"install_exit_code": False},
+        {"uninstall_exit_code": 1},
+        {"profile_preserved": False},
+    ):
+        smoke.write_text(json.dumps({**tested, **change}))
+        with pytest.raises(ValueError, match="Windows"):
+            release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
+        assert record["sha256"] == release.digest(output / record["asset"])
+    for malformed in ("null", "[]", '{"install_exit_code":1,' + json.dumps(tested)[1:]):
+        smoke.write_text(malformed)
+        with pytest.raises(ValueError, match="Windows"):
+            release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
+    smoke.unlink()
+    with pytest.raises(FileNotFoundError):
+        release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
+    smoke.write_text(json.dumps(tested))
+    installer.write_bytes(b"unverified replacement")
+    with pytest.raises(ValueError, match="differs from signed bytes"):
+        release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
+    assert record["sha256"] == release.digest(output / record["asset"])
+    proof.unlink()
+    with pytest.raises(FileNotFoundError):
+        release.prepare("windows-x86_64", None, SHA, output, rehearsal=True)
     with pytest.raises(ValueError, match="Incomplete"):
         release.validate(output, "spectra-sherpa-v" + shell["version"], SHA)
     with pytest.raises(ValueError, match="no release tag"):
@@ -65,10 +109,21 @@ def test_macos_rehearsal_has_no_release_tag_and_is_not_publishable(tmp_path, mon
         json.dumps({"build_commit": SHA, "version": shell["version"], "dependency_provenance": dependency_fixture()})
     )
     output = tmp_path / "candidate"
+    signatures = tmp_path / "desktop/signing-evidence"
+    signatures.mkdir()
+    proof = signatures / "macos-stapled-image.json"
+    proof.write_text(json.dumps({"schema_version": 1, "source_commit": SHA, "sha256": release.digest(installer)}))
     receipt = release.prepare("macos-arm64", None, SHA, output, rehearsal=True)
     record = json.loads(receipt.read_text())
     assert record["tag"] is None and record["rehearsal_only"] is True
     assert record["asset"].endswith(f"-rehearsal-{SHA[:12]}.dmg")
+    installer.write_bytes(b"unverified replacement")
+    with pytest.raises(ValueError, match="differs from signed bytes"):
+        release.prepare("macos-arm64", None, SHA, output, rehearsal=True)
+    assert record["sha256"] == release.digest(output / record["asset"])
+    proof.unlink()
+    with pytest.raises(FileNotFoundError):
+        release.prepare("macos-arm64", None, SHA, output, rehearsal=True)
     with pytest.raises(ValueError, match="Incomplete"):
         release.validate(output, "spectra-sherpa-v" + shell["version"], SHA)
     with pytest.raises(ValueError, match="no release tag"):
@@ -223,7 +278,13 @@ def test_windows_identity_receipt_is_inside_retained_signing_evidence():
     named = {step.get("name"): step for step in workflow["jobs"]["build"]["steps"]}
     retained = named["Retain signing evidence"]["with"]["path"]
     assert retained == "desktop/signing-evidence/"
-    assert f"Set-Content {retained}native-install-identity.json" in named["Verify Windows Installer"]["run"]
+    commands = named["Verify Windows Installer"]["run"]
+    assert f"Set-Content {retained}native-install-identity.json" in commands
+    report = commands[commands.index("Uninstaller retained the application") :]
+    assert "source_commit = $env:BUILD_COMMIT" in report
+    assert "installer_sha256 = $InstallerReceipt.sha256" in report
+    assert "uninstaller_sha256 = $UninstallerReceipt.sha256" in report
+    assert f"Set-Content {retained}windows-silent-install.json" in report
 
 
 @pytest.mark.parametrize("defect", ["missing", "scope", "version", "empty", "identity"])
@@ -294,3 +355,55 @@ def test_macos_app_uses_the_spectra_logo_icon():
     assert icon.read_bytes()[:4] == b"icns"
     # Kept out of app.asar so the shell inventory audit stays unchanged.
     assert "/^\\/assets\\/logo\\.icns$/" in text
+
+
+def test_ubuntu_stages_only_the_appimage_that_passed_on_the_release_host(tmp_path, monkeypatch):
+    import spectra_sherpa
+
+    version = json.loads((PACKAGE / "desktop/electron/package.json").read_text())["version"]
+    monkeypatch.setattr(spectra_sherpa, "__version__", version)
+    monkeypatch.setattr(release.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(release.platform, "machine", lambda: "x86_64")
+    monkeypatch.chdir(tmp_path)
+    app = Path(release.TARGETS["ubuntu-x86_64"][2])
+    app.parent.mkdir(parents=True)
+    app.write_bytes(b"tested appimage")
+    provenance = Path("desktop/electron/out/SpectraSherpa-linux-x64/resources/backend/_internal/provenance.json")
+    provenance.parent.mkdir(parents=True)
+    provenance.write_text(
+        json.dumps(dict(build_commit=SHA, version=version, dependency_provenance=dependency_fixture()))
+    )
+    proof = Path("desktop/ubuntu-evidence/qualification.json")
+    proof.parent.mkdir()
+    output = tmp_path / "candidate"
+
+    def stage():
+        return release.prepare("ubuntu-x86_64", "spectra-sherpa-v" + version, SHA, output)
+
+    with pytest.raises(FileNotFoundError):
+        stage()
+    passed = dict(
+        schema_version=1,
+        platform="ubuntu-24.04-x86_64",
+        source_commit=SHA,
+        sandbox_bypass=False,
+        native_startup_and_restart="passed",
+        appimage_sha256=release.digest(app),
+    )
+    for change in (
+        {"source_commit": "b" * 40},
+        {"native_startup_and_restart": "failed"},
+        {"platform": "ubuntu-22.04-x86_64"},
+        {"sandbox_bypass": True},
+        {"appimage_sha256": None},
+    ):
+        proof.write_text(json.dumps({**passed, **change}))
+        with pytest.raises(ValueError, match="Ubuntu"):
+            stage()
+    proof.write_text(json.dumps(passed))
+    record = json.loads(stage().read_text())
+    assert record["sha256"] == passed["appimage_sha256"]
+    app.write_bytes(b"changed after smoke")
+    with pytest.raises(ValueError, match="AppImage"):
+        stage()
+    assert release.digest(output / record["asset"]) == record["sha256"]

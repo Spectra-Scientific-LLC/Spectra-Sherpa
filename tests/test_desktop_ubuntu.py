@@ -104,3 +104,77 @@ def test_failed_native_qualification_retains_failure_evidence(tmp_path):
     assert receipt["native_startup_and_restart"] == "failed"
     assert receipt["stage"] == "credential_store"
     assert receipt["clean_machine_acceptance"] == "pending"
+
+
+@pytest.mark.parametrize("version", ["22.04", "24.04"])
+def test_receipt_records_actual_userspace_and_detects_changed_image(version, tmp_path, monkeypatch):
+    import hashlib
+
+    writer = load("qualification")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BUILD_COMMIT", "c" * 40)
+    monkeypatch.setattr(writer.platform, "freedesktop_os_release", lambda: {"ID": "ubuntu", "VERSION_ID": version})
+    monkeypatch.setattr(writer.platform, "machine", lambda: "x86_64")
+    writer.EVIDENCE.mkdir(parents=True)
+    writer.IMAGE.parent.mkdir(parents=True)
+    writer.IMAGE.write_bytes(b"before")
+    tested = hashlib.sha256(b"before").hexdigest()
+    writer.record("retained_evidence", tested)
+    receipt = json.loads((writer.EVIDENCE / "qualification.json").read_text())
+    assert receipt["platform"] == f"ubuntu-{version}-x86_64"
+    assert receipt["appimage_sha256"] == tested
+    assert receipt["source_commit"] == "c" * 40
+    assert receipt["clean_machine_acceptance"] == "pending"
+    assert (writer.EVIDENCE / "SHA256SUMS").read_text() == f"{tested}  {writer.IMAGE}\n"
+    writer.IMAGE.write_bytes(b"after")
+    with pytest.raises(ValueError, match="changed during"):
+        writer.record("retained_evidence", tested)
+
+
+def test_qualification_invalidates_a_previous_pass_on_appimage_change(tmp_path):
+    commands = tmp_path / "bin"
+    commands.mkdir()
+    for command in ("gnome-keyring-daemon", "npm", "node", "sha256sum"):
+        script = commands / command
+        body = "exit 0"
+        if command == "node":
+            body = 'if [[ "$2" == *.AppImage && -n "$CHANGE_IMAGE" ]]; then echo replacement > "$2"; fi'
+        if command == "sha256sum":
+            body = """python3 - "$1" <<'PYTHON'
+import hashlib, sys
+print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest(), sys.argv[1])
+PYTHON"""
+        script.write_text("#!/usr/bin/env bash\n" + body + "\n")
+        script.chmod(0o755)
+    ubuntu = tmp_path / "desktop/ubuntu"
+    ubuntu.mkdir(parents=True)
+    (ubuntu / "tools.json").write_text("{}")
+    (ubuntu / "package.py").write_text(
+        "from pathlib import Path\nPath('desktop/dist/SpectraSherpa.AppImage').write_bytes(b'tested')\n"
+    )
+    (tmp_path / "desktop/dist").mkdir()
+    evidence = tmp_path / "desktop/ubuntu-evidence"
+    for change in ("", "yes"):
+        run = subprocess.run(
+            ["bash", str(PACKAGE / "desktop/ubuntu/qualify.sh")],
+            cwd=tmp_path,
+            env={
+                **os.environ,
+                "PATH": str(commands) + os.pathsep + os.environ["PATH"],
+                "BUILD_COMMIT": "c" * 40,
+                "CHANGE_IMAGE": change,
+            },
+            capture_output=True,
+            text=True,
+        )
+        receipt = json.loads((evidence / "qualification.json").read_text())
+        if change:
+            assert run.returncode and "changed during" in run.stderr
+            assert receipt["native_startup_and_restart"] == "failed"
+            assert receipt["stage"] == "retained_evidence"
+            assert "appimage_sha256" not in receipt
+            assert not (evidence / "SHA256SUMS").read_text()
+        else:
+            assert run.returncode == 0, run.stderr
+            assert receipt["native_startup_and_restart"] == "passed"
+            assert (evidence / "SHA256SUMS").read_text().startswith(receipt["appimage_sha256"])

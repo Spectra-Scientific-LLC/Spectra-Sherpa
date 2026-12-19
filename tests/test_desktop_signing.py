@@ -183,3 +183,11 @@ def test_notarization_waits_fit_inside_the_signed_release_job():
     root = Path(signing.__file__).resolve().parents[1]
     workflow = yaml.safe_load((root / ".github/workflows/desktop-release.yml").read_text())
     assert workflow["jobs"]["build"]["timeout-minutes"] >= 2 * 120 + 45
+
+
+def test_accepted_receipt_must_match_notary_submission(monkeypatch, tmp_path):
+    answers = iter([{"id": "one"}, {"id": "another", "status": "Accepted"}])
+    monkeypatch.setattr(signing, "run", lambda *args: json.dumps(next(answers)))
+    monkeypatch.setattr(signing, "notary_wait", lambda *args: 0)
+    with pytest.raises(RuntimeError, match="submitted identity"):
+        signing.notarize(tmp_path / "candidate.dmg", tmp_path / "keychain", tmp_path / "receipt.json")

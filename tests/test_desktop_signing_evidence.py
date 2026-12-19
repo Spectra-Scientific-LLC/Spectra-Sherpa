@@ -85,13 +85,13 @@ def test_incomplete_or_stale_windows_evidence_refuses(tmp_path, defect):
 
 
 @pytest.mark.parametrize("missing", ["macos-app-notarization.json", "macos-dmg-notarization.json"])
-def test_macos_requires_both_accepted_receipts_even_with_other_evidence(tmp_path, missing):
-    for name in ("macos-app-notarization.json", "macos-dmg-notarization.json"):
-        (tmp_path / name).write_text('{"status":"Accepted","id":"synthetic"}')
-    evidence.verify("macos-arm64", tmp_path, tmp_path, tmp_path, "")
+def test_macos_requires_both_accepted_receipts_even_with_other_evidence(tmp_path, missing, monkeypatch):
+    monkeypatch.setenv("GITHUB_SHA", "a" * 40)
+    installer = _accepted_dmg(tmp_path)
+    evidence.verify("macos-arm64", tmp_path, tmp_path, installer, "")
     (tmp_path / missing).unlink()
     with pytest.raises(FileNotFoundError):
-        evidence.verify("macos-arm64", tmp_path, tmp_path, tmp_path, "")
+        evidence.verify("macos-arm64", tmp_path, tmp_path, installer, "")
 
 
 def test_third_party_files_do_not_require_our_publisher_receipts(tmp_path):
@@ -99,3 +99,41 @@ def test_third_party_files_do_not_require_our_publisher_receipts(tmp_path):
     for name in ("vendor.exe", "electron.dll", "numpy.pyd", "addon.node"):
         (bundle / name).write_bytes(b"third-party bytes and signatures are preserved")
     evidence.verify("windows-x86_64", directory, bundle, installer, "synthetic publisher")
+
+
+def _accepted_dmg(root):
+    installer = root / "SpectraSherpa.dmg"
+    installer.write_bytes(b"stapled image")
+    for kind in ("app", "dmg"):
+        (root / f"macos-{kind}-notarization.json").write_text(json.dumps({"status": "Accepted", "id": kind}))
+    record = evidence.macos_identity(root, installer, "a" * 40)
+    (root / "macos-stapled-image.json").write_text(json.dumps(record))
+    return installer
+
+
+@pytest.mark.parametrize("damage", ["bytes", "id", "status", "duplicate", "missing"])
+def test_macos_binds_both_apple_decisions_to_final_stapled_image(tmp_path, damage, monkeypatch):
+    monkeypatch.setenv("GITHUB_SHA", "a" * 40)
+    installer = _accepted_dmg(tmp_path)
+    if damage == "bytes":
+        installer.write_bytes(b"changed image")
+    elif damage == "missing":
+        (tmp_path / "macos-stapled-image.json").unlink()
+    else:
+        (tmp_path / "macos-dmg-notarization.json").write_text(
+            json.dumps(
+                {
+                    "status": "Rejected" if damage == "status" else "Accepted",
+                    "id": {"id": "new", "status": "dmg", "duplicate": "app"}[damage],
+                }
+            )
+        )
+    with pytest.raises((ValueError, FileNotFoundError)):
+        evidence.verify("macos-arm64", tmp_path, tmp_path, installer, "")
+
+
+def test_stapled_receipt_for_another_commit_is_rejected(tmp_path, monkeypatch):
+    installer = _accepted_dmg(tmp_path)
+    monkeypatch.setenv("GITHUB_SHA", "b" * 40)
+    with pytest.raises(ValueError, match="identity changed"):
+        evidence.verify("macos-arm64", tmp_path, tmp_path, installer, "")

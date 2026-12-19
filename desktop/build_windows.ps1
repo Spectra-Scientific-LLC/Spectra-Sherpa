@@ -8,6 +8,10 @@ param (
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\windows_signing.ps1"
 
+$BundleRoot = if ($NativeShell) { "electron\out\SpectraSherpa-win32-x64" } else { "dist\SpectraSherpa" }
+python "$PSScriptRoot\check_bundle_logs.py" (Join-Path $PSScriptRoot $BundleRoot)
+if ($LASTEXITCODE -ne 0) { throw "Desktop bundle log check failed" }
+
 # Get the app version dynamically
 $AppVersion = python -c "from spectra_sherpa import __version__; print(__version__)"
 if ($LASTEXITCODE -ne 0 -or -not $AppVersion) {
