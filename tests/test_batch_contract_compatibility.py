@@ -94,6 +94,8 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
         _SCIENTIFIC_AUDIT_PREDECESSORS,
         _SCIENTIFIC_AUTHORITY_PREDECESSORS,
         _WORKFLOW_POPULATION_PREDECESSORS,
+        _preflight_saved_state_compatibilities,
+        _rpd_saved_state_compatibilities,
         _v071_merge_saved_state_compatibilities,
         _v075_saved_state_compatibilities,
     )
@@ -160,6 +162,20 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
     current_entries = tuple(entry for entry in merge_entries if entry.operation_id in custody_operations) + tuple(
         entry for entry in current_entries if entry.operation_id not in merge_operations
     )
+    current_entries = _rpd_saved_state_compatibilities() + tuple(
+        entry for entry in current_entries if entry.operation_id != "model.fitted_pls"
+    )
+    preflight = _preflight_saved_state_compatibilities()
+    operations = {entry.operation_id for entry in preflight}
+    assert operations == {"model.fitted_pcr", "model.fitted_svr", "model.fitted_linear_regression"}
+    # Every previously admitted producer stays readable, plus the released consumer itself.
+    for operation in operations:
+        previous = [e for e in current_entries if e.operation_id == operation]
+        assert previous
+        assert {e.predecessor_digest for e in preflight if e.operation_id == operation} == {
+            digest for e in previous for digest in (e.predecessor_digest, e.consumer_digest)
+        }
+    current_entries = preflight + tuple(entry for entry in current_entries if entry.operation_id not in operations)
     for entry in current_entries:
         current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()
         assert current.digest == entry.consumer_digest

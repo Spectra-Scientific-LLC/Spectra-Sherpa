@@ -234,7 +234,7 @@ def test_profile_qualification_records_platform_and_releases_each_environment(tm
             site = Path(command[0]).parent.parent / "lib"
             (site / "module.py").write_text("x" * 10)
             payload = {
-                "distributions": ["spectra-sherpa", "mcp", "mcp-types"],
+                "distributions": ["spectra-sherpa", "keyring", "mcp", "mcp-types"],
                 "import_seconds": 1.0,
                 "renderer": {"distribution": "plotly", "version": "6.9.0"},
                 "site_packages": str(site),
@@ -249,7 +249,7 @@ def test_profile_qualification_records_platform_and_releases_each_environment(tm
         bootstrap_python=Path("python3"), wheel=tmp_path / "w.whl", profile="mcp", root=tmp_path
     )
     assert result["environment_bytes"] == 10
-    assert result["present_optional_distributions"] == ["mcp", "mcp-types"]
+    assert result["present_optional_distributions"] == ["keyring", "mcp", "mcp-types"]
     assert not (tmp_path / "mcp").exists(), "each profile environment is released after measurement"
     assert set(profiles._platform()) == {"machine", "release", "system"}
 
@@ -526,3 +526,47 @@ def test_every_macos_rehearsal_job_bundles_provenance_before_packaging():
         packaged = next(i for i, run in enumerate(runs) if "run package" in run)
         assert written < packaged, name
         assert steps[written].get("env", {}).get("BUILD_COMMIT") == "${{ github.sha }}", name
+
+
+@pytest.mark.parametrize("replace_installed", [False, True])
+def test_linux_rehearsal_refuses_modified_installer_or_installed_image(tmp_path, monkeypatch, replace_installed):
+    options = _linux_options(tmp_path)
+
+    def changed(executable, data_dir):
+        _fake_smoke(executable, data_dir)
+        (executable if replace_installed else options.appimage).write_bytes(b"replaced")
+
+    monkeypatch.setattr(rehearsal, "hardened_smoke", changed)
+    with pytest.raises(RuntimeError, match="changed during rehearsal"):
+        rehearsal.rehearse(options)
+    assert not (options.home / "Applications/SpectraSherpa.AppImage").exists()
+
+
+def test_unsigned_image_stays_in_the_rehearsal_lane():
+    steps = _workflow()["jobs"]["macos-installer"]["steps"]
+    images = [
+        s["with"]
+        for s in steps
+        if s.get("uses", "").startswith("actions/upload-artifact") and ".dmg" in s["with"]["path"]
+    ]
+    assert len(images) == 1
+    assert images[0]["name"] == "internal-unsigned-macos-arm64-dmg"
+    assert images[0]["path"] == "desktop/dist/SpectraSherpa-macos-arm64-unsigned.dmg"
+    assert images[0]["if-no-files-found"] == "error"
+
+
+def test_signed_dmg_cannot_change_between_verification_and_uninstall(tmp_path, monkeypatch):
+    options = _macos_signed_options(tmp_path)
+    monkeypatch.setattr(rehearsal, "verify_signed_dmg", lambda dmg: None)
+    monkeypatch.setattr(rehearsal, "install_from_dmg", _fake_install)
+    monkeypatch.setattr(rehearsal, "macos_identity", lambda app, version: {"version": version})
+    monkeypatch.setattr(rehearsal, "signed_identity", lambda app, team: {"team_identifier": team})
+
+    def changed(executable, data_dir):
+        _fake_macos_smoke(executable, data_dir)
+        options.dmg.write_bytes(b"changed image")
+
+    monkeypatch.setattr(rehearsal, "hardened_smoke", changed)
+    with pytest.raises(RuntimeError, match="Installer changed"):
+        rehearsal.rehearse(options)
+    assert not (options.home / "Applications/SpectraSherpa.app").exists()

@@ -93,6 +93,8 @@ def notarize(path: Path, keychain: Path, receipt: Path) -> None:
     response = json.loads(run(*notary("info", submission, "--output-format", "json", keychain=keychain)))
     # Exit status alone is not proof of acceptance; retain the provider receipt.
     receipt.write_text(json.dumps(response, indent=2) + "\n", encoding="utf-8")
+    if response.get("id") != submission:
+        raise RuntimeError("Apple notarization response differs from submitted identity")
     status = response.get("status")
     if status == "Invalid":
         # Apple's developer log lists each rejected file and reason; no credentials.
@@ -167,6 +169,7 @@ def main() -> None:
     ).resolve()
     if not (app / "Contents/MacOS/SpectraSherpa").is_file():
         raise RuntimeError("Missing native application bundle")
+    subprocess.run([sys.executable, str(Path(__file__).with_name("check_bundle_logs.py")), str(app)], check=True)
     if options.native_shell:
         run("node", "desktop/electron/harden.cjs", str(app), "--verify")
     evidence = Path("desktop/signing-evidence")
@@ -270,6 +273,10 @@ def main() -> None:
             run("xcrun", "stapler", "validate", str(dmg))
             run("codesign", "--verify", "--strict", str(dmg))
             run("spctl", "--assess", "--type", "open", "--context", "context:primary-signature", str(dmg))
+            from verify_signing_evidence import macos_identity
+
+            receipt = macos_identity(evidence, dmg, data["build_commit"])
+            (evidence / "macos-stapled-image.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         finally:
             # Restore the original search list, then always delete the temporary
             # keychain, including after failed signing or notarization.
