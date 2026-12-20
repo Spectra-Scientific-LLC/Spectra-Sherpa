@@ -30,6 +30,12 @@ from spectra_sherpa.io.types import IngestionResult, ParserLimits, ProbeConfiden
 
 MANIFEST = "virtual-fab.json"
 SCHEMA = "virtual-fab-point-spectra/1"
+# Version 2 adds physical targets, sites within a target, repeats and wafer geometry. Version 1
+# packages keep their exact reader, output and parser version, so earlier imports stay identical.
+SCHEMA_V2 = "virtual-fab-point-spectra/2"
+DATA_V2 = "virtual-fab-sherpa-data/2"
+DEFAULT_WAFER_DIAMETER_MM = 300.0
+MAX_MEASUREMENTS_V2 = 10_000
 MAX_MEMBERS = 3000
 MAX_EXPANDED = 64 * 1024 * 1024
 MAX_FILE = 4 * 1024 * 1024
@@ -218,7 +224,7 @@ def _datasets(source: BoundedSource, payload: bytes):
         envelope = _closed(
             _json(archive.read(MANIFEST)), ("schema_version", "sherpa", "reproducibility"), "experiment ZIP"
         )
-        if envelope["schema_version"] != SCHEMA:
+        if envelope["schema_version"] not in (SCHEMA, SCHEMA_V2):
             raise ValueError("Unsupported Virtual Fab package schema")
         for key, path in (("sherpa", "sherpa/manifest.json"), ("reproducibility", "reproducibility/manifest.json")):
             entry = _closed(envelope[key], ("path", "sha256"), "experiment section")
@@ -236,6 +242,8 @@ def _datasets(source: BoundedSource, payload: bytes):
         source.require_metadata_bytes(metadata_bytes, format_id="virtual-fab")
         source.require_decoded_bytes(metadata_bytes * 8, format_id="virtual-fab")
         manifest = _json(_read(archive, entry["path"], entry["sha256"]))
+        if envelope["schema_version"] == SCHEMA_V2:
+            return _targets_v2(source, archive, sizes, manifest, metadata_bytes)
         profiles = _profiles(manifest)
         records = manifest["measurements"]
         expected_count = sum(profile[3] for profile in profiles.values())
@@ -371,6 +379,276 @@ def _datasets(source: BoundedSource, payload: bytes):
         return tuple(assets)
 
 
+METADATA_V2 = METADATA | {"target_name", "site_index", "repeat_index", "acquisition_id"}
+OPTIONAL_V2 = {"site_x_um", "site_y_um"}
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+
+
+def _finite(value, label):
+    if isinstance(value, bool) or not isinstance(value, (float, int)) or not math.isfinite(value):
+        raise ValueError(f"Expected a finite number for {label}")
+    return float(value)
+
+
+def _wafer_v2(value):
+    """Recorded diameter and notch. Without a recorded diameter, the 300 mm default is labelled as such."""
+    if value is None:
+        return DEFAULT_WAFER_DIAMETER_MM, "default", None
+    _closed(value, set(value) & {"diameter_mm", "notch_deg"} or {"diameter_mm"}, "wafer geometry")
+    diameter = _positive(value["diameter_mm"]) if "diameter_mm" in value else DEFAULT_WAFER_DIAMETER_MM
+    notch = value.get("notch_deg")
+    if notch is not None and not 0 <= _finite(notch, "notch_deg") < 360:
+        raise ValueError("Notch angle must be in [0, 360) degrees")
+    return diameter, "recorded" if "diameter_mm" in value else "default", notch
+
+
+def _target_catalog(values):
+    """Named physical targets with nominal geometry and a location relative to their die."""
+    if not isinstance(values, list) or not 1 <= len(values) <= 64:
+        raise ValueError("Expected 1–64 named targets")
+    catalog = {}
+    for target in values:
+        _closed(target, ("name", "geometry", "location"), "target")
+        name = target["name"]
+        if not isinstance(name, str) or not _NAME.fullmatch(name) or name in catalog:
+            raise ValueError("Invalid or repeated target name")
+        geometry = _closed(target["geometry"], ("kind", "parameters", "units"), "target geometry")
+        if not isinstance(geometry["kind"], str) or not _NAME.fullmatch(geometry["kind"]):
+            raise ValueError("Invalid target geometry kind")
+        parameters = geometry["parameters"]
+        if not isinstance(parameters, dict) or not 1 <= len(parameters) <= 8 or geometry["units"] not in {"nm", "um"}:
+            raise ValueError("Target geometry needs 1–8 named dimensions in nm or um")
+        sizes = {}
+        for key, number in parameters.items():
+            if not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", key):
+                raise ValueError("Invalid target geometry dimension")
+            sizes[key] = _positive(number)
+        location = _closed(target["location"], ("x", "y", "units", "frame"), "target location")
+        if location["frame"] != "die" or location["units"] not in {"um", "mm"}:
+            raise ValueError("A target location is relative to its die, in um or mm")
+        catalog[name] = {
+            "kind": geometry["kind"],
+            "parameters": dict(sorted(sizes.items())),
+            "units": geometry["units"],
+            "x": _finite(location["x"], "target x"),
+            "y": _finite(location["y"], "target y"),
+            "location_units": location["units"],
+        }
+    return catalog
+
+
+def _profiles_v2(values):
+    if not isinstance(values, list) or not 1 <= len(values) <= 12:
+        raise ValueError("Expected 1–12 measurement profiles")
+    profiles = {}
+    for profile in values:
+        _closed(
+            profile,
+            ("measurement_step", "data_type", "wavelength", "aoi_deg", "response_names", "response_units"),
+            "step profile",
+        )
+        step = _integer(profile["measurement_step"], 1, 999)
+        if step in profiles or profile["data_type"] not in CHANNELS:
+            raise ValueError("Invalid or repeated metrology profile")
+        angle = profile["aoi_deg"]
+        if (
+            isinstance(angle, bool)
+            or not isinstance(angle, (float, int))
+            or not math.isfinite(angle)
+            or not 0 <= angle < 90
+            or (profile["data_type"] == "R" and angle != 0)
+        ):
+            raise ValueError("Invalid angle of incidence; R requires AOI = 0")
+        names = profile["response_names"]
+        if (
+            not isinstance(names, list)
+            or not 1 <= len(names) <= 12
+            or len(set(names)) != len(names)
+            or any(not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", name) for name in names)
+            or profile["response_units"] not in {"nm", "um", "1", "deg"}
+        ):
+            raise ValueError("Invalid modeling responses")
+        profiles[step] = (profile["data_type"], _grid(profile["wavelength"]), names, profile["response_units"])
+    if list(profiles) != sorted(profiles):
+        raise ValueError("Measurement profiles must be ordered")
+    return profiles
+
+
+def _targets_v2(source, archive, sizes, manifest, metadata_bytes):
+    """Version 2: lot, wafer, die, target, optional site and repeat identify each acquisition."""
+    _closed(manifest, set(manifest) & {"wafer"} | {"schema_version", "targets", "profiles", "measurements"}, "data")
+    if manifest["schema_version"] != DATA_V2:
+        raise ValueError("Unsupported Sherpa data section")
+    diameter, diameter_source, notch = _wafer_v2(manifest.get("wafer"))
+    catalog = _target_catalog(manifest["targets"])
+    profiles = _profiles_v2(manifest["profiles"])
+    records = manifest["measurements"]
+    if not isinstance(records, list) or not 1 <= len(records) <= MAX_MEASUREMENTS_V2:
+        raise ValueError("Expected 1–10,000 measurements")
+    cells = 0
+    for record in records:
+        step = record.get("metadata", {}).get("measurement_step") if isinstance(record, dict) else None
+        if not isinstance(step, str) or not step.isdigit() or int(step) not in profiles:
+            raise ValueError("Measurement names an unknown step")
+        kind, grid, _, _ = profiles[int(step)]
+        cells += len(grid) * len(CHANNELS[kind])
+    if cells > 2_000_000:
+        raise ValueError("Virtual Fab package exceeds two million channel values")
+    source.require_elements(cells, format_id="virtual-fab")
+    source.require_blocks(len(records), format_id="virtual-fab")
+    expected = {MANIFEST, "sherpa/manifest.json"}
+    expected.update(name for name in sizes if name.startswith("reproducibility/"))
+    source.require_decoded_bytes(cells * 64 + sum(sizes.values()) * 4 + metadata_bytes * 8, format_id="virtual-fab")
+    grouped = {step: [] for step in profiles}
+    identities, ids, acquisitions = set(), set(), set()
+    wafer_lineage = {}
+    radius = diameter / 2
+    for record in records:
+        _closed(record, ("path", "sha256", "metadata", "responses"), "measurement")
+        row = record["metadata"]
+        if not isinstance(row, dict) or not METADATA_V2 <= set(row) or not set(row) <= METADATA_V2 | OPTIONAL_V2:
+            raise ValueError("Invalid measurement metadata fields")
+        if any(not isinstance(row[key], str) or not row[key] or len(row[key]) > 512 for key in METADATA_V2):
+            raise ValueError("Invalid measurement metadata text")
+        lot, wafer, target = row["lot_id"], row["wafer_id"], row["target_name"]
+        step, die, sequence, site, repeat = (
+            int(row[key]) if row[key].isdigit() else -1
+            for key in ("measurement_step", "die_number", "wafer_sequence", "site_index", "repeat_index")
+        )
+        if (
+            not _NAME.fullmatch(lot)
+            or not _NAME.fullmatch(wafer)
+            or step not in profiles
+            or not 1 <= die <= 100_000
+            or not 1 <= sequence <= 1000
+            or not 1 <= site <= 1000
+            or not 1 <= repeat <= 1000
+            or target not in catalog
+        ):
+            raise ValueError("Invalid lot, wafer, step, die, target, site or repeat identity")
+        identity = (lot, wafer, step, die, target, site, repeat)
+        path = record["path"]
+        if (
+            identity in identities
+            or row["measurement_id"] in ids
+            or row["acquisition_id"] in acquisitions
+            or not isinstance(path, str)
+            or not path.startswith("sherpa/spectra/")
+            or not path.endswith(".csv")
+            or row["spectrum_filename"] != path
+            or path in expected
+        ):
+            raise ValueError("Repeated or contradictory measurement identity")
+        identities.add(identity)
+        ids.add(row["measurement_id"])
+        acquisitions.add(row["acquisition_id"])
+        kind, grid, response_names, _ = profiles[step]
+        if row["data_type"] != kind:
+            raise ValueError("Measurement representation differs from step profile")
+        timestamp = datetime.fromisoformat(row["timestamp_utc"])
+        if timestamp.utcoffset() != timedelta(0):
+            raise ValueError("Measurement timestamp must be UTC")
+        x, y = float(row["measurement_x_mm"]), float(row["measurement_y_mm"])
+        if not math.isfinite(x) or not math.isfinite(y) or x * x + y * y > radius * radius:
+            raise ValueError("Measurement position lies outside the wafer")
+        site_position = tuple(row.get(key) for key in ("site_x_um", "site_y_um"))
+        if (site_position[0] is None) != (site_position[1] is None) or any(
+            value is not None and not math.isfinite(float(value)) for value in site_position
+        ):
+            raise ValueError("A site position needs both coordinates")
+        if wafer_lineage.setdefault((lot, wafer), (sequence, row["chamber_name"])) != (sequence, row["chamber_name"]):
+            raise ValueError("Wafer lineage changes across measurements")
+        responses = _closed(record["responses"], response_names, "modeling responses")
+        values = [_finite(responses[name], name) for name in response_names]
+        raw = _read(archive, path, record["sha256"])
+        expected.add(path)
+        reader = csv.reader(io.StringIO(raw.decode("utf-8-sig")))
+        if next(reader) != ["wavelength_nm", *CHANNELS[kind]]:
+            raise ValueError("Expected wavelength first and all step channels in one CSV")
+        rows = []
+        for csv_row in reader:
+            if len(rows) >= len(grid):
+                raise ValueError("CSV has more rows than its step grid")
+            rows.append(csv_row)
+        if len(rows) != len(grid) or any(len(item) != len(CHANNELS[kind]) + 1 for item in rows):
+            raise ValueError("CSV shape differs from step wavelength grid")
+        numeric = np.asarray(rows, dtype=np.float64)
+        if not np.isfinite(numeric).all() or not np.array_equal(numeric[:, 0], grid):
+            raise ValueError("Nonfinite data or wavelength grid differs from step profile")
+        grouped[step].append((row, numeric[:, 1:], values))
+    if set(sizes) != expected:
+        raise ValueError("Package file inventory differs from manifest")
+    assets = []
+    for step, observations in grouped.items():
+        if not observations:
+            raise ValueError("A measurement profile has no measurements")
+        observations.sort(
+            key=lambda item: (
+                item[0]["lot_id"],
+                int(item[0]["wafer_sequence"]),
+                int(item[0]["die_number"]),
+                item[0]["target_name"],
+                int(item[0]["site_index"]),
+                int(item[0]["repeat_index"]),
+            )
+        )
+        kind, grid, response_names, response_units = profiles[step]
+        table = {key: [item[0][key] for item in observations] for key in sorted(METADATA_V2)}
+        for key in sorted(OPTIONAL_V2):
+            table[key] = [item[0].get(key) for item in observations]
+        designs = [catalog[name] for name in table["target_name"]]
+        table.update(
+            sample_id=table["measurement_id"],
+            specimen_id=table["wafer_id"],
+            # One physical target: the same name on another die or wafer is another target.
+            target_instance_id=[
+                f"{row['lot_id']}/{row['wafer_id']}/{row['die_number']}/{row['target_name']}"
+                for row, _, _ in observations
+            ],
+            target_geometry_kind=[design["kind"] for design in designs],
+            target_geometry=[
+                " ".join(f"{key}={value:g}" for key, value in design["parameters"].items()) + f" {design['units']}"
+                for design in designs
+            ],
+            target_x=[f"{design['x']:g}" for design in designs],
+            target_y=[f"{design['y']:g}" for design in designs],
+            target_location_units=[design["location_units"] for design in designs],
+            target_location_frame=["die"] * len(observations),
+            measurement_position_frame=["wafer"] * len(observations),
+            measurement_position_units=["mm"] * len(observations),
+            wafer_diameter_mm=[f"{diameter:g}"] * len(observations),
+            wafer_diameter_source=[diameter_source] * len(observations),
+            wafer_notch_deg=[None if notch is None else f"{notch:g}"] * len(observations),
+            block=[f"step_{step:03d}"] * len(observations),
+        )
+        for channel_index, channel in enumerate(CHANNELS[kind]):
+            dataset = SherpaDataset(
+                X=np.asarray([item[1][:, channel_index] for item in observations]),
+                feature_axis=SpectralAxis(values=grid, title="Wavelength", units="nm"),
+                sample_axis=SampleAxis(labels=table["sample_id"], title="Measurements", sample_table=table),
+                target=np.asarray([item[2] for item in observations]),
+                target_context=TargetContext(
+                    target_type="continuous",
+                    target_names=response_names,
+                    target_units=response_units,
+                    target_units_by_name={name: response_units for name in response_names},
+                ),
+                domain=DomainContext(technique="reflectance" if kind == "R" else "ellipsometry", data_quantity=channel),
+                title=f"Virtual Fab · step {step} · {channel.upper() if kind == 'R' else channel}",
+                units="deg" if kind == "Psi/Delta" else "1",
+                extra={
+                    "virtual_fab.schema": SCHEMA_V2,
+                    "virtual_fab.measurement_profile": next(
+                        p for p in manifest["profiles"] if p["measurement_step"] == step
+                    ),
+                    "virtual_fab.targets": {name: catalog[name] for name in sorted(catalog)},
+                },
+                data_role="X_spectra",
+            )
+            assets.append(dataset_asset(dataset, asset_id=f"step_{step:03d}_{channel}"))
+    return tuple(assets)
+
+
 class VirtualFabPlugin:
     format_id = "virtual-fab"
     display_name = "Virtual Fab experiment ZIP"
@@ -407,6 +685,7 @@ class VirtualFabPlugin:
             format_id=self.format_id,
             variant="point-spectra",
             parser_id=self.parser_id,
+            # One reader version for both package schemas; each asset records its schema.
             parser_version=self.parser_version,
             assets=assets,
         )

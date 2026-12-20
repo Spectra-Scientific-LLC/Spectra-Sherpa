@@ -2364,6 +2364,43 @@ _RESPONSE_IDENTITY_READERS = {
 }
 
 
+# v0.7.9 adds the versioned Virtual Fab target input. The version 1 reader and its output are
+# unchanged (tests/test_virtual_fab_targets.py), so earlier loads keep their exact identity.
+_VIRTUAL_FAB_TARGET_READERS = {
+    "data.collection_load": (
+        "695bd3d6f17b981ad07648d3f53e69cd46dafec43633380618881104c84062ba",
+        "a5fdf52a073e320078ab416c4315a432acfb3fdf465e80f7b984f1c0d96042de",
+    ),
+    "data.file_load": (
+        "568db44ddc537a6519ec8b59da73380eeab9b0366d2c9be1d25a8c3300f3671e",
+        "e59a032f60d284829d628b1ee991cf7a864ac3c99f2ed21390c1898002ebf53f",
+    ),
+    "data.load_group": (
+        "ba7b99222c296ec5bdbc633a1dbb4976a93c4646baabf9701c00a92f434d599c",
+        "07352635bee550897f3bb31004fe0688b45f9bb34f3d492fdfaf771a5d0c994b",
+    ),
+}
+_PRE_VIRTUAL_FAB_TARGET_COMPONENT = "3ba1e9427479a1b430cdefc38568508acfb40d225552324604a9d9c1eb0608b7"
+
+
+def _virtual_fab_target_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    pair = _VIRTUAL_FAB_TARGET_READERS.get(current.payload["operation_id"])
+    if pair is None or pair[0] != current.digest:
+        return current
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.io.formats.virtual_fab":
+            component["digest"] = _PRE_VIRTUAL_FAB_TARGET_COMPONENT
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("Virtual Fab target inspection predecessor mismatch")
+    return previous
+
+
 def _response_identity_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     operation = current.payload["operation_id"]
     pair = _RESPONSE_IDENTITY_READERS.get(operation)
@@ -2472,6 +2509,8 @@ def _response_axes_inspection_reader(current: NodeExecutionContract) -> NodeExec
 
 
 def _rpd_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    # The newest layer is read first: a live loader becomes its pre-target-input contract.
+    current = _virtual_fab_target_inspection_reader(current)
     pair = _RPD_READERS.get(current.payload["operation_id"])
     if pair is None or current.digest != pair[0]:
         return current
