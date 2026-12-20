@@ -44,6 +44,14 @@ from spectra_sherpa.app.services.inspection_settings import (
     authorize_run_settings,
     read_run_settings,
 )
+from spectra_sherpa.app.services.inspection_sources import (
+    DatasetListArguments,
+    PortfolioArguments,
+    PortfolioListArguments,
+    SavedDatasetArguments,
+    authorize_sources,
+    read_sources,
+)
 from spectra_sherpa.app.services.inspection_template_validation import (
     ValidateTemplateArguments,
     authorize_template_validation,
@@ -81,7 +89,10 @@ ARGUMENT_MODELS = {
     "list_templates": ListTemplateArguments,
     "get_template": GetTemplateArguments,
     "validate_template_request": ValidateTemplateArguments,
-    "describe_dataset": DatasetArguments,
+    "list_datasets": DatasetListArguments,
+    "describe_dataset": SavedDatasetArguments,
+    "list_portfolios": PortfolioListArguments,
+    "get_portfolio": PortfolioArguments,
     "list_workflows": WorksheetListArguments,
     "inspect_workflow": WorkflowArguments,
     "list_runs": RunListArguments,
@@ -111,6 +122,17 @@ def _node_page(arguments: NodeListArguments) -> dict[str, Any]:
     return {"items": rows[arguments.offset : end], "next_offset": end if end < len(rows) else None}
 
 
+def _session_handle(parsed) -> bool:
+    """A string dataset_id is a Workbench session handle with the earlier summary contract."""
+    if not isinstance(parsed, SavedDatasetArguments) or not isinstance(parsed.dataset_id, str):
+        return False
+    if parsed.file_id is not None or parsed.asset_id is not None or parsed.offset:
+        raise InspectionRefused("invalid_arguments")
+    if not 1 <= len(parsed.dataset_id) <= 128:
+        raise InspectionRefused("invalid_arguments")
+    return True
+
+
 async def read_inspection(sessions, identity, operation, parsed):
     if isinstance(parsed, NodeListArguments):
         return await asyncio.to_thread(_node_page, parsed)
@@ -136,6 +158,10 @@ async def read_inspection(sessions, identity, operation, parsed):
         return await read_run_facts(sessions, identity, parsed)
     if isinstance(parsed, WorksheetListArguments):
         return await read_worksheets(sessions, identity, parsed)
+    if _session_handle(parsed):
+        return await read_project_facts(sessions, identity, operation, DatasetArguments(dataset_id=parsed.dataset_id))
+    if isinstance(parsed, (DatasetListArguments, SavedDatasetArguments, PortfolioListArguments, PortfolioArguments)):
+        return await read_sources(sessions, identity, operation, parsed)
     return await read_project_facts(sessions, identity, operation, parsed)
 
 
@@ -153,6 +179,10 @@ async def authorize_inspection_result(session, identity, operation, parsed, resu
         await authorize_run_reader(session, identity, parsed, result)
     elif isinstance(parsed, WorksheetListArguments):
         await authorize_worksheets(session, identity, parsed, result)
+    elif _session_handle(parsed):
+        await authorize_reader(session, identity, operation, DatasetArguments(dataset_id=parsed.dataset_id))
+    elif isinstance(parsed, (DatasetListArguments, SavedDatasetArguments, PortfolioListArguments, PortfolioArguments)):
+        await authorize_sources(session, identity, operation, parsed, result)
     elif isinstance(parsed, ValidateTemplateArguments):
         await authorize_template_validation(session, identity, parsed)
     elif not isinstance(

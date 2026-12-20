@@ -34,6 +34,7 @@ _IDENTITY_TOKENS = {
     "wafer": "WAF",
     "target": "TGT",
     "measurement": "MEA",
+    "acquisition": "ACQ",
     "subject": "SUB",
     "patient": "PAT",
     "donor": "DON",

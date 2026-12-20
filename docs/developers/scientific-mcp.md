@@ -96,6 +96,9 @@ connecting.
 - **Codes are fresh for each connection.** A new connection gets a new key.
   Open attributes are sent as recorded, so they can still link records; Sherpa
   promises only fresh codes per connection, not that answers cannot be matched.
+- **A coded value stays coded in the whole answer.** If two attributes hold the same
+  values, such as `wafer_id` and `specimen_id` in wafer data, opening only one of them
+  leaves the values coded, so a code is never shown next to its value.
 - **Codes apply everywhere:** every reader, label, link, count, error message and
   the Activity log.
 - **Last-mile check.** Before a response is released, Sherpa checks it for every
