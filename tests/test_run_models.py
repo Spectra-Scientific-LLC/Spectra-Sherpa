@@ -339,7 +339,19 @@ async def test_every_model_of_a_large_run_can_be_requested(two_models):
     produced = run["produced_artifact_uids"]
     assert run["model_count"] == len(produced) == 40
     assert [m["model_id"] for m in run["models"]] == produced[:32]
-    assert "Pass any of those IDs" in run["model_notes"][-1]
+    # The note must name arguments that each call accepts. The calls below use them.
+    note = run["model_notes"][-1]
+    assert "Pass one ID as model_id to get_run or get_results." in note
+    assert "compare_runs with run_ids=[this run] and model_ids=[left ID, right ID]" in note
+    from spectra_sherpa.app.services.inspection_bridge import ARGUMENT_MODELS
+
+    for tool, names in {
+        "get_run": {"model_id"},
+        "get_results": {"model_id"},
+        "compare_runs": {"run_ids", "model_ids"},
+    }.items():
+        assert names <= set(ARGUMENT_MODELS[tool].model_fields)
+    assert "model_id" not in ARGUMENT_MODELS["compare_runs"].model_fields
 
     beyond = produced[32:]
     steps = []
