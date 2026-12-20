@@ -42,7 +42,7 @@ def test_every_acquisition_keeps_its_own_identity(tmp_path):
         rows = list(
             zip(*(table[k] for k in ("lot_id", "wafer_id", "die_number", "target_name", "site_index", "repeat_index")))
         )
-        # 3 lots x 4 wafers x 4 dies x (G01 at two sites, G02, G03 twice).
+        # 6 lots x 2 wafers x 4 dies x (G01 at two sites, G02, G03 twice).
         assert len(rows) == len(set(rows)) == 240
         assert len(set(table["measurement_id"])) == len(set(table["acquisition_id"])) == 240
         # 144 physical targets. Each name repeats on all 48 dies, so the name alone identifies nothing.

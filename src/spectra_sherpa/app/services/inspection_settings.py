@@ -77,13 +77,32 @@ class RunSettings(ClosedModel):
     run_id: int
     workflow_id: int | None
     steps: list[Step]
+    # Group overlap between the training and test assignments each split step executed.
+    partitions: list[dict] = []
     limitations: list[str]
 
 
-def _setting(name: str, value: Any, depth: int = 0) -> Any:
-    """A JSON-safe copy of one setting; only file locations are withheld."""
+# Settings whose values are observations or groups. Each leaf passes through the call's disclosure
+# under the attribute it belongs to, so it leaves as a code or as recorded, never by accident.
+IDENTITY_SETTINGS = {
+    "sample_ids": "sample_id",
+    "sample_id": "sample_id",
+    "excluded_ids": "sample_id",
+    "observation_ids": "sample_id",
+    "specimen_ids": "specimen_id",
+    "held_out_groups": None,
+    "filter_values": None,
+    "pattern": None,
+}
+
+
+def _setting(name: str, value: Any, depth: int = 0, identity: dict[str, str] | None = None) -> Any:
+    """A JSON-safe copy of one setting; file locations are withheld and identities pass the disclosure."""
     if name.casefold() in LOCATION_SETTINGS:
         return {"omitted": "location"}
+    attribute = (identity or {}).get(name.casefold())
+    if attribute is not None:
+        return _disclosed(attribute, value)
     if value is None or isinstance(value, (bool, int, str)):
         return value
     if isinstance(value, float):
@@ -91,10 +110,37 @@ def _setting(name: str, value: Any, depth: int = 0) -> Any:
     if depth >= MAX_DEPTH:
         return {"omitted": "too_deep"}
     if isinstance(value, (list, tuple)):
-        return [_setting("", item, depth + 1) for item in value]
+        return [_setting("", item, depth + 1, identity) for item in value]
     if isinstance(value, dict):
-        return {str(key): _setting(str(key), item, depth + 1) for key, item in value.items()}
+        return {str(key): _setting(str(key), item, depth + 1, identity) for key, item in value.items()}
     return str(value)
+
+
+def _disclosed(attribute: str, value: Any) -> Any:
+    from spectra_sherpa.app.services import inspection_disclosure
+
+    if isinstance(value, (list, tuple)):
+        return [_disclosed(attribute, item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _disclosed(attribute, item) for key, item in value.items()}
+    if value is None or isinstance(value, bool) or (isinstance(value, (int, float)) and attribute == "sample_index"):
+        return value
+    return inspection_disclosure.current().value(attribute, value)
+
+
+def _identity_settings(values: dict[str, Any], group: str | None) -> dict[str, str]:
+    """Which attribute each identity-bearing setting of one step belongs to."""
+    column = values.get("sample_table_column") if isinstance(values.get("sample_table_column"), str) else None
+    field = values.get("field") if isinstance(values.get("field"), str) else None
+    mapped = {}
+    for key, attribute in IDENTITY_SETTINGS.items():
+        if attribute is None:
+            if key == "held_out_groups":
+                attribute = values.get("group_column") if isinstance(values.get("group_column"), str) else group
+            else:
+                attribute = column or ("sample_index" if field == "sample_index" else field) or "sample_id"
+        mapped[key] = attribute or "group"
+    return mapped
 
 
 def _parameter_conditions(node_type: str | None) -> tuple[dict[str, dict[str, list[Any]]], dict[str, Any]]:
@@ -135,18 +181,21 @@ def _unmet(condition: dict[str, list[Any]], values: dict[str, Any], defaults: di
     return unmet
 
 
-def _split_inactive(node_type: str | None, values: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def _split_inactive(
+    node_type: str | None, values: dict[str, Any], group: str | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
     conditions, defaults = _parameter_conditions(node_type)
+    identity = _identity_settings(values, group)
     active, inactive = {}, {}
     for name, value in sorted(values.items()):
         unmet = _unmet(conditions[name], values, defaults) if name in conditions else []
         if unmet:
             inactive[str(name)] = InactiveSetting(
-                value=_setting(str(name), value),
+                value=_setting(str(name), value, identity=identity),
                 unused_because="Not used: it applies only when " + "; ".join(unmet) + ".",
             )
         else:
-            active[str(name)] = _setting(str(name), value)
+            active[str(name)] = _setting(str(name), value, identity=identity)
     return active, inactive
 
 
@@ -192,6 +241,15 @@ def project_steps(
     falls back to the parameters saved on the node.
     """
     by_id = {node["node_id"]: node for node in nodes}
+    # The validation group a loader bound: held-out group values belong to it.
+    group = next(
+        (
+            values["group_column"]
+            for values in [*recorded.values(), *(node.get("parameters") for node in nodes)]
+            if isinstance(values, dict) and isinstance(values.get("group_column"), str) and values["group_column"]
+        ),
+        None,
+    )
     steps = []
     for node_id in _ordered(nodes, edges):
         node = by_id[node_id]
@@ -202,7 +260,7 @@ def project_steps(
             source = "saved"
         label = node.get("label")
         node_type = node.get("node_type") if isinstance(node.get("node_type"), str) else None
-        settings, inactive = _split_inactive(node_type, values)
+        settings, inactive = _split_inactive(node_type, values, group)
         steps.append(
             Step(
                 node_id=node_id,
@@ -377,14 +435,18 @@ def _project(run_id: int, row: dict[str, Any]) -> dict[str, Any]:
         )
     effective = row["params_snapshot"] if isinstance(row["params_snapshot"], dict) else {}
     definition = None
+    partitions: list[dict] = []
     try:
         evidence = RunEvidence.model_validate(row["evidence_completeness"] or {})
         with retained_read_budget(MAX_FILE_READ_BYTES):
             definition = RetainedDefinitionRead().read(
                 row["user_id"], evidence.outputs.get("__workflow__", {}).get("definition")
             )
+            from spectra_sherpa.app.services.inspection_partitions import run_partitions
+
+            partitions = run_partitions(row["user_id"], evidence, list((definition or {}).get("nodes", [])))
     except (ValueError, OSError, TypeError):
-        definition = None
+        definition = None if definition is None else definition
     nodes = [
         node
         for node in (definition or {}).get("nodes", [])
@@ -403,6 +465,7 @@ def _project(run_id: int, row: dict[str, Any]) -> dict[str, Any]:
         run_id=run_id,
         workflow_id=row["workflow_id"],
         steps=steps,
+        partitions=partitions,
         limitations=limitations,
     ).model_dump(mode="json")
 

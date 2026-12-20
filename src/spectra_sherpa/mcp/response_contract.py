@@ -9,7 +9,7 @@ CURRENT_SCHEMA = "2"
 def legacy_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
     """Project a copy only. Authorization still examines every original reference."""
     if operation == "get_run_settings":
-        return {k: v for k, v in result.items() if k != "variant_parent_run_id"}
+        return {k: v for k, v in result.items() if k not in {"variant_parent_run_id", "partitions"}}
     if operation == "get_run":
         added = {"evidence_identity", "model_count", "models", "model_notes"}
         return {k: v for k, v in result.items() if k not in added}
