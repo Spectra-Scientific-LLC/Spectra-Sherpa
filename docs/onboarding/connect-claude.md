@@ -86,7 +86,8 @@ Sherpa on this computer. See [Which server answered?](#which-server-answered).
 
 The desktop application includes the adapter. A pip installation needs it once.
 The **Claude Desktop** panel shows the exact command. Run it, then restart
-Spectra Sherpa:
+Spectra Sherpa. To install Spectra Sherpa itself, see
+[Local Onboarding](local-30-minutes.md).
 
 ```bash
 python -m pip install "spectra-sherpa[mcp]"
