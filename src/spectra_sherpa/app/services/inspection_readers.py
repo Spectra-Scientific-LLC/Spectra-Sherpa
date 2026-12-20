@@ -18,6 +18,7 @@ from spectra_sherpa.app.core.security import check_egress_permission
 from spectra_sherpa.app.models.data_egress import DataType, EgressDestination
 from spectra_sherpa.app.models.user import User
 from spectra_sherpa.app.models.workflow import Workflow
+from spectra_sherpa.app.schemas.timestamps import utc_timestamp
 from spectra_sherpa.app.services.inspection_grants import InspectionIdentity
 
 MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024
@@ -132,7 +133,7 @@ async def read_project_facts(
 
             # authorize_reader checked these two categories under the connection's
             # policy. The generic tool uses a different global egress policy.
-            return await _bounded_workflow_summary(
+            summary = await _bounded_workflow_summary(
                 session,
                 user,
                 identity.project_id,
@@ -141,6 +142,17 @@ async def read_project_facts(
                 MAX_WORKFLOW_EDGES,
                 {DataType.METADATA: True, DataType.WORKFLOWS: True},
             )
+            from spectra_sherpa.app.services.inspection_worksheets import last_saved
+
+            saved = (await last_saved(session, [arguments.workflow_id])).get(arguments.workflow_id)
+            # A saved design is not evidence that it ran. Say so in every response.
+            return {
+                **summary,
+                "project_id": identity.project_id,
+                "state": "current_saved_design",
+                "last_saved_at": None if saved is None else utc_timestamp(saved),
+                "scientific_results": "not_provided",
+            }
     from spectra_sherpa.app.services.tools.builtin.datasets import describe_dataset
 
     return await asyncio.to_thread(

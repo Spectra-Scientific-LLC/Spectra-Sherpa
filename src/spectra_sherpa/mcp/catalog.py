@@ -26,6 +26,7 @@ def build_inspection_registry(*, paired: bool = False) -> MCPRegistry:
     from spectra_sherpa.app.services.inspection_settings import register_settings_catalog
     from spectra_sherpa.app.services.inspection_template_validation import register_template_validation_catalog
     from spectra_sherpa.app.services.inspection_templates import register_template_catalog
+    from spectra_sherpa.app.services.inspection_worksheets import register_worksheet_catalog
     from spectra_sherpa.app.services.tools import builtin  # noqa: F401
     from spectra_sherpa.app.services.tools.builtin.runs import inspection_run_catalog
     from spectra_sherpa.app.services.tools.registry import tool_registry
@@ -37,6 +38,7 @@ def build_inspection_registry(*, paired: bool = False) -> MCPRegistry:
     register_node_description_catalog(definitions)
     register_template_catalog(definitions)
     register_template_validation_catalog(definitions)
+    register_worksheet_catalog(definitions)
     registry = MCPRegistry()
     for name, arguments in ARGUMENT_MODELS.items():
         entry = definitions.get(name) or tool_registry.get(name)

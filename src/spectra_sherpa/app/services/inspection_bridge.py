@@ -55,6 +55,11 @@ from spectra_sherpa.app.services.inspection_templates import (
     get_template,
     list_templates,
 )
+from spectra_sherpa.app.services.inspection_worksheets import (
+    WorksheetListArguments,
+    authorize_worksheets,
+    read_worksheets,
+)
 from spectra_sherpa.app.services.tools.builtin.runs import RunDetailArguments, RunListArguments
 from spectra_sherpa.mcp.response_contract import legacy_response
 
@@ -77,6 +82,7 @@ ARGUMENT_MODELS = {
     "get_template": GetTemplateArguments,
     "validate_template_request": ValidateTemplateArguments,
     "describe_dataset": DatasetArguments,
+    "list_workflows": WorksheetListArguments,
     "inspect_workflow": WorkflowArguments,
     "list_runs": RunListArguments,
     "get_run": RunDetailArguments,
@@ -128,6 +134,8 @@ async def read_inspection(sessions, identity, operation, parsed):
         return await read_run_detail(sessions, identity, parsed)
     if isinstance(parsed, RunListArguments):
         return await read_run_facts(sessions, identity, parsed)
+    if isinstance(parsed, WorksheetListArguments):
+        return await read_worksheets(sessions, identity, parsed)
     return await read_project_facts(sessions, identity, operation, parsed)
 
 
@@ -143,6 +151,8 @@ async def authorize_inspection_result(session, identity, operation, parsed, resu
         await authorize_run_detail(session, identity, parsed, result)
     elif isinstance(parsed, RunListArguments):
         await authorize_run_reader(session, identity, parsed, result)
+    elif isinstance(parsed, WorksheetListArguments):
+        await authorize_worksheets(session, identity, parsed, result)
     elif isinstance(parsed, ValidateTemplateArguments):
         await authorize_template_validation(session, identity, parsed)
     elif not isinstance(

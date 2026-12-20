@@ -125,7 +125,26 @@ the outer HTTP deadline and database failures may leave no outcome record; it
 is not an exhaustive request audit. Deleting its
 project also deletes its connection and call history.
 
-## Project dataset and workflow summaries
+## Project datasets and worksheet designs
+
+`list_workflows` finds the analysis worksheets of the granted project, including
+worksheets that were never run, in workbook order. It takes `offset` (0 to 4096)
+and `limit` (1 to 25, default 25) and returns `project_id`, `worksheets` and
+`next_offset`. Each row has `workflow_id`, `name`, `last_saved_at`, `node_count`,
+`run_count` and `run_count_status`.
+
+- `run_count` needs the same consent and privacy permissions as `list_runs`.
+  Without them it is null and `run_count_status` is `withheld`, so a hidden count
+  never reads as zero.
+- `last_saved_at` is the time the steps were last written. Running, renaming or
+  reordering a worksheet does not change it. It is null for a worksheet with no
+  steps. It is not a revision number: Sherpa does not create one on every save.
+- Candidate authorities kept for managed optimization are not listed.
+
+The page is read again before release. A change during the read refuses it.
+
+The internal provider tool with the same name lists every worksheet of a user
+without paging. It is never served over MCP.
 
 `describe_dataset` accepts only an existing `dataset_id` registered in this
 Workbench process for the credential's owner and project. It calls the existing
@@ -144,19 +163,20 @@ counts, distinct node types) and `steps`: every saved step in execution order
 with its `node_id`, node type, label, input step ids and all of its settings,
 with defaults resolved. File and storage locations are omitted. If one response
 would exceed the size cap, its largest values report only their length, and
-`limitations` names each one. The summary is a live read, not an immutable revision
+`limitations` names each one. `state` is always `current_saved_design` and
+`scientific_results` is always `not_provided`. The summary is a live read, not an immutable revision
 snapshot, and steps are the current saved settings, not those of a past run.
 Counts describe the saved graph, not an executed population or model quality.
 Ceilings are 500 nodes and 1,000 edges. Results, exports and execution are
 outside this operation.
 
-Both readers require explicit project-summary consent when creating a new
+These readers require explicit project-summary consent when creating a new
 connection. The checkbox is off by default. Existing credentials remain
 catalog-only after upgrade; revoke and replace them to grant broader access.
 Consent is persisted and checked before and after each read.
 
-Both readers also require the connection's metadata disclosure and the user's
-metadata-to-LLM-context permission. Workflow inspection also requires
+These readers also require the connection's metadata disclosure and the user's
+metadata-to-LLM-context permission. Worksheet discovery and inspection also require
 workflows-to-LLM-context permission. In local mode, network egress is off by
 default; the acknowledgement given when creating the connection is the consent
 for that connection's reads, so egress need not be enabled globally. An explicit
@@ -296,7 +316,7 @@ Install `spectra-sherpa[mcp]` in the same environment as Workbench. The base
 installation does not include the MCP SDK. Start the local browser Workbench,
 select a project, and connect it in Settings → Integrations → Claude Desktop.
 That panel reports whether the adapter is installed and offers three nested
-access levels (methods; plus project summaries; plus retained run results). It
+access levels (methods; plus the project and its designs; plus results). It
 is the only connection offered in the Workbench. The user procedure is
 [Connect Claude to a Local Project](../onboarding/connect-claude.md).
 `GET /inspection-setup` (local loopback Workbench control only) supplies the
@@ -315,7 +335,7 @@ control. A different environment variable name can be selected with
 HTTP loopback IP (`127.0.0.1` or `::1`), with the actual Workbench port. Proxies,
 redirects, remote hosts, URL credentials and arbitrary API paths are refused.
 
-The adapter advertises `list_node_types`, `describe_dataset` and
+The adapter advertises `list_node_types`, `describe_dataset`, `list_workflows`,
 `inspect_workflow`, `list_runs`, `get_run`, `get_run_settings`, `get_results` and
 `get_diagnostics`.
 Input and output meanings come from reviewed tool contracts
@@ -328,8 +348,9 @@ the limits above. Normal startup messages do not enter protocol stdout.
 A handshake's client name grants no authority. Tool listing checks the live
 Workbench credential; each call repeats admission in Workbench. Existing
 connections survive Workbench restart, while revocation remains effective after
-restart. The adapter advertises two generic guidance prompts,
-`sherpa_calibration_journey` and `sherpa_reading_run_evidence`, which explain
+restart. The adapter advertises three generic guidance prompts,
+`sherpa_calibration_journey`, `sherpa_reading_run_evidence` and
+`sherpa_reading_worksheet_designs`, which explain
 how to use the read operations soundly and grant no authority. It advertises no
 resources, licensed skills or write tools, and supplies no workflow creation or
 execution instructions.
@@ -337,7 +358,7 @@ execution instructions.
 A fixed-project stdio adapter sends `X-Sherpa-Inspection-Schema: 2` to
 Workbench. An existing v0.7.8 adapter sends no schema header and validates
 closed response objects. For that route, Workbench returns the earlier
-`get_run`, `get_run_settings`, `get_results` and `compare_runs` fields. Update the adapter to see RPD, study
+`inspect_workflow`, `get_run`, `get_run_settings`, `get_results` and `compare_runs` fields. Update the adapter to see RPD, study
 metrics, evidence gaps and extended population details.
 Managed project discovery uses the current schema. The header selects a
 response format only. Workbench checks the full retained evidence and the

@@ -197,6 +197,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     assert {prompt.name for prompt in prompts.prompts} == {
                         "sherpa_calibration_journey",
                         "sherpa_reading_run_evidence",
+                        "sherpa_reading_worksheet_designs",
                     }
                     guidance = await client.get_prompt("sherpa_calibration_journey")
                     assert "validate_template_request" in guidance.messages[0].content.text
@@ -488,9 +489,18 @@ def check_navigation(text, *, managed):
     assert ("list_projects" in text) == managed
     assert ("project_id" in text) == managed
     assert ("fixed project" in text) != managed
-    for term in ("list_runs", "get_run_settings", "get_results", "node_id", "comparable"):
+    for term in (
+        "list_workflows",
+        "inspect_workflow",
+        "not evidence that it ran",
+        "list_runs",
+        "get_run_settings",
+        "get_results",
+        "node_id",
+        "comparable",
+    ):
         assert term in text
-    for absent in ("list_workflows", "list_models", "inspect_model", "compare_models"):
+    for absent in ("list_models", "inspect_model", "compare_models"):
         assert absent not in text
 
 

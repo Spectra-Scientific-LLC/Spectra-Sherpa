@@ -370,6 +370,11 @@ def _project(run_id: int, row: dict[str, Any]) -> dict[str, Any]:
         "File and storage locations are omitted.",
         "Use describe_node_type for what each setting means.",
     ]
+    if row["workflow_id"] is None:
+        limitations.append(
+            "This run is not linked to a current worksheet, for example because the worksheet was deleted. "
+            "What changed in the design since this run cannot be determined."
+        )
     effective = row["params_snapshot"] if isinstance(row["params_snapshot"], dict) else {}
     definition = None
     try:

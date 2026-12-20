@@ -609,11 +609,29 @@ async def _bounded_workflow_summary(
                 ),
             },
             "limitations": {"type": "array", "items": {"type": "string"}},
+            "project_id": {"type": "integer"},
+            "state": {
+                "type": "string",
+                "enum": ["current_saved_design"],
+                "description": "The design as saved now. Unsaved edits and past runs are not included.",
+            },
+            "last_saved_at": {
+                "type": ["string", "null"],
+                "description": (
+                    "When the steps were last saved. Running, renaming or reordering does not change it. "
+                    "Null when there are no steps."
+                ),
+            },
+            "scientific_results": {
+                "type": "string",
+                "enum": ["not_provided"],
+                "description": "A configured step is not evidence that it ran or how well it performed.",
+            },
             "error": {"type": "string"},
         },
         "additionalProperties": False,
     },
-    description="Get a summary or full topology of a workflow.",
+    description="Read the saved design of a workflow. It does not show whether the design ran or how well.",
     category=ToolCategory.workflow,
     parameters={
         "type": "object",

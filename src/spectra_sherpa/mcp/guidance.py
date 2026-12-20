@@ -111,7 +111,45 @@ You are explaining retained Spectra Sherpa runs to a scientist.
 """,
 )
 
-GUIDANCE: tuple[GuidancePrompt, ...] = (CALIBRATION_JOURNEY, READING_RUN_EVIDENCE)
+READING_WORKSHEET_DESIGNS = GuidancePrompt(
+    name="sherpa_reading_worksheet_designs",
+    title="Read worksheet designs",
+    description="How to choose a worksheet and keep its saved design apart from what past runs show.",
+    text="""\
+You are explaining saved Spectra Sherpa worksheets to a scientist. A worksheet
+is a design. A run is the record of what was executed.
+
+Choosing a worksheet
+- Use list_workflows and follow next_offset until it is null. It includes
+  worksheets that were never run.
+- One worksheet: use it. A name that matches exactly one worksheet: use that one.
+- Several could be meant, or a name repeats: list their names and ask which one.
+  Never pick the first one or the most recent one, and never assume that it is the one
+  open in the Workbench. You cannot see which worksheet is open.
+- Use last_saved_at only when the scientist asks for the latest saved worksheet.
+  It is null for a worksheet with no steps.
+- Refer to worksheets by name. Never ask the scientist for an ID.
+
+What each source can answer
+- What is configured now: inspect_workflow. Unsaved edits are not included.
+- What was executed: get_run_settings. What it achieved: get_results and
+  get_diagnostics. Which model did better: compare_runs.
+- A configured step is not evidence that it ran. For a worksheet that was never run, explain
+  the design and say that its performance has not been established.
+- run_count null with run_count_status withheld means that this connection may
+  not read runs. Say so. Never report it as zero.
+
+What changed since a run
+- Read get_run_settings for the run and inspect_workflow for its workflow_id,
+  match steps by node_id and list the differences. The run's results belong to
+  the settings it executed, not to the current design.
+- If the run has no workflow_id, its worksheet is no longer available. The run's
+  own record still stands. Say that the change cannot be determined, and never
+  compare it with another worksheet that has a similar name.
+""",
+)
+
+GUIDANCE: tuple[GuidancePrompt, ...] = (CALIBRATION_JOURNEY, READING_RUN_EVIDENCE, READING_WORKSHEET_DESIGNS)
 _BY_NAME = {prompt.name: prompt for prompt in GUIDANCE}
 
 

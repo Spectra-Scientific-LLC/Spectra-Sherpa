@@ -83,11 +83,11 @@ type ConnectionInfo = components['schemas']['InspectionClientInfo'];
 
 const accessOptions: { value: Access; label: string; detail: string }[] = [
   { value: 'catalog', label: 'Analysis methods only.', detail: 'The catalog of processing and modelling nodes; nothing from this project.' },
-  { value: 'summaries', label: 'Methods and project summaries.', detail: "Also this project's dataset and workflow summaries." },
+  { value: 'summaries', label: 'Project and designs.', detail: "Also this project's dataset summaries, worksheets, steps and settings." },
   {
     value: 'results',
-    label: 'Methods, summaries and run results (recommended for analysis).',
-    detail: 'Also run settings, validation metrics, diagnostics and comparisons.',
+    label: 'Project, designs and results (recommended for analysis).',
+    detail: 'Also saved runs, models, validation metrics, diagnostics and comparisons.',
   },
 ];
 
@@ -161,9 +161,9 @@ const scope = useScopedRequest(identity, () => {
 }, { abortOnInvalidate: false });
 
 function accessSummary(connection: ConnectionInfo): string {
-  if (connection.retained_results && connection.project_summaries) return 'Methods, summaries and run results';
+  if (connection.retained_results && connection.project_summaries) return 'Project, designs and results';
   if (connection.retained_results) return 'Methods and run results';
-  return connection.project_summaries ? 'Methods and project summaries' : 'Analysis methods only';
+  return connection.project_summaries ? 'Project and designs' : 'Analysis methods only';
 }
 
 async function loadSetup() {

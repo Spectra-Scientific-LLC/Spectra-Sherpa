@@ -15,6 +15,8 @@ It checks, in order:
 4. predictions, metrics and sample assignments
 5. survival of permitted deletion and an application restart
 6. agreement of the Run page source, the exported report and MCP
+7. worksheets over MCP: one changed after its Run, one never run, and one
+   deleted after its Run, each kept apart from what the Runs show
 
 The report is read as data. The script does not render HTML, write the full JSON
 file, open a browser or start Claude Desktop.
@@ -221,9 +223,8 @@ def seed_template(app: Application, case) -> int:
     return int(result.stdout.strip().splitlines()[-1])
 
 
-async def ask_mcp(app: Application, connection: dict, project: int, run: int) -> dict:
-    """Read the Run through the installed stdio adapter, as an assistant does."""
-    params = StdioServerParameters(
+def adapter(app: Application, connection: dict, project: int) -> StdioServerParameters:
+    return StdioServerParameters(
         command=sys.executable,
         args=[
             *("-c", "from spectra_sherpa.cli import main; main()", "mcp", "--workbench-url", app.origin),
@@ -232,8 +233,12 @@ async def ask_mcp(app: Application, connection: dict, project: int, run: int) ->
         cwd=app.root,
         env={**app.env, "SPECTRA_INSPECTION_CREDENTIAL": connection["credential"]},
     )
+
+
+async def ask_mcp(app: Application, connection: dict, project: int, run: int) -> dict:
+    """Read the Run through the installed stdio adapter, as an assistant does."""
     answers = {}
-    async with asyncio.timeout(240), stdio_client(params) as streams:
+    async with asyncio.timeout(240), stdio_client(adapter(app, connection, project)) as streams:
         async with ClientSession(*streams, read_timeout_seconds=60) as client:
             await client.initialize()
 
@@ -388,6 +393,103 @@ def check_science(record: dict, case) -> dict:
     return {"samples": len(ids), "train": len(train), "test": len(test), "models": summary}
 
 
+async def connect(call, project: int, label: str, *, results: bool) -> dict:
+    return await call(
+        "POST",
+        f"/projects/{project}/inspection-clients",
+        headers={"X-Spectra-Workbench": "inspection"},
+        json={
+            "client_label": label,
+            "confirm_external_provider": True,
+            "project_summaries": True,
+            "retained_results": results,
+        },
+    )
+
+
+async def add_worksheets(call, template: int, project: int) -> dict:
+    """One worksheet that is never run, and one whose Run fits no model."""
+    body = {"workflow_name": "Deleted later", "project_id": project, "launch_mode": "example"}
+    sheet = await call("POST", f"/workflow-templates/{template}/instantiate", json=body)
+    # Loading and splitting fits no model, so nothing protects this worksheet from deletion.
+    keep = {"data_1", "split"}
+    small = {
+        "nodes": [node for node in sheet["nodes"] if node["node_id"] in keep],
+        "edges": [e for e in sheet["edges"] if {e["from_node_id"], e["to_node_id"]} <= keep],
+    }
+    planned = await call("POST", "/workflows", json={**small, "name": "Never run", "project_id": project})
+    await call("PUT", f"/workflows/{sheet['id']}", json=small)
+    executed = await call("POST", f"/workflows/{sheet['id']}/execute", json={})
+    require(executed["status"] == "completed", f"The second Run did not complete: {executed.get('error')}")
+    return {"steps": keep, "planned": planned["id"], "doomed": sheet["id"], "doomed_run": executed["run_id"]}
+
+
+async def check_worksheets(app: Application, connection: dict, project: int, changed: int, run: int, added: dict):
+    """Point 7. Three worksheets in one project, read through the installed adapter."""
+    keep, planned, doomed, doomed_run = (added[key] for key in ("steps", "planned", "doomed", "doomed_run"))
+    async with app.api() as call:
+        designs_only = await connect(call, project, "Designs only", results=False)
+
+    async def names_and_counts(client):
+        reply = await client.call_tool("list_workflows", {})
+        require(not reply.is_error, f"list_workflows refused: {reply.content}")
+        return {r["name"]: (r["run_count"], r["run_count_status"]) for r in reply.structured_content["worksheets"]}
+
+    async with asyncio.timeout(240), stdio_client(adapter(app, designs_only, project)) as streams:
+        async with ClientSession(*streams, read_timeout_seconds=60) as client:
+            await client.initialize()
+            withheld = await names_and_counts(client)
+            require(set(withheld) == {"Two models", "Never run", "Deleted later"}, f"Worksheets found: {withheld}")
+            require(set(withheld.values()) == {(None, "withheld")}, f"Run counts were not withheld: {withheld}")
+            require((await client.call_tool("list_runs", {})).is_error, "Runs were readable without consent")
+            async with app.api() as call:
+                path = f"/projects/{project}/inspection-clients/{designs_only['client_id']}"
+                await call("DELETE", path, headers={"X-Spectra-Workbench": "inspection"})
+            require((await client.call_tool("list_workflows", {})).is_error, "Worksheets stayed readable after revoke")
+
+    async with asyncio.timeout(240), stdio_client(adapter(app, connection, project)) as streams:
+        async with ClientSession(*streams, read_timeout_seconds=60) as client:
+            await client.initialize()
+
+            async def ask(tool, **arguments):
+                reply = await client.call_tool(tool, arguments)
+                require(not reply.is_error, f"{tool} refused: {reply.content}")
+                return reply.structured_content
+
+            counts = await names_and_counts(client)
+            expected = {"Two models": (1, "reported"), "Never run": (0, "reported"), "Deleted later": (1, "reported")}
+            require(counts == expected, f"Run counts: {counts}")
+            unexecuted = await ask("inspect_workflow", workflow_id=planned)
+            require({step["node_id"] for step in unexecuted["steps"]} == keep, "The unexecuted design is incomplete")
+            require(
+                (unexecuted["state"], unexecuted["scientific_results"]) == ("current_saved_design", "not_provided"),
+                "A design was not labelled as a design",
+            )
+            now = {s["node_id"]: s for s in (await ask("inspect_workflow", workflow_id=changed))["steps"]}
+            then = {s["node_id"]: s for s in (await ask("get_run_settings", run_id=run))["steps"]}
+            fitted = [steps["snv_fit"]["settings"]["n_components"] for steps in (then, now)]
+            require(fitted == [BRANCHES["snv"], 7], f"Executed and current components: {fitted}")
+            executed_settings = await ask("get_run_settings", run_id=doomed_run)
+            async with app.api() as call:
+                await call("DELETE", f"/workflows/{doomed}")
+            require("Deleted later" not in await names_and_counts(client), "A deleted worksheet is still listed")
+            gone = await client.call_tool("inspect_workflow", {"workflow_id": doomed})
+            require(gone.is_error, "A deleted worksheet is still readable")
+            kept = await ask("get_run_settings", run_id=doomed_run)
+            require(kept["steps"] == executed_settings["steps"], "The Run lost the settings it executed")
+            require(
+                kept["workflow_id"] is None and any("cannot be determined" in text for text in kept["limitations"]),
+                "The missing worksheet was not reported",
+            )
+    return {
+        "changed_after_run": {"executed_components": fitted[0], "current_components": fitted[1]},
+        "never_run": "found and read without results",
+        "deleted_after_run": "Run settings kept, comparison reported as unavailable",
+        "run_counts_without_results_access": "withheld",
+        "after_revocation": "refused",
+    }
+
+
 async def qualify(root: Path) -> dict:
     import spectra_sherpa
 
@@ -404,22 +506,13 @@ async def qualify(root: Path) -> dict:
             executed = await call("POST", f"/workflows/{workflow}/execute", json={})
             require(executed["status"] == "completed", f"The Run did not complete: {executed.get('error')}")
             run = executed["run_id"]
-            connection = await call(
-                "POST",
-                f"/projects/{project}/inspection-clients",
-                headers={"X-Spectra-Workbench": "inspection"},
-                json={
-                    "client_label": "Run recovery",
-                    "confirm_external_provider": True,
-                    "project_summaries": True,
-                    "retained_results": True,
-                },
-            )
+            connection = await connect(call, project, "Run recovery", results=True)
         before = await collect(app, connection, project, workflow, run)
         science = check_science(before, case)
 
         # 5. Change and delete what may be changed and deleted.
         async with app.api() as call:
+            added = await add_worksheets(call, template, project)
             sheet = await call("GET", f"/workflows/{workflow}")
             for node in sheet["nodes"]:
                 if node["node_id"] == "snv_fit":
@@ -450,6 +543,7 @@ async def qualify(root: Path) -> dict:
         for surface in ("page", "report", "mcp"):
             differing = [key for key in before[surface] if before[surface][key] != after[surface].get(key)]
             require(not differing, f"{surface} changed after restart and deletion: {differing}")
+        worksheets = await check_worksheets(app, connection, project, workflow, run, added)
         return {
             **science,
             "application_processes": len(app.pids),
@@ -457,6 +551,7 @@ async def qualify(root: Path) -> dict:
             "record_sha256": digest(after["outputs"]),
             "deleted": {"datasets": len(datasets), "models": len(models)},
             "worksheet": "edited, deletion refused",
+            "worksheets_over_mcp": worksheets,
             "surfaces": ["run page data", "report data", "mcp stdio", "independent calculation"],
         }
     finally:

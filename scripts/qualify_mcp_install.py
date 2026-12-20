@@ -35,6 +35,7 @@ FIXED_READS = frozenset(
         "list_templates",
         "validate_template_request",
         "describe_dataset",
+        "list_workflows",
         "inspect_workflow",
         "list_runs",
         "get_run",
@@ -256,6 +257,7 @@ async def qualify(root: Path) -> dict:
                     assert {prompt.name for prompt in prompts.prompts} == {
                         "sherpa_calibration_journey",
                         "sherpa_reading_run_evidence",
+                        "sherpa_reading_worksheet_designs",
                     }
                     catalog = await client.list_tools()
                     verify_catalog(catalog.tools)
@@ -292,6 +294,12 @@ async def qualify(root: Path) -> dict:
                     process = await start()
                     workflow_summary = await client.call_tool("inspect_workflow", {"workflow_id": workflow_id})
                     assert not workflow_summary.is_error and workflow_summary.structured_content["node_count"] == 0
+                    assert workflow_summary.structured_content["scientific_results"] == "not_provided"
+                    sheets = await client.call_tool("list_workflows", {})
+                    assert not sheets.is_error and {
+                        row["workflow_id"]: (row["run_count"], row["run_count_status"])
+                        for row in sheets.structured_content["worksheets"]
+                    } == {workflow_id: (0, "reported")}
                     absent = await client.call_tool("get_run", {"run_id": 999999})
                     assert absent.is_error and not absent.structured_content
                     assert len(absent.content) == 1 and absent.content[0].text == refusal_text("object_unavailable")
@@ -317,6 +325,12 @@ async def qualify(root: Path) -> dict:
                     assert not filtered.is_error and run_id in {
                         row["id"] for row in filtered.structured_content["runs"]
                     }
+                    sheets = await client.call_tool("list_workflows", {})
+                    listed = [row["workflow_id"] for row in filtered.structured_content["runs"]]
+                    assert listed.count(workflow_id) >= 1
+                    assert {
+                        row["workflow_id"]: row["run_count"] for row in sheets.structured_content["worksheets"]
+                    } == {workflow_id: listed.count(workflow_id)}
                     metrics = await client.call_tool("get_results", {"run_id": run_id})
                     assert not metrics.is_error
                     record = metrics.structured_content["regression_results"][0]

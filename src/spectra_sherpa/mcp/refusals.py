@@ -20,7 +20,7 @@ REFUSALS: dict[str, tuple[str, str]] = {
     ),
     "object_unavailable": (
         "That dataset, workflow or run is not available in this connection's project.",
-        "Use list_runs, get_run or inspect_workflow to find identifiers in this project.",
+        "Use list_workflows to find worksheets and list_runs to find runs in this project.",
     ),
     "privacy_denied": (
         "This project's privacy settings do not allow sharing this data with an AI client.",
@@ -32,7 +32,7 @@ REFUSALS: dict[str, tuple[str, str]] = {
     ),
     "project_summary_consent_required": (
         "This connection was not granted access to project datasets and workflows.",
-        "Create a connection with project summaries in the Workbench under Settings, Integrations.",
+        "Create a connection with access to the project and its designs in the Workbench under Settings, Integrations.",
     ),
     "retained_result_consent_required": (
         "This connection was not granted access to retained results.",

@@ -3,7 +3,7 @@
 !!! abstract "Summary"
     Let Claude Desktop read one local project. Open **Settings → Integrations**,
     choose what Claude can read, select **Agree and connect Claude Desktop** and
-    restart Claude. Claude can list and compare runs. It cannot run, change or
+    restart Claude. Claude can explain worksheets and compare runs. It cannot run, change or
     delete anything.
 
 ## Connect in one step
@@ -18,8 +18,8 @@
 | Choice | Claude can read |
 |---|---|
 | Analysis methods only | The catalog of processing and modelling nodes; nothing from the project |
-| Methods and project summaries | Also the project's dataset and workflow summaries |
-| Methods, summaries and run results | Also run settings, validation metrics, diagnostics and comparisons |
+| Project and designs | Also the project's dataset summaries, and every worksheet with its steps and settings |
+| Project, designs and results | Also saved runs, models, validation metrics, diagnostics and comparisons |
 
 Claude sends what it reads to Anthropic to answer you. Raw spectra and sample
 identities are never shared, and the Data & Privacy settings still apply.
@@ -32,6 +32,22 @@ the macOS Keychain, Windows Credential Manager or Linux Secret Service.
 
 To share another project, select it and repeat the steps. Claude uses the same
 entry. Repeating the steps for a connected project replaces its access level.
+
+## Ask about a worksheet or a run
+
+Claude can read every worksheet in the connected project, including one you have
+never run. Use its name, for example: “Explain my MSC comparison worksheet.” If
+several could fit, Claude should ask which one you mean. It cannot see which
+worksheet is open, or edits you have not saved.
+
+A worksheet shows what is set up now. A run shows what was executed and how well
+it did. If you change a worksheet after a run, the results still belong to the
+earlier settings. Ask: “How has this worksheet changed since that run?” If you
+deleted the worksheet, the run stays readable but Claude cannot answer that
+question. Sherpa does not let you delete a worksheet that fitted a saved model.
+
+With **Project and designs**, Claude can read worksheets but not runs. It sees
+that the number of runs is withheld.
 
 ## Which server answered?
 

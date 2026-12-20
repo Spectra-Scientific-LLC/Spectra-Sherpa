@@ -13,6 +13,9 @@ def legacy_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
     if operation == "get_run":
         added = {"evidence_identity", "model_count", "models", "model_notes"}
         return {k: v for k, v in result.items() if k not in added}
+    if operation == "inspect_workflow":
+        added = {"project_id", "state", "last_saved_at", "scientific_results"}
+        return {k: v for k, v in result.items() if k not in added}
     if operation == "compare_runs":
         projected = {k: v for k, v in result.items() if k != "model_ranking"}
         projected["runs"] = [{k: v for k, v in row.items() if k != "model"} for row in result["runs"]]
