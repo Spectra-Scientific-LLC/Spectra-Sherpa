@@ -16,6 +16,8 @@ from spectra_sherpa.app.services.tools.registry import ToolRegistry
 from spectra_sherpa.app.services.tools.schemas import ToolCategory, ToolDefinition
 
 MAX_NAVIGATION_FIELD_CHARS = 2048
+# One Run may name several hundred models. A page of Runs keeps the smaller bound.
+MAX_PRODUCED_IDS_CHARS = 16 * 1024
 
 
 class RunListArguments(BaseModel):
@@ -27,6 +29,15 @@ class RunListArguments(BaseModel):
 class RunArguments(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     run_id: int = Field(gt=0)
+
+
+class RunDetailArguments(RunArguments):
+    model_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        description="Describe only this model. Any ID in produced_artifact_uids works, including ones not listed.",
+    )
 
 
 class RunNavigationPage(BaseModel):
@@ -42,9 +53,14 @@ async def _read_navigation(session, user, project_id, *, run_id=None, offset=0, 
     # Select no scientific blobs. Bound text/JSON at the database boundary,
     # before decoding or constructing ORM models, including malformed old rows.
     columns = {column.key: column for column in navigation_columns()}
+
+    def bound(name):
+        one_run = run_id is not None and name == "produced_artifact_uids"
+        return MAX_PRODUCED_IDS_CHARS if one_run else MAX_NAVIGATION_FIELD_CHARS
+
     projections = [
         (
-            func.substr(cast(column, String), 1, MAX_NAVIGATION_FIELD_CHARS + 1).label(name)
+            func.substr(cast(column, String), 1, bound(name) + 1).label(name)
             if isinstance(column.type, (JSON, String))
             else column
         )
@@ -64,7 +80,7 @@ async def _read_navigation(session, user, project_id, *, run_id=None, offset=0, 
     for row in rows:
         values = dict(row)
         for name, value in values.items():
-            if isinstance(value, str) and len(value) > MAX_NAVIGATION_FIELD_CHARS:
+            if isinstance(value, str) and len(value) > bound(name):
                 raise ValueError("Run navigation field exceeds inspection limit")
             if name in columns and isinstance(columns[name].type, JSON) and value is not None:
                 values[name] = json.loads(value)
@@ -130,7 +146,7 @@ def inspection_run_catalog() -> ToolRegistry:
             distribution="oss",
             disclosure=["metadata"],
             mcp_name="get_run",
-            parameters=RunArguments.model_json_schema(),
+            parameters=RunDetailArguments.model_json_schema(),
             output_schema=RunDetail.model_json_schema(),
         ),
         get_run,

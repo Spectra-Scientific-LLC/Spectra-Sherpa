@@ -14,7 +14,9 @@ DATASET = "prepared-dryad-walnut-moisture-nir-manual"
 SLUG = "two-model-regression-case"
 
 
-def two_model_template(*, labels=("SNV · 3 LV", "MSC · 5 LV"), other_split=False, second_evaluator=False):
+def two_model_template(
+    *, labels=("SNV · 3 LV", "MSC · 5 LV"), other_split=False, second_evaluator=False, extra_models=0, reverse=False
+):
     """Derive the graph from a shipped template so data binding stays the shipped one."""
     from spectra_sherpa.app.core.template_loader import TemplateLoader
 
@@ -62,6 +64,25 @@ def two_model_template(*, labels=("SNV · 3 LV", "MSC · 5 LV"), other_split=Fal
             ("split", "y_test", "msc_score_2", "y_true"),
             ("split", "X_test", "msc_score_2", "sample_context"),
         ]
+    for index in range(extra_models):
+        key = f"extra_{index:02d}"
+        nodes += [
+            _node(f"{key}_fit", "model.fitted_pls", label=key, n_components=1 + index % 4, scale=False),
+            _node(f"{key}_predict", "model.predict_regression"),
+            _node(f"{key}_score", "diagnostics.labeled_regression_evaluator"),
+        ]
+        edges += [
+            ("split", "X_train", f"{key}_fit", "default"),
+            ("split", "y_train", f"{key}_fit", "y"),
+            ("split", "X_test", f"{key}_predict", "default"),
+            (f"{key}_fit", "fitted_state", f"{key}_predict", "fitted_state"),
+            (f"{key}_predict", "default", f"{key}_score", "default"),
+            ("split", "y_test", f"{key}_score", "y_true"),
+            ("split", "X_test", f"{key}_score", "sample_context"),
+        ]
+    if reverse:
+        # List the MSC evaluation before the SNV one. Order must never decide attribution.
+        nodes.sort(key=lambda node: node["node_id"] != "msc_score")
     graph.update(
         nodes=nodes,
         edges=[dict(from_node_id=a, from_output=b, to_node_id=c, to_input=d) for a, b, c, d in edges],

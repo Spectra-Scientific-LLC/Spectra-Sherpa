@@ -55,7 +55,7 @@ from spectra_sherpa.app.services.inspection_templates import (
     get_template,
     list_templates,
 )
-from spectra_sherpa.app.services.tools.builtin.runs import RunArguments, RunListArguments
+from spectra_sherpa.app.services.tools.builtin.runs import RunDetailArguments, RunListArguments
 from spectra_sherpa.mcp.response_contract import legacy_response
 
 MAX_RESPONSE_BYTES = 64 * 1024
@@ -79,7 +79,7 @@ ARGUMENT_MODELS = {
     "describe_dataset": DatasetArguments,
     "inspect_workflow": WorkflowArguments,
     "list_runs": RunListArguments,
-    "get_run": RunArguments,
+    "get_run": RunDetailArguments,
     "get_run_settings": RunSettingsArguments,
     "get_results": ResultArguments,
     "get_diagnostics": DiagnosticArguments,
@@ -124,7 +124,7 @@ async def read_inspection(sessions, identity, operation, parsed):
         return await read_scientific_facts(sessions, identity, parsed)
     if isinstance(parsed, RunSettingsArguments):
         return await read_run_settings(sessions, identity, parsed)
-    if isinstance(parsed, RunArguments):
+    if isinstance(parsed, RunDetailArguments):
         return await read_run_detail(sessions, identity, parsed)
     if isinstance(parsed, RunListArguments):
         return await read_run_facts(sessions, identity, parsed)
@@ -139,7 +139,7 @@ async def authorize_inspection_result(session, identity, operation, parsed, resu
         await authorize_scientific_reader(session, identity, parsed, result)
     elif isinstance(parsed, RunSettingsArguments):
         await authorize_run_settings(session, identity, parsed)
-    elif isinstance(parsed, RunArguments):
+    elif isinstance(parsed, RunDetailArguments):
         await authorize_run_detail(session, identity, parsed, result)
     elif isinstance(parsed, RunListArguments):
         await authorize_run_reader(session, identity, parsed, result)

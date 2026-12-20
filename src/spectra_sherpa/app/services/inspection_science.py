@@ -15,6 +15,7 @@ from spectra_sherpa.app.models.data_egress import DataType
 from spectra_sherpa.app.models.execution_run import ExecutionRun
 from spectra_sherpa.app.schemas.run_evidence import RunEvidence
 from spectra_sherpa.app.services.inspection_evidence import (
+    MAX_LISTED_OUTPUTS,
     ClassificationFact,
     ReadGap,
     RetainedContext,
@@ -29,7 +30,11 @@ from spectra_sherpa.app.services.retained_study_metrics import StudyMetric, Stud
 from spectra_sherpa.app.services.tools.builtin.runs import RunArguments
 from spectra_sherpa.sdk.validate import REGRESSION_METRIC_FIELDS
 
-MAX_FIELD_CHARS = 256 * 1024
+# Reading limits, not response limits. A run that fits 40 models saves about 700
+# outputs and 600 kB of diagnostics. Responses keep their own smaller bounds.
+MAX_FIELD_CHARS = 4 * 1024 * 1024
+MAX_INVENTORY_NODES = 1024
+MAX_INVENTORY_OUTPUTS = 8192
 MAX_FILE_READ_BYTES = 64 * 1024 * 1024
 Text = Annotated[str, Field(max_length=256)]
 Number = Annotated[float | int, Field(allow_inf_nan=False)]
@@ -180,7 +185,7 @@ async def _snapshot(session, identity, run_id):
             values[name] = json.loads(value)
     digest = hashlib.sha256(json.dumps(values, sort_keys=True, allow_nan=False).encode()).hexdigest()
     evidence = RunEvidence.model_validate(values["evidence_completeness"] or {})
-    if len(evidence.outputs) > 128 or sum(map(len, evidence.outputs.values())) > 128:
+    if len(evidence.outputs) > MAX_INVENTORY_NODES or sum(map(len, evidence.outputs.values())) > MAX_INVENTORY_OUTPUTS:
         raise ValueError("Retained inventory exceeds inspection budget")
     return SimpleNamespace(**values), digest
 
@@ -201,7 +206,7 @@ async def authorize_scientific_reader(session, identity, arguments, result=None)
     return snapshot, digest
 
 
-def _metrics(run, digest):
+def _metrics(run, digest, steps=None):
     from spectra_sherpa.app.services.run_output_retention import retained_read_budget
     from spectra_sherpa.app.services.run_population_summary import RetainedDefinitionRead
     from spectra_sherpa.app.services.run_validation_summary import validation_summary
@@ -243,7 +248,7 @@ def _metrics(run, digest):
                 )
             )
         classification, classification_gaps = classification_facts(run, evidence)
-        context = retained_context(run, evidence, reader)
+        context, omitted = retained_context(run, evidence, reader, steps=steps)
         reproduction = retained_reproduction(run.user_id, evidence.outputs.get("__workflow__", {}).get("reproduction"))
         study_metrics = summary["study_metrics"]
         available = bool(records or classification or reproduction or study_metrics)
@@ -269,24 +274,33 @@ def _metrics(run, digest):
                 "Classification train/cv/test splits are retained labels, not proof of independent validation.",
                 "Retention state describes the saved inventory; current read gaps are not zero error.",
                 "This projection covers supported retained statistics, not every result family or validation claim.",
+                *(
+                    [f"retained_context.outputs lists {MAX_LISTED_OUTPUTS} outputs and leaves out {omitted}."]
+                    if omitted
+                    else []
+                ),
             ],
         ).model_dump(mode="json")
 
 
+def _steps(model):
+    return {row.node_id for row in model.evaluations}
+
+
 def _model_metrics(run, digest, model_id):
     """Keep results that the saved graph ties to one fit, and name the rest."""
-    from spectra_sherpa.app.services.inspection_run_models import _applied_evaluators, budgeted_run_models, reference
+    from spectra_sherpa.app.services.inspection_run_models import _applied_evaluators, reference, run_models
 
-    found = budgeted_run_models(run)
-    model = found.require(model_id)
-    summary = _metrics(run, digest)
+    with run_models(run) as found:
+        model = found.require(model_id)
+    summary = _metrics(run, digest, {model.node_id, *(s.node_id for s in model.preparation), *_steps(model)})
     own = {model.node_id} | {row.node_id for row in model.evaluations}
-    types = {node["node_id"]: node["node_type"] for node in found.graph["nodes"]}
-    claimed = _applied_evaluators(found.graph, types, model.node_id) - own
+    claimed = _applied_evaluators(found.graph, found.types, model.node_id) - own
     others = set()
-    for other in found.models:
-        if other.node_id not in (None, model.node_id):
-            others |= {other.node_id} | _applied_evaluators(found.graph, types, other.node_id)
+    for uid in found.produced:
+        node = found.node(uid)
+        if node not in (None, model.node_id):
+            others |= {node} | _applied_evaluators(found.graph, found.types, node)
     left_out = []
 
     def keep(rows, kind):
@@ -314,7 +328,8 @@ def _model_metrics(run, digest, model_id):
         reason=None if available else "No retained result is linked to this model.",
     )
     summary["limitations"].append(
-        "Results are limited to one model. retained_context and read gaps still describe the whole Run. "
+        "Results are limited to one model. retained_context.outputs lists this model's steps. "
+        "Source populations and read gaps describe the whole Run. "
         "unattributed_results were not assigned by name or position."
     )
     return MetricSummary.model_validate(summary).model_dump(mode="json")

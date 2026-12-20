@@ -45,7 +45,10 @@ REFUSALS: dict[str, tuple[str, str]] = {
     "busy": ("The Workbench is busy with other inspection requests.", "Retry shortly."),
     "timeout": ("The Workbench did not finish the read in time.", "Retry, or request a smaller page."),
     "request_limit": ("The request exceeds the size limit.", "Send fewer or shorter arguments."),
-    "response_limit": ("The result exceeds the response size limit.", "Request a smaller page or a narrower read."),
+    "response_limit": (
+        "The result exceeds the response size limit.",
+        "Request a smaller page or a narrower read, such as one model_id.",
+    ),
     "catalog_limit": ("The node catalog exceeds the response size limit.", "Request a smaller page."),
     "retained_evidence_changed": (
         "The run's retained evidence changed during the read.",

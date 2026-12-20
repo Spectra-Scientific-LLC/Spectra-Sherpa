@@ -210,7 +210,10 @@ to 2,048 characters in the database query before decoding, with oversize refusal
 rather than silently truncated facts. The existing 64 KiB response and concurrency
 limits also apply. Pages are live navigation, not immutable revision snapshots.
 
-`get_run` also lists up to 32 models the run fitted. Each has the `model_id` its
+`get_run(run_id, model_id=None)` also lists up to 32 models the run fitted.
+`produced_artifact_uids` names every model, and `model_notes` says when some are not
+described. Any of those IDs works as `model_id` here, in `get_results` and in
+`compare_runs`, so a larger run needs no paging. Each has the `model_id` its
 training step retained, the step, label, method, settings, preparation steps and
 evaluations. `evaluation_state` is `linked` only when the saved graph and outputs
 prove that the evaluator scored this fit on the held-out split. An evaluator that
@@ -349,6 +352,14 @@ and restart/revocation results. It does not establish compatibility with other
 AI applications or evaluate an AI model's scientific reasoning. Public CI runs
 this probe on Ubuntu for PRs and on Linux, Windows and macOS for manual, weekly
 and main-branch qualification. Desktop packaging remains outside this probe.
+
+`scripts/qualify_run_recovery.py` checks on the same wheel that a saved Run is
+the scientific record. It saves a Run with two models, edits the worksheet,
+deletes the dataset and both models, stops the application and starts a new
+process. The original values, graph, settings, fitted preprocessing, sample
+assignments, predictions and errors must come back unchanged and agree across
+the Run page data, the exported report, MCP and a calculation that uses no
+Sherpa code. It does not open a browser or Claude Desktop.
 
 
 ### Consented two-run comparison
