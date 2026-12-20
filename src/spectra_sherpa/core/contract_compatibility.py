@@ -2007,6 +2007,12 @@ def stateless_application_predecessor_is_compatible(operation: str, predecessor:
             operation, predecessor, succeeded
         )
     binding = (operation, predecessor, consumer)
+    selection = _VARIABLE_SELECT_BINDING_READERS.get(operation)
+    if operation == "selection.variable_select" and selection is not None and consumer == selection[0]:
+        # Same selected variables and values; only the supervision receipt is new.
+        return predecessor == selection[1] or stateless_application_predecessor_is_compatible(
+            operation, predecessor, selection[1]
+        )
     holdout_reader = _SOURCE_HOLDOUT_CONSUMERS.get(operation)
     native_response = {tuple(entry) for entry in _v076_native_response_bindings()["stateless_application"]}
     if holdout_reader is not None and consumer == holdout_reader[0]:
@@ -2383,6 +2389,39 @@ _VIRTUAL_FAB_TARGET_READERS = {
 _PRE_VIRTUAL_FAB_TARGET_COMPONENT = "3ba1e9427479a1b430cdefc38568508acfb40d225552324604a9d9c1eb0608b7"
 
 
+# v0.7.9: variable selection now re-derives the supervision receipt for its reduced X, as other
+# feature transforms do. The selected variables and every output value are unchanged.
+_VARIABLE_SELECT_BINDING_READERS = {
+    "model.load_apply": (
+        "81063797726114e4a5b65c92d15204924db7ff45bbc50b06e846ab1e00412f7b",
+        "71ce63198859477d3485008be6c228d82f51f5406846893869ce4af32fc96989",
+    ),
+    "selection.variable_select": (
+        "eec66e37c197c372c9e6eaf9ad014aefa99e5c9f24c323be83f3ef9a94535c1e",
+        "d59bb4d8dac5d77830c633a15d9da90aab42cd9f2377344269a4d80d14841f16",
+    ),
+}
+_PRE_VARIABLE_SELECT_BINDING_COMPONENT = "f80265f96aad2dd3beb1e7d6121db6636aaa508a2aaa5279d50535474c90b40c"
+
+
+def _variable_select_binding_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    pair = _VARIABLE_SELECT_BINDING_READERS.get(current.payload["operation_id"])
+    if pair is None or pair[0] != current.digest:
+        return current
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.app.services.dag.nodes.selection.variable_select_node":
+            component["digest"] = _PRE_VARIABLE_SELECT_BINDING_COMPONENT
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("variable selection binding inspection predecessor mismatch")
+    return previous
+
+
 def _virtual_fab_target_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     pair = _VIRTUAL_FAB_TARGET_READERS.get(current.payload["operation_id"])
     if pair is None or pair[0] != current.digest:
@@ -2509,7 +2548,8 @@ def _response_axes_inspection_reader(current: NodeExecutionContract) -> NodeExec
 
 
 def _rpd_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
-    # The newest layer is read first: a live loader becomes its pre-target-input contract.
+    # The newest layers are read first: each live node becomes its contract before v0.7.9.
+    current = _variable_select_binding_inspection_reader(current)
     current = _virtual_fab_target_inspection_reader(current)
     pair = _RPD_READERS.get(current.payload["operation_id"])
     if pair is None or current.digest != pair[0]:

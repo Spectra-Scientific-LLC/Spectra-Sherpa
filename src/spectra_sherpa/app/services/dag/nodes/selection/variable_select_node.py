@@ -321,6 +321,10 @@ def _variable_select_execute(
         {"selection_report": report, "feature_mask": selected.tolist()},
         node_id,
     )
+    # Fewer variables, same samples: the attached target and groups stay exact, with a receipt for the new X.
+    from spectra_sherpa.app.services.dag import supervision_binding
+
+    supervision_binding.rebind_sample_preserving_supervision(dataset, reduced)
     outputs: dict[str, Any] = {
         "default": reduced,
         "X_selected": reduced,

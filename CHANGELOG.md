@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- VIP-assisted PLS now runs on a Data Portfolio with validation groups. Variable selection kept the earlier receipt for its target and groups, so the model fitted on the selected variables refused to run.
 - My Dataset keeps the plotted dataset, the title and the workflow source together. Previously, with several datasets in one project, the plot could show one dataset while Build workflow sent another.
 - Build workflow stays unavailable while the selected dataset is not previewed, and says how to continue.
 - Choosing a different example dataset no longer keeps the first starter's name or selection. A library import opens the dataset it created.

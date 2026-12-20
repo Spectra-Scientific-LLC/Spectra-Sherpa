@@ -225,3 +225,33 @@ async def test_held_out_groups_in_a_design_leave_as_the_same_codes(science, auth
     wafers = {row["value"] for row in next(a for a in detail["attributes"] if a["name"] == "wafer_id")["values"]}
     # Same connection, same attribute: the held-out wafers are recognisable among the dataset's wafers.
     assert len(held) == 2 and set(held) <= wafers
+
+
+async def test_vip_assisted_starter_runs_on_a_grouped_portfolio(science, auth_client):  # noqa: F811
+    """Variable selection keeps the attached target and groups exact for the model fitted after it."""
+    view = science.portfolios["grouped"]
+    selection = view["selection"]
+    binding = {
+        "source": "experiment",
+        "experiment_id": science.dataset_id,
+        "stage": "raw",
+        "file_ids": [science.file_ids[0]],
+        "all_files": False,
+        "target_authority": selection["target_authority"],
+        "group_column": "wafer_id",
+        "dataset_view_id": view["id"],
+        "dataset_view_sha256": view["selection_sha256"],
+    }
+    sheet = await auth_client.post(
+        f"/api/v1/workflow-templates/{science.template_id}/instantiate",
+        json={
+            "workflow_name": "VIP-assisted PLS",
+            "project_id": science.project_id,
+            "data_bindings": {"data_1": binding},
+        },
+    )
+    assert sheet.status_code == 201, sheet.text
+    executed = (await auth_client.post(f"/api/v1/workflows/{sheet.json()['id']}/execute", json={})).json()
+    assert executed["status"] == "completed", executed.get("error")
+    run = await science.read("full", "get_run", run_id=executed["run_id"])
+    assert {model["node_id"] for model in run["models"]} == {"pls_full", "pls_reduced"}

@@ -35,6 +35,7 @@ class ScienceProject:
     sheets: dict[str, int]
     runs: dict[str, int]
     grants: dict[str, object] = field(default_factory=dict)
+    template_id: int = 0
 
     async def read(self, client: str, operation: str, **arguments):
         from spectra_sherpa.app.services.inspection_bridge import InspectionBridge
@@ -117,6 +118,7 @@ async def build(auth_client, test_session, test_user, monkeypatch, tmp_path) -> 
         sheets=sheets,
         runs=runs,
         grants=grants,
+        template_id=seeded.id,
     )
 
 
