@@ -27,6 +27,10 @@ def settings(tmp_path, monkeypatch):
     return path
 
 
+def _named(settings):
+    return json.loads(settings.read_text(encoding="utf-8"))["mcpServers"][claude.SERVER_NAME]["args"][-1]
+
+
 async def _active(session, model):
     return (
         await session.scalars(select(model).where(model.revoked_at.is_(None)).execution_options(populate_existing=True))
@@ -129,6 +133,59 @@ async def test_blocked_setup_creates_no_access(
     assert (settings.read_bytes() if settings.exists() else None) == before
 
 
+@pytest.mark.parametrize("theirs", ["another program", "another profile", "another user", "edited by the user"])
+async def test_an_unfamiliar_entry_is_kept_and_reported(
+    endpoint, protected, settings, test_session, theirs  # noqa: F811
+):
+    """Same name and a pairing argument are not proof. No access is created and nothing is replaced."""
+    client, project = endpoint
+    entries, _ = protected
+    made = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    pairing = made.json()["pairing_id"]
+    ours = json.loads(settings.read_text(encoding="utf-8"))["mcpServers"][claude.SERVER_NAME]
+    existing = {
+        "another program": {"command": "lab-bridge", "args": ["--pairing-id", "lab-7"]},
+        "another profile": {**ours, "args": [*ours["args"][:-1], "0a0a0a0a-0000-4000-8000-00000000000f"]},
+        "another user": ours,
+        "edited by the user": {**ours, "env": {"HTTPS_PROXY": "http://lab"}},
+    }[theirs]
+    if theirs == "another user":
+        pair = await test_session.get(InspectionPairing, pairing, populate_existing=True)
+        pair.user_id = 999
+        await test_session.commit()
+    content = json.dumps({"mcpServers": {claude.SERVER_NAME: existing}}).encode()
+    settings.write_bytes(content)
+    secrets = dict(entries)
+    grants = {row.id for row in await _active(test_session, InspectionGrant)}
+
+    status = (await client.get("/claude-desktop", headers=CONTROL)).json()
+    assert (status["state"], status["problem"]) == ("blocked", "conflict")
+    refused = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    assert (refused.status_code, refused.json()) == (409, {"detail": "conflict"})
+    assert "lab" not in refused.text
+    assert settings.read_bytes() == content and entries == secrets
+    assert {row.id for row in await _active(test_session, InspectionGrant)} == grants
+
+    if theirs != "another user":
+        # Disconnecting ends access at once and leaves the unfamiliar entry to its owner.
+        gone = (await client.delete(f"/inspection-pairings/{pairing}", headers=CONTROL)).json()
+        assert gone["settings_removed"] is (theirs != "edited by the user")
+        assert settings.read_bytes() == content and not await _active(test_session, InspectionPairing)
+
+
+async def test_an_entry_left_by_an_earlier_disconnect_is_still_ours(
+    endpoint, protected, settings, test_session, monkeypatch  # noqa: F811
+):
+    client, project = endpoint
+    first = (await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)).json()["pairing_id"]
+    with monkeypatch.context() as locked:
+        locked.setattr(claude, "remove", lambda *_: False)
+        await client.delete(f"/inspection-pairings/{first}", headers=CONTROL)
+    assert _named(settings) == first
+    second = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    assert second.status_code == 201 and _named(settings) == second.json()["pairing_id"] != first
+
+
 async def test_locked_storage_leaves_settings_alone(endpoint, protected, settings, test_session):  # noqa: F811
     client, project = endpoint
     entries, backend = protected
@@ -152,7 +209,7 @@ async def test_lost_secret_is_replaced_and_the_old_identity_retired(
     first = (await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)).json()["pairing_id"]
     entries.clear()
     second = (await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)).json()["pairing_id"]
-    assert second != first and claude.configured_pairings() == {second}
+    assert second != first and _named(settings) == second
     assert [row.id for row in await _active(test_session, InspectionPairing)] == [second]
     assert len(await _active(test_session, InspectionGrant)) == 1
 

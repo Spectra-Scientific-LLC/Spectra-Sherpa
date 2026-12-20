@@ -507,7 +507,9 @@ class DisconnectResult(BaseModel):
     )
 
 
-ClaudeProblem = Literal["not_installed", "unreadable", "invalid", "not_writable", "unstable_location", "changed"]
+ClaudeProblem = Literal[
+    "not_installed", "unreadable", "invalid", "conflict", "not_writable", "unstable_location", "changed"
+]
 
 
 class ClaudeDesktopStatus(BaseModel):
@@ -658,8 +660,20 @@ async def disconnect_pairing(
 
     return DisconnectResult(
         credential_removed=await asyncio.to_thread(vault.forget, pairing_id),
-        settings_removed=await asyncio.to_thread(claude_desktop.remove, pairing_id),
+        settings_removed=await asyncio.to_thread(claude_desktop.remove, pairing_id, _adapter_command()[0]),
     )
+
+
+async def _claude_owner(session: AsyncSession, user: User):
+    """Entries that name one of these pairings were written by Sherpa for this user."""
+    from spectra_sherpa.mcp import claude_desktop
+
+    issued = await session.scalars(
+        select(InspectionPairing.id).where(
+            InspectionPairing.user_id == user.id, InspectionPairing.client_label == "Claude"
+        )
+    )
+    return claude_desktop.Owner(_adapter_command()[0], frozenset(issued))
 
 
 async def _active_claude_pairing(session: AsyncSession, user: User, named: set[str]) -> InspectionPairing | None:
@@ -683,10 +697,11 @@ async def claude_desktop_status(
     from spectra_sherpa.mcp import claude_desktop
 
     _workbench_control(request)
+    owner = await _claude_owner(session, user)
     try:
-        claude_desktop.require_stable(_adapter_command()[0])
-        await asyncio.to_thread(claude_desktop.check)
-        named = await asyncio.to_thread(claude_desktop.configured_pairings)
+        claude_desktop.require_stable(owner.command)
+        await asyncio.to_thread(claude_desktop.check, owner)
+        named = await asyncio.to_thread(claude_desktop.configured_pairings, owner)
     except claude_desktop.ClaudeConfigError as exc:
         return ClaudeDesktopStatus(state="blocked", problem=exc.problem)
     pair = await _active_claude_pairing(session, user, named)
@@ -717,12 +732,13 @@ async def connect_claude_desktop(
     if importlib.util.find_spec("mcp") is None:
         raise HTTPException(503, "Install the local MCP adapter")
     command, args = _adapter_command()
+    owner = await _claude_owner(session, user)
     created = None
     try:
         # Understand every settings file before creating any access.
         claude_desktop.require_stable(command)
-        await asyncio.to_thread(claude_desktop.check)
-        named = await asyncio.to_thread(claude_desktop.configured_pairings)
+        await asyncio.to_thread(claude_desktop.check, owner)
+        named = await asyncio.to_thread(claude_desktop.configured_pairings, owner)
         profile = get_default_data_dir() if is_desktop() else None
         origin = _listener_origin(request)
         pair = await _active_claude_pairing(session, user, named)
@@ -756,12 +772,12 @@ async def connect_claude_desktop(
             session, user, pairing_id, project_id, ttl_seconds=body.ttl_seconds, **_access_options(body.access)
         )
         entry = claude_desktop.Entry(command, (*args, "--pairing-id", pairing_id))
-        await asyncio.to_thread(claude_desktop.configure, entry)
+        await asyncio.to_thread(claude_desktop.configure, entry, owner)
         try:
             await session.commit()
         except BaseException:
             if created is not None:
-                await asyncio.to_thread(claude_desktop.remove, pairing_id)
+                await asyncio.to_thread(claude_desktop.remove, pairing_id, _adapter_command()[0])
             raise
     except BaseException as exc:
         await session.rollback()

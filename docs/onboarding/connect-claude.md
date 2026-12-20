@@ -25,7 +25,9 @@ Claude sends what it reads to Anthropic to answer you. Raw spectra and sample
 identities are never shared, and the Data & Privacy settings still apply.
 
 Sherpa adds one entry named `spectra-sherpa` to Claude's settings and changes
-nothing else in that file. The entry contains no password. The password stays in
+nothing else in that file. If an entry with that name already exists, Sherpa
+changes it only when it holds exactly what Sherpa writes and names a connection
+this Sherpa created for you. The entry contains no password. The password stays in
 the macOS Keychain, Windows Credential Manager or Linux Secret Service.
 
 To share another project, select it and repeat the steps. Claude uses the same
@@ -46,6 +48,7 @@ No access is created when setup stops with one of these messages.
 |---|---|
 | Claude Desktop was not found | Install Claude Desktop and open it once |
 | The settings file has an error | Correct the JSON. Sherpa never rewrites a file it cannot read |
+| An entry named `spectra-sherpa` already exists that this Sherpa did not create, or that was edited | In Claude Desktop, open **Settings → Developer → Edit Config**. Rename or remove that entry and check again. This includes an entry added by hand for 0.7.8, one from another Sherpa profile, and one to which you added settings |
 | The settings file could not be changed, or changed during setup | Quit Claude Desktop and check again |
 | Sherpa runs from a temporary location | Move Sherpa to Applications, or install it, and open it from there |
 | Protected password storage is unavailable | Unlock the keychain or credential store and try again |

@@ -5644,7 +5644,7 @@ export interface components {
             /** Pairing Id */
             pairing_id?: string | null;
             /** Problem */
-            problem?: ("not_installed" | "unreadable" | "invalid" | "not_writable" | "unstable_location" | "changed") | null;
+            problem?: ("not_installed" | "unreadable" | "invalid" | "conflict" | "not_writable" | "unstable_location" | "changed") | null;
             /**
              * State
              * @enum {string}

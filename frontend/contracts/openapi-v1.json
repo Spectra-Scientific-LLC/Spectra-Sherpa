@@ -2329,6 +2329,7 @@
                   "not_installed",
                   "unreadable",
                   "invalid",
+                  "conflict",
                   "not_writable",
                   "unstable_location",
                   "changed"
