@@ -757,6 +757,26 @@ async def _project_claude_grant(session: AsyncSession, user: User, project_id: i
 MAX_ATTRIBUTE_FILES = 50
 
 
+def _attribute_control(request: Request) -> None:
+    """The same screens serve local and hosted editions; locally only the Workbench may ask."""
+    if is_local():
+        _workbench_control(request)
+    elif request.headers.get("x-spectra-workbench") != "inspection":
+        raise HTTPException(403, "Workbench control required")
+
+
+async def _project_policy(session: AsyncSession, user: User, project_id: int) -> tuple[bool, dict | None]:
+    """(connected, stored policy) of the connection whose codes the scientist should see."""
+    from spectra_sherpa.app.contracts.attribute_codes import get_attribute_policy_provider
+
+    provider = get_attribute_policy_provider()
+    if provider is not None:
+        found = await provider(session, user, project_id)
+        return found is not None, None if found is None else found.get("policy")
+    grant = await _project_claude_grant(session, user, project_id) if is_local() else None
+    return grant is not None, None if grant is None else grant.attribute_policy
+
+
 @router.get("/projects/{project_id}/inspection-attributes")
 async def project_inspection_attributes(
     project_id: int,
@@ -770,7 +790,7 @@ async def project_inspection_attributes(
     from spectra_sherpa.app.services.inspection_disclosure import AttributePolicy, default_kind
     from spectra_sherpa.app.services.model_application import load_project_dataset
 
-    _workbench_control(request)
+    _attribute_control(request)
     await require_project(project_id, user.id, session, operation="read")
     files = (
         await session.execute(
@@ -793,8 +813,8 @@ async def project_inspection_attributes(
         names.update(table or {})
     from spectra_sherpa.app.services.inspection_sources import project_grouping
 
-    grant = await _project_claude_grant(session, user, project_id)
-    policy = AttributePolicy.from_stored(grant.attribute_policy) if grant is not None else None
+    connected, stored = await _project_policy(session, user, project_id)
+    policy = AttributePolicy.from_stored(stored) if connected else None
     grouping = await project_grouping(session, project_id, user.id)
     return ProjectAttributes(
         attributes=[
@@ -817,17 +837,17 @@ async def project_inspection_codes(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> CodeAnswer:
-    """The codes Claude sees for these values, so the scientist can follow its answers in My Dataset."""
+    """The codes the connected assistant sees for these values, so the scientist can follow its answers."""
     from spectra_sherpa.app.services.inspection_disclosure import AttributePolicy
 
-    _workbench_control(request)
+    _attribute_control(request)
     await require_project(project_id, user.id, session, operation="read")
-    grant = await _project_claude_grant(session, user, project_id)
-    if grant is None:
-        raise HTTPException(404, "Claude is not connected to this project")
+    connected, stored = await _project_policy(session, user, project_id)
+    if not connected:
+        raise HTTPException(404, "No assistant is connected to this project")
     from spectra_sherpa.app.services.inspection_sources import project_grouping
 
-    policy = AttributePolicy.from_stored(grant.attribute_policy)
+    policy = AttributePolicy.from_stored(stored)
     if policy.legacy:
         return CodeAnswer(kind="withheld", codes={value: None for value in body.values})
     grouping = await project_grouping(session, project_id, user.id)
