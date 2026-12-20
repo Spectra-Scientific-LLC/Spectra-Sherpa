@@ -7,6 +7,7 @@ import hashlib
 import importlib.util
 import os
 import sys
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
@@ -658,14 +659,16 @@ async def disconnect_pairing(
     await session.commit()
     from spectra_sherpa.mcp import claude_desktop
 
+    owner = await _claude_owner(session, user)
     return DisconnectResult(
         credential_removed=await asyncio.to_thread(vault.forget, pairing_id),
-        settings_removed=await asyncio.to_thread(claude_desktop.remove, pairing_id, _adapter_command()[0]),
+        settings_removed=await asyncio.to_thread(claude_desktop.remove, pairing_id, owner),
     )
 
 
 async def _claude_owner(session: AsyncSession, user: User):
-    """Entries that name one of these pairings were written by Sherpa for this user."""
+    """What proves that an entry in Claude's settings was written by Sherpa for this user."""
+    from spectra_sherpa._paths import get_default_data_dir
     from spectra_sherpa.mcp import claude_desktop
 
     issued = await session.scalars(
@@ -673,7 +676,10 @@ async def _claude_owner(session: AsyncSession, user: User):
             InspectionPairing.user_id == user.id, InspectionPairing.client_label == "Claude"
         )
     )
-    return claude_desktop.Owner(_adapter_command()[0], frozenset(issued))
+    command, args = _adapter_command()
+    return claude_desktop.Owner(
+        command, tuple(args), frozenset(issued), get_default_data_dir() / claude_desktop.RECORD_NAME
+    )
 
 
 async def _active_claude_pairing(session: AsyncSession, user: User, named: set[str]) -> InspectionPairing | None:
@@ -731,12 +737,11 @@ async def connect_claude_desktop(
     await require_project(project_id, user.id, session, operation="read")
     if importlib.util.find_spec("mcp") is None:
         raise HTTPException(503, "Install the local MCP adapter")
-    command, args = _adapter_command()
     owner = await _claude_owner(session, user)
     created = None
     try:
         # Understand every settings file before creating any access.
-        claude_desktop.require_stable(command)
+        claude_desktop.require_stable(owner.command)
         await asyncio.to_thread(claude_desktop.check, owner)
         named = await asyncio.to_thread(claude_desktop.configured_pairings, owner)
         profile = get_default_data_dir() if is_desktop() else None
@@ -771,13 +776,13 @@ async def connect_claude_desktop(
         await grant_inspection_project(
             session, user, pairing_id, project_id, ttl_seconds=body.ttl_seconds, **_access_options(body.access)
         )
-        entry = claude_desktop.Entry(command, (*args, "--pairing-id", pairing_id))
-        await asyncio.to_thread(claude_desktop.configure, entry, owner)
+        issued = replace(owner, pairings=owner.pairings | {pairing_id})
+        await asyncio.to_thread(claude_desktop.configure, pairing_id, issued)
         try:
             await session.commit()
         except BaseException:
             if created is not None:
-                await asyncio.to_thread(claude_desktop.remove, pairing_id, _adapter_command()[0])
+                await asyncio.to_thread(claude_desktop.remove, pairing_id, issued)
             raise
     except BaseException as exc:
         await session.rollback()

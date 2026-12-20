@@ -20,6 +20,7 @@ USER = {"preferences": {"theme": "dark"}, "mcpServers": {"other": {"command": "n
 
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     path = tmp_path / "Claude" / claude.CONFIG_NAME
     path.parent.mkdir()
     path.write_text(json.dumps(USER), encoding="utf-8")
@@ -133,7 +134,9 @@ async def test_blocked_setup_creates_no_access(
     assert (settings.read_bytes() if settings.exists() else None) == before
 
 
-@pytest.mark.parametrize("theirs", ["another program", "another profile", "another user", "edited by the user"])
+@pytest.mark.parametrize(
+    "theirs", ["another program", "another profile", "another user", "edited by the user", "wrapped by the user"]
+)
 async def test_an_unfamiliar_entry_is_kept_and_reported(
     endpoint, protected, settings, test_session, theirs  # noqa: F811
 ):
@@ -148,6 +151,7 @@ async def test_an_unfamiliar_entry_is_kept_and_reported(
         "another profile": {**ours, "args": [*ours["args"][:-1], "0a0a0a0a-0000-4000-8000-00000000000f"]},
         "another user": ours,
         "edited by the user": {**ours, "env": {"HTTPS_PROXY": "http://lab"}},
+        "wrapped by the user": {**ours, "command": "/lab/python-sherpa-wrapper"},
     }[theirs]
     if theirs == "another user":
         pair = await test_session.get(InspectionPairing, pairing, populate_existing=True)
@@ -169,8 +173,20 @@ async def test_an_unfamiliar_entry_is_kept_and_reported(
     if theirs != "another user":
         # Disconnecting ends access at once and leaves the unfamiliar entry to its owner.
         gone = (await client.delete(f"/inspection-pairings/{pairing}", headers=CONTROL)).json()
-        assert gone["settings_removed"] is (theirs != "edited by the user")
+        assert gone["settings_removed"] is (not theirs.endswith("by the user"))
         assert settings.read_bytes() == content and not await _active(test_session, InspectionPairing)
+
+
+async def test_setup_repairs_its_own_entry_after_the_application_moves(
+    endpoint, protected, settings, monkeypatch  # noqa: F811
+):
+    client, project = endpoint
+    first = (await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)).json()["pairing_id"]
+    monkeypatch.setattr("sys.executable", "/moved/bin/python")
+    again = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    assert again.status_code == 201 and again.json()["pairing_id"] == first
+    entry = json.loads(settings.read_text(encoding="utf-8"))["mcpServers"][claude.SERVER_NAME]
+    assert entry["command"] == "/moved/bin/python"
 
 
 async def test_an_entry_left_by_an_earlier_disconnect_is_still_ours(
