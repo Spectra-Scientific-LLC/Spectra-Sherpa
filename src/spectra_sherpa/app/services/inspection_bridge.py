@@ -216,7 +216,15 @@ class InspectionBridge:
                 raise InspectionRefused("busy") from exc
             # Cancellation cannot kill a Python worker thread. Keep its capacity
             # reserved until it actually exits, even after caller timeout/cancel.
-            task = asyncio.create_task(read_inspection(sessions, identity, operation, parsed))
+            from spectra_sherpa.app.services import inspection_disclosure
+
+            disclosure = inspection_disclosure.for_identity(identity)
+            # The task copies this context, so every reader of this call sees the same disclosure.
+            bound = inspection_disclosure.bind(disclosure)
+            try:
+                task = asyncio.create_task(read_inspection(sessions, identity, operation, parsed))
+            finally:
+                inspection_disclosure.unbind(bound)
 
             def finished(worker: asyncio.Task) -> None:
                 self._slots.release()
@@ -233,7 +241,7 @@ class InspectionBridge:
             except Exception as exc:
                 raise InspectionRefused("inspection_failed") from exc
             try:
-                response = legacy_response(operation, result) if legacy_schema else result
+                response = disclosure.release(legacy_response(operation, result) if legacy_schema else result)
                 encoded = json.dumps(response, allow_nan=False, ensure_ascii=False).encode()
             except (KeyError, AttributeError, TypeError, ValueError, UnicodeError) as exc:
                 raise InspectionRefused("invalid_response") from exc
@@ -250,7 +258,12 @@ class InspectionBridge:
                 # Revocation followed by re-grant must not release an earlier read.
                 if current.client_id != identity.client_id or current.actor_id != identity.actor_id:
                     raise InspectionAccessDenied("Inspection access denied")
-                await authorize_inspection_result(session, current, operation, parsed, result)
+                # Rereads must project the same values as the read they confirm.
+                bound = inspection_disclosure.bind(disclosure)
+                try:
+                    await authorize_inspection_result(session, current, operation, parsed, result)
+                finally:
+                    inspection_disclosure.unbind(bound)
                 data_types = sorted(session.info.get("inspection_data_types", ()))
             # Reopening saved artifacts and checking comparison operands can outlive
             # the grant. Use a fresh transaction after that work. Flushing the audit

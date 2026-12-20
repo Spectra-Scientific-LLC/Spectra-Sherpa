@@ -19,6 +19,8 @@ class InspectionGrant(Base):
     disclosures: Mapped[list[str]] = mapped_column(JSON)
     project_summaries: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     retained_results: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Open or coded attributes and the code key. Null for connections made before 0.7.9.
+    attribute_policy: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

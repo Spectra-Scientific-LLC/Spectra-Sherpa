@@ -8,6 +8,7 @@ arbitrary handshake label. Admission rechecks account and project access.
 from __future__ import annotations
 
 import hashlib
+import json
 import secrets
 import uuid
 from dataclasses import dataclass, field
@@ -23,6 +24,13 @@ from spectra_sherpa.app.models.data_egress import UserEgressDefaults
 from spectra_sherpa.app.models.inspection_grant import InspectionGrant, InspectionPairing, InspectionProjectLink
 from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.models.user import User
+from spectra_sherpa.app.services.inspection_disclosure import new_policy
+
+
+def policy_json(stored: object) -> str | None:
+    """A comparable, hashable copy of a stored policy."""
+    return None if stored is None else json.dumps(stored, sort_keys=True, separators=(",", ":"))
+
 
 DEFAULT_DISCLOSURES = frozenset({"metadata", "statistics", "metrics"})
 MAX_TTL_SECONDS = 30 * 24 * 60 * 60
@@ -42,6 +50,8 @@ class InspectionIdentity:
     project_summaries: bool = False
     retained_results: bool = False
     routed: bool = False
+    # Canonical JSON of the stored attribute policy; None sends no attribute values.
+    attribute_policy: str | None = None
 
 
 @dataclass(frozen=True)
@@ -98,6 +108,7 @@ async def issue_inspection_credential(
     disclosures: frozenset[str] = DEFAULT_DISCLOSURES,
     project_summaries: bool = False,
     retained_results: bool = False,
+    attribute_choices: dict[str, str] | None = None,
 ) -> IssuedInspectionCredential:
     """Issue once to a trusted Workbench caller; caller owns the transaction.
 
@@ -126,13 +137,22 @@ async def issue_inspection_credential(
         disclosures=sorted(disclosures),
         project_summaries=project_summaries,
         retained_results=retained_results,
+        attribute_policy=new_policy(attribute_choices),
         created_at=now,
         expires_at=now + timedelta(seconds=ttl_seconds),
     )
     session.add(grant)
     await session.flush()
     return IssuedInspectionCredential(
-        InspectionIdentity(grant.id, actor.id, project_id, frozenset(disclosures), project_summaries, retained_results),
+        InspectionIdentity(
+            grant.id,
+            actor.id,
+            project_id,
+            frozenset(disclosures),
+            project_summaries,
+            retained_results,
+            attribute_policy=policy_json(grant.attribute_policy),
+        ),
         grant.expires_at,
         token,
     )
@@ -191,6 +211,7 @@ async def authenticate_inspection_client(
         grant.project_summaries,
         grant.retained_results,
         routed=routed,
+        attribute_policy=policy_json(grant.attribute_policy),
     )
 
 
@@ -306,6 +327,7 @@ async def grant_inspection_project(
     disclosures: frozenset[str] = DEFAULT_DISCLOSURES,
     project_summaries: bool = False,
     retained_results: bool = False,
+    attribute_choices: dict[str, str] | None = None,
 ) -> InspectionIdentity:
     """Bind a new project grant. Never import a legacy credential by ID or label."""
     if not is_local() or not actor.is_active or type(project_id) is not int or not 1 <= project_id < 2**53:
@@ -340,6 +362,7 @@ async def grant_inspection_project(
             disclosures=disclosures,
             project_summaries=project_summaries,
             retained_results=retained_results,
+            attribute_choices=attribute_choices,
         )
     ).identity
     if link is None:
