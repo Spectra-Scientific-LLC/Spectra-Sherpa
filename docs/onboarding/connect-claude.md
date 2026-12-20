@@ -30,11 +30,6 @@ changes it only when it holds exactly what Sherpa writes and names a connection
 this Sherpa created for you. The entry contains no password. The password stays in
 the macOS Keychain, Windows Credential Manager or Linux Secret Service.
 
-If you connected Claude by hand with 0.7.8, that entry is named
-`spectra-sherpa-project-` and the project number. Sherpa leaves it in place, so
-Claude lists both. Remove the older entry once the new connection works, and
-revoke its access under **MCP Connections**.
-
 To share another project, select it and repeat the steps. Claude uses the same
 entry. Repeating the steps for a connected project replaces its access level.
 
