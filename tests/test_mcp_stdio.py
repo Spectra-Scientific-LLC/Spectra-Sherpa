@@ -187,6 +187,8 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                 async with ClientSession(read, write, read_timeout_seconds=10) as client:
                     initialized = await client.initialize()
                     check_navigation(initialized.instructions, managed=False)
+                    assert initialized.server_info.title == "Spectra Sherpa Local MCP"
+                    assert "This is Spectra Sherpa Local MCP." in initialized.instructions
                     assert credential.token not in initialized.instructions
                     # Generic guidance is served as prompts; resources stay closed.
                     assert initialized.capabilities.prompts is not None
@@ -450,6 +452,8 @@ async def test_managed_stdio_restart_and_live_project_selection(
             ):
                 initialized = await client.initialize()
                 check_navigation(initialized.instructions, managed=True)
+                assert initialized.server_info.title == "Spectra Sherpa Local MCP"
+                assert "This is Spectra Sherpa Local MCP." in initialized.instructions
                 assert pair.token not in initialized.instructions and pair.pairing_id not in initialized.instructions
                 assert "Repeated" not in initialized.instructions and "Baseline" not in initialized.instructions
                 tools = (await client.list_tools()).tools
