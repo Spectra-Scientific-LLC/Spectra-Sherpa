@@ -517,7 +517,7 @@ import MethodHelp from "@/components/MethodHelp.vue";
 import RelativeTime from "@/components/RelativeTime.vue";
 import { formatMetricValue } from "@/utils/format";
 import { readRememberedTab, writeRememberedTab } from "@/utils/rememberedTab";
-import { metricDisplayName } from "@/utils/metricNames";
+import { metricDisplayName, regressionLabels } from "@/utils/metricNames";
 import QualificationApplications from "../deploy/QualificationApplications.vue";
 import { regressionMetricPresentation, regressionMetricQualification } from "@/utils/regressionMetricPresentation";
 /* eslint-disable @typescript-eslint/no-explicit-any -- run history payloads contain flexible backend metric snapshots. */
@@ -1712,10 +1712,10 @@ const METRIC_PRIORITY: Array<{ key: string; label: string }> = [
   { key: "accuracy", label: "acc" },
   { key: "train_balanced_accuracy", label: "train_bal_acc" },
   { key: "f1", label: "f1" },
-  { key: "r2_cv", label: "r2_cv" },
+  { key: "r2_cv", label: regressionLabels.r2_cv },
   { key: "r2_test", label: "r2_test" },
   { key: "r2", label: "r2" },
-  { key: "rmsecv", label: "rmsecv" },
+  { key: "rmsecv", label: regressionLabels.rmsecv },
   { key: "rmse_test", label: "rmse_test" },
   { key: "rmse", label: "rmse" },
   { key: "mae", label: "mae" },
@@ -1944,11 +1944,11 @@ const RUN_HISTORY_METRIC_ORDER: Record<MetricCategory, Array<{ key: string; labe
     { key: "best_k", label: "Best k" },
   ],
   regression: [
-    { key: "r2_cv", label: "R2CV" },
-    { key: "q2", label: "Q2" },
+    { key: "r2_cv", label: regressionLabels.r2_cv },
+    { key: "q2", label: regressionLabels.q2 },
     { key: "r2_test", label: "Test R2" },
     { key: "r2", label: "R2" },
-    { key: "rmsecv", label: "RMSECV" },
+    { key: "rmsecv", label: regressionLabels.rmsecv },
     { key: "rmse_test", label: "Test RMSE" },
     { key: "rmse", label: "RMSE" },
     { key: "mae", label: "MAE" },

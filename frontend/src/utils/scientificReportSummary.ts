@@ -1,3 +1,4 @@
+import { regressionErrorName, regressionLabels } from "@/utils/metricNames";
 import { reproductionColumns, reproductionContext, reproductionRows } from "./reportReproduction";
 import type { ReportData, RunReportEntry } from "./reportGenerator";
 import { reportGroups, reportRows, reportMarkdownText } from "./reportValues";
@@ -23,8 +24,8 @@ const labels: Record<string, string> = {
   class_name: "Class", class_label: "Class", support: "Class support",
   metric_scope: "Metric scope", evidence_scope: "Evidence scope", population_scope: "Population",
   evaluation_scope: "Evaluation scope", task_type: "Task", method: "Method",
-  r2: "R²", r2_train: "Calibration R²", r2_test: "Test R²", r2_cv: "CV R²", q2: "Q²",
-  rmse: "RMSE", rmsec: "RMSEC", rmsecv: "RMSECV", rmsep: "RMSEP",
+  r2: "R²", r2_train: "Calibration R²", r2_test: "Test R²",
+  rmse: "RMSE", ...regressionLabels,
   rmse_train: "Calibration RMSE", rmse_test: "Test RMSE", rmse_cv: "CV RMSE",
   mae: "MAE", bias: "Bias", sep: "SEP", rpd: "RPD", rer: "RER",
   slope: "Prediction slope", intercept: "Prediction intercept",
@@ -225,8 +226,7 @@ function runGroups(run: RunReportEntry): SummaryGroup[] {
   const number = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? shortValue(String(value)) : "—";
   for (const target of [...new Set(regression.map(result => result.target))]) {
     const results = regression.filter(result => result.target === target);
-    const errorNames: Record<string, string> = { calibration: "RMSEC", cross_validation: "RMSECV", held_out_test: "RMSEP" };
-    const errorLabels = [...new Set(results.map(result => errorNames[result.role] || "RMSE"))];
+    const errorLabels = [...new Set(results.map(result => regressionErrorName(result.role)))];
     const showRpd = results.some(result => result.role === "held_out_test" && Number.isFinite(result.prediction_rpd));
     const errorHeading = errorLabels.length === 1 ? errorLabels[0] : "Error by population";
     const units = [...new Set(results.map(result => result.units))];
@@ -247,7 +247,7 @@ function runGroups(run: RunReportEntry): SummaryGroup[] {
           ...(!sharedUnits ? [result.units] : []), number(result.metrics.n_samples),
           `${number(result.reference_min)}–${number(result.reference_max)}`, number(result.reference_mean), number(result.reference_sd),
           number(result.metrics.r2),
-          `${scientificErrorMetricLabel("rmse", { target_units: result.units }, errorNames[result.role] || "RMSE")}: ${number(result.metrics.rmse)}`,
+          `${scientificErrorMetricLabel("rmse", { target_units: result.units }, regressionErrorName(result.role))}: ${number(result.metrics.rmse)}`,
           ...(showRpd ? [result.role === "held_out_test" ? number(result.prediction_rpd) : "—"] : []),
           ...["bias", "sep", "slope", "intercept"].map(key => ["bias", "sep"].includes(key)
             ? `${scientificErrorMetricLabel(key, { target_units: result.units })}: ${number(result.metrics[key])}`
