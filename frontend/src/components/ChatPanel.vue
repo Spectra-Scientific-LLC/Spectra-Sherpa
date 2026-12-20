@@ -131,26 +131,7 @@
               v-tooltip.bottom="'New conversation'"
             />
           </div>
-          <!-- LLM settings (only on LLM tab, local mode only — server owns model selection).
-               Further gated by sherpaAdvisor capability: provider switching writes
-               to /llm-config which is server-only. Hidden on OSS-only installs. -->
-          <Button
-            v-if="activeTab === 'llm' && appMode === 'local' && isFeatureEnabled('sherpaAdvisor')"
-            icon="pi pi-cog"
-            class="p-button-text p-button-sm llm-settings-btn"
-            aria-label="BYO Chat Settings"
-            @click="toggleLlmMenu"
-            v-tooltip.bottom="'BYO Chat Settings'"
-          />
-          <Menu ref="llmMenu" :model="llmMenuItems" :popup="true" class="llm-menu">
-            <template #item="{ item }">
-              <div class="llm-menu-item" :class="{ active: item.active }">
-                <i class="pi pi-sparkles" style="color: var(--ss-action); font-size: 0.85rem"></i>
-                <span class="llm-provider-name">{{ item.label }}</span>
-                <span class="llm-model-name">{{ item.model }}</span>
-              </div>
-            </template>
-          </Menu>
+          <ChatProviderMenu v-if="activeTab === 'llm'" compact />
           <!-- Sherpa refresh (only on Sherpa tab) -->
           <Button
             v-if="!qualified && activeTab === 'sherpa'"
@@ -427,6 +408,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Button from "primevue/button";
 import InputText from "primevue/inputtext";
+import ChatProviderMenu from "@/components/ChatProviderMenu.vue";
 import Menu from "primevue/menu";
 import { useToast } from "primevue/usetoast";
 
@@ -704,31 +686,8 @@ const activeSherpaTools = computed(() =>
   sherpaStore.activeTools.filter((tool) => tool.status === "started"),
 );
 
-// ── LLM Provider Menu ────────────────────────────────────────
-
-const llmMenu = ref();
 const sherpaConversationMenu = ref();
 const llmConversationMenu = ref();
-const selectedProvider = ref<string>("deepseek");
-
-const llmProviders = [
-  { label: "DeepSeek", value: "deepseek", model: "deepseek-chat" },
-  { label: "OpenAI", value: "openai", model: "gpt-5-mini" },
-  { label: "Google", value: "gemini", model: "gemini-2.5-flash" },
-];
-
-const llmMenuItems = computed(() => {
-  return llmProviders.map((provider) => ({
-    label: provider.label,
-    model: provider.model,
-    active: store.currentConfig?.provider === provider.value,
-    command: () => switchProvider(provider.value),
-  }));
-});
-
-const toggleLlmMenu = (event: Event) => {
-  llmMenu.value.toggle(event);
-};
 
 const sherpaConversationMenuItems = computed(() => {
   const items: Array<Record<string, unknown>> = [
@@ -838,12 +797,6 @@ const toggleLlmConversationMenu = (event: Event) => {
   llmConversationMenu.value?.toggle(event);
 };
 
-const switchProvider = async (provider: string) => {
-  selectedProvider.value = provider;
-  await onProviderChange();
-};
-
-// Sync with current config
 watch(
   () => [showLlmTab.value, sherpaEnabled.value, requestedTab.value] as const,
   ([llmVisible, sherpaVisible, tabFromRoute]) => {
@@ -861,16 +814,6 @@ watch(
     }
     if (activeTab.value === "sherpa" && !sherpaVisible && llmVisible) {
       setActiveTab("llm");
-    }
-  },
-  { immediate: true },
-);
-
-watch(
-  () => store.currentConfig,
-  (config) => {
-    if (config) {
-      selectedProvider.value = config.provider;
     }
   },
   { immediate: true },
@@ -1481,69 +1424,6 @@ const openInNewTab = () => {
   });
 };
 
-const onProviderChange = async () => {
-  if (!store.currentConfig) return;
-  // Capability gate: /llm-config is server-only. On OSS-only
-  // installs, silently no-op — the settings UI should be hidden already
-  // but this guards direct invocation paths.
-  if (!isFeatureEnabled("sherpaAdvisor")) return;
-
-  const newProvider = selectedProvider.value;
-  const providerNames: Record<string, string> = {
-    deepseek: "DeepSeek",
-    openai: "OpenAI",
-    gemini: "Google",
-  };
-
-  try {
-    const providerDefaults: Record<string, { model: string; base_url: string }> = {
-      deepseek: {
-        model: "deepseek-chat",
-        base_url: "https://api.deepseek.com",
-      },
-      openai: {
-        model: "gpt-5-mini",
-        base_url: "https://api.openai.com/v1",
-      },
-      gemini: {
-        model: "gemini-2.5-flash",
-        base_url: "https://generativelanguage.googleapis.com/v1beta/openai/",
-      },
-    };
-
-    const defaults = providerDefaults[newProvider];
-    if (!defaults) return;
-
-    await api.post("/llm-config", {
-      provider: newProvider,
-      base_url: defaults.base_url,
-      model: defaults.model,
-      verbose: store.currentConfig.verbose,
-    });
-
-    await store.checkConfigChange();
-    await store.reconnect();
-
-    toast.add({
-      severity: "success",
-      summary: "LLM Provider Changed",
-      detail: `Now using ${providerNames[newProvider]} (${defaults.model})`,
-      life: 3000,
-    });
-  } catch (error: unknown) {
-    console.error("Failed to change provider:", error);
-    toast.add({
-      severity: "error",
-      summary: "Provider Change Failed",
-      detail: getErrorMessage(error, "Unknown error"),
-      life: 3000,
-    });
-    if (store.currentConfig) {
-      selectedProvider.value = store.currentConfig.provider;
-    }
-  }
-};
-
 const compact = computed(() => props.compact);
 const collapsed = computed(() => props.collapsed);
 </script>
@@ -1734,50 +1614,6 @@ const collapsed = computed(() => props.collapsed);
 
 .open-tab-btn {
   color: var(--ss-text-muted);
-}
-
-/* LLM Menu Styles */
-.llm-menu {
-  min-width: 250px;
-}
-
-.llm-menu :deep(.p-menu-list) {
-  padding: 4px;
-}
-
-.llm-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  cursor: pointer;
-  border-radius: 6px;
-  transition: background 0.2s;
-}
-
-.llm-menu-item:hover {
-  background: var(--ss-surface-subtle);
-}
-
-.llm-menu-item.active {
-  background: var(--ss-info-surface);
-  border: 1px solid var(--ss-action);
-}
-
-.llm-provider-name {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--ss-text-strong);
-  flex: 1;
-}
-
-.llm-model-name {
-  font-size: 0.75rem;
-  color: var(--ss-text-muted);
-  background: var(--ss-surface-subtle);
-  padding: 2px 8px;
-  border-radius: 4px;
-  white-space: nowrap;
 }
 
 .chat-view {
