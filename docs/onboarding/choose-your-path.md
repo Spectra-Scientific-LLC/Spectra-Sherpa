@@ -13,7 +13,7 @@ Choose a surface, not a different implementation of the calculation.
 | Local Workbench | Interactive data inspection, workflows, saved results and reports | [Install and first run](local-30-minutes.md) |
 | Python or Jupyter | Scripted workflows, reproducible notebooks and supported exports | [Python and notebooks](python-canonical-workflows.md) |
 | Desktop application | The local Workbench in a native window, when matching installers are published | [Check installer availability](../support/local_install.md) |
-| An AI client reading your project | Let Claude, ChatGPT or another MCP client inspect runs and diagnostics without changing anything | [Connect Claude or ChatGPT](connect-claude.md) |
+| An AI client reading your project | Let Claude inspect runs and diagnostics without changing anything | [Connect Claude](connect-claude.md) |
 
 These guides describe v0.7.8. Check PyPI for package availability and use an
 exact reviewed source revision for source testing. A source tag, PyPI wheel

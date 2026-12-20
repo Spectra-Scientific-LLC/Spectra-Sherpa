@@ -53,7 +53,7 @@ summary, so you can tell within a few lines whether you are in the right place.
 | Build and validate a calibration | [Your first calibration](onboarding/first-calibration.md) |
 | Compare preprocessing or model settings fairly | [Compare calibration workflows](workflows/optimize-saved-result.md) |
 | Re-run a published chemometric study | [Published studies re-run](workflow-templates/publications.md) |
-| Let Claude or ChatGPT read my project | [Connect Claude or ChatGPT](onboarding/connect-claude.md) |
+| Let Claude read my project | [Connect Claude](onboarding/connect-claude.md) |
 | Add my own Python function as a node | [Custom nodes](developers/custom-nodes.md) |
 | Share results or continue in Python | [Reports and exports](workflows/reports-exports.md) |
 | Work from a notebook or script | [Python and notebooks](onboarding/python-canonical-workflows.md) |

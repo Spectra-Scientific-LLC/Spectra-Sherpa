@@ -8,7 +8,7 @@ const source = fileURLToPath(new URL("./electron/", import.meta.url));
 const archive = path.join(process.argv[2], "app.asar");
 const allowed = [
   ".gitignore", "README.md", "assets/documentation.json", "assets/logo.ico", "assets/logo.png",
-  "backend.cjs", "chatgpt-plugin.cjs", "credential.cjs", "lifecycle.cjs", "main.cjs",
+  "backend.cjs", "credential.cjs", "lifecycle.cjs", "main.cjs",
   "native-actions.cjs", "node_modules/.package-lock.json", "package.json", "preload.cjs", "profile-erase.cjs", "profile-layout.json", "security.cjs",
 ];
 assert.ok(!fs.existsSync(archive + ".unpacked"), "Unexpected unpacked Electron shell");

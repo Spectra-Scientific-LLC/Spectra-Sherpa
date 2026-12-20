@@ -120,6 +120,7 @@ async def paired_call(bridge, sessions, *, token, client_id, operation, argument
         outcome = exc.code if isinstance(exc, InspectionRefused) else "access_denied"
         async with sessions.begin() as session:
             bridge.record(session, identity, "list_projects", outcome)
+        exc.recorded = True
         raise
 
 

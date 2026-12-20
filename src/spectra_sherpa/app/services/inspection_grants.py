@@ -194,6 +194,48 @@ async def authenticate_inspection_client(
     )
 
 
+async def known_inspection_grant(
+    session: AsyncSession, token: str, client_id: str, project_id: object
+) -> tuple[InspectionGrant | None, str]:
+    """The grant behind a refused credential and why it was refused. For the owner's log only.
+
+    This never authorizes anything. It ignores revocation and expiry on purpose.
+    """
+    try:
+        digest = inspection_token_digest(token)
+    except InspectionAccessDenied:
+        return None, "access_denied"
+    revoked = False
+    grant = await session.scalar(
+        select(InspectionGrant).where(InspectionGrant.token_digest == digest, InspectionGrant.id == client_id)
+    )
+    if grant is None:
+        pair = await session.scalar(
+            select(InspectionPairing).where(InspectionPairing.id == client_id, InspectionPairing.token_digest == digest)
+        )
+        if pair is None:
+            return None, "access_denied"
+        revoked = pair.revoked_at is not None
+        linked = list(
+            await session.scalars(
+                select(InspectionGrant)
+                .join(InspectionProjectLink, InspectionProjectLink.grant_id == InspectionGrant.id)
+                .where(InspectionProjectLink.pairing_id == pair.id)
+                .order_by(InspectionGrant.created_at.desc())
+            )
+        )
+        if not linked:
+            return None, "access_denied"
+        grant = next((row for row in linked if row.project_id == project_id), None)
+        if grant is None:
+            if project_id is not None and not revoked:
+                return linked[0], "project_not_connected"
+            grant = linked[0]
+    if revoked or grant.revoked_at is not None:
+        return grant, "revoked"
+    return grant, "expired" if _utc(grant.expires_at) <= datetime.now(timezone.utc) else "access_denied"
+
+
 async def renew_inspection_credential(
     session: AsyncSession, actor: CurrentActor, project_id: int, client_id: str, ttl_seconds: int
 ) -> InspectionGrant:

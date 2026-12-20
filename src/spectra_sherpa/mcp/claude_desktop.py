@@ -22,7 +22,9 @@ from pathlib import Path
 from typing import Any, Literal
 
 CONFIG_NAME = "claude_desktop_config.json"
-SERVER_NAME = "spectra-sherpa"
+# Claude shows this name beside its other connectors. It also prefixes each tool
+# name, where spaces are not allowed.
+SERVER_NAME = "Spectra-Sherpa-Local-MCP"
 MAX_CONFIG_BYTES = 4 * 1024 * 1024
 
 Problem = Literal["not_installed", "unreadable", "invalid", "conflict", "not_writable", "unstable_location", "changed"]
