@@ -30,6 +30,11 @@ changes it only when it holds exactly what Sherpa writes and names a connection
 this Sherpa created for you. The entry contains no password. The password stays in
 the macOS Keychain, Windows Credential Manager or Linux Secret Service.
 
+If you connected Claude by hand with 0.7.8, that entry is named
+`spectra-sherpa-project-` and the project number. Sherpa leaves it in place, so
+Claude lists both. Remove the older entry once the new connection works, and
+revoke its access under **MCP Connections**.
+
 To share another project, select it and repeat the steps. Claude uses the same
 entry. Repeating the steps for a connected project replaces its access level.
 
@@ -48,7 +53,7 @@ No access is created when setup stops with one of these messages.
 |---|---|
 | Claude Desktop was not found | Install Claude Desktop and open it once |
 | The settings file has an error | Correct the JSON. Sherpa never rewrites a file it cannot read |
-| An entry named `spectra-sherpa` already exists that this Sherpa did not create, or that was edited | In Claude Desktop, open **Settings → Developer → Edit Config**. Rename or remove that entry and check again. This includes an entry added by hand for 0.7.8, one from another Sherpa profile, and one to which you added settings |
+| An entry named `spectra-sherpa` already exists that this Sherpa did not create, or that was edited | In Claude Desktop, open **Settings → Developer → Edit Config**. Rename or remove that entry and check again. This includes an entry you named yourself, one from another Sherpa profile, and one to which you added settings |
 | The settings file could not be changed, or changed during setup | Quit Claude Desktop and check again |
 | Sherpa runs from a temporary location | Move Sherpa to Applications, or install it, and open it from there |
 | Protected password storage is unavailable | Unlock the keychain or credential store and try again |
