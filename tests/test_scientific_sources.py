@@ -7,7 +7,7 @@ import pytest
 from spectra_sherpa.app.services.inspection_bridge import InspectionRefused
 from spectra_sherpa.app.services.inspection_grants import issue_inspection_credential
 from spectra_sherpa.app.services.inspection_partitions import overlap
-from tests.scientific_project import science, targets_fixture  # noqa: F401
+from tests.scientific_project import project_builder, science  # noqa: F401
 
 READS = (
     ("list_datasets", lambda s: {}),
@@ -25,14 +25,7 @@ READS = (
 
 
 def identities() -> set[str]:
-    """Every coded value of the package: sample, measurement, acquisition, lot, wafer and target identities."""
-    data = json.loads(targets_fixture.build()["sherpa/manifest.json"])
-    values = set()
-    for record in data["measurements"]:
-        row = record["metadata"]
-        values |= {row[key] for key in ("measurement_id", "acquisition_id", "lot_id", "wafer_id", "target_name")}
-        values.add(f"{row['lot_id']}/{row['wafer_id']}/{row['die_number']}/{row['target_name']}")
-    return values
+    return project_builder.identities()
 
 
 async def answers(science, client):  # noqa: F811
@@ -184,8 +177,10 @@ async def test_executed_overlap_supports_unseen_wafers_but_not_unseen_lots(scien
     (wafers,) = (await science.read("full", "get_run_settings", run_id=science.runs["grouped"]))["partitions"]
     verdicts = {row["level"]: (row["groups_in_both"], row["verdict"]) for row in wafers["levels"]}
     assert wafers["assignment_source"] == "executed" and wafers["executed_group_column"] == "wafer_id"
+    assert wafers["training_observations"] + wafers["test_observations"] == 240
     assert verdicts["executed_grouping"] == (0, "disjoint") and verdicts["target"] == (0, "disjoint")
-    assert verdicts["lot"][1] == "overlap_detected" and verdicts["lot"][0] > 0
+    # Whole wafers were held out, but the test wafers' lots also have wafers in training.
+    assert verdicts["lot"][1] == "overlap_detected" and verdicts["lot"][0] >= 1
     (lots,) = (await science.read("full", "get_run_settings", run_id=science.runs["by_lot"]))["partitions"]
     assert {row["verdict"] for row in lots["levels"]} == {"disjoint"}
     assert lots["training_observations"] + lots["test_observations"] == 240

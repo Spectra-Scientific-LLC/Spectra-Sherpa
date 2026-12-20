@@ -1,8 +1,7 @@
 """One synthetic wafer project for the scientific MCP tests, built through the Workbench API.
 
-Contents: a Virtual Fab version 2 dataset; three Data Portfolios (grouped by
-wafer, grouped by lot, and a curated copy with two exclusions); a worksheet run on the
-wafer-grouped portfolio, one run on the lot-grouped portfolio, and one never run.
+Contents: see scripts/scientific_mcp_project.py, which builds the same project for
+installed qualification and the Claude rehearsal.
 Connections: full access, design-only, methods only, and one made before 0.7.9.
 """
 
@@ -20,6 +19,9 @@ HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location("vf_targets", HERE.parent / "scripts/virtual_fab_targets_fixture.py")
 targets_fixture = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(targets_fixture)
+_spec = importlib.util.spec_from_file_location("science_project", HERE.parent / "scripts/scientific_mcp_project.py")
+project_builder = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(project_builder)
 
 
 @dataclass
@@ -68,137 +70,16 @@ async def build(auth_client, test_session, test_user, monkeypatch, tmp_path) -> 
     monkeypatch.setattr(security, "is_egress_enabled", lambda: True)
     sessions = async_sessionmaker(test_session.bind, expire_on_commit=False)
     monkeypatch.setattr(db_session, "async_session", sessions)
-    template = next(t for t in TemplateLoader().load_all() if t["slug"] == "pls_calibration")
-    for node in template["template_data"]["nodes"]:
-        if node["node_id"] == "partition_1":
-            node["parameters"] = {"split_method": "random", "test_size": 0.25, "random_seed": 42}
-        if node["node_id"] == "model_1":
-            # Three folds: the lot-grouped design has few independent groups for component selection.
-            node["parameters"] = {**node["parameters"], "component_cv_folds": 3}
+    template = next(t for t in TemplateLoader().load_all() if t["slug"] == project_builder.TEMPLATE)
     seeded = WorkflowTemplate(**template)
     test_session.add(seeded)
     test_session.add(UserEgressDefaults(user_id=test_user.id, allow_llm_chat=True, allow_llm_context=True))
     await test_session.commit()
 
-    post = auth_client.post
-    project = await _ok(await post("/api/v1/projects", json={"name": "Line width study"}), 201)
-    other = await _ok(await post("/api/v1/projects", json={"name": "Another study"}), 201)
-    pid = project["id"]
-    experiment = await _ok(
-        await post("/api/v1/experiments", json={"name": "Resist line CD", "metadata": {}, "project_id": pid}), 201
-    )
-    eid = experiment["id"]
-    package = targets_fixture.write(tmp_path / "targets.zip").read_bytes()
-    staged = await _ok(
-        await post("/api/v1/builder/upload/stage-batch", files=[("files", ("targets.zip", package, "application/zip"))])
-    )
-    await _ok(
-        await post(
-            "/api/v1/builder/upload/commit",
-            json={
-                "experiment_id": eid,
-                "stage": "raw",
-                "files": [{"staging_id": f["staging_id"]} for f in staged["files"]],
-            },
-        )
-    )
-    files = [row["id"] for row in await _ok(await auth_client.get(f"/api/v1/experiments/{eid}/files"))]
-    await _ok(
-        await auth_client.put(
-            f"/api/v1/experiments/{eid}/analysis-selection",
-            json={"selected_target": "measured_cd_nm", "target_type": "continuous", "group_column": "wafer_id"},
-        )
-    )
-    info = await _ok(
-        await post("/api/v1/builder/file-info", json={"experiment_id": eid, "stage": "raw", "file_ids": [files[0]]})
-    )
-    authority = {
-        "schema_version": "spectrasherpa-target-authority/1",
-        "column": "measured_cd_nm",
-        "target_type": "continuous",
-        "units": "nm",
-        "source_digest": info["metadata"]["source_collection"]["scientific_collection_sha256"],
-    }
-    portfolios = {}
-    for key, name, group in (
-        ("grouped", "Step 4 Psi by wafer", "wafer_id"),
-        ("by_lot", "Step 4 Psi by lot", "lot_id"),
-    ):
-        portfolios[key] = await _ok(
-            await post(
-                f"/api/v1/experiments/{eid}/dataset-views",
-                json={
-                    "name": name,
-                    "stage": "raw",
-                    "selected_file_ids": [files[0]],
-                    "target_authority": authority,
-                    "group_column": group,
-                },
-            ),
-            201,
-        )
-    source = {
-        "stage": "raw",
-        "selected_file_ids": [files[0]],
-        "target_authority": authority,
-        "group_column": "wafer_id",
-    }
-    context = await _ok(
-        await post(
-            f"/api/v1/experiments/{eid}/dataset-views/curation-context",
-            json={
-                **source,
-                "parent_view_id": portfolios["grouped"]["id"],
-                "parent_sha256": portfolios["grouped"]["selection_sha256"],
-            },
-        )
-    )
-    excluded = [row["sample_id"] for row in context["rows"][:2]]
-    portfolios["curated"] = await _ok(
-        await post(
-            f"/api/v1/experiments/{eid}/dataset-views/curations",
-            json={
-                **source,
-                "parent_view_id": portfolios["grouped"]["id"],
-                "parent_sha256": portfolios["grouped"]["selection_sha256"],
-                "name": "Step 4 Psi without two drifted sites",
-                "reason": f"Focus drift reported for {excluded[0]} and {excluded[1]}",
-                "action": "exclude",
-                "sample_ids": excluded,
-                "expected_selection_sha256": context["selection_sha256"],
-                "expected_observations_sha256": context["observations_sha256"],
-            },
-        ),
-        201,
-    )
-    sheets, runs = {}, {}
-    for key, name in (("grouped", "CD calibration by wafer"), ("by_lot", "CD calibration by lot")):
-        view = portfolios[key]
-        binding = {
-            "source": "experiment",
-            "experiment_id": eid,
-            "stage": "raw",
-            "file_ids": [files[0]],
-            "all_files": False,
-            "target_authority": authority,
-            "group_column": view["selection"]["group_column"],
-            "dataset_view_id": view["id"],
-            "dataset_view_sha256": view["selection_sha256"],
-        }
-        sheet = await _ok(
-            await post(
-                f"/api/v1/workflow-templates/{seeded.id}/instantiate",
-                json={"workflow_name": name, "project_id": pid, "data_bindings": {"data_1": binding}},
-            ),
-            201,
-        )
-        executed = await _ok(await post(f"/api/v1/workflows/{sheet['id']}/execute", json={}))
-        assert executed["status"] == "completed", executed.get("error")
-        sheets[key], runs[key] = sheet["id"], executed["run_id"]
-    planned = await _ok(
-        await post("/api/v1/workflows", json={"name": "Planned reflectance model", "project_id": pid}), 201
-    )
-    sheets["planned"] = planned["id"]
+    built = await project_builder.build_project(auth_client, seeded.id)
+    other = await _ok(await auth_client.post("/api/v1/projects", json={"name": "Another study"}), 201)
+    pid, eid, files = built["project_id"], built["dataset_id"], built["file_ids"]
+    portfolios, sheets, runs = built["portfolios"], built["sheets"], built["runs"]
 
     grants = {}
     for key, summaries, results in (

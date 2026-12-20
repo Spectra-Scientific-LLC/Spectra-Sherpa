@@ -610,6 +610,10 @@ jobs:
         shell: bash
         run: |
           python -c "import glob,os,subprocess,sys; subprocess.run([sys.executable,'scripts/qualify_run_recovery.py','--wheel',glob.glob('dist/*.whl')[0],'--source-revision',os.environ['GITHUB_SHA'],'--output','run-recovery-qualification.json'],check=True)"
+      - name: Installed wheel scientific MCP reads, coding, edits, deletion and restart
+        shell: bash
+        run: |
+          python -c "import glob,os,subprocess,sys; subprocess.run([sys.executable,'scripts/qualify_scientific_mcp.py','--wheel',glob.glob('dist/*.whl')[0],'--source-revision',os.environ['GITHUB_SHA'],'--output','scientific-mcp-qualification.json'],check=True)"
       - name: Retain installed-wheel qualification
         uses: actions/upload-artifact@v7
         with:
@@ -617,6 +621,7 @@ jobs:
           path: |
             mcp-install-qualification.json
             run-recovery-qualification.json
+            scientific-mcp-qualification.json
           if-no-files-found: error
 
   verdict:

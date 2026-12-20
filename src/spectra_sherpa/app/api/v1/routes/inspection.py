@@ -80,6 +80,7 @@ class CreateInspectionClient(BaseModel):
     confirm_external_provider: Literal[True]
     project_summaries: bool = False
     retained_results: bool = False
+    attributes: dict[str, Literal["open", "coded"]] = Field(default_factory=dict, max_length=256)
 
 
 class InspectionClientInfo(BaseModel):
@@ -207,6 +208,7 @@ async def create_client(
             ),
             project_summaries=body.project_summaries,
             retained_results=body.retained_results,
+            attribute_choices=body.attributes,
         )
     except (InspectionAccessDenied, ValueError) as exc:
         raise HTTPException(400, "Inspection connection refused") from exc
