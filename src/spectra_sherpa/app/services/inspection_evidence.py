@@ -67,7 +67,18 @@ class RetainedContext(ClosedModel):
     source_populations: list[PopulationFact] = Field(max_length=32)
 
 
-def retained_context(run, evidence: RunEvidence, definition_reader) -> RetainedContext:
+MAX_LISTED_OUTPUTS = 128
+
+
+def retained_context(run, evidence: RunEvidence, definition_reader, *, steps=None) -> tuple[RetainedContext, int]:
+    """The run context and how many outputs its bounded list leaves out."""
+    listed = [
+        (node, port, item)
+        for node, ports in evidence.outputs.items()
+        if steps is None or node in steps
+        for port, item in ports.items()
+        if not port.startswith("_")
+    ]
     population = retained_population_summary(run, definition_read=definition_reader)
     return RetainedContext(
         graph_digest=run.integrity_hash,
@@ -77,9 +88,7 @@ def retained_context(run, evidence: RunEvidence, definition_reader) -> RetainedC
             RetainedOutputFact(
                 node_id=node, port=port, state=item.state, sha256=item.sha256, byte_count=item.byte_count
             )
-            for node, ports in evidence.outputs.items()
-            for port, item in ports.items()
-            if not port.startswith("_")
+            for node, port, item in listed[:MAX_LISTED_OUTPUTS]
         ],
         population_scope=SCOPE,
         source_inventory_notes=[row["value"] for row in population["rows"] if row["label"] == "Source inventory"],
@@ -87,7 +96,7 @@ def retained_context(run, evidence: RunEvidence, definition_reader) -> RetainedC
             PopulationFact(**{key: source[key] for key in PopulationFact.model_fields if key in source})
             for source in population["sources"]
         ],
-    )
+    ), max(0, len(listed) - MAX_LISTED_OUTPUTS)
 
 
 def _classification_fact(node, port, value):

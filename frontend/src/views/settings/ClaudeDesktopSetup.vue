@@ -69,7 +69,8 @@ type Projects = components['schemas']['ProjectConnections'][];
 const PROBLEMS: Record<Problem, string> = {
   not_installed: 'Claude Desktop was not found for this user. Install it and open it once, then check again.',
   unreadable: "Claude's settings file could not be read. Check its permissions, then check again.",
-  invalid: "Claude's settings file has an error or already uses the name spectra-sherpa for something else. Sherpa left it unchanged. Correct the file, then check again.",
+  invalid: "Claude's settings file has an error. Sherpa left it unchanged. Correct the file, then check again.",
+  conflict: "Claude's settings already have an entry named spectra-sherpa that this Sherpa did not create or that was edited. Sherpa left it unchanged. In Claude Desktop, open Settings, then Developer, then Edit Config. Rename or remove that entry, then check again.",
   not_writable: "Claude's settings file could not be changed. Quit Claude Desktop, then check again.",
   unstable_location: 'Spectra Sherpa is running from a temporary location. Move it to Applications or install it, open it from there, then check again.',
   changed: "Claude's settings changed while Sherpa was adding its entry. Quit Claude Desktop, then check again.",

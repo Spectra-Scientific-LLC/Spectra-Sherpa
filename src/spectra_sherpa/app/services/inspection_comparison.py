@@ -155,7 +155,7 @@ def _paired(comparison):
     ]
 
 
-def _model_evidence(run, found, model):
+def _model_evidence(run, model):
     """One fit's own calibration and held-out evidence. Run-level results stay out."""
     from spectra_sherpa.app.contracts.comparison_evidence import ResolvedComparisonEvidence
     from spectra_sherpa.app.services.inspection_run_models import REGRESSION_MODELS
@@ -218,15 +218,13 @@ def _rank(models, sections, compared):
 
 
 def _model_comparison(snapshot, model_ids):
-    from spectra_sherpa.app.services.inspection_run_models import read_run_models, reference
-    from spectra_sherpa.app.services.run_output_retention import retained_read_budget
+    from spectra_sherpa.app.services.inspection_run_models import reference, run_models
     from spectra_sherpa.app.services.scientific_comparison import compare_evidence
 
     run, _ = snapshot
-    with retained_read_budget(MAX_FILE_READ_BYTES):
-        found = read_run_models(run)
+    with run_models(run) as found:
         models = [found.require(model_id) for model_id in model_ids]
-        comparison = compare_evidence([_model_evidence(run, found, model) for model in models])
+        comparison = compare_evidence([_model_evidence(run, model) for model in models])
     compared = [
         _compared(snapshot, item, reference(model)) for item, model in zip(comparison.items, models, strict=True)
     ]

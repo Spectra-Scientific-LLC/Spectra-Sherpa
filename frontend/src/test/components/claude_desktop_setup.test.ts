@@ -55,7 +55,8 @@ describe('Claude Desktop setup', () => {
   });
 
   it.each([
-    ['not_installed', 'was not found'], ['invalid', 'left it unchanged'], ['not_writable', 'Quit Claude Desktop'],
+    ['not_installed', 'was not found'], ['invalid', 'has an error'],
+    ['conflict', 'Rename or remove that entry'], ['not_writable', 'Quit Claude Desktop'],
     ['unstable_location', 'Move it to Applications'], ['changed', 'changed while Sherpa'],
   ])('explains %s and can check again', async (problem, text) => {
     mocks.get.mockResolvedValueOnce({ data: { state: 'blocked', problem } });

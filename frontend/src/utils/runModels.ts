@@ -19,6 +19,13 @@ const STATES: Record<Exclude<RunModel['evaluation_state'], 'linked'>, string> = 
   unavailable: 'Training step not recorded',
 };
 
+/** Steps whose results the server proved to belong to the model trained at this step. */
+export function modelResultSteps(models: RunModel[], trainingStep: string): Set<string> {
+  const matches = models.filter(model => model.node_id === trainingStep);
+  // Without a proven link, only what the training step itself recorded belongs to the model.
+  return new Set([trainingStep, ...(matches.length === 1 ? matches[0].evaluations.map(item => item.node_id) : [])]);
+}
+
 /** Labels can repeat, so add the step when they do. */
 export function runModelNames(models: RunModel[]): Record<string, string> {
   const base = (model: RunModel) => model.label || model.node_id || model.model_id;

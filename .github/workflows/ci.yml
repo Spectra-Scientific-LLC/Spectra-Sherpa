@@ -606,11 +606,17 @@ jobs:
         shell: bash
         run: |
           python -c "import glob,os,subprocess,sys; subprocess.run([sys.executable,'scripts/qualify_mcp_install.py','--wheel',glob.glob('dist/*.whl')[0],'--source-revision',os.environ['GITHUB_SHA'],'--output','mcp-install-qualification.json'],check=True)"
+      - name: Installed wheel Run recovery after deletion and restart
+        shell: bash
+        run: |
+          python -c "import glob,os,subprocess,sys; subprocess.run([sys.executable,'scripts/qualify_run_recovery.py','--wheel',glob.glob('dist/*.whl')[0],'--source-revision',os.environ['GITHUB_SHA'],'--output','run-recovery-qualification.json'],check=True)"
       - name: Retain installed-wheel qualification
         uses: actions/upload-artifact@v7
         with:
           name: mcp-install-qualification-${{ matrix.os }}
-          path: mcp-install-qualification.json
+          path: |
+            mcp-install-qualification.json
+            run-recovery-qualification.json
           if-no-files-found: error
 
   verdict:

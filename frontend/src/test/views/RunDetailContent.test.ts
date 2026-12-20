@@ -376,6 +376,61 @@ describe('Retained run request scope', () => {
 });
 
 describe("Persistent run inspection", () => {
+  it.each([
+    ['linked', true, true], ['unverified', false, false], ['missing', false, false],
+  ])('shows only scores proven to belong to the described model (%s)', async (state, ownScore, cardHasScore) => {
+    const score = (role: string, rmse: number) => ({
+      schema_version: 'spectrasherpa-regression-comparison/1', data: [], metadata: { role, target_units: '%' },
+      statistics: { targets: [{ target: 'Moisture', units: '%', metrics: { n_samples: 34, rmse, r2: 0.9 } }] },
+    });
+    const values: Record<string, unknown> = {
+      'msc_score/comparison': score('held_out_test', 0.1327), 'snv_score/comparison': score('held_out_test', 0.2082),
+      'snv_fit/calibration_comparison': score('calibration', 0.2285), 'msc_fit/calibration_comparison': score('calibration', 0.1602),
+    };
+    const stored = { state: 'exact', storage: 'file' };
+    const outputs: Record<string, Record<string, unknown>> = {
+      __workflow__: { definition: stored }, __diagnostics__: { _scientific_presentations: stored },
+    };
+    for (const key of Object.keys(values)) { const [node, port] = key.split('/'); outputs[node] = { ...outputs[node], [port]: stored }; }
+    // The MSC evaluation is listed first. The page describes the SNV model.
+    const nodes = [
+      { node_id: 'msc_score', node_type: 'diagnostics.labeled_regression_evaluator', label: 'MSC score', parameters: {} },
+      { node_id: 'snv_fit', node_type: 'model.fitted_pls', label: 'SNV model', parameters: { n_components: 3 } },
+      { node_id: 'msc_fit', node_type: 'model.fitted_pls', label: 'MSC model', parameters: { n_components: 5 } },
+      { node_id: 'snv_score', node_type: 'diagnostics.labeled_regression_evaluator', label: 'SNV score', parameters: {} },
+    ];
+    const model = (key: string, components: number, linked: boolean) => ({
+      model_id: `${key}-id`, node_id: `${key}_fit`, label: `${key.toUpperCase()} model`, method: 'model.fitted_pls',
+      settings: { component_fit_mode: 'manual', n_components: components }, preparation: [],
+      evaluations: [{ node_id: `${key}_fit`, role: 'calibration' }, ...(linked ? [{ node_id: `${key}_score`, role: 'held_out_test' }] : [])],
+      evaluation_state: linked ? 'linked' : 'unverified',
+    });
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/evidence')) return { data: { ...structuredClone(fixture),
+        run: { ...fixture.run, id: 42, run_kind: 'training', produced_artifact_uids: ['snv-id', 'msc-id'] },
+        fitted_models: state === 'missing' ? [] : [model('snv', 3, ownScore), model('msc', 5, true)],
+        evidence: { qualification: 'qualified', outputs },
+      } };
+      if (url.endsWith('/__workflow__/definition')) return { data: { value: { schema_version: 1, nodes, edges: [] } } };
+      if (url.endsWith('/_scientific_presentations')) return { data: { value: Object.fromEntries(nodes.map(node => [node.node_id, {
+        contract: { presentations: [{ kind: 'regression_comparison', source_ports: [node.node_id.endsWith('_fit') ? 'calibration_comparison' : 'comparison'] }] },
+      }])) } };
+      const key = Object.keys(values).find(item => url.endsWith(`/${item}`));
+      if (key) return { data: { value: values[key] } };
+      throw new Error(`Unexpected request ${url}`);
+    });
+    const { wrapper } = await open('?project=1&view=summary');
+    const card = wrapper.get('.model-summary').text();
+    expect(card).toContain('0.2285');
+    expect(card.includes('0.2082')).toBe(cardHasScore);
+    // The other model's error must never stand beside this model's settings.
+    expect(card).not.toContain('0.1327');
+    if (state === 'missing') return;
+    const rows = wrapper.findAll('.run-models tbody tr').map(row => row.text());
+    expect(rows[0]).toContain(ownScore ? '0.2082 %' : 'Evaluation not verified');
+    expect(rows[1]).toContain('0.1327 %');
+  });
+
   it.each([true, false])('renders CV plots only for the fitted component (%s)', async (matches) => {
     const cvRows = [
       { sample: 'specimen-1', target: 'Moisture', reference: 2, predicted: 2.1, residual: -0.1, role: 'cross_validation' },
