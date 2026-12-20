@@ -212,8 +212,8 @@ limits also apply. Pages are live navigation, not immutable revision snapshots.
 
 `get_run(run_id, model_id=None)` also lists up to 32 models the run fitted.
 `produced_artifact_uids` names every model, and `model_notes` says when some are not
-described. Any of those IDs works as `model_id` here, in `get_results` and in
-`compare_runs`, so a larger run needs no paging. Each has the `model_id` its
+described. Any of those IDs works as `model_id` here and in `get_results`, and any
+two as `model_ids` in `compare_runs`, so a larger run needs no paging. Each has the `model_id` its
 training step retained, the step, label, method, settings, preparation steps and
 evaluations. `evaluation_state` is `linked` only when the saved graph and outputs
 prove that the evaluator scored this fit on the held-out split. An evaluator that
@@ -356,10 +356,11 @@ and main-branch qualification. Desktop packaging remains outside this probe.
 `scripts/qualify_run_recovery.py` checks on the same wheel that a saved Run is
 the scientific record. It saves a Run with two models, edits the worksheet,
 deletes the dataset and both models, stops the application and starts a new
-process. The original values, graph, settings, fitted preprocessing, sample
-assignments, predictions and errors must come back unchanged and agree across
-the Run page data, the exported report, MCP and a calculation that uses no
-Sherpa code. It does not open a browser or Claude Desktop.
+process. The original values, graph, settings, fitted preprocessing, model
+coefficients and offsets, sample assignments, predictions and errors must come
+back unchanged and agree across the Run page data, the report data, MCP and a
+calculation that uses no Sherpa code. It does not render HTML, write the full
+JSON file, open a browser or start Claude Desktop.
 
 
 ### Consented two-run comparison

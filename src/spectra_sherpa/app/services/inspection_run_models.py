@@ -320,8 +320,8 @@ async def read_run_detail(sessions, identity, arguments):
     if arguments.model_id is None and total > len(models):
         notes.append(
             f"This Run produced {total} models. The first {len(models)} are described here. "
-            "produced_artifact_uids names them all. Pass any of those IDs as model_id to get_run, get_results "
-            "or compare_runs."
+            "produced_artifact_uids names them all. Pass one ID as model_id to get_run or get_results. "
+            "To compare two, call compare_runs with run_ids=[this run] and model_ids=[left ID, right ID]."
         )
     return RunDetail(**facts, evidence_identity=digest, model_count=total, models=models, model_notes=notes).model_dump(
         mode="json"

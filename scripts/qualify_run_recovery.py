@@ -16,7 +16,8 @@ It checks, in order:
 5. survival of permitted deletion and an application restart
 6. agreement of the Run page source, the exported report and MCP
 
-It does not open a browser or Claude Desktop.
+The report is read as data. The script does not render HTML, write the full JSON
+file, open a browser or start Claude Desktop.
 """
 
 from __future__ import annotations
@@ -102,7 +103,7 @@ def pls1(x, y, components):
         weights.append(w), loadings.append(p), scores.append(q)
     w, p = np.array(weights).T, np.array(loadings).T
     beta = w @ np.linalg.solve(p.T @ w, np.array(scores))
-    return lambda new: mean_y + (new - mean_x) @ beta
+    return mean_x, mean_y, beta
 
 
 def snv(x, _reference):
@@ -330,15 +331,34 @@ def check_science(record: dict, case) -> dict:
             for side in ("train", "test"):
                 state = outputs[f"msc_{side}/default"]["provenance"][-1]["parameters"]["transform_state"]
                 np.testing.assert_allclose(np.asarray(state["reference_spectrum"], float), reference, rtol=1e-12)
-        # 3. Fitted model: identity and calibration evidence of this exact fit.
+        # 3. Fitted model: its identity, and the saved coefficients and offsets themselves.
         require(outputs[f"{fit}/model_id"] == page_models[fit]["model_id"], "A model lost its identity")
-        predict = pls1(prepared["train"], moisture[rows["train"]], BRANCHES[key])
+        mean_x, mean_y, beta = pls1(prepared["train"], moisture[rows["train"]], BRANCHES[key])
+        state = outputs[f"{fit}/fitted_state"]["state"]
+        saved_beta, offset_x, offset_y = (
+            np.asarray(state[name], float).ravel() for name in ("coefficients", "feature_offset", "prediction_offset")
+        )
+        np.testing.assert_allclose(saved_beta, beta, rtol=1e-6, atol=1e-8 * np.abs(beta).max())
+        np.testing.assert_allclose(offset_x, mean_x, rtol=1e-12, atol=1e-13)
+        np.testing.assert_allclose(offset_y, mean_y, rtol=1e-12)
+        require(state["effective_n_components"] == BRANCHES[key], "The fitted model has other components")
+        require(state["reference_samples"] == len(train), "The fitted model has another training set")
+
+        def predict(new, beta=beta, mean_x=mean_x, mean_y=mean_y):
+            return mean_y + (new - mean_x) @ beta
+
+        def recovered(new, beta=saved_beta, mean_x=offset_x, mean_y=offset_y):
+            return mean_y + (new - mean_x) @ beta
+
         for port, side in ((f"{fit}/calibration_comparison", "train"), (f"{score}/comparison", "test")):
             # 4. Predictions and references, sample by sample.
             saved = outputs[port]["data"]
             require(len(saved) == len(rows[side]), f"{port} has another population")
             np.testing.assert_allclose([row["reference"] for row in saved], moisture[rows[side]], rtol=0, atol=0)
-            np.testing.assert_allclose([row["predicted"] for row in saved], predict(prepared[side]), rtol=1e-8)
+            predicted = [row["predicted"] for row in saved]
+            np.testing.assert_allclose(predicted, predict(prepared[side]), rtol=1e-8)
+            # The recovered model itself gives the saved predictions from the original file.
+            np.testing.assert_allclose(predicted, recovered(prepared[side]), rtol=1e-10)
         # 6. One error, four places.
         rmse = float(np.sqrt(np.mean((predict(prepared["test"]) - moisture[rows["test"]]) ** 2)))
         linked = [row["node_id"] for row in page_models[fit]["evaluations"] if row["role"] == "held_out_test"]
@@ -437,7 +457,7 @@ async def qualify(root: Path) -> dict:
             "record_sha256": digest(after["outputs"]),
             "deleted": {"datasets": len(datasets), "models": len(models)},
             "worksheet": "edited, deletion refused",
-            "surfaces": ["run page source", "exported report", "mcp stdio", "independent calculation"],
+            "surfaces": ["run page data", "report data", "mcp stdio", "independent calculation"],
         }
     finally:
         await app.stop()
@@ -465,7 +485,13 @@ def main() -> int:
         "platform": {"system": platform.system(), "machine": platform.machine(), "python": platform.python_version()},
         "result": "passed",
         **result,
-        "not_covered": ["browser rendering", "Claude Desktop", "signed installers"],
+        "not_covered": [
+            "browser rendering",
+            "rendered HTML report",
+            "full JSON export file",
+            "Claude Desktop",
+            "signed installers",
+        ],
     }
     args.output.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(receipt, indent=2))
