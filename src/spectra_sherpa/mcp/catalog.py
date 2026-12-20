@@ -24,9 +24,9 @@ def build_inspection_registry(*, paired: bool = False) -> MCPRegistry:
     from spectra_sherpa.app.services.inspection_nodes import register_node_description_catalog
     from spectra_sherpa.app.services.inspection_science import register_scientific_catalog
     from spectra_sherpa.app.services.inspection_settings import register_settings_catalog
+    from spectra_sherpa.app.services.inspection_sources import register_source_catalog
     from spectra_sherpa.app.services.inspection_template_validation import register_template_validation_catalog
     from spectra_sherpa.app.services.inspection_templates import register_template_catalog
-    from spectra_sherpa.app.services.inspection_sources import register_source_catalog
     from spectra_sherpa.app.services.inspection_worksheets import register_worksheet_catalog
     from spectra_sherpa.app.services.tools import builtin  # noqa: F401
     from spectra_sherpa.app.services.tools.builtin.runs import inspection_run_catalog

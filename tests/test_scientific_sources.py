@@ -35,7 +35,7 @@ def identities() -> set[str]:
     return values
 
 
-async def answers(science, client):
+async def answers(science, client):  # noqa: F811
     found = {}
     for operation, arguments in READS:
         try:
@@ -58,8 +58,8 @@ async def test_no_identity_leaves_at_any_consent_level(science, client):  # noqa
 
 
 async def test_opened_attributes_leave_as_recorded_and_others_stay_coded(
-    science, test_session, test_user
-):  # noqa: F811
+    science, test_session, test_user  # noqa: F811
+):
     science.grants["open"] = await issue_inspection_credential(
         test_session,
         test_user,
@@ -95,8 +95,8 @@ async def test_opened_attributes_leave_as_recorded_and_others_stay_coded(
 
 
 async def test_codes_are_fresh_for_each_connection_and_consistent_within_one(
-    science, test_session, test_user
-):  # noqa: F811
+    science, test_session, test_user  # noqa: F811
+):
     science.grants["second"] = await issue_inspection_credential(
         test_session, test_user, science.project_id, "Claude again", project_summaries=True, retained_results=True
     )
