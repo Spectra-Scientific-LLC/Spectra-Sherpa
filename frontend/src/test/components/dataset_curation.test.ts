@@ -382,7 +382,7 @@ it("process inclusion refuses restoration before staging an unsaveable mixed ope
   expect(wrapper.emitted("selectionChanged")?.at(-1)?.[0]).not.toBe("mixed");
 });
 
-describe("codes Claude sees", () => {
+describe("assistant codes", () => {
   it("shows each observation's code and finds rows by code", async () => {
     const { createPinia, setActivePinia } = await import("pinia");
     setActivePinia(createPinia());
@@ -404,7 +404,7 @@ describe("codes Claude sees", () => {
       { attribute: "sample_id", values: ["a", "b", "source-excluded"] },
       { headers: { "X-Spectra-Workbench": "inspection" } },
     );
-    expect(wrapper.text()).toContain("Claude sees");
+    expect(wrapper.text()).toContain("Assistant code");
     expect(wrapper.text()).toContain("SMP-B");
     await wrapper.find("input[type=search], input[placeholder]").setValue("smp-b");
     await flushPromises();
