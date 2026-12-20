@@ -68,7 +68,7 @@
               />
             </td>
             <td>{{ row.sample_id }}</td>
-            <td v-if="hasCodes"><code>{{ assistantCodes[row.sample_id] ?? "" }}</code></td>
+            <td v-if="hasCodes"><code>{{ assistantCodes.get(row.sample_id) ?? "" }}</code></td>
             <td>{{ row.file_name }}</td>
             <td>{{ row.source_row + 1 }}</td>
             <td>
@@ -259,19 +259,6 @@ watch(
   { immediate: true, flush: "post" },
 );
 watch(
-  [context, selected, busy, () => props.disabled],
-  () =>
-    emit("inclusionChanged", {
-      rows: (context.value?.rows ?? []).map((row) => ({
-        sampleId: row.sample_id,
-        included: selected.value.includes(row.sample_id) ? !row.included : row.included,
-        editable: row.source_included && !busy.value && !props.disabled,
-      })),
-      loading: busy.value || Boolean(props.disabled),
-    }),
-  { immediate: true, deep: true },
-);
-watch(
   () => props.seedIds,
   (ids) => {
     if (context.value)
@@ -289,12 +276,14 @@ const projectStore = (() => {
     return null; // Mounted without the application store, as in isolated tests.
   }
 })();
-const assistantCodes = ref<Record<string, string>>({});
-const hasCodes = computed(() => Object.values(assistantCodes.value).some((code) => code));
+const assistantCodes = ref(new Map<string, string>());
+const hasCodes = computed(() => assistantCodes.value.size > 0);
 watch(
   () => [context.value, projectStore?.currentProjectId ?? null] as const,
-  async ([current, projectId]) => {
-    assistantCodes.value = {};
+  async ([current, projectId], _, cleanup) => {
+    let active = true;
+    cleanup(() => { active = false; });
+    assistantCodes.value = new Map();
     if (!current || projectId == null || !current.rows.length) return;
     const ids = current.rows.slice(0, 5000).map((row) => row.sample_id);
     try {
@@ -303,8 +292,8 @@ watch(
         { attribute: "sample_id", values: ids },
         { headers: { "X-Spectra-Workbench": "inspection" } },
       );
-      if (context.value !== current || data?.kind !== "coded") return;
-      assistantCodes.value = Object.fromEntries(
+      if (!active || context.value !== current || data?.kind !== "coded") return;
+      assistantCodes.value = new Map(
         Object.entries(data.codes).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
       );
     } catch {
@@ -312,11 +301,25 @@ watch(
     }
   },
 );
+watch(
+  [context, selected, busy, assistantCodes, () => props.disabled],
+  () =>
+    emit("inclusionChanged", {
+      rows: (context.value?.rows ?? []).map((row) => ({
+        sampleId: row.sample_id,
+        ...(assistantCodes.value.has(row.sample_id) ? { assistantCode: assistantCodes.value.get(row.sample_id) } : {}),
+        included: selected.value.includes(row.sample_id) ? !row.included : row.included,
+        editable: row.source_included && !busy.value && !props.disabled,
+      })),
+      loading: busy.value || Boolean(props.disabled),
+    }),
+  { immediate: true, deep: true },
+);
 const filtered = computed(() =>
   (context.value?.rows || []).filter(
     (r) =>
       (r.sample_id.toLowerCase().includes(query.value.toLowerCase()) ||
-        (assistantCodes.value[r.sample_id] ?? "").toLowerCase().includes(query.value.toLowerCase())) &&
+        (assistantCodes.value.get(r.sample_id) ?? "").toLowerCase().includes(query.value.toLowerCase())) &&
       (!selectedOnly.value || selected.value.includes(r.sample_id)),
   ),
 );

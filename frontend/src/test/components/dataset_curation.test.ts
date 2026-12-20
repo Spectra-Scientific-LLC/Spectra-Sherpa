@@ -404,6 +404,9 @@ describe("assistant codes", () => {
       { attribute: "sample_id", values: ["a", "b", "source-excluded"] },
       { headers: { "X-Spectra-Workbench": "inspection" } },
     );
+    expect(wrapper.emitted("inclusionChanged")?.at(-1)?.[0]).toMatchObject({
+      rows: expect.arrayContaining([expect.objectContaining({ sampleId: "b", assistantCode: "SMP-B" })]),
+    });
     expect(wrapper.text()).toContain("Assistant code");
     expect(wrapper.text()).toContain("SMP-B");
     await wrapper.find("input[type=search], input[placeholder]").setValue("smp-b");

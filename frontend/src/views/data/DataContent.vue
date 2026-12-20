@@ -1952,6 +1952,7 @@ const displaySampleInclusion = computed<SampleInclusionState>(() => {
   return {
     rows: saved.rows.map((row) => ({
       ...row,
+      assistantCode: liveById.get(row.sampleId)?.assistantCode,
       editable: matchesSaved && row.editable && liveById.get(row.sampleId)?.editable === true,
     })),
     loading: false,

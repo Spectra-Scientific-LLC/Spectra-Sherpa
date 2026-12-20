@@ -412,6 +412,7 @@
                 <thead>
                   <tr>
                     <th v-if="sampleInclusionEnabled">Include</th>
+                    <th v-if="showAssistantCodes" title="Code for the most recent active data connection">Assistant code</th>
                     <th v-for="column in sampleTableState.visibleColumns" :key="column">
                       {{ formatSampleColumn(column) }}
                     </th>
@@ -438,6 +439,9 @@
                         :disabled="!sampleCanChange(row.sampleId)"
                         @change="row.sampleId && emit('toggleSample', row.sampleId)"
                       />
+                    </td>
+                    <td v-if="showAssistantCodes">
+                      <code v-if="row.sampleId">{{ sampleInclusionById.get(row.sampleId)?.assistantCode }}</code>
                     </td>
                     <td v-for="column in sampleTableState.visibleColumns" :key="column" :title="String(row.values[column] ?? '')">
                       {{ formatSampleValue(row.values[column]) }}
@@ -1784,6 +1788,10 @@ const sampleInclusionUnmatched = computed(() => {
   return table.kind === "valid" && !props.sampleInclusion.loading &&
     table.sampleIds.some((sampleId) => sampleId == null || !sampleInclusionById.value.has(sampleId));
 });
+const showAssistantCodes = computed(() =>
+  props.sampleInclusionEnabled && !props.sampleInclusion.loading && !sampleInclusionUnmatched.value &&
+  props.sampleInclusion.rows.some((row) => row.assistantCode),
+);
 function sampleIsIncluded(sampleId: string | null): boolean {
   return sampleId == null ? true : (sampleInclusionById.value.get(sampleId)?.included ?? true);
 }
