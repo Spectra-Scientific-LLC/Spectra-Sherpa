@@ -5,7 +5,7 @@ The package exercises measurement identity, not physics. Spectra are a smooth
 function of each target's measured line width plus noise, so a calibration can
 be fitted and its evaluation traced to the right targets.
 
-Layout: 2 lots × 3 wafers × 4 dies, each die with three targets.
+Layout: 3 lots × 4 wafers × 4 dies, each die with three targets.
 - G01 and G02 share one design (lines and spaces, 50/50 nm) at different die locations.
 - G03 is another design (40/60 nm).
 - G01 is sampled at two sites. G03 is acquired twice.
@@ -53,7 +53,7 @@ STEPS = [
     {"measurement_step": 8, "data_type": "R", "aoi_deg": 0.0, "grid": (400.0, 700.0, 20.0)},
 ]
 CHANNELS = {"Psi/Delta": ["psi_deg", "delta_deg"], "R": ["r"]}
-LOTS, WAFERS = 2, 3
+LOTS, WAFERS = 3, 4
 
 
 def build() -> dict[str, bytes]:

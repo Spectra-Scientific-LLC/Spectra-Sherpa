@@ -42,12 +42,12 @@ def test_every_acquisition_keeps_its_own_identity(tmp_path):
         rows = list(
             zip(*(table[k] for k in ("lot_id", "wafer_id", "die_number", "target_name", "site_index", "repeat_index")))
         )
-        # 2 lots x 3 wafers x 4 dies x (G01 at two sites, G02, G03 twice).
-        assert len(rows) == len(set(rows)) == 120
-        assert len(set(table["measurement_id"])) == len(set(table["acquisition_id"])) == 120
-        # 72 physical targets. Each name repeats on all 24 dies, so the name alone identifies nothing.
-        assert len(set(table["target_instance_id"])) == 72
-        assert Counter(table["target_name"]) == {"G01": 48, "G02": 24, "G03": 48}
+        # 3 lots x 4 wafers x 4 dies x (G01 at two sites, G02, G03 twice).
+        assert len(rows) == len(set(rows)) == 240
+        assert len(set(table["measurement_id"])) == len(set(table["acquisition_id"])) == 240
+        # 144 physical targets. Each name repeats on all 48 dies, so the name alone identifies nothing.
+        assert len(set(table["target_instance_id"])) == 144
+        assert Counter(table["target_name"]) == {"G01": 96, "G02": 48, "G03": 96}
         geometry = dict(zip(table["target_name"], table["target_geometry"]))
         assert geometry["G01"] == geometry["G02"] != geometry["G03"]
         locations = {name: (x, y) for name, x, y in zip(table["target_name"], table["target_x"], table["target_y"])}
@@ -57,14 +57,14 @@ def test_every_acquisition_keeps_its_own_identity(tmp_path):
         sites = {(n, s, x) for n, s, x in zip(table["target_name"], table["site_index"], table["site_x_um"])}
         assert {item for item in sites if item[0] == "G01"} == {("G01", "1", "-4"), ("G01", "2", "4")}
         assert {item[2] for item in sites if item[0] != "G01"} == {None}
-        assert Counter(table["repeat_index"]) == {"1": 96, "2": 24}
+        assert Counter(table["repeat_index"]) == {"1": 192, "2": 48}
         # No recorded diameter: the 300 mm default is labelled. The notch was recorded.
         assert set(table["wafer_diameter_mm"]) == {"300"} and set(table["wafer_diameter_source"]) == {"default"}
         assert set(table["wafer_notch_deg"]) == {"270"}
         # The modeling response is the measured width, not the nominal design.
         data = asset.dataset
         assert data.target_context.target_names == ["measured_cd_nm"] and data.target_context.target_units == "nm"
-        assert len({round(float(v), 4) for v in data.target.ravel()}) > 100
+        assert len({round(float(v), 4) for v in data.target.ravel()}) > 200
 
 
 @pytest.mark.parametrize(
