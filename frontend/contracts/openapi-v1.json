@@ -3100,6 +3100,18 @@
       "CreateInspectionClient": {
         "additionalProperties": false,
         "properties": {
+          "attributes": {
+            "additionalProperties": {
+              "enum": [
+                "open",
+                "coded"
+              ],
+              "type": "string"
+            },
+            "maxProperties": 256,
+            "title": "Attributes",
+            "type": "object"
+          },
           "client_label": {
             "maxLength": 80,
             "minLength": 1,
@@ -28653,7 +28665,7 @@
     },
     "/api/v1/projects/{project_id}/inspection-codes": {
       "post": {
-        "description": "The codes Claude sees for these values, so the scientist can follow its answers in My Dataset.",
+        "description": "The codes the connected assistant sees for these values, so the scientist can follow its answers.",
         "operationId": "project_inspection_codes_api_v1_projects__project_id__inspection_codes_post",
         "parameters": [
           {

@@ -64,6 +64,7 @@ def test_retention_refuses_symlink_without_subtracting_its_target_size(tmp_path)
 
 
 def test_quota_cache_recovers_after_interrupted_update(monkeypatch):
+    monkeypatch.setattr(retention, "_directory_signature", lambda directory: [1, 2, 3, 4])
     retention.retain_output(1, {"value": 0})
     original = retention._save_storage_usage
     monkeypatch.setattr(retention, "_save_storage_usage", lambda *args: (_ for _ in ()).throw(OSError("crash")))

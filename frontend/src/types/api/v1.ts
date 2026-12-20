@@ -2945,7 +2945,7 @@ export interface paths {
         put?: never;
         /**
          * Project Inspection Codes
-         * @description The codes Claude sees for these values, so the scientist can follow its answers in My Dataset.
+         * @description The codes the connected assistant sees for these values, so the scientist can follow its answers.
          */
         post: operations["project_inspection_codes_api_v1_projects__project_id__inspection_codes_post"];
         delete?: never;
@@ -5928,6 +5928,10 @@ export interface components {
         };
         /** CreateInspectionClient */
         CreateInspectionClient: {
+            /** Attributes */
+            attributes?: {
+                [key: string]: "open" | "coded";
+            };
             /** Client Label */
             client_label: string;
             /**
