@@ -34,7 +34,17 @@ def test_identity_attributes_are_coded_by_default(name):
 
 
 @pytest.mark.parametrize(
-    "name", ["measurement_step", "wafer_sequence", "die_number", "channel", "metrology_tool", "chamber_name", "block", "Moisture"]
+    "name",
+    [
+        "measurement_step",
+        "wafer_sequence",
+        "die_number",
+        "channel",
+        "metrology_tool",
+        "chamber_name",
+        "block",
+        "Moisture",
+    ],
 )
 def test_recorded_context_is_open_by_default(name):
     assert default_kind(name) == "open"
