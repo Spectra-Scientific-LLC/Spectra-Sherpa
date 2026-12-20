@@ -21,9 +21,9 @@ not been published. Unsigned Actions smoke artifacts are development candidates.
 | --- | --- |
 | Apple Silicon Mac | `SpectraSherpa-VERSION-macos-arm64.dmg` |
 | Windows x64 | `SpectraSherpa-VERSION-windows-x86_64.exe` |
-| Ubuntu 22.04 LTS (x86-64), from v0.7.9 | `SpectraSherpa-VERSION-ubuntu-x86_64.AppImage` |
+| Ubuntu 22.04 LTS (x86-64) | `SpectraSherpa-VERSION-ubuntu-x86_64.AppImage` |
 
-0.7.8 is the first release built with installers for all three. Check
+Check
 **About This Mac** for Apple Silicon; the DMG is not a universal binary, and
 Intel Macs are not supported. If an installer for your computer is absent, use
 the [Python installation](../onboarding/local-30-minutes.md).
@@ -75,8 +75,6 @@ app downloaded from the internet; choose **Open**. SpectraSherpa opens its own
 native window.
 
 ### Ubuntu 22.04
-
-The v0.7.8 AppImage needs Ubuntu 24.04 and does not start on 22.04.
 
 Move the AppImage to a stable place and make it executable:
 

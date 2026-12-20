@@ -1,7 +1,7 @@
 # Command line and environment
 
 !!! abstract "Summary"
-    Every `spectra-sherpa` command and option in 0.7.8, and the environment
+    Every `spectra-sherpa` command and option in 0.7.9, and the environment
     variables the local package reads. Run `spectra-sherpa --help` or
     `spectra-sherpa COMMAND --help` for the same list from your installation.
 

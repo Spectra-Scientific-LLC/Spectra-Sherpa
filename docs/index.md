@@ -11,12 +11,12 @@ analysis on a visual canvas or in Python, compare validated results and export
 a reproducible record. Local scientific work needs neither an account nor an
 AI provider.
 
-These guides describe **SpectraSherpa v0.7.8**. A source version alone does not
+These guides describe **SpectraSherpa v0.7.9**. A source version alone does not
 establish availability: check [PyPI](https://pypi.org/project/spectra-sherpa/)
 for the published package and follow
 [Install and first run](onboarding/local-30-minutes.md) for the matching
-installation route. The 0.7.8 desktop release includes signed
-installers for Windows and Apple Silicon Macs, plus an unsigned Ubuntu 24.04
+installation route. The 0.7.9 desktop release includes signed
+installers for Windows and Apple Silicon Macs, plus an unsigned Ubuntu 22.04
 AppImage with build provenance.
 [Desktop app](support/local_install.md) explains how to find, verify and
 install them.
@@ -37,7 +37,7 @@ summary, so you can tell within a few lines whether you are in the right place.
 | **[Methods](chemometrics/index.md)** | Choose and interpret a chemometric method, and design its validation | [Quick reference](chemometrics/quick-reference.md) |
 | **[Templates](workflow-templates/index.md)** | Begin from a ready-made workflow, including re-run published studies | [PCA starter](workflow-templates/pca.md) |
 | **[Reference](reference/index.md)** | Look up an exact fact: a node parameter, a file format, a command, a term | [Node library](nodes/index.md) |
-| **[Releases](releases/index.md)** | See what changed and how to upgrade | [SpectraSherpa 0.7.8](releases/0.7.8.md) |
+| **[Releases](releases/index.md)** | See what changed and how to upgrade | [SpectraSherpa 0.7.9](releases/0.7.9.md) |
 | **[Developers](developers/index.md)** | Extend, embed or contribute to the package | [Custom nodes](developers/custom-nodes.md) |
 
 ## Common tasks

@@ -102,6 +102,7 @@ nav:
           - OPUSReader2: attributions/opusreader2.md
   - Releases:
       - releases/index.md
+      - SpectraSherpa 0.7.9: releases/0.7.9.md
       - SpectraSherpa 0.7.8: releases/0.7.8.md
       - SpectraSherpa 0.6.4: releases/0.6.4.md
       - SpectraSherpa 0.6.3: releases/0.6.3.md

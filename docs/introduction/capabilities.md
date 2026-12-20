@@ -1,11 +1,11 @@
 # Current Capabilities
 
 !!! abstract "Summary"
-    What v0.7.8 can do, organized by scientific task, with what
+    What v0.7.9 can do, organized by scientific task, with what
     to check before interpreting each result. Also lists the optional extras and
     what the local package does not include.
 
-This page describes **SpectraSherpa OSS v0.7.8**.
+This page describes **SpectraSherpa OSS v0.7.9**.
 Source availability, Python-package publication and desktop-installer publication
 are separate. See [installation](../onboarding/local-30-minutes.md).
 

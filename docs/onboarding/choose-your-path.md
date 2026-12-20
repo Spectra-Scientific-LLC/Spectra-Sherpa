@@ -15,7 +15,7 @@ Choose a surface, not a different implementation of the calculation.
 | Desktop application | The local Workbench in a native window, when matching installers are published | [Check installer availability](../support/local_install.md) |
 | An AI client reading your project | Let Claude inspect runs and diagnostics without changing anything | [Connect Claude](connect-claude.md) |
 
-These guides describe v0.7.8. Check PyPI for package availability and use an
+These guides describe v0.7.9. Check PyPI for package availability and use an
 exact reviewed source revision for source testing. A source tag, PyPI wheel
 and desktop installer are different artifacts.
 

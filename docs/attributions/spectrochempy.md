@@ -2,7 +2,7 @@
 
 SpectroChemPy is an optional SpectraSherpa dependency and an important spectroscopy software foundation. Upstream provides readers, example datasets, coordinate-aware data structures, and scientific algorithms. SpectraSherpa uses it only behind a private matrix adapter for EFA, MCR-ALS, and SIMPLISMA. The extra exposes no upstream readers, example-data catalog, or public dataset conversion API.
 
-> **Installation target.** These guides describe v0.7.8. Commands below install
+> **Installation target.** These guides describe v0.7.9. Commands below install
 > the latest *published* package. For source qualification, install the exact
 > reviewed checkout with the required extras using
 > [Local onboarding](../onboarding/local-30-minutes.md).

@@ -5,7 +5,7 @@
     (saved workflows, models and data), and the order to do it in.
 
 > **Scope.** This guide explains the breaking transition from pre-0.6 data and
-> workflows. The current documentation targets v0.7.8; to move from 0.6 to
+> workflows. The current documentation targets v0.7.9; to move from 0.6 to
 > 0.7, see [Upgrade from 0.6 to 0.7](upgrade-to-0.7.md). Follow
 > [Local onboarding](local-30-minutes.md) for source or published-package
 > installation; a tag alone does not establish PyPI or installer availability.

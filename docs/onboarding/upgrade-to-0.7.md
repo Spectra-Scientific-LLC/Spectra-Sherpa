@@ -1,7 +1,7 @@
 # Upgrade from 0.6 to 0.7
 
 !!! abstract "Summary"
-    For 0.6.x users: back up your data directory, install 0.7.8 into a fresh
+    For 0.6.x users: back up your data directory, install 0.7.9 into a fresh
     Python 3.11.5–3.12 environment, open your projects and check a saved run.
     Then read the short list of behavior changes below.
 
@@ -11,7 +11,7 @@ On first start, 0.7 backs up and upgrades the local database before it opens
 your projects. An older version refuses a database that a newer one has
 upgraded, so keep your own backup if you may need to go back. For everything
 that changed, see
-[SpectraSherpa 0.7.8](../releases/0.7.8.md).
+[SpectraSherpa 0.7.9](../releases/0.7.9.md).
 
 ## 1. Check the requirements
 
