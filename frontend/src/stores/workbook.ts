@@ -20,6 +20,7 @@ import type { NodeOutput } from "@/utils/nodeOutput";
 export interface WorkbookSheet {
   workflowId: number;
   createdAt?: string;
+  updatedAt?: string;
   name: string;
   purpose: WorkflowPurpose;
   tabColor: string | null;
@@ -83,9 +84,24 @@ const readActiveSheetWorkflowId = (targetProjectId: number): number | null => {
   }
 };
 
+/**
+ * The desktop app starts each time without a remembered sheet. Open the work that
+ * changed last, so that a blank sheet never hides it.
+ */
+const lastWorkedSheetIndex = (sheets: WorkbookSheet[]): number => {
+  let best = 0;
+  sheets.forEach((sheet, index) => {
+    const current = sheets[best];
+    const filled = Number((sheet.nodeCount ?? 0) > 0) - Number((current.nodeCount ?? 0) > 0);
+    if (filled > 0 || (filled === 0 && (sheet.updatedAt ?? "") > (current.updatedAt ?? ""))) best = index;
+  });
+  return best;
+};
+
 const toSheet = (item: WorkflowListItem): WorkbookSheet => ({
   workflowId: item.id,
   createdAt: item.created_at,
+  updatedAt: item.updated_at,
   name: item.name,
   purpose: item.purpose,
   tabColor: item.tab_color ?? null,
@@ -230,10 +246,8 @@ export const useWorkbookStore = defineStore("workbook", () => {
     return toSheet(response.data);
   }
 
-  async function loadSheets(
-    targetProjectId: number,
-    options: { createIfEmpty?: boolean } = {},
-  ): Promise<void> {
+  /** A sheet exists only when the scientist adds a step, opens a starter or presses +. */
+  async function loadSheets(targetProjectId: number): Promise<void> {
     projectId.value = targetProjectId;
     traceGui("workbook_load", "start", { project_id: targetProjectId });
     switchScope.invalidate();
@@ -242,12 +256,8 @@ export const useWorkbookStore = defineStore("workbook", () => {
     isLoading.value = true;
     let completed = false;
     try {
-      let loadedSheets = await fetchSheets(targetProjectId, request.signal);
+      const loadedSheets = await fetchSheets(targetProjectId, request.signal);
       if (!request.isCurrent()) return;
-      if (loadedSheets.length === 0 && options.createIfEmpty !== false) {
-        loadedSheets = [await createSheetRecord("Sheet 1")];
-        if (!request.isCurrent()) return;
-      }
 
       sheets.value = loadedSheets;
       const savedWorkflowId = readActiveSheetWorkflowId(targetProjectId);
@@ -255,7 +265,7 @@ export const useWorkbookStore = defineStore("workbook", () => {
         savedWorkflowId !== null
           ? sheets.value.findIndex((sheet) => sheet.workflowId === savedWorkflowId)
           : -1;
-      activeIndex.value = savedIndex >= 0 ? savedIndex : 0;
+      activeIndex.value = savedIndex >= 0 ? savedIndex : lastWorkedSheetIndex(sheets.value);
       persistActiveSheet();
 
       const sheet = activeSheet.value;
@@ -369,7 +379,15 @@ export const useWorkbookStore = defineStore("workbook", () => {
     const sheet = await createSheetRecord();
     if (!request.isCurrent()) return sheet;
     sheets.value.push(sheet);
-    await switchSheet(sheets.value.length - 1);
+    if (sheets.value.length > 1) {
+      await switchSheet(sheets.value.length - 1);
+      return sheet;
+    }
+    // The first sheet is already at the active index, so a switch would not load it.
+    activeIndex.value = 0;
+    persistActiveSheet();
+    await useWorkflowStore().loadWorkflow(sheet.workflowId, undefined, request.isCurrent);
+    if (request.isCurrent()) await syncAdvisorForSheet(sheet);
     return sheet;
   }
 

@@ -745,7 +745,7 @@ async function startPublicationTemplate(template: WorkflowTemplate): Promise<voi
     createdProjectId = project.id;
     await projectStore.fetchProject(project.id);
     const workbookStore = useWorkbookStore();
-    await workbookStore.loadSheets(project.id, { createIfEmpty: false });
+    await workbookStore.loadSheets(project.id);
     await workbookStore.openTemplateAsSheet(template.id, template.name, { launchMode: "example" });
     createdProjectId = null;
     templateGalleryVisible.value = false;

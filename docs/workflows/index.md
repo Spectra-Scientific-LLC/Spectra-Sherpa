@@ -45,7 +45,7 @@ flowchart LR
 | Runs | Decide whether a model is ready to use | [Compare results and review a model](../chemometrics/comparison-and-promotion.md) |
 | Report | Share a report, figures, tables or a project package | [Reports and exports](reports-exports.md) |
 | Settings | Ask an AI provider about a result | [Scientific assistance](../onboarding/scientific-assistance.md) |
-| Settings | Let Claude or ChatGPT read a project | [Connect Claude or ChatGPT](../onboarding/connect-claude.md) |
+| Settings | Let Claude read a project | [Connect Claude](../onboarding/connect-claude.md) |
 | Settings | Check what leaves your computer | [Privacy statement](../support/privacy.md) |
 
 ## Working in Python instead

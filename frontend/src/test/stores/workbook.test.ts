@@ -141,11 +141,44 @@ describe("useWorkbookStore", () => {
       expect(workflowStoreMock.loadWorkflow).toHaveBeenCalledWith(22, undefined, expect.any(Function));
     });
 
-    it("does not create a blank sheet while a selected starter is pending", async () => {
+    it("opens the work changed last when no sheet is remembered", async () => {
+      const row = (id: number, node_count: number, updated_at: string, sheet_order: number) =>
+        ({ id, name: `S${id}`, purpose: "analysis", tab_color: null, sheet_order, node_count, updated_at });
+      apiMock.get.mockResolvedValue({ data: [
+        row(1, 0, "2026-12-20T00:00:00Z", 0), row(2, 3, "2026-12-18T00:00:00Z", 1),
+        row(3, 2, "2026-12-19T00:00:00Z", 2), row(4, 0, "2026-12-21T00:00:00Z", 3),
+      ] });
+      workflowStoreMock.loadWorkflow.mockResolvedValue(undefined);
+      const store = useWorkbookStore();
+      await store.loadSheets(5);
+      expect(store.activeSheet?.workflowId).toBe(3);
+      // A sheet that the scientist left open still wins, even a blank one.
+      const key = Object.keys(localStorage).find(name => name.startsWith("spectra_sherpa_active_sheet_"))!;
+      localStorage.setItem(key, "1");
+      await store.loadSheets(5);
+      expect(store.activeSheet?.workflowId).toBe(1);
+      apiMock.get.mockReset();
+    });
+
+    it("loads the first sheet when the scientist adds it", async () => {
+      apiMock.get.mockResolvedValueOnce({ data: [] });
+      apiMock.post.mockClear();
+      apiMock.post.mockResolvedValueOnce({ data: { id: 9, name: "Sheet 1", purpose: "analysis", tab_color: null, sheet_order: 0, node_count: 0 } });
+      workflowStoreMock.loadWorkflow.mockResolvedValue(undefined);
+      const store = useWorkbookStore();
+      await store.loadSheets(5);
+      expect(apiMock.post).not.toHaveBeenCalled();
+      await store.addSheet();
+      expect(store.activeSheet?.workflowId).toBe(9);
+      expect(workflowStoreMock.loadWorkflow).toHaveBeenCalledWith(9, undefined, expect.any(Function));
+    });
+
+    it("never creates a blank sheet by loading a project", async () => {
       const store = useWorkbookStore();
       apiMock.get.mockResolvedValueOnce({ data: [] });
+      apiMock.post.mockClear();
 
-      await store.loadSheets(5, { createIfEmpty: false });
+      await store.loadSheets(5);
 
       expect(store.sheets).toEqual([]);
       expect(apiMock.post).not.toHaveBeenCalled();

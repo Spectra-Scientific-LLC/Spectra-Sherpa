@@ -294,12 +294,10 @@ forwarded. An unavailable result never means zero error or a population of zero.
 
 Install `spectra-sherpa[mcp]` in the same environment as Workbench. The base
 installation does not include the MCP SDK. Start the local browser Workbench,
-select a project, and create a connection in Settings → Integrations → Connect
-Claude. That page reports whether the adapter is installed, offers three nested
-access levels (methods; plus project summaries; plus retained run results), and
-after issuance shows a Claude Desktop `mcpServers` entry and a Claude Code
-`claude mcp add` command with this installation's Python, Workbench loopback URL,
-project ID, client ID and credential filled in. The user procedure is
+select a project, and connect it in Settings → Integrations → Claude Desktop.
+That panel reports whether the adapter is installed and offers three nested
+access levels (methods; plus project summaries; plus retained run results). It
+is the only connection offered in the Workbench. The user procedure is
 [Connect Claude to a Local Project](../onboarding/connect-claude.md).
 `GET /inspection-setup` (local loopback Workbench control only) supplies the
 launch command (`sys.executable -m spectra_sherpa mcp`), the loopback URL and

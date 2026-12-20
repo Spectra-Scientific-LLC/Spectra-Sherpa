@@ -1,12 +1,20 @@
 <template>
-  <section v-if="status" class="claude-setup" aria-label="Connect Claude Desktop">
-    <h4>Claude Desktop</h4>
+  <section v-if="status" class="panel" aria-labelledby="claude-desktop-title">
+    <header class="panel-head">
+      <h3 id="claude-desktop-title">Claude Desktop</h3>
+      <Tag :severity="state.severity" :value="state.label" />
+    </header>
     <template v-if="status.state === 'blocked'">
       <p role="status">{{ PROBLEMS[status.problem ?? 'unreadable'] }}</p>
-      <p>Nothing was shared or changed. Workbench and AI chat keep working without Claude Desktop.</p>
-      <Button label="Check again" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="check" />
+      <p class="muted">Nothing was shared or changed.</p>
+      <footer class="panel-foot">
+        <Button label="Check again" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="check" />
+      </footer>
     </template>
-    <p v-else-if="!adapterInstalled">Install the adapter shown under Other ways to connect, then restart Spectra Sherpa.</p>
+    <template v-else-if="!adapterInstalled">
+      <p>Run this once in a terminal, then restart Spectra Sherpa.</p>
+      <pre data-snippet="install"><code>{{ installCommand }}</code></pre>
+    </template>
     <p v-else-if="!directory.length">Create a project first. Then you can let Claude read it.</p>
     <template v-else>
       <label>Project
@@ -16,39 +24,36 @@
         </select>
       </label>
       <template v-if="target != null">
-      <p v-if="verifiedAt" role="status" class="ready">
-        <strong>Connected.</strong> Claude last read {{ projectName }} at {{ new Date(verifiedAt).toLocaleString() }}.
-      </p>
-      <template v-else-if="grant">
-        <p role="status"><strong>One step left.</strong> Quit Claude Desktop completely and open it again. Keep Spectra Sherpa open.</p>
-        <p>Then ask Claude: “List the runs in {{ projectName }}.” This page shows Connected after Claude reads the project.</p>
-      </template>
-      <p v-else>Let Claude read <strong>{{ projectName }}</strong>. Claude cannot run, change or delete anything.</p>
-      <details :open="!grant || undefined">
-        <summary>{{ grant ? 'Change access to this project' : 'Choose what Claude can read' }}</summary>
-        <fieldset :disabled="busy">
-          <legend>Claude can read</legend>
-          <label v-for="option in options" :key="option.value">
-            <input v-model="access" type="radio" name="claude_desktop_access" :value="option.value" />
-            <span><strong>{{ option.label }}</strong> {{ option.detail }}</span>
-          </label>
-        </fieldset>
-        <label>Access ends after
-          <select v-model="ttl" aria-label="Claude access ends after" :disabled="busy">
-            <option :value="3600">1 hour</option>
-            <option :value="86400">1 day</option>
-            <option :value="604800">7 days</option>
-          </select>
-        </label>
-        <p>
-          Claude sends what it reads to Anthropic to answer you. Raw spectra and sample identities are never shared.
-          Sherpa adds one entry to Claude's settings and keeps the password in this computer's protected storage.
-        </p>
-        <Button
-          :label="grant ? 'Agree and update access' : 'Agree and connect Claude Desktop'" icon="pi pi-link"
-          type="button" :disabled="busy || !access" @click="connect" />
-      </details>
-      <p>Use Revoke or Disconnect under MCP Connections to stop access at once.</p>
+        <p v-if="verifiedAt" role="status">Claude last read {{ projectName }} at {{ new Date(verifiedAt).toLocaleString() }}.</p>
+        <ol v-else-if="grant" role="status">
+          <li>Quit Claude Desktop completely and open it again. Keep Spectra Sherpa open.</li>
+          <li>Ask Claude: “Use Spectra Sherpa Local MCP to list the runs in {{ projectName }}.”</li>
+        </ol>
+        <p v-else>Let Claude read <strong>{{ projectName }}</strong>. Claude cannot run, change or delete anything.</p>
+        <details :open="!grant || undefined">
+          <summary>{{ grant ? 'Change access' : 'Choose what Claude can read' }}</summary>
+          <fieldset :disabled="busy">
+            <legend>Claude can read</legend>
+            <label v-for="option in options" :key="option.value">
+              <input v-model="access" type="radio" name="claude_desktop_access" :value="option.value" />
+              <span><strong>{{ option.label }}</strong> {{ option.detail }}</span>
+            </label>
+          </fieldset>
+          <p class="muted">Claude sends what it reads to Anthropic to answer you. Raw spectra and sample identities are never shared.</p>
+          <footer class="panel-foot">
+            <label>Access ends after
+              <select v-model="ttl" aria-label="Claude access ends after" :disabled="busy">
+                <option :value="3600">1 hour</option>
+                <option :value="86400">1 day</option>
+                <option :value="604800">7 days</option>
+              </select>
+            </label>
+            <Button
+              :label="grant ? 'Agree and update access' : 'Agree and connect Claude Desktop'" icon="pi pi-link"
+              type="button" :disabled="busy || !access" @click="connect" />
+          </footer>
+        </details>
+        <p class="muted">Claude lists this as <strong>Spectra-Sherpa-Local-MCP</strong>. Demo and Pro connectors are separate remote servers.</p>
       </template>
     </template>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -58,6 +63,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import Button from 'primevue/button';
+import Tag from 'primevue/tag';
 import api from '@/api/client';
 import type { components } from '@/types/api/v1';
 
@@ -70,14 +76,14 @@ const PROBLEMS: Record<Problem, string> = {
   not_installed: 'Claude Desktop was not found for this user. Install it and open it once, then check again.',
   unreadable: "Claude's settings file could not be read. Check its permissions, then check again.",
   invalid: "Claude's settings file has an error. Sherpa left it unchanged. Correct the file, then check again.",
-  conflict: "Claude's settings already have an entry named spectra-sherpa that this Sherpa did not create or that was edited. Sherpa left it unchanged. In Claude Desktop, open Settings, then Developer, then Edit Config. Rename or remove that entry, then check again.",
+  conflict: "Claude's settings already have an entry named Spectra-Sherpa-Local-MCP that this Sherpa did not create or that was edited. Sherpa left it unchanged. In Claude Desktop, open Settings, then Developer, then Edit Config. Rename or remove that entry, then check again.",
   not_writable: "Claude's settings file could not be changed. Quit Claude Desktop, then check again.",
   unstable_location: 'Spectra Sherpa is running from a temporary location. Move it to Applications or install it, open it from there, then check again.',
   changed: "Claude's settings changed while Sherpa was adding its entry. Quit Claude Desktop, then check again.",
 };
 
 const props = defineProps<{
-  projectId: number | null; adapterInstalled: boolean;
+  projectId: number | null; adapterInstalled: boolean; command: string;
   options: { value: Access; label: string; detail: string }[]; directory: Projects; headers: Record<string, string>;
 }>();
 const emit = defineEmits<{ (event: 'changed'): void }>();
@@ -100,6 +106,15 @@ const grant = computed(() => status.value?.state === 'configured'
 // A request made before the latest setup does not prove that this setup works.
 const verifiedAt = computed(() => grant.value?.last_success && Date.parse(grant.value.last_success) >= connectedAt.value
   ? grant.value.last_success : null);
+
+const installCommand = computed(() =>
+  `${/^[\w@%+=:,./-]+$/.test(props.command) ? props.command : `"${props.command.replace(/(["\\$`])/g, '\\$1')}"`} -m pip install "spectra-sherpa[mcp]"`);
+const state = computed(() => {
+  if (status.value?.state === 'blocked') return { label: 'Needs attention', severity: 'warning' };
+  if (!props.adapterInstalled) return { label: 'Adapter missing', severity: 'warning' };
+  if (verifiedAt.value) return { label: 'Connected', severity: 'success' };
+  return grant.value ? { label: 'Restart Claude', severity: 'warning' } : { label: 'Not connected', severity: 'info' };
+});
 
 async function check() {
   const mine = ++generation;
@@ -133,7 +148,7 @@ async function connect() {
     if (response?.status === 409 && detail && detail in PROBLEMS) status.value = { state: 'blocked', problem: detail as Problem };
     else error.value = response?.status === 503
       ? "This computer's protected password storage is unavailable. Unlock it and try again. No access was given."
-      : 'Could not confirm the connection. Check MCP Connections before trying again.';
+      : 'Could not confirm the connection. Check Connected apps before trying again.';
   } finally { if (mine === generation) busy.value = false; }
 }
 
@@ -151,8 +166,16 @@ onUnmounted(() => { generation++; clearInterval(timer); });
 </script>
 
 <style scoped>
-.claude-setup { margin-bottom: 1rem; padding: 1rem 1.25rem; border: 1px solid var(--surface-border); border-radius: 10px; background: var(--surface-card); }
-.claude-setup h4 { margin-top: 0; }
-.claude-setup fieldset { border: 0; padding: 0; margin: .5rem 0; }
-.claude-setup fieldset label { display: flex; gap: .5rem; align-items: baseline; margin: .35rem 0; }
+.panel { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; padding: 1.25rem; min-width: 0; }
+.panel-head { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; }
+.panel-head h3 { margin: 0; }
+.panel-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.panel label { display: flex; gap: .5rem; align-items: center; }
+.panel select { min-width: 0; max-width: 100%; }
+.panel fieldset { display: grid; gap: .5rem; border: 0; padding: 0; margin: .75rem 0; }
+.panel fieldset label { align-items: baseline; }
+.panel summary { cursor: pointer; font-weight: 600; }
+.panel ol { padding-left: 1.25rem; }
+.panel pre { margin: 0; padding: .75rem; overflow-x: auto; background: var(--surface-ground); border-radius: 6px; }
+.muted { color: var(--text-color-secondary); font-size: .875rem; }
 </style>

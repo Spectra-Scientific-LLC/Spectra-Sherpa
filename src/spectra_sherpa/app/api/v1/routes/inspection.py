@@ -345,6 +345,14 @@ async def _dispatch(request, sessions, credentials, client_id, body, project_id)
                 arguments=body.arguments,
             )
     except InspectionAccessDenied as exc:
+        if not getattr(exc, "recorded", False):
+            await bridge.record_denied(
+                sessions,
+                token=credentials.credentials,
+                client_id=client_id,
+                project_id=body.arguments.get("project_id") if project_id is None else project_id,
+                operation=body.operation,
+            )
         raise HTTPException(403, "Inspection access denied") from exc
     except InspectionRefused as exc:
         raise HTTPException(429 if exc.code == "busy" else 422, exc.code) from exc
@@ -451,10 +459,10 @@ async def inspection_log(
 ) -> list[ProjectCall]:
     _workbench_control(request)
     q = (
-        select(InspectionCall, Project.name, InspectionGrant.client_label)
+        select(InspectionCall, Project.name, Project.deleted_at, InspectionGrant.client_label)
         .join(Project, Project.id == InspectionCall.project_id)
         .join(InspectionGrant, InspectionGrant.id == InspectionCall.client_id)
-        .where(Project.user_id == user.id, Project.deleted_at.is_(None), InspectionGrant.user_id == user.id)
+        .where(Project.user_id == user.id, InspectionGrant.user_id == user.id)
     )
     for column, value in (
         (InspectionCall.project_id, project_id),
@@ -476,14 +484,14 @@ async def inspection_log(
             id=c.id,
             client_id=c.client_id,
             project_id=c.project_id,
-            project_name=name,
+            project_name=name if deleted is None else f"{name} (deleted)",
             client_label=label,
             operation=c.operation,
             outcome=c.outcome,
             response_bytes=c.response_bytes,
             created_at=_utc(c.created_at),
         )
-        for c, name, label in rows
+        for c, name, deleted, label in rows
     ]
 
 

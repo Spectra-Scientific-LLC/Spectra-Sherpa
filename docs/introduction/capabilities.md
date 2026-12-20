@@ -39,7 +39,7 @@ limited to documented variants, not every file with the same extension.
 - **HITRAN extra:** configured line-data acquisition and gas-phase synthesis.
   A personal key and permitted network access are also required.
 - **MCP extra:** the adapter that lets an AI client read one project through a
-  read-only connection. See [Connect Claude or ChatGPT](../onboarding/connect-claude.md).
+  read-only connection. See [Connect Claude](../onboarding/connect-claude.md).
 - **Provider teaching data:** obtain files such as Corn directly from the
   provider, then import them. A catalog listing does not redistribute the data.
 

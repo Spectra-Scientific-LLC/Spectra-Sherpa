@@ -158,10 +158,10 @@ SpectraSherpa verifies the registered size and SHA-256 before using the local
 copy. The same native readers accept ordinary supported files through the
 normal local upload path without a registry match.
 
-To let Claude, ChatGPT or another MCP client read a project, add the `mcp`
+To let Claude read a project, add the `mcp`
 extra. The install helper does not offer it, so name it yourself, together with
 any other extras you keep, for example `poetry install --extras "scp mcp"`.
-Then follow [Connect Claude or ChatGPT](connect-claude.md).
+Then follow [Connect Claude](connect-claude.md).
 
 ## Optional: Add a Chat Endpoint for Local AI Chat
 

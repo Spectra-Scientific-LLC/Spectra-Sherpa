@@ -7,6 +7,9 @@ import json
 
 from spectra_sherpa.mcp.bridge_client import BridgeUnavailable, Connection, DesktopRestarting, inspect
 
+# The hosted servers are "Spectra Sherpa Demo MCP" and "Spectra Sherpa Pro MCP".
+SERVER_TITLE = "Spectra Sherpa Local MCP"
+
 
 def _navigation(*, managed: bool) -> str:
     # Initialization precedes authorization. Never include names, IDs or grant state.
@@ -16,7 +19,11 @@ def _navigation(*, managed: bool) -> str:
         else "This connection reads one fixed project."
     )
     return (
-        f"Sherpa is read-only here. {scope} "
+        f"This is {SERVER_TITLE}. It reads projects in Spectra Sherpa on this computer. "
+        "Name it as the source of an answer. Demo MCP and Pro MCP are separate remote servers and cannot see these "
+        "projects, so never answer for this server with their results. "
+        "If this server refuses or is unavailable, say so. "
+        f"It is read-only. {scope} "
         "Use list_runs to find saved runs and follow next_offset for more results. "
         "Names can repeat. If a target is ambiguous, ask which one the scientist means. "
         "Never choose by active tab or recency alone. "
@@ -85,7 +92,8 @@ def create_server(connection: Connection):
 
     list_prompts, get_prompt = guidance_prompt_handlers()
     return Server(
-        "spectra-sherpa-inspection",
+        "spectra-sherpa-local",
+        title=SERVER_TITLE,
         version=__version__,
         instructions=_navigation(managed=connection.discover),
         on_list_tools=list_tools,

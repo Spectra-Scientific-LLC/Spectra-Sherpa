@@ -47,7 +47,7 @@ spectra-sherpa
 
 Name the extras you use in the same command, for example
 `"spectra-sherpa[scp,hitran,nist,mcp]==VERSION"`. The new `mcp` extra adds the
-adapter for [Connect Claude or ChatGPT](connect-claude.md). For an exact
+adapter for [Connect Claude](connect-claude.md). For an exact
 reviewed source checkout or wheel before publication, follow
 [Install and first run](local-30-minutes.md).
 
@@ -74,7 +74,7 @@ reviewed source checkout or wheel before publication, follow
 
 ## New things to try
 
-- [Connect Claude or ChatGPT](connect-claude.md) to read one project without
+- [Connect Claude](connect-claude.md) to read one project without
   letting the AI change anything.
 - Turn a Python function into a node with [Custom nodes](../developers/custom-nodes.md).
 - Prepare one measurement step with separate reference values:

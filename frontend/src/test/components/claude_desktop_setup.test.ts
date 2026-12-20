@@ -18,7 +18,7 @@ const grant = (extra = {}) => ({
 });
 const projects = [{ id: 1, name: 'Corn', connections: [] }, { id: 2, name: 'Wheat', connections: [] }];
 const open = (props = {}) => mount(ClaudeDesktopSetup, {
-  props: { projectId: 1 as number | null, adapterInstalled: true, options, directory: projects, headers: { 'X-Spectra-Workbench': 'inspection' }, ...props },
+  props: { projectId: 1 as number | null, adapterInstalled: true, command: '/Users/me/My Env/bin/python', options, directory: projects, headers: { 'X-Spectra-Workbench': 'inspection' }, ...props },
   global: { plugins: [PrimeVue] },
 });
 const button = (wrapper: ReturnType<typeof open>, text: string) => wrapper.findAll('button').find(b => b.text().includes(text))!;
@@ -46,11 +46,11 @@ describe('Claude Desktop setup', () => {
     // A success from before this setup is not proof that it works.
     await wrapper.setProps({ directory: [grant({ last_success: new Date(Date.now() - 60_000).toISOString() })] });
     expect(wrapper.text()).toContain('Quit Claude Desktop completely');
-    expect(wrapper.text()).not.toContain('Connected.');
+    expect(wrapper.text()).toContain('Restart Claude');
     vi.advanceTimersByTime(5000);
     expect(wrapper.emitted('changed')).toHaveLength(2);
     await wrapper.setProps({ directory: [grant({ last_success: new Date(Date.now() + 1000).toISOString() })] });
-    expect(wrapper.text()).toContain('Connected.');
+    expect(wrapper.text()).toContain('Connected');
     wrapper.unmount();
   });
 
@@ -102,6 +102,16 @@ describe('Claude Desktop setup', () => {
     await button(wrapper, 'Agree and connect').trigger('click');
     await flushPromises();
     expect(mocks.post.mock.calls[0][0]).toBe('/projects/2/claude-desktop');
+    wrapper.unmount();
+  });
+
+  it('shows the install command only when the adapter is missing', async () => {
+    const wrapper = open({ adapterInstalled: false });
+    await flushPromises();
+    expect(wrapper.get('pre').text()).toBe('"/Users/me/My Env/bin/python" -m pip install "spectra-sherpa[mcp]"');
+    expect(wrapper.text()).toContain('Adapter missing');
+    await wrapper.setProps({ adapterInstalled: true });
+    expect(wrapper.find('pre').exists()).toBe(false);
     wrapper.unmount();
   });
 

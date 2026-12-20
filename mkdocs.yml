@@ -38,7 +38,7 @@ nav:
           - Reports and exports: workflows/reports-exports.md
       - AI assistance:
           - Scientific assistance: onboarding/scientific-assistance.md
-          - Connect Claude or ChatGPT (MCP): onboarding/connect-claude.md
+          - Connect Claude (MCP): onboarding/connect-claude.md
       - Privacy:
           - Privacy statement: support/privacy.md
           - "Privacy summary: Windows": support/privacy-windows.md

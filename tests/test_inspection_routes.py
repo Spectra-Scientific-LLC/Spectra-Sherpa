@@ -83,6 +83,13 @@ async def test_issue_once_read_revoke_and_call_history(endpoint):
     assert (await client.post(renew, headers=CONTROL, json={"ttl_seconds": 3600})).status_code == 403
     assert (await client.post(call_path, headers=headers, json=body)).status_code == 403
 
+    # The owner can see every refusal and its reason. The caller cannot.
+    log = (await client.get("/inspection-log", params={"project_id": project}, headers=CONTROL)).json()
+    assert [row["outcome"] for row in log] == ["revoked", "success", "expired", "success"]
+    stranger = {"Authorization": "Bearer ssmcp_" + "x" * 43}
+    assert (await client.post(call_path, headers=stranger, json=body)).status_code == 403
+    assert len((await client.get("/inspection-log", headers=CONTROL)).json()) == 4
+
 
 @pytest.mark.parametrize(
     "headers",

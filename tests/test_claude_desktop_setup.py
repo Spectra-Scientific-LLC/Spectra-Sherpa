@@ -101,6 +101,54 @@ async def test_connect_switch_retry_and_disconnect(
     assert refused.status_code in (401, 403)
 
 
+async def test_activity_keeps_refusals_and_deleted_projects(
+    endpoint, protected, settings, test_session, test_user  # noqa: F811
+):
+    """Troubleshooting needs the requests that failed, also after a revoke or a deletion."""
+    from datetime import datetime, timezone
+
+    client, project = endpoint
+    other = Project(name="Closed", user_id=test_user.id)
+    test_session.add(other)
+    await test_session.commit()
+    pairing = (await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)).json()[
+        "pairing_id"
+    ]
+    secret = vault.load(pairing, project).credential
+
+    async def ask(operation, **arguments):
+        return await client.post(
+            f"/inspection/{pairing}/call",
+            headers={"Authorization": f"Bearer {secret}"},
+            json={"operation": operation, "arguments": arguments},
+        )
+
+    assert (await ask("list_projects")).status_code == 200
+    assert (await ask("list_runs", project_id=project)).status_code == 200
+    closed = await ask("list_runs", project_id=other.id)
+    grant = (await _active(test_session, InspectionGrant))[0]
+    await client.delete(f"/projects/{project}/inspection-clients/{grant.id}", headers=CONTROL)
+    after = [await ask("list_projects"), await ask("list_runs", project_id=project)]
+    await client.delete(f"/inspection-pairings/{pairing}", headers=CONTROL)
+    after.append(await ask("list_projects"))
+    # The answer is the same for every reason and names nothing.
+    assert {(r.status_code, r.text) for r in (closed, *after)} == {(403, '{"detail":"Inspection access denied"}')}
+
+    row = await test_session.get(Project, project)
+    row.deleted_at = datetime.now(timezone.utc)
+    await test_session.commit()
+    log = (await client.get("/inspection-log", headers=CONTROL)).json()
+    assert [(r["operation"], r["outcome"]) for r in reversed(log)] == [
+        ("list_projects", "success"),
+        ("list_runs", "success"),
+        ("list_runs", "project_not_connected"),
+        ("list_projects", "revoked"),
+        ("list_runs", "revoked"),
+        ("list_projects", "revoked"),
+    ]
+    assert all(r["project_name"].endswith("(deleted)") for r in log) and "Closed" not in json.dumps(log)
+
+
 async def test_disconnect_removes_only_the_sherpa_entry(endpoint, protected, settings):  # noqa: F811
     client, project = endpoint
     made = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)

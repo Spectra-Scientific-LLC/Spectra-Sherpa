@@ -262,7 +262,32 @@ class InspectionBridge:
             async with sessions() as session:
                 self.record(session, identity, logged_operation, code)
                 await session.commit()
+            exc.recorded = True
             raise
+
+    @staticmethod
+    async def record_denied(sessions, *, token: str, client_id: str, project_id: Any, operation: str) -> None:
+        """Keep a refused request in the owner's log when its credential is one that Sherpa issued.
+
+        The caller still learns nothing beyond the refusal. An unknown credential leaves no row.
+        """
+        from spectra_sherpa.app.services.inspection_grants import known_inspection_grant
+
+        async with sessions() as session:
+            grant, reason = await known_inspection_grant(session, token, client_id, project_id)
+            if grant is None:
+                return
+            session.add(
+                InspectionCall(
+                    client_id=grant.id,
+                    project_id=grant.project_id,
+                    operation=operation if operation in OPERATIONS | {"list_projects"} else "unsupported",
+                    outcome=reason,
+                    response_bytes=0,
+                    created_at=datetime.now(timezone.utc),
+                )
+            )
+            await session.commit()
 
     @staticmethod
     def record(
