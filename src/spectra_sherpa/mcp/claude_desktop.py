@@ -5,15 +5,15 @@ servers and their secrets. Every other value is kept, a file that cannot be
 understood is never rewritten, and the entry itself carries no credential: it
 names a pairing whose secret stays in the operating system's protected storage.
 
-An existing entry is changed only when it is proven to be Sherpa's. Sharing the
-name or an argument proves nothing.
+An existing entry is changed only when it is proven to be Sherpa's: it equals
+what this installation writes, or an entry Sherpa recorded when it wrote it. A
+familiar name, program or argument proves nothing.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 import stat
 import sys
 import tempfile
@@ -27,8 +27,8 @@ MAX_CONFIG_BYTES = 4 * 1024 * 1024
 
 Problem = Literal["not_installed", "unreadable", "invalid", "conflict", "not_writable", "unstable_location", "changed"]
 
-# Every form Sherpa has written, without the pairing that follows it.
-LAUNCH_ARGS = (("mcp",), ("-m", "spectra_sherpa", "mcp"))
+RECORD_NAME = "claude-desktop-entries.json"
+MAX_RECORD_BYTES = 1024 * 1024
 
 
 class ClaudeConfigError(ValueError):
@@ -53,32 +53,49 @@ class Owner:
     """What proves that an existing entry is Sherpa's."""
 
     command: str  # how this installation starts its adapter
+    args: tuple[str, ...]
     pairings: frozenset[str]  # every Claude pairing issued to this user here, active or not
+    record: Path  # entries that Sherpa wrote from this data folder
+
+    def entry(self, pairing_id: str) -> Entry:
+        return Entry(self.command, (*self.args, "--pairing-id", pairing_id))
 
     def pairing_of(self, entry: Any) -> str | None:
         """The pairing of an entry that Sherpa wrote for this user, or None.
 
-        The entry must hold exactly what Sherpa writes and name a pairing that
-        this Workbench issued. An added setting, another program or a pairing
-        from another Workbench means someone else depends on it.
+        The whole entry must match. A moved application is recognised only by the
+        record of what it wrote before, never by how its program looks.
         """
-        if not isinstance(entry, dict) or set(entry) != {"command", "args"}:
-            return None
-        command, args = entry["command"], entry["args"]
-        if not isinstance(command, str) or not isinstance(args, list) or len(args) < 3:
-            return None
-        launch, (flag, pairing) = tuple(args[:-2]), args[-2:]
-        if launch not in LAUNCH_ARGS or flag != "--pairing-id":
-            return None
+        args = entry.get("args") if isinstance(entry, dict) else None
+        pairing = args[-1] if isinstance(args, list) and args else None
         if not isinstance(pairing, str) or pairing not in self.pairings:
             return None
-        if command != self.command:
-            # Sherpa may have been moved or updated since. Its program keeps its name.
-            program = re.split(r"[\\/]", command)[-1].lower()
-            expected = "sherpa" in program if launch == ("mcp",) else program.startswith("python")
-            if not expected:
-                return None
-        return pairing
+        if entry == self.entry(pairing).as_json() or entry in _recorded(self.record).get(pairing, []):
+            return pairing
+        return None
+
+
+def _recorded(record: Path) -> dict[str, list[Any]]:
+    """Entries by pairing. An unreadable record proves nothing, so it is empty."""
+    try:
+        if record.stat().st_size > MAX_RECORD_BYTES:
+            return {}
+        saved = json.loads(record.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    if not isinstance(saved, dict):
+        return {}
+    return {key: value for key, value in saved.items() if isinstance(value, list)}
+
+
+def _save_record(record: Path, entries: dict[str, list[Any]]) -> None:
+    """Best effort. Without a record, an entry left by a moved application becomes a conflict."""
+    try:
+        before = record.read_bytes() if record.exists() else None
+        record.parent.mkdir(parents=True, exist_ok=True)
+        _replace(record, before, _encode(entries))
+    except (ClaudeConfigError, OSError):
+        return
 
 
 def config_files() -> list[Path]:
@@ -193,12 +210,19 @@ def check(owner: Owner) -> list[Path]:
     return files
 
 
-def configure(entry: Entry, owner: Owner) -> None:
+def configure(pairing_id: str, owner: Owner) -> None:
     """Write the entry to every installation, or restore the files already written."""
+    entry = owner.entry(pairing_id)
     require_stable(entry.command)
+    files = check(owner)
+    # Record first. A stop between the two writes must not orphan Sherpa's own entry.
+    entries = _recorded(owner.record)
+    if entry.as_json() not in entries.setdefault(pairing_id, []):
+        entries[pairing_id].append(entry.as_json())
+        _save_record(owner.record, entries)
     written: list[tuple[Path, bytes | None, bytes]] = []
     try:
-        for path in check(owner):
+        for path in files:
             before, config = _read(path)
             servers = config.setdefault("mcpServers", {})
             if servers.get(SERVER_NAME) == entry.as_json():
@@ -225,15 +249,14 @@ def configure(entry: Entry, owner: Owner) -> None:
         raise
 
 
-def remove(pairing_id: str, command: str) -> bool:
+def remove(pairing_id: str, owner: Owner) -> bool:
     """Remove only Sherpa's own entry for this pairing. Return whether none remains."""
-    owner = Owner(command, frozenset({pairing_id}))
     clean = True
     for path in config_files():
         try:
             before, config = _read(path)
             _, entry = _existing(config)
-            if owner.pairing_of(entry) is None:
+            if owner.pairing_of(entry) != pairing_id:
                 # Someone changed it. The pairing no longer works, so leave the entry to them.
                 clean = clean and pairing_id not in json.dumps(entry)
                 continue
@@ -241,4 +264,7 @@ def remove(pairing_id: str, command: str) -> bool:
             _replace(path, before, _encode(config))
         except ClaudeConfigError:
             clean = False
+    entries = _recorded(owner.record)
+    if clean and entries.pop(pairing_id, None) is not None:
+        _save_record(owner.record, entries)
     return clean
