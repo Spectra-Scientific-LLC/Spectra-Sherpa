@@ -249,6 +249,11 @@ class InspectionBridge:
             from spectra_sherpa.app.services import inspection_disclosure
 
             disclosure = inspection_disclosure.for_identity(identity)
+            if not disclosure.policy.legacy and identity.project_summaries:
+                from spectra_sherpa.app.services.inspection_sources import project_grouping
+
+                async with sessions() as session:
+                    disclosure.grouping.update(await project_grouping(session, identity.project_id, identity.actor_id))
             # The task copies this context, so every reader of this call sees the same disclosure.
             bound = inspection_disclosure.bind(disclosure)
             try:

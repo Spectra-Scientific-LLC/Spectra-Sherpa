@@ -198,6 +198,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                         "sherpa_calibration_journey",
                         "sherpa_reading_run_evidence",
                         "sherpa_reading_worksheet_designs",
+                        "sherpa_building_a_portfolio",
                     }
                     guidance = await client.get_prompt("sherpa_calibration_journey")
                     assert "validate_template_request" in guidance.messages[0].content.text

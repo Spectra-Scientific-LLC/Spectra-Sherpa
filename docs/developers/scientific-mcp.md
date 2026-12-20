@@ -2,7 +2,7 @@
 
 This page defines what an assistant can read about a project through Spectra
 Sherpa's read-only MCP connection, and what it never receives. It implements the
-owner-approved v0.7.9 amendment on Spectra-Scientific-LLC/spectra#1556. Sherpa
+v0.7.9 release scope. Sherpa
 holds the scientific record and computes every verdict. The assistant explains
 them.
 

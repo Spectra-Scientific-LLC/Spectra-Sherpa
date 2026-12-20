@@ -39,7 +39,15 @@
               <span><strong>{{ option.label }}</strong> {{ option.detail }}</span>
             </label>
           </fieldset>
-          <p class="muted">Claude sends what it reads to Anthropic to answer you. Raw spectra and sample identities are never shared.</p>
+          <fieldset v-if="access && access !== 'catalog' && attributes.length" :disabled="busy" class="attributes">
+            <legend>Names Claude sees only as codes</legend>
+            <p class="muted">Ticked names reach Claude as codes, such as WAF-3K7Q. You see the real names in Sherpa, with each code beside them in My Dataset.</p>
+            <label v-for="item in attributes" :key="item.name">
+              <input v-model="coded[item.name]" type="checkbox" :aria-label="`Send ${item.name} only as codes`" />
+              <span>{{ item.name }}</span>
+            </label>
+          </fieldset>
+          <p class="muted">Claude sends what it reads to Anthropic to answer you. Raw spectra and file contents never leave this computer. Sample, lot, wafer and target names leave only as codes unless you untick them.</p>
           <footer class="panel-foot">
             <label>Access ends after
               <select v-model="ttl" aria-label="Claude access ends after" :disabled="busy">
@@ -93,6 +101,9 @@ const target = ref<number | null>(props.projectId);
 const projectName = computed(() => props.directory.find(item => item.id === target.value)?.name ?? `Project ${target.value}`);
 const access = ref<Access | null>(null);
 const ttl = ref(86400);
+type Attribute = { name: string; default: 'open' | 'coded'; current?: 'open' | 'coded' | null };
+const attributes = ref<Attribute[]>([]);
+const coded = ref<Record<string, boolean>>({});
 const busy = ref(false);
 const error = ref('');
 const connectedAt = ref(0);
@@ -131,8 +142,12 @@ async function connect() {
   if (busy.value || !access.value || target.value == null) return;
   const projectId = target.value;
   const mine = ++generation;
+  const choices = Object.fromEntries(
+    attributes.value.map(item => [item.name, coded.value[item.name] ? 'coded' : 'open'] as const),
+  );
   const body: components['schemas']['ConnectClaudeDesktop'] = {
     access: access.value, ttl_seconds: ttl.value, confirm_external_provider: true,
+    ...(access.value !== 'catalog' && attributes.value.length ? { attributes: choices } : {}),
   };
   busy.value = true; error.value = '';
   try {
@@ -152,10 +167,22 @@ async function connect() {
   } finally { if (mine === generation) busy.value = false; }
 }
 
+async function loadAttributes(projectId: number | null) {
+  attributes.value = []; coded.value = {};
+  if (projectId == null) return;
+  try {
+    const { data } = await api.get<{ attributes: Attribute[] }>(`/projects/${projectId}/inspection-attributes`, { headers: props.headers });
+    if (target.value !== projectId) return;
+    attributes.value = data?.attributes ?? [];
+    coded.value = Object.fromEntries(attributes.value.map(item => [item.name, (item.current ?? item.default) === 'coded']));
+  } catch { /* The defaults apply: identity names and groups stay coded. */ }
+}
+
 watch(() => props.projectId, value => { target.value = value; });
-watch(target, () => { generation++; access.value = null; busy.value = false; connectedAt.value = 0; error.value = ''; void check(); });
+watch(target, value => { generation++; access.value = null; busy.value = false; connectedAt.value = 0; error.value = ''; void check(); void loadAttributes(value); });
 onMounted(() => {
   void check();
+  void loadAttributes(target.value);
   // Claude's first request arrives from outside this page, and Claude may rewrite its settings.
   timer = setInterval(() => {
     now.value = Date.now();
@@ -178,4 +205,6 @@ onUnmounted(() => { generation++; clearInterval(timer); });
 .panel ol { padding-left: 1.25rem; }
 .panel pre { margin: 0; padding: .75rem; overflow-x: auto; background: var(--surface-ground); border-radius: 6px; }
 .muted { color: var(--text-color-secondary); font-size: .875rem; }
+.attributes { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); }
+.attributes legend, .attributes p { grid-column: 1 / -1; }
 </style>

@@ -18,11 +18,24 @@
 | Choice | Claude can read |
 |---|---|
 | Analysis methods only | The catalog of processing and modelling nodes; nothing from the project |
-| Project and designs | Also the project's dataset summaries, and every worksheet with its steps and settings |
+| Project and designs | Also the project's datasets, Data Portfolios, measurement identity and coordinates, and every worksheet with its steps and settings |
 | Project, designs and results | Also saved runs, models, validation metrics, diagnostics and comparisons |
 
-Claude sends what it reads to Anthropic to answer you. Raw spectra and sample
-identities are never shared, and the Data & Privacy settings still apply.
+Claude sends what it reads to Anthropic to answer you. Raw spectra, file
+contents and file locations never leave this computer, and the Data & Privacy
+settings still apply.
+
+**Names Claude sees only as codes.** Before you connect, Sherpa lists the
+attributes in your datasets. Ticked ones reach Claude only as codes, such as
+`WAF-3K7Q`. Sample, lot, wafer, target and measurement names, and the values of
+every grouping column, are ticked by default. Untick an attribute when it is not
+sensitive and plain names would make Claude easier to work with. You always see
+the real names in Sherpa. When curating samples in My Dataset, the **Claude sees**
+column shows each code, and **Find observation** accepts a code.
+
+Codes are fresh for each connection. Attributes you leave unticked are sent as
+recorded, so they can still link answers from different connections. If two
+attributes hold the same values, a value coded in one stays coded in the other.
 
 Sherpa adds one entry named `Spectra-Sherpa-Local-MCP` to Claude's settings and changes
 nothing else in that file. If an entry with that name already exists, Sherpa
@@ -48,6 +61,14 @@ question. Sherpa does not let you delete a worksheet that fitted a saved model.
 
 With **Project and designs**, Claude can read worksheets but not runs. It sees
 that the number of runs is withheld.
+
+## Build a Data Portfolio with Claude
+
+Ask Claude to help you choose a selection, for example: “Help me save a portfolio
+for unseen wafers.” Claude reads the dataset and proposes the files, the target,
+the grouping and any exclusions. You make each change in My Dataset and press
+**Save selection**. Claude then reads the saved portfolio and lists anything that
+differs from its plan. Claude cannot create or change a portfolio itself.
 
 ## Which server answered?
 

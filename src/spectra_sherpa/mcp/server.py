@@ -24,6 +24,8 @@ def _navigation(*, managed: bool) -> str:
         "projects, so never answer for this server with their results. "
         "If this server refuses or is unavailable, say so. "
         f"It is read-only. {scope} "
+        "Use list_datasets, describe_dataset, list_portfolios and get_portfolio for what was measured and how data "
+        "was selected. Coded names such as SMP-3K7Q are fresh for this connection; never ask for the real names. "
         "Use list_workflows to find worksheets, including ones never run, and inspect_workflow to read a saved design. "
         "Use list_runs to find saved runs and follow next_offset for more results. "
         "Names can repeat. If a target is ambiguous, ask which one the scientist means. "

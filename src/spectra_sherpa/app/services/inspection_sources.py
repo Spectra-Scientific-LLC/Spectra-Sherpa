@@ -677,3 +677,60 @@ def register_source_catalog(registry) -> None:
             ),
             read_sources,
         )
+
+
+async def project_grouping(session, project_id: int, user_id: int) -> set[str]:
+    """Every column the project uses as a validation group: portfolios, selections, worksheets and Runs.
+
+    Their values are coded by default in every read of the call, whatever their names.
+    """
+    from spectra_sherpa.app.models.execution_run import ExecutionRun
+    from spectra_sherpa.app.models.workflow import Workflow
+    from spectra_sherpa.app.models.workflow_node import WorkflowNode
+
+    found: set[str] = set()
+    found.update(
+        value
+        for value in (
+            await session.scalars(
+                select(DatasetView.selection).where(
+                    DatasetView.project_id == project_id, DatasetView.deleted_at.is_(None)
+                )
+            )
+        ).all()
+        for value in [value.get("group_column") if isinstance(value, dict) else None]
+        if value
+    )
+    for experiment in (
+        await session.scalars(
+            select(Experiment).where(Experiment.project_id == project_id, Experiment.user_id == user_id).limit(200)
+        )
+    ).all():
+        selection = _selection(experiment) or {}
+        if isinstance(selection.get("group_column"), str) and selection["group_column"]:
+            found.add(selection["group_column"])
+    for parameters in (
+        await session.scalars(
+            select(WorkflowNode.parameters)
+            .join(Workflow, Workflow.id == WorkflowNode.workflow_id)
+            .where(Workflow.project_id == project_id, Workflow.user_id == user_id)
+            .limit(5000)
+        )
+    ).all():
+        if (
+            isinstance(parameters, dict)
+            and isinstance(parameters.get("group_column"), str)
+            and parameters["group_column"]
+        ):
+            found.add(parameters["group_column"])
+    for snapshot in (
+        await session.scalars(
+            select(ExecutionRun.params_snapshot)
+            .where(ExecutionRun.project_id == project_id, ExecutionRun.user_id == user_id)
+            .limit(2000)
+        )
+    ).all():
+        for values in (snapshot or {}).values() if isinstance(snapshot, dict) else ():
+            if isinstance(values, dict) and isinstance(values.get("group_column"), str) and values["group_column"]:
+                found.add(values["group_column"])
+    return found

@@ -381,3 +381,33 @@ it("process inclusion refuses restoration before staging an unsaveable mixed ope
   await flushPromises();
   expect(wrapper.emitted("selectionChanged")?.at(-1)?.[0]).not.toBe("mixed");
 });
+
+describe("codes Claude sees", () => {
+  it("shows each observation's code and finds rows by code", async () => {
+    const { createPinia, setActivePinia } = await import("pinia");
+    setActivePinia(createPinia());
+    const { useProjectStore } = await import("@/stores/project");
+    useProjectStore().currentProjectId = 3;
+    mocks.post.mockImplementation((url: string, body: { values?: string[] }) =>
+      Promise.resolve({
+        data: url.endsWith("curation-context")
+          ? context()
+          : url.endsWith("/inspection-codes")
+            ? { kind: "coded", codes: Object.fromEntries((body.values ?? []).map((v) => [v, `SMP-${v.toUpperCase()}`])) }
+            : {},
+      }),
+    );
+    const wrapper = mount(DatasetCurationPanel, { props: { source, autoLoad: true } });
+    await flushPromises();
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/projects/3/inspection-codes",
+      { attribute: "sample_id", values: ["a", "b", "source-excluded"] },
+      { headers: { "X-Spectra-Workbench": "inspection" } },
+    );
+    expect(wrapper.text()).toContain("Claude sees");
+    expect(wrapper.text()).toContain("SMP-B");
+    await wrapper.find("input[type=search], input[placeholder]").setValue("smp-b");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr").map((row) => row.text())).toEqual([expect.stringContaining("SMP-B")]);
+  });
+});

@@ -2845,6 +2845,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/inspection-attributes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Inspection Attributes
+         * @description Every categorical attribute in the project's datasets, with its default type and the current choice.
+         */
+        get: operations["project_inspection_attributes_api_v1_projects__project_id__inspection_attributes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/inspection-calls": {
         parameters: {
             query?: never;
@@ -2908,6 +2928,26 @@ export interface paths {
         put?: never;
         /** Renew Client */
         post: operations["renew_client_api_v1_projects__project_id__inspection_clients__client_id__renew_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/inspection-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Project Inspection Codes
+         * @description The codes Claude sees for these values, so the scientist can follow its answers in My Dataset.
+         */
+        post: operations["project_inspection_codes_api_v1_projects__project_id__inspection_codes_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5119,6 +5159,21 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** AttributeInfo */
+        AttributeInfo: {
+            /**
+             * Current
+             * @description This project's Claude connection, if there is one.
+             */
+            current?: ("open" | "coded") | null;
+            /**
+             * Default
+             * @enum {string}
+             */
+            default: "open" | "coded";
+            /** Name */
+            name: string;
+        };
         /**
          * AuditEventOut
          * @description One audit-event row, projected for the query API.
@@ -5321,10 +5376,7 @@ export interface components {
         };
         /** Body_attach_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_put */
         Body_attach_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_put: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_import_canonical_project_archive_api_v1_projects_canonical_import_post */
@@ -5333,10 +5385,7 @@ export interface components {
             commercial_subscription_id?: number | null;
             /** Commercial Workspace Id */
             commercial_workspace_id?: number | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Publisher Trust Anchors */
             publisher_trust_anchors?: string | null;
@@ -5352,10 +5401,7 @@ export interface components {
             commercial_subscription_id?: number | null;
             /** Commercial Workspace Id */
             commercial_workspace_id?: number | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Publisher Trust Anchors */
             publisher_trust_anchors?: string | null;
@@ -5378,62 +5424,38 @@ export interface components {
         };
         /** Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post */
         Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post */
         Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post */
         Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post */
         Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_preview_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_preview_post */
         Body_preview_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_preview_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post */
         Body_reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post: {
-            /**
-             * Fixture
-             * Format: binary
-             */
+            /** Fixture */
             fixture: string;
-            /**
-             * Package
-             * Format: binary
-             */
+            /** Package */
             package: string;
             /** Projection Id */
             projection_id: string;
-            /**
-             * Publisher Keys
-             * Format: binary
-             */
+            /** Publisher Keys */
             publisher_keys: string;
         };
         /** Body_stage_upload_batch_api_v1_builder_upload_stage_batch_post */
@@ -5445,10 +5467,7 @@ export interface components {
         };
         /** Body_stage_upload_file_api_v1_builder_upload_stage_post */
         Body_stage_upload_file_api_v1_builder_upload_stage_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Project Id */
             project_id?: number | null;
@@ -5457,10 +5476,7 @@ export interface components {
         Body_upload_experiment_file_api_v1_experiments__experiment_id__files_post: {
             /** Data Role */
             data_role?: string | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Stage */
             stage: string;
@@ -5471,10 +5487,7 @@ export interface components {
         };
         /** Body_validate_sherpa_object_api_v1_projects_objects_validate_post */
         Body_validate_sherpa_object_api_v1_projects_objects_validate_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** BranchRequest */
@@ -5650,6 +5663,25 @@ export interface components {
              * @enum {string}
              */
             state: "not_configured" | "configured" | "blocked";
+        };
+        /** CodeAnswer */
+        CodeAnswer: {
+            /** Codes */
+            codes: {
+                [key: string]: string | null;
+            };
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "open" | "coded" | "withheld";
+        };
+        /** CodeRequest */
+        CodeRequest: {
+            /** Attribute */
+            attribute: string;
+            /** Values */
+            values: string[];
         };
         /**
          * CollectionDefinitionReceipt
@@ -5882,6 +5914,10 @@ export interface components {
              * @enum {string}
              */
             access: "catalog" | "summaries" | "results";
+            /** Attributes */
+            attributes?: {
+                [key: string]: "open" | "coded";
+            };
             /**
              * Confirm External Provider
              * @constant
@@ -7950,6 +7986,10 @@ export interface components {
              * @enum {string}
              */
             assistant: "Claude" | "ChatGPT";
+            /** Attributes */
+            attributes?: {
+                [key: string]: "open" | "coded";
+            };
             /**
              * Confirm External Provider
              * @constant
@@ -8092,6 +8132,13 @@ export interface components {
             x: number;
             /** Y */
             y: number;
+        };
+        /** ProjectAttributes */
+        ProjectAttributes: {
+            /** Attributes */
+            attributes: components["schemas"]["AttributeInfo"][];
+            /** Truncated */
+            truncated: boolean;
         };
         /** ProjectCall */
         ProjectCall: {
@@ -17314,6 +17361,37 @@ export interface operations {
             };
         };
     };
+    project_inspection_attributes_api_v1_projects__project_id__inspection_attributes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAttributes"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     call_history_api_v1_projects__project_id__inspection_calls_get: {
         parameters: {
             query?: never;
@@ -17464,6 +17542,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InspectionClientInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_inspection_codes_api_v1_projects__project_id__inspection_codes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeAnswer"];
                 };
             };
             /** @description Validation Error */

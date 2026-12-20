@@ -261,6 +261,7 @@ async def qualify(root: Path) -> dict:
                         "sherpa_calibration_journey",
                         "sherpa_reading_run_evidence",
                         "sherpa_reading_worksheet_designs",
+                        "sherpa_building_a_portfolio",
                     }
                     catalog = await client.list_tools()
                     verify_catalog(catalog.tools)

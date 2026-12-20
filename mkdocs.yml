@@ -133,6 +133,7 @@ nav:
           - Portable workflow contract: developers/sdk-workflow.md
           - Executable workflow capsules: developers/workflow-capsule.md
           - LLM provider extension: developers/llm-provider.md
+          - Scientific MCP contract: developers/scientific-mcp.md
           - Tool contracts: developers/tool-contracts.md
           - Generated contracts and references: developers/generated-contracts.md
       - Scientific contracts:

@@ -315,3 +315,35 @@ def test_linux_uses_the_appimage_file_and_not_its_mounted_copy(tmp_path, monkeyp
     image.unlink()
     with pytest.raises(claude.ClaudeConfigError, match="unstable_location"):
         claude.require_stable(inspection._adapter_command()[0])
+
+
+async def test_attribute_choices_are_stored_and_codes_match_what_claude_sees(
+    endpoint, protected, settings, test_session  # noqa: F811
+):
+    from spectra_sherpa.app.services.inspection_disclosure import AttributePolicy
+
+    client, project = endpoint
+    body = {**BODY, "attributes": {"wafer_id": "open", "chamber_name": "coded"}}
+    made = await client.post(f"/projects/{project}/claude-desktop", json=body, headers=CONTROL)
+    assert made.status_code == 201, made.text
+    (grant,) = await _active(test_session, InspectionGrant)
+    policy = AttributePolicy.from_stored(grant.attribute_policy)
+    assert policy.overrides == {"chamber_name": "coded", "wafer_id": "open"} and not policy.legacy
+    attributes = await client.get(f"/projects/{project}/inspection-attributes", headers=CONTROL)
+    assert attributes.status_code == 200 and attributes.json() == {"attributes": [], "truncated": False}
+    for attribute, kind in (("sample_id", "coded"), ("wafer_id", "open"), ("chamber_name", "coded")):
+        answer = await client.post(
+            f"/projects/{project}/inspection-codes",
+            json={"attribute": attribute, "values": ["S-1", "S-2"]},
+            headers=CONTROL,
+        )
+        assert answer.status_code == 200, answer.text
+        expected = {v: v if kind == "open" else policy.code(attribute, v) for v in ("S-1", "S-2")}
+        assert answer.json() == {"kind": kind, "codes": expected}
+    refused = await client.post(
+        f"/projects/{project}/claude-desktop", json={**BODY, "attributes": {"wafer_id": "public"}}, headers=CONTROL
+    )
+    assert refused.status_code == 422
+    assert (
+        await client.post(f"/projects/{project}/inspection-codes", json={"attribute": "x", "values": ["a"]})
+    ).status_code == 403

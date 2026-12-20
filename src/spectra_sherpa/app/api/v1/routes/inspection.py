@@ -495,6 +495,9 @@ async def inspection_log(
     ]
 
 
+AttributeChoices = dict[str, Literal["open", "coded"]]
+
+
 class PairProject(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     assistant: Literal["Claude", "ChatGPT"]
@@ -502,6 +505,7 @@ class PairProject(BaseModel):
     access: Literal["catalog", "summaries", "results"]
     ttl_seconds: int = Field(ge=1, le=MAX_TTL_SECONDS)
     confirm_external_provider: Literal[True]
+    attributes: AttributeChoices = Field(default_factory=dict, max_length=256)
 
 
 class PairingInfo(BaseModel):
@@ -534,6 +538,32 @@ class ConnectClaudeDesktop(BaseModel):
     access: Literal["catalog", "summaries", "results"]
     ttl_seconds: int = Field(ge=1, le=MAX_TTL_SECONDS)
     confirm_external_provider: Literal[True]
+    # Open or coded, per attribute. Missing attributes keep their default type.
+    attributes: AttributeChoices = Field(default_factory=dict, max_length=256)
+
+
+class AttributeInfo(BaseModel):
+    name: str
+    default: Literal["open", "coded"]
+    current: Literal["open", "coded"] | None = Field(
+        default=None, description="This project's Claude connection, if there is one."
+    )
+
+
+class ProjectAttributes(BaseModel):
+    attributes: list[AttributeInfo]
+    truncated: bool
+
+
+class CodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    attribute: str = Field(min_length=1, max_length=255)
+    values: list[str] = Field(min_length=1, max_length=5000)
+
+
+class CodeAnswer(BaseModel):
+    kind: Literal["open", "coded", "withheld"]
+    codes: dict[str, str | None]
 
 
 def _appimage() -> str | None:
@@ -632,6 +662,7 @@ async def pair_project(
             pairing_id,
             project_id,
             ttl_seconds=body.ttl_seconds,
+            attribute_choices=body.attributes,
             **_access_options(body.access),
         )
         await session.commit()
@@ -701,6 +732,107 @@ async def _active_claude_pairing(session: AsyncSession, user: User, named: set[s
             InspectionPairing.client_label == "Claude",
             InspectionPairing.revoked_at.is_(None),
         )
+    )
+
+
+async def _project_claude_grant(session: AsyncSession, user: User, project_id: int) -> InspectionGrant | None:
+    """This project's live Claude grant, through the user's unrevoked Claude pairing."""
+    return await session.scalar(
+        select(InspectionGrant)
+        .join(InspectionProjectLink, InspectionProjectLink.grant_id == InspectionGrant.id)
+        .join(InspectionPairing, InspectionPairing.id == InspectionProjectLink.pairing_id)
+        .where(
+            InspectionProjectLink.project_id == project_id,
+            InspectionPairing.user_id == user.id,
+            InspectionPairing.client_label == "Claude",
+            InspectionPairing.revoked_at.is_(None),
+            InspectionGrant.revoked_at.is_(None),
+            InspectionGrant.expires_at > datetime.now(timezone.utc),
+        )
+    )
+
+
+MAX_ATTRIBUTE_FILES = 50
+
+
+@router.get("/projects/{project_id}/inspection-attributes")
+async def project_inspection_attributes(
+    project_id: int,
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> ProjectAttributes:
+    """Every categorical attribute in the project's datasets, with its default type and the current choice."""
+    from spectra_sherpa.app.models.experiment import Experiment
+    from spectra_sherpa.app.models.experiment_file import ExperimentFile
+    from spectra_sherpa.app.services.inspection_disclosure import AttributePolicy, default_kind
+    from spectra_sherpa.app.services.model_application import load_project_dataset
+
+    _workbench_control(request)
+    await require_project(project_id, user.id, session, operation="read")
+    files = (
+        await session.execute(
+            select(ExperimentFile.experiment_id, ExperimentFile.id, ExperimentFile.stage)
+            .join(Experiment, Experiment.id == ExperimentFile.experiment_id)
+            .where(Experiment.project_id == project_id, Experiment.user_id == user.id)
+            .order_by(ExperimentFile.id)
+            .limit(MAX_ATTRIBUTE_FILES + 1)
+        )
+    ).all()
+    names: set[str] = set()
+    for experiment_id, file_id, stage in files[:MAX_ATTRIBUTE_FILES]:
+        try:
+            loaded = await load_project_dataset(
+                session, user_id=user.id, experiment_id=experiment_id, stage=stage, file_ids=[file_id]
+            )
+        except (ValueError, FileNotFoundError):
+            continue
+        table = loaded.dataset.sample_axis.sample_table if loaded.dataset.sample_axis is not None else None
+        names.update(table or {})
+    from spectra_sherpa.app.services.inspection_sources import project_grouping
+
+    grant = await _project_claude_grant(session, user, project_id)
+    policy = AttributePolicy.from_stored(grant.attribute_policy) if grant is not None else None
+    grouping = await project_grouping(session, project_id, user.id)
+    return ProjectAttributes(
+        attributes=[
+            AttributeInfo(
+                name=name,
+                default="coded" if name in grouping else default_kind(name),
+                current=None if policy is None or policy.legacy else policy.kind(name, grouping=name in grouping),
+            )
+            for name in sorted(names)
+        ],
+        truncated=len(files) > MAX_ATTRIBUTE_FILES,
+    )
+
+
+@router.post("/projects/{project_id}/inspection-codes")
+async def project_inspection_codes(
+    project_id: int,
+    body: CodeRequest,
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> CodeAnswer:
+    """The codes Claude sees for these values, so the scientist can follow its answers in My Dataset."""
+    from spectra_sherpa.app.services.inspection_disclosure import AttributePolicy
+
+    _workbench_control(request)
+    await require_project(project_id, user.id, session, operation="read")
+    grant = await _project_claude_grant(session, user, project_id)
+    if grant is None:
+        raise HTTPException(404, "Claude is not connected to this project")
+    from spectra_sherpa.app.services.inspection_sources import project_grouping
+
+    policy = AttributePolicy.from_stored(grant.attribute_policy)
+    if policy.legacy:
+        return CodeAnswer(kind="withheld", codes={value: None for value in body.values})
+    grouping = await project_grouping(session, project_id, user.id)
+    kind = policy.kind(body.attribute, grouping=body.attribute in grouping)
+    return CodeAnswer(
+        kind=kind,
+        codes={value: value if kind == "open" else policy.code(body.attribute, value) for value in body.values},
     )
 
 
@@ -782,7 +914,13 @@ async def connect_claude_desktop(
                 # Repeating setup replaces this project's access with the new choice.
                 await revoke_inspection_credential(session, user, previous.id)
         await grant_inspection_project(
-            session, user, pairing_id, project_id, ttl_seconds=body.ttl_seconds, **_access_options(body.access)
+            session,
+            user,
+            pairing_id,
+            project_id,
+            ttl_seconds=body.ttl_seconds,
+            attribute_choices=body.attributes,
+            **_access_options(body.access),
         )
         issued = replace(owner, pairings=owner.pairings | {pairing_id})
         await asyncio.to_thread(claude_desktop.configure, pairing_id, issued)

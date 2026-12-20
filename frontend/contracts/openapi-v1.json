@@ -1133,6 +1133,44 @@
         "title": "AssessQualificationRequest",
         "type": "object"
       },
+      "AttributeInfo": {
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "enum": [
+                  "open",
+                  "coded"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This project's Claude connection, if there is one.",
+            "title": "Current"
+          },
+          "default": {
+            "enum": [
+              "open",
+              "coded"
+            ],
+            "title": "Default",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "default"
+        ],
+        "title": "AttributeInfo",
+        "type": "object"
+      },
       "AuditEventOut": {
         "description": "One audit-event row, projected for the query API.\n\nExcluded from the projection (intentional):\n\n  * ``app_monotonic_ns`` and ``process_boot_id`` — forensic\n    ordering metadata used by the chainer; not useful in the\n    query response and could leak infra timing detail.\n\nIncluded (per design §4.1): the full identity + state-snapshot\npayload so a forensic reader can reconstruct what happened\nwithout a second round-trip.",
         "properties": {
@@ -1553,7 +1591,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1590,7 +1627,6 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1598,7 +1634,6 @@
             "anyOf": [
               {
                 "contentMediaType": "application/octet-stream",
-                "format": "binary",
                 "type": "string"
               },
               {
@@ -1645,7 +1680,6 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1653,7 +1687,6 @@
             "anyOf": [
               {
                 "contentMediaType": "application/octet-stream",
-                "format": "binary",
                 "type": "string"
               },
               {
@@ -1672,7 +1705,6 @@
               {
                 "items": {
                   "contentMediaType": "application/octet-stream",
-                  "format": "binary",
                   "type": "string"
                 },
                 "type": "array"
@@ -1695,7 +1727,6 @@
           "file": {
             "items": {
               "contentMediaType": "application/octet-stream",
-              "format": "binary",
               "type": "string"
             },
             "title": "File",
@@ -1734,7 +1765,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1749,7 +1779,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1764,7 +1793,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1779,7 +1807,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1794,7 +1821,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1809,13 +1835,11 @@
         "properties": {
           "fixture": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "Fixture",
             "type": "string"
           },
           "package": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "Package",
             "type": "string"
           },
@@ -1825,7 +1849,6 @@
           },
           "publisher_keys": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "Publisher Keys",
             "type": "string"
           }
@@ -1844,7 +1867,6 @@
           "files": {
             "items": {
               "contentMediaType": "application/octet-stream",
-              "format": "binary",
               "type": "string"
             },
             "title": "Files",
@@ -1872,7 +1894,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1909,7 +1930,6 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1951,7 +1971,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -2356,6 +2375,65 @@
           "state"
         ],
         "title": "ClaudeDesktopStatus",
+        "type": "object"
+      },
+      "CodeAnswer": {
+        "properties": {
+          "codes": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Codes",
+            "type": "object"
+          },
+          "kind": {
+            "enum": [
+              "open",
+              "coded",
+              "withheld"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "codes"
+        ],
+        "title": "CodeAnswer",
+        "type": "object"
+      },
+      "CodeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "attribute": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Attribute",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "minItems": 1,
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "attribute",
+          "values"
+        ],
+        "title": "CodeRequest",
         "type": "object"
       },
       "CollectionDefinitionReceipt": {
@@ -2986,6 +3064,18 @@
             ],
             "title": "Access",
             "type": "string"
+          },
+          "attributes": {
+            "additionalProperties": {
+              "enum": [
+                "open",
+                "coded"
+              ],
+              "type": "string"
+            },
+            "maxProperties": 256,
+            "title": "Attributes",
+            "type": "object"
           },
           "confirm_external_provider": {
             "const": true,
@@ -9093,6 +9183,18 @@
             "title": "Assistant",
             "type": "string"
           },
+          "attributes": {
+            "additionalProperties": {
+              "enum": [
+                "open",
+                "coded"
+              ],
+              "type": "string"
+            },
+            "maxProperties": 256,
+            "title": "Attributes",
+            "type": "object"
+          },
           "confirm_external_provider": {
             "const": true,
             "title": "Confirm External Provider",
@@ -9587,6 +9689,27 @@
           "y"
         ],
         "title": "Position",
+        "type": "object"
+      },
+      "ProjectAttributes": {
+        "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/AttributeInfo"
+            },
+            "title": "Attributes",
+            "type": "array"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "attributes",
+          "truncated"
+        ],
+        "title": "ProjectAttributes",
         "type": "object"
       },
       "ProjectCall": {
@@ -28190,6 +28313,57 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/inspection-attributes": {
+      "get": {
+        "description": "Every categorical attribute in the project's datasets, with its default type and the current choice.",
+        "operationId": "project_inspection_attributes_api_v1_projects__project_id__inspection_attributes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAttributes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Project Inspection Attributes",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/inspection-calls": {
       "get": {
         "operationId": "call_history_api_v1_projects__project_id__inspection_calls_get",
@@ -28472,6 +28646,67 @@
           }
         ],
         "summary": "Renew Client",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/inspection-codes": {
+      "post": {
+        "description": "The codes Claude sees for these values, so the scientist can follow its answers in My Dataset.",
+        "operationId": "project_inspection_codes_api_v1_projects__project_id__inspection_codes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeAnswer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Project Inspection Codes",
         "tags": [
           "inspection"
         ]

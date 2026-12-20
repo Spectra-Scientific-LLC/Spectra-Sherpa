@@ -71,6 +71,30 @@ describe('Claude Desktop setup', () => {
     wrapper.unmount();
   });
 
+  it('sends identity names as codes by default and keeps each tick', async () => {
+    mocks.get.mockImplementation(async (url: string) => url.endsWith('/inspection-attributes')
+      ? { data: { attributes: [
+        { name: 'chamber_name', default: 'open', current: null },
+        { name: 'cultivar', default: 'coded', current: null },
+        { name: 'wafer_id', default: 'coded', current: null },
+      ] } }
+      : { data: { state: 'not_configured' } });
+    const wrapper = open();
+    await flushPromises();
+    await wrapper.get('input[value=results]').setValue(true);
+    const ticks = wrapper.findAll('fieldset.attributes input[type=checkbox]');
+    expect(ticks.map(t => (t.element as HTMLInputElement).checked)).toEqual([false, true, true]);
+    expect(wrapper.text()).toContain('only as codes');
+    await wrapper.get('input[aria-label="Send wafer_id only as codes"]').setValue(false);
+    await button(wrapper, 'Agree and connect').trigger('click');
+    await flushPromises();
+    expect(mocks.post).toHaveBeenCalledWith('/projects/1/claude-desktop', {
+      access: 'results', ttl_seconds: 86400, confirm_external_provider: true,
+      attributes: { chamber_name: 'open', cultivar: 'coded', wafer_id: 'open' },
+    }, expect.anything());
+    wrapper.unmount();
+  });
+
   it('shows a refusal during setup without claiming access', async () => {
     mocks.post.mockRejectedValueOnce({ response: { status: 409, data: { detail: 'changed' } } });
     const wrapper = open();

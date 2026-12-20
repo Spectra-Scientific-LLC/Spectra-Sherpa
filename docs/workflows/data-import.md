@@ -281,3 +281,23 @@ dispersion definitions for reopening the full Virtual Fab workbench. Sherpa does
 not parse that section or expose it as model features or additional controls.
 No generator installation, pyElli dependency or separate conversion is needed.
 The SDK's native ingestion returns the same explicit step/channel assets.
+
+### Physical targets, sites and repeats
+
+Version 1 packages identify a measurement by lot, wafer, step and die, so they
+hold one position per die. Version 2 packages (`virtual-fab-point-spectra/2`)
+also record:
+
+- **Targets.** A named physical structure with a nominal geometry, such as lines
+  and spaces of 50/50 nm, and a location relative to its die. Two targets can
+  share a design. The same name on another die is another target; Sherpa
+  records each as `target_instance_id` (lot, wafer, die and name).
+- **Sites and repeats.** Optional sampling positions within one target, and
+  repeated acquisitions, each with its own acquisition ID.
+- **Wafer geometry.** The diameter and notch angle. Without a recorded diameter,
+  Sherpa uses 300 mm and labels it as the default.
+
+The modeling response, such as a measured line width, stays separate from the
+nominal geometry. A target's die location and a measurement's wafer position
+have different origins, so Sherpa keeps both as recorded and does not compare
+them. Version 1 packages read exactly as before.

@@ -202,3 +202,31 @@ def test_overlap_verdicts_for_missing_membership_and_known_overlap():
     assert found.verdict == "disjoint"
     # A level that was not recorded is not evaluated, never assumed disjoint.
     assert overlap({}, {}, 1, 1, "die", ("die_number",), False) is None
+
+
+async def test_held_out_groups_in_a_design_leave_as_the_same_codes(science, auth_client):  # noqa: F811
+    sheet = (await auth_client.get(f"/api/v1/workflows/{science.sheets['grouped']}")).json()
+    for node in sheet["nodes"]:
+        if node["node_id"] == "partition_1":
+            node["parameters"] = {
+                "split_method": "group_holdout",
+                "held_out_groups": ["L001-W01", "L004-W02"],
+                "validation_goal": "unseen_specimens",
+            }
+    nodes = [
+        {k: n[k] for k in ("node_id", "node_type", "label", "parameters", "position_x", "position_y")}
+        for n in sheet["nodes"]
+    ]
+    edges = [{k: e[k] for k in ("from_node_id", "to_node_id", "from_output", "to_input")} for e in sheet["edges"]]
+    saved = await auth_client.put(
+        f"/api/v1/workflows/{science.sheets['grouped']}", json={"nodes": nodes, "edges": edges}
+    )
+    assert saved.status_code == 200, saved.text
+    design = await science.read("full", "inspect_workflow", workflow_id=science.sheets["grouped"])
+    assert not leaked(design, identities())
+    split = next(step for step in design["steps"] if step["node_id"] == "partition_1")
+    held = split["settings"]["held_out_groups"]
+    detail = await science.read("full", "describe_dataset", dataset_id=science.dataset_id, file_id=science.file_ids[0])
+    wafers = {row["value"] for row in next(a for a in detail["attributes"] if a["name"] == "wafer_id")["values"]}
+    # Same connection, same attribute: the held-out wafers are recognisable among the dataset's wafers.
+    assert len(held) == 2 and set(held) <= wafers

@@ -50,6 +50,7 @@
           <tr>
             <th>Select</th>
             <th>Observation</th>
+            <th v-if="hasCodes" title="The code Claude sees instead of this name">Claude sees</th>
             <th>Source file</th>
             <th>Source row</th>
             <th>Inclusion</th>
@@ -67,6 +68,7 @@
               />
             </td>
             <td>{{ row.sample_id }}</td>
+            <td v-if="hasCodes"><code>{{ claudeCodes[row.sample_id] ?? "" }}</code></td>
             <td>{{ row.file_name }}</td>
             <td>{{ row.source_row + 1 }}</td>
             <td>
@@ -159,6 +161,7 @@ import type {
 } from "@/utils/datasetCuration";
 import type { DataMatrixResponse } from "@/stores/data";
 import DataMatrixGrid from "@/views/data/DataMatrixGrid.vue";
+import { useProjectStore } from "@/stores/project";
 interface MatrixSelectionRow {
   sampleId: string;
   checked: boolean;
@@ -278,10 +281,42 @@ watch(
   },
   { deep: true },
 );
+// The codes the connected Claude sees, so the scientist can follow its answers. Real names stay here.
+const projectStore = (() => {
+  try {
+    return useProjectStore();
+  } catch {
+    return null; // Mounted without the application store, as in isolated tests.
+  }
+})();
+const claudeCodes = ref<Record<string, string>>({});
+const hasCodes = computed(() => Object.values(claudeCodes.value).some((code) => code));
+watch(
+  () => [context.value, projectStore?.currentProjectId ?? null] as const,
+  async ([current, projectId]) => {
+    claudeCodes.value = {};
+    if (!current || projectId == null || !current.rows.length) return;
+    const ids = current.rows.slice(0, 5000).map((row) => row.sample_id);
+    try {
+      const { data } = await api.post<{ kind: string; codes: Record<string, string | null> }>(
+        `/projects/${projectId}/inspection-codes`,
+        { attribute: "sample_id", values: ids },
+        { headers: { "X-Spectra-Workbench": "inspection" } },
+      );
+      if (context.value !== current || data?.kind !== "coded") return;
+      claudeCodes.value = Object.fromEntries(
+        Object.entries(data.codes).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+      );
+    } catch {
+      // No Claude connection for this project: there are no codes to show.
+    }
+  },
+);
 const filtered = computed(() =>
   (context.value?.rows || []).filter(
     (r) =>
-      r.sample_id.toLowerCase().includes(query.value.toLowerCase()) &&
+      (r.sample_id.toLowerCase().includes(query.value.toLowerCase()) ||
+        (claudeCodes.value[r.sample_id] ?? "").toLowerCase().includes(query.value.toLowerCase())) &&
       (!selectedOnly.value || selected.value.includes(r.sample_id)),
   ),
 );

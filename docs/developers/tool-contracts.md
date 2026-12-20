@@ -127,6 +127,9 @@ project also deletes its connection and call history.
 
 ## Project datasets and worksheet designs
 
+[Scientific MCP contract](scientific-mcp.md) defines the dataset, portfolio,
+identity, overlap and disclosure rules these reads follow.
+
 `list_workflows` finds the analysis worksheets of the granted project, including
 worksheets that were never run, in workbook order. It takes `offset` (0 to 4096)
 and `limit` (1 to 25, default 25) and returns `project_id`, `worksheets` and
@@ -335,7 +338,8 @@ control. A different environment variable name can be selected with
 HTTP loopback IP (`127.0.0.1` or `::1`), with the actual Workbench port. Proxies,
 redirects, remote hosts, URL credentials and arbitrary API paths are refused.
 
-The adapter advertises `list_node_types`, `describe_dataset`, `list_workflows`,
+The adapter advertises `list_node_types`, `list_datasets`, `describe_dataset`,
+`list_portfolios`, `get_portfolio`, `list_workflows`,
 `inspect_workflow`, `list_runs`, `get_run`, `get_run_settings`, `get_results` and
 `get_diagnostics`.
 Input and output meanings come from reviewed tool contracts

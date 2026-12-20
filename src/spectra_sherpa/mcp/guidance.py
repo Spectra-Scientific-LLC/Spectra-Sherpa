@@ -149,7 +149,59 @@ What changed since a run
 """,
 )
 
-GUIDANCE: tuple[GuidancePrompt, ...] = (CALIBRATION_JOURNEY, READING_RUN_EVIDENCE, READING_WORKSHEET_DESIGNS)
+# Every quoted label must stay on the My Dataset screen; tests/test_scientific_guidance.py checks them.
+PORTFOLIO_LABELS = (
+    "Target",
+    "Groups",
+    "Save dataset",
+    "Selection name",
+    "Reason for sample correction",
+    "Save selection",
+    "Find observation",
+)
+
+BUILDING_A_PORTFOLIO = GuidancePrompt(
+    name="sherpa_building_a_portfolio",
+    title="Guide a Data Portfolio",
+    description="How to guide a scientist through saving a Data Portfolio in My Dataset, then check what was saved.",
+    text="""\
+You are helping a scientist save a Data Portfolio: a named selection of one
+dataset's files, target, grouping and excluded samples. You cannot create or
+change one. The scientist does every step in Spectra Sherpa; you guide and then
+check what was saved.
+
+Plan
+- Read describe_dataset, then list_portfolios and get_portfolio for what exists.
+- Propose the files, the Target and its units, the Groups column and each
+  exclusion with its reason. Choose Groups for the generalization the scientist
+  intends, such as unseen wafers or unseen lots.
+- Describe exclusions by criterion or by recorded attributes such as step, die
+  or coordinates. Coded names, such as SMP-…, are what you see; the scientist
+  finds them under Find observation, where My Dataset shows each code.
+
+Guide, using the words on the screen
+1. In My Dataset, open the dataset and select its files.
+2. Choose the Target, then Groups. These are stored at once.
+3. Tick the samples to exclude, and enter the Reason for sample correction.
+4. Under Save dataset, enter a new Selection name and press Save selection.
+   Use a new name, so no existing portfolio is replaced.
+
+Check
+- Call list_portfolios and get_portfolio for the new name. Compare files,
+  target, units, grouping, included and excluded counts and the reason with your
+  plan, and list every difference. Repeat until there are none.
+- Ticked samples are not stored until Save selection. If a change is missing,
+  ask the scientist to save before you check again.
+- verification must read matches_source. Report anything else.
+""",
+)
+
+GUIDANCE: tuple[GuidancePrompt, ...] = (
+    CALIBRATION_JOURNEY,
+    READING_RUN_EVIDENCE,
+    READING_WORKSHEET_DESIGNS,
+    BUILDING_A_PORTFOLIO,
+)
 _BY_NAME = {prompt.name: prompt for prompt in GUIDANCE}
 
 
