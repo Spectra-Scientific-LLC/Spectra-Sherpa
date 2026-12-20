@@ -30,9 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Connect Claude Desktop in one step from Settings. Sherpa asks for consent, adds one entry to Claude's settings without a password, and shows when Claude has read the project. If setup cannot finish, no access is created and the settings file is left as it was. An existing entry that Sherpa cannot prove is its own is never changed or removed.
-- The read-only AI connection lists each model fitted in a run, with its settings and the evaluations that belong to it.
+- The read-only AI connection lists the models fitted in a run, with their settings and the evaluations that belong to them. A run with more than 32 models lists the first 32, and any other model can be read by its identifier.
 - It can read one model's results and compare two models of the same run. It says which has the lower held-out error only when both were scored on the same samples with recorded units, and otherwise says why not.
-- The Run page lists each model fitted in a run with its method, preparation and held-out error, and Open model shows model names instead of identifiers.
+- The Run page lists each model fitted in a run with its method, preparation and held-out error, and Open model shows model names instead of identifiers. The scores under the title belong to the model named there, whatever the order of steps in the workflow.
 - Held-out results after SNV or per-spectrum scaling on each side of a split are now tied to the model they scored.
 
 ### Changed

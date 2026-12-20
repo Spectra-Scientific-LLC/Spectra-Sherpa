@@ -244,10 +244,12 @@ async def test_recheck_complete_navigation_before_release(run_facts, monkeypatch
 
 async def test_unreadable_model_evidence_keeps_navigation_available(run_facts):
     """Reading models is additional. It must not break Runs that navigation could already describe."""
+    from spectra_sherpa.app.services.inspection_science import MAX_FIELD_CHARS
+
     sessions, _, runs, _ = run_facts
     async with sessions() as session:
         run = await session.get(ExecutionRun, runs[0].id)
-        run.diagnostics = {"old": "x" * (256 * 1024)}
+        run.diagnostics = {"old": "x" * MAX_FIELD_CHARS}
         await session.commit()
     detail = await call(run_facts, "get_run", {"run_id": runs[0].id})
     assert detail["id"] == runs[0].id and detail["models"] == [] and detail["evidence_identity"] is None

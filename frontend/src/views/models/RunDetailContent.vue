@@ -57,7 +57,7 @@
         </tbody>
       </table>
       <RunModelsTable
-        :models="detail.fitted_models ?? []" :regression="modelSummary?.regression ?? null"
+        :models="detail.fitted_models ?? []" :total="detail.run.produced_artifact_uids?.length ?? 0" :regression="runSummary?.regression ?? null"
         :step-labels="nodeLabels" :detailed-step="primaryModelNode(definition)?.node_id ?? null" />
       <ModelSummaryCard
 :summary="modelSummary" compact display="context" :titled="!actionsInMenu"
@@ -394,7 +394,7 @@ import RetainedRegressionFigures from '@/components/RetainedRegressionFigures.vu
 import { buildPlsComponentCurvePlot } from '@/utils/scientificPlots';
 import ModelSummaryCard from '@/components/ModelSummaryCard.vue';
 import RunModelsTable from '@/components/results/RunModelsTable.vue';
-import { runModelNames, type RunModel } from '@/utils/runModels';
+import { modelResultSteps, runModelNames, type RunModel } from '@/utils/runModels';
 import { buildModelSummary, compactModelMethod, primaryModelNode, publisherAnalyteLabel, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
 import { extractValidationLedgerRows, validationLedgerUnavailableReason, type ValidationLedgerRow } from '@/utils/validationLedger';
 import { evidenceScopeLabel, visibleEvidenceGapLabel, type EvidenceGap } from '@/utils/runEvidence';
@@ -648,6 +648,8 @@ const applicationError = ref('');
 const rawOpen = ref<Record<string, boolean>>({});
 const outputMessages = ref<string[]>([]);
 const modelSummary = shallowRef<ModelSummary | null>(null);
+/** Every retained score of the run. The model summary keeps only those of the model it describes. */
+const runSummary = shallowRef<ModelSummary | null>(null);
 const retainedSummaryRecords = shallowRef<Array<{ source: SummarySource; value: unknown }>>([]);
 const publisherFoldResults = computed(() => {
   const replay = retainedSummaryRecords.value.find(record => record.source.kind === 'publisher_fold_replay')?.value;
@@ -721,7 +723,7 @@ const routedRunViews = {
   predictions: "Results",
 } as const;
 const heldOutEvidence = computed(() =>
-  [...(modelSummary.value?.regression ?? []), ...(modelSummary.value?.classification ?? [])]
+  [...(runSummary.value?.regression ?? []), ...(runSummary.value?.classification ?? [])]
     .filter(row => row.role === "held_out_test"),
 );
 const hasHeldOutEvidence = computed(() => heldOutEvidence.value.length > 0);
@@ -913,7 +915,7 @@ function clearRunEvidence() {
   cache = new Map();
   detail.value = null; definition.value = null; error.value = ''; definitionError.value = '';
   application.value = null; applicationOutputs.value = []; applicationIdentity.value = null; applicationError.value = '';
-  modelSummary.value = null; retainedSummaryRecords.value = []; summaryError.value = ''; loading.value = false;
+  modelSummary.value = null; runSummary.value = null; retainedSummaryRecords.value = []; summaryError.value = ''; loading.value = false;
   baselineWarnings.value = [];
   runNameDraft.value = '';
 }
@@ -1245,7 +1247,13 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       catch { missing.push(`${source.nodeId}/${source.port}`); }
       if (!request.isCurrent()) return;
     }
-    let summary = buildModelSummary(definition.value, detail.value?.params_snapshot ?? null, records);
+    // With several models, the first evaluation in the workflow can belong to another model.
+    // Only evaluations that the server tied to this model may stand beside its settings.
+    const producedCount = detail.value?.run.produced_artifact_uids?.length ?? 0;
+    const owned = producedCount > 1 && model ? modelResultSteps(detail.value?.fitted_models ?? [], model.node_id) : null;
+    const attributed = owned ? records.filter(record => owned.has(record.source.nodeId)) : records;
+    const params = detail.value?.params_snapshot ?? null;
+    let summary = buildModelSummary(definition.value, params, attributed);
     // Automatic component choice without a saved curve: the fitted model this run's model
     // node produced still records how many components it kept. Only that model counts.
     const produced = detail.value?.run.produced_artifact_uids ?? [];
@@ -1257,7 +1265,7 @@ async function loadModelSummary(request: ScopedRequestTicket) {
         const { data } = await api.get<ProducedModelRecord>(`/models/${encodeURIComponent(produced[0])}`, { signal: request.signal });
         if (!request.isCurrent()) return;
         if (typeof data?.n_components === 'number' && data.source_run_id === runId && data.node_id === modelNodeId) {
-          summary = buildModelSummary(definition.value, detail.value?.params_snapshot ?? null, records, data.n_components);
+          summary = buildModelSummary(definition.value, params, attributed, data.n_components);
           countRecovered = summary.model?.componentCountMissing === false;
         }
       } catch { /* The summary keeps saying the count was not recorded. */ }
@@ -1265,6 +1273,7 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       if (!request.isCurrent()) return;
     }
     modelSummary.value = summary;
+    runSummary.value = owned ? buildModelSummary(definition.value, params, records) : summary;
     retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection", "publisher_fold_replay", "calibration_cv"].includes(record.source.kind));
     // The model record restores only the count; the curve's RMSEC/RMSECV, Q², CV design and
     // selection rule are still missing, so the limitation stays, stated precisely.

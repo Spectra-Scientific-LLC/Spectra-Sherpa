@@ -17,6 +17,7 @@
         </tbody>
       </table>
     </div>
+    <p v-if="total > models.length">Only the first {{ models.length }} of {{ total }} models are listed. Every model stays under Open model.</p>
     <p>Compare these errors only between models scored on the same held-out samples.</p>
     <p v-if="detailed">The title and the scores below describe <strong>{{ detailed }}</strong> only.</p>
   </section>
@@ -27,7 +28,7 @@ import { computed } from 'vue';
 import type { RegressionStatistics } from '@/utils/modelSummary';
 import { runModelRows, type RunModel } from '@/utils/runModels';
 
-const props = defineProps<{ models: RunModel[]; /** Null while the saved scores are still loading. */
+const props = defineProps<{ models: RunModel[]; /** Models the run produced, listed or not. */ total: number; /** Null while the saved scores are still loading. */
   regression: RegressionStatistics[] | null; stepLabels: Record<string, string>;
   /** Training step that the rest of the page describes. */
   detailedStep?: string | null }>();

@@ -331,3 +331,41 @@ async def test_run_page_gets_the_same_links_without_scores(two_models):
     assert response.is_success, response.text
     assert response.json()["fitted_models"] == listed
     assert "rmse" not in str(listed) and "metrics" not in str(listed)
+
+
+async def test_every_model_of_a_large_run_can_be_requested(two_models):
+    case = await two_models(extra_models=38)
+    run = await case.call("get_run", run_id=case.run)
+    produced = run["produced_artifact_uids"]
+    assert run["model_count"] == len(produced) == 40
+    assert [m["model_id"] for m in run["models"]] == produced[:32]
+    assert "Pass any of those IDs" in run["model_notes"][-1]
+
+    beyond = produced[32:]
+    steps = []
+    for uid in beyond:
+        one = await case.call("get_run", run_id=case.run, model_id=uid)
+        assert one["model_count"] == 40 and [m["model_id"] for m in one["models"]] == [uid]
+        assert one["models"][0]["evaluation_state"] == "linked"
+        steps.append(one["models"][0]["node_id"])
+    assert len(set(steps)) == 8
+    last = beyond[-1]
+    own = await case.call("get_results", run_id=case.run, model_id=last)
+    prefix = steps[-1].removesuffix("_fit")
+    assert {row["node_id"] for row in own["regression_results"]} == {f"{prefix}_fit", f"{prefix}_score"}
+    assert len(own["unattributed_results"]) == 78
+    compared = await case.call("compare_runs", run_ids=[case.run], model_ids=[produced[0], last])
+    assert compared["model_ranking"]["state"] == "ranked"
+    assert compared["runs"][1]["model"]["node_id"] == steps[-1]
+
+    page = await case.client.get(f"/api/v1/runs/{case.run}/evidence", params={"project_id": case.project})
+    assert [m["model_id"] for m in page.json()["fitted_models"]] == produced
+    with pytest.raises(InspectionRefused, match="object_unavailable"):
+        await case.call("get_run", run_id=case.run, model_id="00000000-0000-4000-8000-000000000001")
+
+
+async def test_attribution_does_not_depend_on_workflow_order(two_models):
+    case = await two_models(reverse=True)
+    for model in (await case.call("get_run", run_id=case.run))["models"]:
+        key = model["node_id"].removesuffix("_fit")
+        assert [e["node_id"] for e in model["evaluations"]] == [f"{key}_fit", f"{key}_score"]

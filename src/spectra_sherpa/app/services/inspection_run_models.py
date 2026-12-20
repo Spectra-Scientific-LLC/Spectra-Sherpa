@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import dataclass, field
+from collections.abc import Iterator
+from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import Any, Literal
 
@@ -20,6 +21,8 @@ from spectra_sherpa.app.schemas.run_evidence import RunEvidence
 from spectra_sherpa.app.services.inspection_science import MAX_FILE_READ_BYTES, ClosedModel, ResultModel, Text
 
 MAX_RUN_MODELS = 32
+# The Run page receives every model of any realistic Run. Its response has a separate size limit.
+MAX_PAGE_MODELS = 256
 REGRESSION_MODELS = frozenset({"model.fitted_pls", "model.fitted_pcr"})
 _REGRESSION_EVALUATOR = "diagnostics.labeled_regression_evaluator"
 _CLASSIFICATION_EVALUATOR = "diagnostics.classification_evaluator"
@@ -69,25 +72,96 @@ MODEL_NOTES = [
 ]
 
 
-@dataclass
 class RunModels:
-    """One request's verified view. Never cache it across requests."""
+    """One request's verified view. Never cache it across requests.
 
-    graph: dict[str, Any] | None
-    exact: Any
-    models: list[RunModel] = field(default_factory=list)
-    total: int = 0
+    Every model the Run produced can be requested by its ID. Only a listing is
+    bounded, so a large Run costs no more to ask about than a small one.
+    """
+
+    def __init__(self, run):
+        from spectra_sherpa.app.services.retained_regression_comparison import _BoundedOutputReader
+        from spectra_sherpa.app.services.saved_model_overview import verified_run_definition
+
+        self.exact = _BoundedOutputReader(run, RunEvidence.model_validate(run.evidence_completeness or {}))
+        self._budget = self.exact.budget
+        self._recorded = run.params_snapshot if isinstance(run.params_snapshot, dict) else {}
+        self._steps: dict[str, Any] | None = None
+        self.produced: list[str] = list(dict.fromkeys(run.produced_artifact_uids or []))
+        self.graph, self.types = None, {}
+        try:
+            graph = verified_run_definition(self.exact("__workflow__", "definition"), run.integrity_hash)
+            types = {node["node_id"]: node["node_type"] for node in graph["nodes"]} if graph else {}
+            if graph and len(types) == len(graph["nodes"]):
+                self.graph, self.types = graph, types
+        except (ValueError, OSError, TypeError, KeyError):
+            pass
+        self.trained: dict[str, list[str]] = {}
+        for node in self.types:
+            if "model_id" not in self.exact.evidence.outputs.get(node, {}):
+                continue
+            try:
+                uid = self.exact(node, "model_id")
+            except (ValueError, OSError, TypeError):
+                continue
+            if isinstance(uid, str):
+                self.trained.setdefault(uid, []).append(node)
+
+    def node(self, model_id: str) -> str | None:
+        nodes = self.trained.get(model_id, [])
+        return nodes[0] if len(nodes) == 1 else None
+
+    def describe(self, model_id: str) -> RunModel:
+        from spectra_sherpa.app.services.inspection_settings import project_steps
+
+        node = self.node(model_id)
+        if node is None or self.graph is None:
+            return RunModel(
+                model_id=model_id,
+                node_id=None,
+                label=None,
+                method=None,
+                settings={},
+                preparation=[],
+                evaluations=[],
+                evaluation_state="unavailable",
+            )
+        if self._steps is None:
+            steps = project_steps(self.graph["nodes"], self.graph["edges"], self._recorded, [])
+            self._steps = {step["node_id"]: step for step in steps}
+        # Each proof has its own allowance. Outputs already read are not charged again.
+        self.exact.budget = self._budget
+        evaluations, state = _evaluations(self.graph, self.types, node, self.exact)
+        step = self._steps[node]
+        return RunModel(
+            model_id=model_id,
+            node_id=node,
+            label=step["label"],
+            method=self.types[node],
+            settings=step["settings"],
+            preparation=[
+                ModelStep(
+                    node_id=key,
+                    node_type=self.types[key],
+                    label=self._steps[key]["label"],
+                    settings=self._steps[key]["settings"],
+                )
+                for key in _preparation(self.graph, self.types, node)
+            ],
+            evaluations=evaluations,
+            evaluation_state=state,
+        )
 
     def require(self, model_id: str) -> RunModel:
         from spectra_sherpa.app.services.inspection_bridge import InspectionRefused
 
-        found = [model for model in self.models if model.model_id == model_id]
         # A model of another Run, project or scientist is indistinguishable from none.
-        if len(found) != 1:
+        if model_id not in self.produced:
             raise InspectionRefused("object_unavailable")
-        if found[0].node_id is None:
+        model = self.describe(model_id)
+        if model.node_id is None:
             raise InspectionRefused("model_origin_unavailable")
-        return found[0]
+        return model
 
 
 def reference(model: RunModel) -> ResultModel:
@@ -151,82 +225,21 @@ def _evaluations(graph, types, node, exact):
     return rows, "linked" if proven else "not_evaluated"
 
 
-def read_run_models(run) -> RunModels:
-    """Caller holds a retained read budget and has admitted this Run."""
-    from spectra_sherpa.app.services.inspection_settings import project_steps
-    from spectra_sherpa.app.services.retained_regression_comparison import _BoundedOutputReader
-    from spectra_sherpa.app.services.saved_model_overview import verified_run_definition
-
-    exact = _BoundedOutputReader(run, RunEvidence.model_validate(run.evidence_completeness or {}))
-    produced = list(dict.fromkeys(run.produced_artifact_uids or []))
-    try:
-        graph = verified_run_definition(exact("__workflow__", "definition"), run.integrity_hash)
-        types = {node["node_id"]: node["node_type"] for node in graph["nodes"]} if graph else {}
-        if graph and len(types) != len(graph["nodes"]):
-            graph = None
-    except (ValueError, OSError, TypeError, KeyError):
-        graph = None
-    if graph is None:
-        types = {}
-    trained: dict[str, list[str]] = {}
-    for node in types:
-        if "model_id" not in exact.evidence.outputs.get(node, {}):
-            continue
-        try:
-            uid = exact(node, "model_id")
-        except (ValueError, OSError, TypeError):
-            continue
-        if isinstance(uid, str):
-            trained.setdefault(uid, []).append(node)
-    recorded = run.params_snapshot if isinstance(run.params_snapshot, dict) else {}
-    steps = {}
-    if graph:
-        steps = {step["node_id"]: step for step in project_steps(graph["nodes"], graph["edges"], recorded, [])}
-    result = RunModels(graph, exact, total=len(produced))
-    for uid in produced[:MAX_RUN_MODELS]:
-        nodes = trained.get(uid, [])
-        if len(nodes) != 1:
-            result.models.append(
-                RunModel(
-                    model_id=uid,
-                    node_id=None,
-                    label=None,
-                    method=None,
-                    settings={},
-                    preparation=[],
-                    evaluations=[],
-                    evaluation_state="unavailable",
-                )
-            )
-            continue
-        (node,) = nodes
-        evaluations, state = _evaluations(graph, types, node, exact)
-        step = steps[node]
-        result.models.append(
-            RunModel(
-                model_id=uid,
-                node_id=node,
-                label=step["label"],
-                method=types[node],
-                settings=step["settings"],
-                preparation=[
-                    ModelStep(
-                        node_id=key, node_type=types[key], label=steps[key]["label"], settings=steps[key]["settings"]
-                    )
-                    for key in _preparation(graph, types, node)
-                ],
-                evaluations=evaluations,
-                evaluation_state=state,
-            )
-        )
-    return result
-
-
-def budgeted_run_models(run) -> RunModels:
+@contextmanager
+def run_models(run) -> Iterator[RunModels]:
+    """Caller has admitted this Run. Every read counts against one retained budget."""
     from spectra_sherpa.app.services.run_output_retention import retained_read_budget
 
     with retained_read_budget(MAX_FILE_READ_BYTES):
-        return read_run_models(run)
+        yield RunModels(run)
+
+
+def _listing(run, limit: int, model_id: str | None = None) -> tuple[list[RunModel], int]:
+    with run_models(run) as found:
+        chosen = [model_id] if model_id is not None else found.produced[:limit]
+        if model_id is not None:
+            found.require(model_id)
+        return [found.describe(uid) for uid in chosen], len(found.produced)
 
 
 def workbench_run_models(user_id, integrity_hash, evidence, params, produced) -> list[dict[str, Any]]:
@@ -239,7 +252,7 @@ def workbench_run_models(user_id, integrity_hash, evidence, params, produced) ->
         produced_artifact_uids=produced,
     )
     try:
-        return [model.model_dump(mode="json") for model in budgeted_run_models(run).models]
+        return [model.model_dump(mode="json") for model in _listing(run, MAX_PAGE_MODELS)[0]]
     except (ValueError, TypeError, KeyError, AttributeError, OSError):
         return []
 
@@ -274,6 +287,7 @@ async def model_snapshot(session, identity, run_id, previous=None):
 
 
 async def read_run_detail(sessions, identity, arguments):
+    from spectra_sherpa.app.services.inspection_bridge import InspectionRefused
     from spectra_sherpa.app.services.inspection_runs import _navigation, authorize_run_reader
 
     async with sessions() as session:
@@ -283,13 +297,17 @@ async def read_run_detail(sessions, identity, arguments):
             run, digest = await model_snapshot(session, identity, arguments.run_id)
         except (ValueError, TypeError, UnicodeError):
             run = digest = None
-    found = None
+    models = None
     if run is not None:
         try:
-            found = await asyncio.to_thread(budgeted_run_models, run)
+            models, total = await asyncio.to_thread(_listing, run, MAX_RUN_MODELS, arguments.model_id)
+        except InspectionRefused:
+            raise
         except (ValueError, TypeError, KeyError, AttributeError, OSError):
             digest = None
-    if found is None:
+    if models is None:
+        if arguments.model_id is not None:
+            raise InspectionRefused("model_origin_unavailable")
         # Navigation facts never depended on this evidence, so keep answering them.
         return RunDetail(
             **facts,
@@ -299,11 +317,15 @@ async def read_run_detail(sessions, identity, arguments):
             model_notes=["The saved evidence behind this Run's models could not be read. No model was inferred."],
         ).model_dump(mode="json")
     notes = list(MODEL_NOTES)
-    if found.total > len(found.models):
-        notes.append(f"This Run produced {found.total} models. Only the first {MAX_RUN_MODELS} are listed.")
-    return RunDetail(
-        **facts, evidence_identity=digest, model_count=found.total, models=found.models, model_notes=notes
-    ).model_dump(mode="json")
+    if arguments.model_id is None and total > len(models):
+        notes.append(
+            f"This Run produced {total} models. The first {len(models)} are described here. "
+            "produced_artifact_uids names them all. Pass any of those IDs as model_id to get_run, get_results "
+            "or compare_runs."
+        )
+    return RunDetail(**facts, evidence_identity=digest, model_count=total, models=models, model_notes=notes).model_dump(
+        mode="json"
+    )
 
 
 async def authorize_run_detail(session, identity, arguments, result=None):
