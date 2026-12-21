@@ -71,13 +71,18 @@ async def dye(root, name):
     )
 
 
-async def food(root, name, source, n, expected):
+def food_data(root, source):
     with ZipFile(root / ("FTIRSpectra" + source + ".zip")) as archive:
         table = pd.read_csv(archive.open(next(f for f in archive.namelist() if f.endswith(".csv"))), header=None)
     x = table.iloc[3:, 1:].to_numpy(float).T
     w = table.iloc[3:, 0].to_numpy(float)
     ids = table.iloc[0, 1:].to_numpy(int)
     labels = table.iloc[2, 1:].to_numpy(str)
+    return x, w, ids, labels
+
+
+async def food(root, name, source, n, expected):
+    x, w, ids, labels = food_data(root, source)
     with ZipFile(root / (name + ".zip")) as archive:
         train, test = [np.loadtxt(archive.open(name + "_" + k + ".txt")) for k in ("TRAIN", "TEST")]
     # Reconcile by spectrum alone, before reading labels. SNV is row-local.
@@ -113,6 +118,86 @@ async def food(root, name, source, n, expected):
     return {key: metrics[key] for key in ("accuracy", "balanced_accuracy", "confusion_matrix")}
 
 
+def reference_scores(train, y, test):
+    """Independent SIMPLS check via SVD and full QR of the loadings at each step."""
+    x = train - train.mean(0)
+    dummy = (y[:, None] == np.unique(y)).astype(float)
+    cross = x.T @ (dummy - dummy.mean(0))
+    residual = cross
+    loadings = []
+    basis = []
+    for _ in range(5):
+        direction = np.linalg.svd(residual, full_matrices=False)[0][:, 0]
+        direction /= np.linalg.norm(x @ direction)
+        basis.append(direction)
+        loadings.append(x.T @ (x @ direction))
+        q = np.linalg.qr(np.column_stack(loadings))[0]
+        residual = cross - q @ (q.T @ cross)
+    rotation = np.column_stack(basis)
+    return x @ rotation, (test - train.mean(0)) @ rotation
+
+
+async def oil_folds(root):
+    """Exploratory Tapp et al. comparison (10.1021/jf030232s), not a protocol match."""
+    x, w, ids, y = food_data(root, "OliveOils")
+    oils, counts = np.unique(ids, return_counts=True)
+    if x.shape != (120, 570) or len(oils) != 60 or not np.all(counts == 2):
+        raise ValueError("Expected duplicate spectra of 60 oils")
+
+    def spectra(mask):
+        return SherpaDataset(X=x[mask], feature_axis=SpectralAxis(values=w, units="cm^-1", title="Wavenumber"))
+
+    def saved(result):
+        return json.loads(json.dumps(result.outputs["fitted_state"], allow_nan=False))
+
+    settings = {
+        "lda": {"priors": "equal"},
+        "knn": {"n_neighbors": 5, "scale": False, "weights": "uniform", "metric": "euclidean"},
+    }
+    predictions = {k: np.full(len(y), None, dtype=object) for k in settings}
+    for oil in oils:
+        held = ids == oil
+        train = ~held
+        if len(set(y[held])) != 1:
+            raise ValueError("Contradictory labels for replicate measurements")
+        fit = await node("classification.plsda", n_components=5, scale=False).execute(spectra(train), y[train])
+        app = await node("classification.apply_plsda").execute(default=spectra(held), fitted_state=saved(fit))
+        a, b = fit.outputs["X_scores"], app.outputs["X_scores"]
+        u, v = reference_scores(x[train], y[train], x[held])
+        signs = np.sign((u * a.X).sum(0))
+        np.testing.assert_allclose(u * signs, a.X, atol=1e-10, rtol=1e-9)
+        np.testing.assert_allclose(v * signs, b.X, atol=1e-10, rtol=1e-9)
+        classes, indices = np.unique(y[train], return_inverse=True)
+        means = np.stack([u[indices == i].mean(0) for i in range(len(classes))])
+        diff = u - means[indices]
+        delta = v[:, None, :] - means
+        distances = np.einsum("ijk,kl,ijl->ij", delta, np.linalg.inv(diff.T @ diff), delta)
+        nearest = np.linalg.norm(v[:, None, :] - u, axis=2).argsort(axis=1)[:, :5]
+        refs = {
+            "lda": classes[distances.argmin(1)],
+            "knn": [classes[np.bincount(indices[row]).argmax()] for row in nearest],
+        }
+        for name, params in settings.items():
+            model = await node("classification." + name, **params).execute(a, y[train])
+            result = await node("classification.apply_" + name).execute(default=b, fitted_state=saved(model))
+            np.testing.assert_array_equal(result.outputs["y_pred"], refs[name])
+            predictions[name][held] = result.outputs["y_pred"]
+    report = {"folds": len(oils), "classes": classes.tolist(), "unit": "spectrum"}
+    for name, pred in predictions.items():
+        metrics = (
+            await node("diagnostics.classification_evaluator").execute(input_data=pred.tolist(), y_true=y)
+        ).outputs["default"]
+        report[name] = dict(
+            correct=int((pred == y).sum()),
+            total=len(y),
+            balanced_accuracy=metrics["balanced_accuracy"],
+            confusion_matrix=metrics["confusion_matrix"],
+            both_correct=sum(bool((pred[ids == i] == y[ids == i]).all()) for i in oils),
+            disagreements=sum(len(set(pred[ids == i])) > 1 for i in oils),
+        )
+    return report
+
+
 async def main(root):
     for filename, digest in SHA256.items():
         if hashlib.sha256((root / filename).read_bytes()).hexdigest() != digest:
@@ -120,6 +205,7 @@ async def main(root):
     result = {name: await dye(root, name) for name in DYES}
     result["Coffee"] = await food(root, "Coffee", "InstantCoffee", 28, 28)
     result["OliveOil"] = await food(root, "OliveOil", "OliveOils", 30, 27)
+    result["WholeSpectrumOil"] = await oil_folds(root)
     print(json.dumps(result, indent=2, allow_nan=False))
 
 

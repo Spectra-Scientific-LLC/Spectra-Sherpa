@@ -29,7 +29,7 @@ from spectra_sherpa.execution_contract_vocabulary import (
 )
 from spectra_sherpa.sdk import prediction_uncertainty
 
-from . import fitted_pls_node, pls_applicability
+from . import fitted_pls_node, pls_applicability, pls_projection
 from .fitted_pls_node import (
     FittedPLSV2Node,
     make_fitted_pls_state_envelope,
@@ -108,6 +108,13 @@ class ApplyFittedPLSV2Node(Node):
                 type_ref="spectrasherpa://types/TargetMatrix/1.0",
                 required=True,
                 label="Predicted Targets",
+            ),
+            PortMetadata(
+                name="x_scores",
+                type_ref="spectrasherpa://types/ScoreMatrix/1.0",
+                required=True,
+                label="Projected PLS Scores",
+                description="Rows in the fitted latent variable space, in calibration component order.",
             ),
             PortMetadata(
                 name="prediction_intervals",
@@ -244,6 +251,9 @@ class ApplyFittedPLSV2Node(Node):
         return NodeResult(
             outputs={
                 "default": predictions,
+                "x_scores": pls_projection.project_scores(
+                    dataset.X, state["feature_offset"], cast(Mapping[str, Any], state["diagnostic_state"])
+                ),
                 "prediction_identity": receipt,
                 "applicability": screening,
                 "prediction_intervals": intervals,
@@ -288,7 +298,7 @@ class ApplyFittedPLSV2Node(Node):
     def exported_output_ports(self) -> set[str]:
         """Declare both numerical output and its portable identity receipt."""
 
-        return {"default", "prediction_identity", "applicability", "prediction_intervals"}
+        return {"default", "x_scores", "prediction_identity", "applicability", "prediction_intervals"}
 
 
 def apply_fitted_pls_v2(
@@ -321,6 +331,7 @@ bind_stable_execution_contract(
         execution_runtime_contract,
         fitted_pls_node,
         pls_applicability,
+        pls_projection,
         prediction_uncertainty,
         sample_identity,
     ),

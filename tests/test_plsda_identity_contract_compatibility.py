@@ -106,7 +106,7 @@ def test_current_contract_and_state_custody_are_exact_with_reviewed_later_consum
         with pytest.raises(FittedStateCustodyError):
             fitted_state_custody_capability(serializer, digest)
     for operation, digest in {
-        "classification.apply_plsda": "7119b21c01593405c2cd90227beffb65d72285841ebb4ac59aa181617c5560c8",
+        "classification.apply_plsda": "fd312402c9b1ba7be4e0c2a83fe2614f863b5dc148d421bd5b8574cee2a74d16",
         "diagnostics.plsda_permutation": "e21a3b56a458528d55108bdc516932047737371ac05479a364616c802d87479e",
     }.items():
         assert node_registry.get_metadata(operation).resolved_execution_contract().digest == digest

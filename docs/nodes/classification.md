@@ -177,6 +177,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | input | <code>fitted_state</code> | <code>spectrasherpa://types/ClassificationModel/1.0</code> | <code>false</code> | <code>false</code> | <code>[]</code> |
 | output | <code>y_pred</code> | <code>spectrasherpa://types/Categorical/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
 | output | <code>class_scores</code> | <code>spectrasherpa://types/Array2D/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>X_scores</code> | <code>spectrasherpa://types/ScoreMatrix/1.0</code> | <code>false</code> | <code>false</code> | <code>[]</code> |
 
 #### Parameters
 
