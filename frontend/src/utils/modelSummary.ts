@@ -1,3 +1,4 @@
+import { regressionErrorName, regressionLabels } from "@/utils/metricNames";
 /**
  * Model-centric summary of a saved run, in the order a chemometrician reads a
  * model: what it is, how its data were pretreated, how many samples each
@@ -500,12 +501,12 @@ export function buildModelSummary(
 
 /** Name of the error statistic in the conventional chemometric vocabulary. */
 export function rmseName(role: SummaryRole): string {
-  return role === "calibration" ? "RMSEC" : role === "cross_validation" ? "RMSECV" : "RMSEP";
+  return regressionErrorName(role);
 }
 
 /** Name of the coefficient of determination for each population. */
 export function r2Name(role: SummaryRole): string {
-  return role === "calibration" ? "R² (calibration)" : role === "cross_validation" ? "Q² (cross-validated R²)" : "R² (test set)";
+  return role === "calibration" ? "R² (calibration)" : role === "cross_validation" ? regressionLabels.r2_cv : "R² (test set)";
 }
 
 // Saved Anton 532 replays keep the publisher's column keys (Lange et al. 2025).

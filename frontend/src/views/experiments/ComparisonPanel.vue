@@ -127,6 +127,7 @@
 </template>
 
 <script setup lang="ts">
+import { regressionLabels } from "@/utils/metricNames";
 import RetainedRunMapLink from "@/components/results/RetainedRunMapLink.vue";
 import { comparisonLabel, comparisonDeltaLabel } from "@/utils/comparisonLabel";
 import { runIdentityLabel } from "@/utils/runIdentityLabel";
@@ -304,16 +305,16 @@ const METRIC_LABELS: Record<string, string> = {
   n_selected: "Selected Variables",
   precision: "Precision",
   precision_macro: "Macro Precision",
-  q2: "Q2",
+  q2: regressionLabels.q2,
   q_residuals: "Q Residuals",
   r2: "R2",
-  r2_cv: "R2CV",
+  r2_cv: regressionLabels.r2_cv,
   r2_test: "Test R2",
   recall: "Recall",
   recall_macro: "Macro Recall",
   reconstruction_error: "Reconstruction Error",
   rmse: "RMSE",
-  rmsecv: "RMSECV",
+  rmsecv: regressionLabels.rmsecv,
   rmse_test: "Test RMSE",
   rer: "RER",
   selection_stability: "Selection Stability",

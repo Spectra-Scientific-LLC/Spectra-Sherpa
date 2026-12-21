@@ -1,3 +1,4 @@
+import { regressionLabels } from "@/utils/metricNames";
 /**
  * Scientist-facing wording and number display shared by result surfaces.
  *
@@ -73,11 +74,7 @@ const FIELD_LABELS: Record<string, string> = {
   n_folds: "Folds",
   n_classes: "Classes",
   n_outliers: "Flagged samples",
-  rmsec: "RMSEC",
-  rmsecv: "RMSECV",
-  rmsep: "RMSEP",
-  r2_cv: "Q² (cross-validated R²)",
-  q2: "Q²",
+  ...regressionLabels,
 };
 
 /** Scientist-facing label for a saved field name. */
