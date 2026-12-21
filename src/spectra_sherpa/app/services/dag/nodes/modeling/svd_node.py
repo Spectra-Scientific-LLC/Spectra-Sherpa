@@ -29,6 +29,8 @@ from spectra_sherpa.execution_contract_vocabulary import (
     WorkerCapability,
 )
 
+from ...presentation_contract import NodePresentationContract, ScientificPresentation
+
 
 def _canonical_svd_parameters(parameters: dict[str, object]) -> dict[str, Any]:
     if set(parameters) != {"n_components", "center", "relative_threshold"}:
@@ -205,6 +207,86 @@ class SVDNode(Node):
             ]
         ],
         canonical_parameter_validator=_canonical_svd_parameters,
+        presentation_contract=NodePresentationContract(
+            default_presentation="relative_values",
+            presentations=(
+                ScientificPresentation(
+                    "relative_values",
+                    "Relative singular values",
+                    "numeric_vector",
+                    ("relative_values",),
+                    ("plot", "table"),
+                    "Each singular value divided by the first.",
+                ),
+                ScientificPresentation(
+                    "singular_values",
+                    "Singular values",
+                    "numeric_vector",
+                    ("singular_values",),
+                    ("plot", "table"),
+                    "Full singular spectrum in descending order.",
+                ),
+                ScientificPresentation(
+                    "residual_fraction",
+                    "Relative residual by rank",
+                    "numeric_vector",
+                    ("residual_fraction",),
+                    ("plot", "table"),
+                    "Frobenius residual divided by the analyzed matrix norm.",
+                ),
+                ScientificPresentation(
+                    "energy_fraction",
+                    "Energy by component",
+                    "numeric_vector",
+                    ("energy_fraction",),
+                    ("plot", "table"),
+                    "Squared singular values divided by total squared singular values.",
+                ),
+                ScientificPresentation(
+                    "metrics",
+                    "Rank diagnostics",
+                    "metric_record",
+                    ("metrics",),
+                    ("table",),
+                    "Rank counts ratios strictly greater than the selected threshold.",
+                ),
+                ScientificPresentation(
+                    "default",
+                    "Reconstructed spectra",
+                    "spectral_dataset",
+                    ("default",),
+                    ("plot", "table"),
+                    "Reconstruction on the input axes.",
+                ),
+                ScientificPresentation(
+                    "scores", "Sample scores", "score_matrix", ("scores",), ("table",), "One row per sample."
+                ),
+                ScientificPresentation(
+                    "left_vectors",
+                    "Left singular vectors",
+                    "numeric_matrix",
+                    ("left_vectors",),
+                    ("table",),
+                    "One row per sample.",
+                ),
+                ScientificPresentation(
+                    "right_vectors",
+                    "Right singular vectors",
+                    "numeric_matrix",
+                    ("right_vectors",),
+                    ("table",),
+                    "One row per feature.",
+                ),
+                ScientificPresentation(
+                    "offset",
+                    "Feature offset",
+                    "numeric_vector",
+                    ("offset",),
+                    ("table",),
+                    "Mean subtracted before SVD or zeros.",
+                ),
+            ),
+        ),
         policy=NodePolicy(),
     )
 

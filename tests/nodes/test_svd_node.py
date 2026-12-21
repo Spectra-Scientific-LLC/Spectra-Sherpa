@@ -78,3 +78,13 @@ def test_tied_subspace_cannot_be_split():
     with pytest.raises(ValueError, match="tied subspace"):
         run(np.eye(3))
     np.testing.assert_allclose(run(np.eye(3), n_components=3)["default"].X, np.eye(3))
+
+
+def test_absorbance_rank_and_reconstruction():
+    axis = np.linspace(250, 800, 551)
+    bands = np.exp(-(((axis[None, :] - np.array([[440], [600]])) / 40) ** 2))
+    fraction = np.linspace(0, 1, 12)
+    x = np.column_stack([fraction, 1 - fraction]) @ bands
+    out = run(ss.data.from_array(x, x=axis, units="nm"))
+    assert out["metrics"]["threshold_rank"] == 2
+    np.testing.assert_allclose(out["default"].X, x, atol=1e-12)

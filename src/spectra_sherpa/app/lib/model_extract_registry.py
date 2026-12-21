@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from spectra_sherpa.app.lib.fitted_state import EXTRACT_REGISTRY as FITTED_STATE_REGISTRY
+from spectra_sherpa.app.lib.lda import LDAExtract
 from spectra_sherpa.app.lib.pca import PCAExtract
 
 if "pca" in FITTED_STATE_REGISTRY:  # pragma: no cover - import-time boundary assertion
@@ -10,6 +11,7 @@ if "pca" in FITTED_STATE_REGISTRY:  # pragma: no cover - import-time boundary as
 
 EXTRACT_REGISTRY: dict[str, type] = {
     "pca": PCAExtract,
+    "lda": LDAExtract,
     **FITTED_STATE_REGISTRY,
 }
 

@@ -38,6 +38,7 @@ CANONICAL_APPLICATION_PLAN_VERSION = "spectra-canonical-application-plan/2"
 _DIGEST_LENGTH = 64
 _APPLICATION_OPERATION_BY_SOURCE = {
     "classification.knn": "classification.apply_knn",
+    "classification.lda": "classification.apply_lda",
     "classification.plsda": "classification.apply_plsda",
     "classification.simca": "classification.apply_simca",
     "preprocess.emsc": "preprocess.apply_fitted_emsc",
@@ -369,6 +370,7 @@ class CanonicalApplicationPlan:
         model_node = next(node for node in normalized_nodes if node["node_id"] == value["model_node_id"])
         if model_node["application_operation_id"] not in {
             "classification.apply_knn",
+            "classification.apply_lda",
             "classification.apply_plsda",
             "classification.apply_simca",
             "model.apply_fitted_pls",
