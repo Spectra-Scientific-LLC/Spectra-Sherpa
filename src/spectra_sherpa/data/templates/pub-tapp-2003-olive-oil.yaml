@@ -60,9 +60,9 @@ template_data:
     status: partly_reproduced
     citation: Tapp, Defernez & Kemsley (2003), J. Agric. Food Chem. 51, 6110–6115, Figure 3
     doi: 10.1021/jf030232s
-    protocol: 120 ATR-FTIR spectra, 570 channels, 60 oil-disjoint folds. Sherpa uses eight mean-centered SIMPLS factors and equal-prior Mahalanobis LDA.
-    result: Sherpa correctly classified 113 of 120 spectra (94.17%). Both spectra were correct for 56 of 60 oils.
-    reason: At eight factors Sherpa agrees with the approximate reading of Figure 3. The text on page 6113 reports 115/120 (96%). Neither SIMPLS nor NIPALS recovered that count. The full curves differ.
+    protocol: Internal leave-one-oil-out cross-validation on 120 ATR-FTIR spectra (570 channels). Each of 60 folds holds out both spectra of one oil and refits eight mean-centered SIMPLS factors and equal-prior Mahalanobis LDA on the remaining 59 oils.
+    result: Sherpa correctly classified 113 of 120 spectra (94.17%). Both spectra were correct for 56 of 60 oils. No oil appeared in both training and validation within a fold.
+    reason: At eight factors Sherpa agrees with the approximate reading of Figure 3. The text on page 6113 reports 115/120 (96%). Neither SIMPLS nor NIPALS recovered that count. The full curves differ. The paper chose the factor count on the same validation curve. There was no external test set. Cultivar and origin may be confounded.
     comparisons:
     - {metric: 'Figure 3 at eight factors', paper: '≈113/120', sherpa: '113/120'}
     - {metric: 'Page 6113 text', paper: '115/120', sherpa: '113/120'}

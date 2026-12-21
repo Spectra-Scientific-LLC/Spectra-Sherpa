@@ -97,9 +97,22 @@ class TappOilReplayNode(Node):
         oils, y, samples = _cohort(input_data)
         predictions = np.full(120, None, dtype=object)
         rows = []
+        membership = []
         for oil in np.unique(oils):
             held = oils == oil
             train = ~held
+            training_oils = np.unique(oils[train])
+            overlap = np.intersect1d(training_oils, oils[held])
+            if overlap.size or len(training_oils) != 59 or held.sum() != 2:
+                raise ValueError("Tapp requires 59 training oils and a separate held-out pair")
+            membership.append(
+                dict(
+                    held_out_oil=str(oil),
+                    held_out_samples=[samples[i] for i in np.flatnonzero(held)],
+                    training_oils=training_oils.tolist(),
+                    oil_overlap_count=int(overlap.size),
+                )
+            )
 
             # Neither branch receives embedded responses. Supervision is training-only.
             def spectra(mask: np.ndarray) -> SherpaDataset:
@@ -123,7 +136,8 @@ class TappOilReplayNode(Node):
                     dict(sample_id=samples[i], held_out_oil=str(oil), observed=str(y[i]), predicted=str(predictions[i]))
                 )
         facts = dict(
-            folds=60,
+            folds=len(membership),
+            max_oil_overlap=max(fold["oil_overlap_count"] for fold in membership),
             training_spectra_per_fold=118,
             components=8,
             correct=int((predictions == y).sum()),
@@ -132,7 +146,11 @@ class TappOilReplayNode(Node):
             matrix_sha256=_MATRIX,
         )
         return NodeResult(
-            outputs={"default": predictions.tolist(), "evidence": {**facts, "rows": rows}}, diagnostics=facts
+            outputs={
+                "default": predictions.tolist(),
+                "evidence": {**facts, "rows": rows, "fold_membership": membership},
+            },
+            diagnostics=facts,
         )
 
 

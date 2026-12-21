@@ -56,7 +56,11 @@ The figure was read from plotted markers, not a numerical table. The authors sel
 count on this same validation curve. The result does not estimate performance on an external cohort.
 Cultivar and origin may be confounded.
 
-Inspect the saved **Paired fold evidence** output for oil membership and predictions.
+In the saved Run, open **Paired fold evidence**. Each entry in `fold_membership` lists
+the 59 training oils, the held-out oil and its two sample IDs. The maximum number of oils
+shared between training and validation in any fold was zero. Match the sample IDs to
+`rows` for observed and predicted countries. The replay records these splits internally.
+The generic evaluator scores the predictions but cannot independently verify the internal fits.
 Compare the [reference decisions](tapp-decisions.csv) with the [factor sweep](tapp-factors.csv).
 The latter is an independent comparison. The starter always runs eight factors.
 

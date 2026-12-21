@@ -164,6 +164,16 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
         rows = receipt["rows"]
         assert len(rows) == len({r["sample_id"] for r in rows}) == 120
         assert [row["held_out_oil"] for row in rows] == [f"oil-{i:02d}" for i in range(1, 61) for _ in range(2)]
+        folds = receipt["fold_membership"]
+        assert len(folds) == 60 and receipt["max_oil_overlap"] == 0
+        oils = {r["held_out_oil"] for r in rows}
+        assert {fold["held_out_oil"] for fold in folds} == oils
+        for fold in folds:
+            oil = fold["held_out_oil"]
+            assert len(fold["training_oils"]) == 59
+            assert set(fold["training_oils"]) == oils - {oil}
+            assert fold["oil_overlap_count"] == 0
+            assert fold["held_out_samples"] == [r["sample_id"] for r in rows if r["held_out_oil"] == oil]
         errors = {r["sample_id"]: r["predicted"] for r in rows if r["predicted"] != r["observed"]}
         assert errors == {
             f"column-{i:03d}": label
