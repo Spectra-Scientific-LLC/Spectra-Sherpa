@@ -1,3 +1,4 @@
+import { chatProviderLabel } from "@/utils/llmProviders";
 import { attentionSnapshot } from "@/lib/sherpaAttention";
 import { observeQueryFilterEvent, recordScientificQueryOutcome, SCIENTIFIC_QUERY_REFUSAL } from "@/lib/scientificQueryGuidance";
 import { defineStore } from "pinia";
@@ -1137,13 +1138,8 @@ export const useLlmStore = defineStore("llm", () => {
 
       if (providerChanged || modelChanged) {
         // Add system message for provider/model change
-        const providerNames: Record<string, string> = {
-          deepseek: "DeepSeek",
-          openai: "OpenAI",
-          gemini: "Google",
-        };
-        const providerLabel = providerNames[newConfig.provider] || newConfig.provider;
-        const oldProviderLabel = providerNames[oldConfig.provider] || oldConfig.provider;
+        const providerLabel = chatProviderLabel(newConfig.provider);
+        const oldProviderLabel = chatProviderLabel(oldConfig.provider);
 
         console.log(`[LLM] Config changed: ${oldProviderLabel} → ${providerLabel}`);
 

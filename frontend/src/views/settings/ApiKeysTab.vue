@@ -71,7 +71,7 @@
         <InputText
           id="byo-url"
           v-model="byoUrl"
-          placeholder="https://api.deepseek.com/v1"
+          :placeholder="defaultByoProvider.url"
           class="key-input"
           :disabled="byoProvider !== 'custom'"
         />
@@ -82,7 +82,7 @@
         <InputText
           id="byo-model"
           v-model="byoModel"
-          placeholder="deepseek-chat"
+          :placeholder="defaultByoProvider.model"
           class="key-input"
           :disabled="byoProvider !== 'custom'"
         />
@@ -286,6 +286,7 @@
           inputId="llm-provider"
           v-model="llmProvider"
           :options="llmProviders"
+          @change="onLlmProviderChange"
           optionLabel="label"
           optionValue="value"
           placeholder="Select LLM Provider"
@@ -299,7 +300,7 @@
         <InputText
           id="llm-base-url"
           v-model="llmBaseUrl"
-          placeholder="https://api.deepseek.com"
+          :placeholder="defaultChatProvider.url"
           class="key-input"
           :disabled="llmProvider !== 'custom'"
         />
@@ -314,7 +315,7 @@
         <InputText
           id="llm-model"
           v-model="llmModel"
-          placeholder="deepseek-chat"
+          :placeholder="defaultChatProvider.model"
           class="key-input"
           :disabled="llmProvider !== 'custom'"
         />
@@ -450,6 +451,10 @@ import InputText from "primevue/inputtext";
 import InputSwitch from "primevue/inputswitch";
 import Dropdown from "primevue/dropdown";
 import Tag from "primevue/tag";
+import {
+  byoProviders, chatPresets, defaultByoProvider, defaultChatProvider,
+  llmProviders, normalizedByoEndpoint, savedByoProvider,
+} from "@/utils/llmProviders";
 import api from "@/api/client";
 import { readStoredApiKey, writeStoredApiKey } from "@/utils/authStorage";
 import { useAppConfig } from "@/composables/useAppConfig";
@@ -471,9 +476,9 @@ interface SavedKeyInfo {
 }
 
 const appApiKey = ref(readStoredApiKey());
-const llmProvider = ref("deepseek");
-const llmBaseUrl = ref("https://api.deepseek.com");
-const llmModel = ref("deepseek-chat"); // Cost-effective default
+const llmProvider = ref(defaultChatProvider.value);
+const llmBaseUrl = ref(defaultChatProvider.url);
+const llmModel = ref(defaultChatProvider.model);
 const llmApiKey = ref("");
 const llmVerbose = ref(localStorage.getItem("llm_verbose") !== "false"); // Default true
 const showLlmKey = ref(false);
@@ -498,30 +503,9 @@ const savedKeys = ref<SavedKeyInfo[]>([]);
 const hasLlmKey = ref(false);
 
 // BYO Chat (local mode)
-const byoProviders = [
-  { label: "DeepSeek", value: "deepseek" },
-  { label: "OpenAI", value: "openai" },
-  { label: "Anthropic (Claude)", value: "anthropic" },
-  { label: "Ollama (local)", value: "ollama" },
-  { label: "Custom", value: "custom" },
-];
-const byoProviderDefaults: Record<string, { url: string; model: string }> = {
-  deepseek: { url: "https://api.deepseek.com/v1", model: "deepseek-chat" },
-  openai: { url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
-  anthropic: { url: "https://api.anthropic.com", model: "claude-sonnet-4-6" },
-  ollama: { url: "http://localhost:11434/v1", model: "llama3" },
-  custom: { url: "", model: "" },
-};
-const byoProviderTransports: Record<string, string> = {
-  deepseek: "openai_compatible",
-  openai: "openai_compatible",
-  anthropic: "anthropic",
-  ollama: "ollama",
-  custom: "openai_compatible",
-};
-const byoProvider = ref("deepseek");
-const byoUrl = ref("https://api.deepseek.com/v1");
-const byoModel = ref("deepseek-chat");
+const byoProvider = ref(defaultByoProvider.value);
+const byoUrl = ref(defaultByoProvider.url);
+const byoModel = ref(defaultByoProvider.model);
 const byoKey = ref("");
 const showByoKey = ref(false);
 const byoChatConfigured = ref(false);
@@ -542,10 +526,10 @@ watch(byoProvider, (val) => localStorage.setItem("llm_provider", val));
 watch(byoUrl, (val) => localStorage.setItem("llm_url", val));
 watch(byoModel, (val) => localStorage.setItem("llm_model", val));
 
-const byoProviderLabel = computed(() => byoProviders.find(p => p.value === byoProvider.value)?.label ?? "LLM");
-const byoTransportProvider = computed(() => byoProviderTransports[byoProvider.value] ?? "openai_compatible");
+const byoPreset = computed(() => byoProviders.find(p => p.value === byoProvider.value));
+const byoProviderLabel = computed(() => byoPreset.value?.label ?? "LLM");
+const byoTransportProvider = computed(() => byoPreset.value?.transport ?? "openai_compatible");
 const byoRequiresKey = computed(() => byoTransportProvider.value !== "ollama");
-const normalizedByoEndpoint = (url: string) => url.trim().replace(/\/+$/, "");
 const byoCanReuseSavedKey = computed(() =>
   byoHasSavedKey.value
   && byoTransportProvider.value === byoSavedTransportProvider.value
@@ -554,17 +538,13 @@ const byoCanReuseSavedKey = computed(() =>
 const byoNeedsKey = computed(() =>
   byoRequiresKey.value && !byoKey.value.trim() && !byoCanReuseSavedKey.value,
 );
-const byoProviderUrls: Record<string, string> = {
-  deepseek: "https://platform.deepseek.com/api_keys",
-  openai: "https://platform.openai.com/api-keys",
-  anthropic: "https://console.anthropic.com/settings/keys",
-  ollama: "http://localhost:11434",
-  custom: "",
-};
-const byoProviderUrl = computed(() => byoProviderUrls[byoProvider.value] ?? "");
+const byoProviderUrl = computed(() => byoPreset.value?.keyUrl ?? "");
 
 const onByoProviderChange = () => {
-  const defaults = byoProviderDefaults[byoProvider.value];
+  byoKey.value = "";
+  byoMessage.value = "";
+  byoError.value = "";
+  const defaults = byoPreset.value;
   if (defaults && byoProvider.value !== "custom") {
     byoUrl.value = defaults.url;
     byoModel.value = defaults.model;
@@ -581,19 +561,7 @@ const loadByoChatConfig = async () => {
     byoAllowPrivateEndpoint.value = Boolean(res.data.allow_private_endpoint);
     if (res.data.endpoint_url) byoUrl.value = res.data.endpoint_url;
     if (res.data.model) byoModel.value = res.data.model;
-    if (res.data.provider === "anthropic" || res.data.provider === "ollama") {
-      byoProvider.value = res.data.provider;
-    } else {
-      // OpenAI-compatible URLs share one transport; keep a helpful vendor
-      // label when the endpoint matches a known default.
-      byoProvider.value = "custom";
-      for (const [key, defaults] of Object.entries(byoProviderDefaults)) {
-        if (key !== "custom" && res.data.endpoint_url?.includes(new URL(defaults.url).hostname)) {
-          byoProvider.value = key;
-          break;
-        }
-      }
-    }
+    byoProvider.value = savedByoProvider(byoSavedTransportProvider.value, byoSavedEndpointUrl.value);
   } catch {
     // Not critical if this fails
   }
@@ -611,7 +579,7 @@ const saveByoChatConfig = async () => {
     await api.post("/config/byo-chat-config", {
       endpoint_url: byoUrl.value.trim(),
       endpoint_key: byoKey.value.trim(),
-      model: byoModel.value.trim() || "deepseek-chat",
+      model: byoModel.value.trim() || defaultByoProvider.model,
       provider: byoTransportProvider.value,
       allow_private_endpoint: byoAllowPrivateEndpoint.value,
     });
@@ -639,7 +607,7 @@ const testByoChatConnection = async () => {
     const payload = {
       endpoint_url: byoUrl.value.trim(),
       endpoint_key: byoKey.value.trim(),
-      model: byoModel.value.trim() || "deepseek-chat",
+      model: byoModel.value.trim() || defaultByoProvider.model,
       provider: byoTransportProvider.value,
       allow_private_endpoint: byoAllowPrivateEndpoint.value,
     };
@@ -669,67 +637,37 @@ const testByoChatConnection = async () => {
   }
 };
 
-const llmProviders = [
-  { label: "DeepSeek", value: "deepseek" },
-  { label: "OpenAI", value: "openai" },
-  { label: "Google Gemini", value: "gemini" },
-  { label: "Custom (OpenAI-compatible)", value: "custom" },
-];
-
-const llmProviderLabel = computed(() => {
-  const provider = llmProviders.find(p => p.value === llmProvider.value);
-  return provider?.label || "LLM";
-});
+const llmPreset = computed(() => llmProviders.find(p => p.value === llmProvider.value));
+const llmProviderLabel = computed(() => llmPreset.value?.label ?? "LLM");
+const llmServiceName = computed(() => llmProvider.value === "custom" ? "custom_llm" : llmProvider.value);
 
 const isCurrentProviderKeySaved = computed(() => {
-  const serviceName = llmProvider.value === "custom" ? "custom_llm" : llmProvider.value;
+  const serviceName = llmServiceName.value;
   return savedKeys.value.some(k => k.service_name === serviceName);
 });
 const isHitranKeySaved = computed(() => savedKeys.value.some(k => k.service_name === "hitran"));
 
-const llmProviderUrl = computed(() => {
-  switch (llmProvider.value) {
-    case "deepseek":
-      return "https://platform.deepseek.com/api_keys";
-    case "openai":
-      return "https://platform.openai.com/api-keys";
-    case "gemini":
-      return "https://aistudio.google.com/apikey";
-    default:
-      return "#";
-  }
-});
+const llmProviderUrl = computed(() => llmPreset.value?.keyUrl || "#");
 
-// Watch provider changes to update defaults
-watch(llmProvider, (newProvider) => {
-  if (newProvider === "deepseek") {
-    llmBaseUrl.value = "https://api.deepseek.com";
-    llmModel.value = "deepseek-chat";
-  } else if (newProvider === "openai") {
-    llmBaseUrl.value = "https://api.openai.com/v1";
-    llmModel.value = "gpt-5-mini";
-  } else if (newProvider === "gemini") {
-    llmBaseUrl.value = "https://generativelanguage.googleapis.com/v1beta/openai/";
-    llmModel.value = "gemini-2.5-flash";
-  } else {
-    // Custom - leave as is
+// Only an explicit user selection should replace a saved model or endpoint.
+const onLlmProviderChange = () => {
+  const defaults = llmPreset.value;
+  if (defaults && defaults.value !== "custom") {
+    llmBaseUrl.value = defaults.url;
+    llmModel.value = defaults.model;
   }
 
   // Clear API key field when switching providers to prevent confusion
   llmApiKey.value = "";
   llmMessage.value = "";
   llmError.value = "";
-});
+};
 
 const formatServiceName = (service: string): string => {
-  const names: Record<string, string> = {
-    app: "App Authentication",
-    deepseek: "DeepSeek LLM",
-    openai: "OpenAI LLM",
-    gemini: "Google Gemini LLM",
-    hitran: "HITRAN",
-  };
-  return names[service] || service;
+  if (service === "app") return "App Authentication";
+  if (service === "hitran") return "HITRAN";
+  const preset = llmProviders.find(p => p.value === service);
+  return preset ? `${preset.label} LLM` : service;
 };
 
 const formatDate = (dateStr: string | null): string => (dateStr ? formatTimestamp(dateStr) : "Never");
@@ -739,11 +677,7 @@ const loadSavedKeys = async () => {
   try {
     const response = await api.get("/api-keys");
     savedKeys.value = response.data;
-    hasLlmKey.value = savedKeys.value.some(k =>
-      k.service_name === "deepseek" ||
-      k.service_name === "openai" ||
-      k.service_name === "gemini"
-    );
+    hasLlmKey.value = savedKeys.value.some(k => chatPresets.some(p => k.service_name === p.value));
 
     // Load LLM configuration — only when Sherpa advisor is available.
     // OSS-only installs have no /llm-config endpoint.
@@ -751,7 +685,7 @@ const loadSavedKeys = async () => {
       try {
         const configResponse = await api.get("/llm-config");
         if (configResponse.data) {
-          llmProvider.value = configResponse.data.provider;
+          llmProvider.value = configResponse.data.provider === "custom_llm" ? "custom" : configResponse.data.provider;
           llmBaseUrl.value = configResponse.data.base_url;
           llmModel.value = configResponse.data.model;
           llmVerbose.value = configResponse.data.verbose;
@@ -843,7 +777,7 @@ const saveLlmKey = async () => {
 
   try {
     // Save the LLM API key (service_name will be "deepseek", "openai", "gemini", etc.)
-    const serviceName = llmProvider.value === "custom" ? "custom_llm" : llmProvider.value;
+    const serviceName = llmServiceName.value;
 
     // Only save API key if a new one is provided
     if (llmApiKey.value.trim()) {
@@ -930,9 +864,6 @@ const deleteKey = async (serviceName: string) => {
     await api.delete(`/api-keys/${serviceName}`);
     await loadSavedKeys();
 
-    if (serviceName === "deepseek" || serviceName === "openai" || serviceName === "gemini") {
-      hasLlmKey.value = false;
-    }
     if (serviceName === "hitran") {
       hitranMessage.value = "HITRAN API key deleted.";
       hitranError.value = "";
