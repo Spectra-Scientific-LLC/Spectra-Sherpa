@@ -276,8 +276,8 @@ def test_live_presentation_census_matches_checked_authority() -> None:
 
     assert live == checked
     assert checked["aggregates"]["registered_nodes"] == 114
-    assert checked["aggregates"]["explicit_contracts"] == 13
-    assert checked["aggregates"]["derived_contracts"] == 98
+    assert checked["aggregates"]["explicit_contracts"] == 15
+    assert checked["aggregates"]["derived_contracts"] == 99
     assert all(row["contract"]["presentations"] for row in checked["nodes"])
 
 
