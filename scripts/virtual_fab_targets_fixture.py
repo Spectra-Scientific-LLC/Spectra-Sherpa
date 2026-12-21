@@ -11,6 +11,10 @@ Layout: 6 lots × 2 wafers × 4 dies, each die with three targets.
 - G01 is sampled at two sites. G03 is acquired twice.
 - Two process steps: Psi/Delta ellipsometry, then normal reflectance.
 Target names repeat on every die, so only lot, wafer, die and name identify a target.
+Scoped definitions give one name its own design or location:
+- G02 sits elsewhere on every wafer's die 3.
+- On wafer L002-W01, die 3, G02 is also another design (60/40 nm).
+- On wafer L001-W02, G03 is another design (45/55 nm).
 
     python scripts/virtual_fab_targets_fixture.py OUTPUT.zip
 """
@@ -44,6 +48,33 @@ TARGETS = [
         "location": {"x": 300.0, "y": 1900.0, "units": "um", "frame": "die"},
     },
 ]
+SCOPED_TARGETS = [
+    {**TARGETS[1], "scope": {"die_number": "3"}, "location": {**TARGETS[1]["location"], "x": 500.0, "y": 500.0}},
+    {
+        "name": "G02",
+        "scope": {"lot_id": "L002", "wafer_id": "L002-W01", "die_number": "3"},
+        "geometry": {"kind": "line_space", "parameters": {"line_width": 60, "space_width": 40}, "units": "nm"},
+        "location": {"x": 700.0, "y": -700.0, "units": "um", "frame": "die"},
+    },
+    {
+        **TARGETS[2],
+        "scope": {"wafer_id": "L001-W02"},
+        "geometry": {"kind": "line_space", "parameters": {"line_width": 45, "space_width": 55}, "units": "nm"},
+    },
+]
+
+
+def design(lot_id: str, wafer_id: str, die: int, name: str) -> dict:
+    """The most specific definition of a target name for one die, as the importer resolves it."""
+    row = {"lot_id": lot_id, "wafer_id": wafer_id, "die_number": str(die)}
+    matches = [
+        t
+        for t in TARGETS + SCOPED_TARGETS
+        if t["name"] == name and all(row[key] == value for key, value in t.get("scope", {}).items())
+    ]
+    return max(matches, key=lambda t: len(t.get("scope", {})))
+
+
 # (target, site, repeat). G01 has two sites; G03 is acquired twice.
 SAMPLING = [("G01", 1, 1), ("G01", 2, 1), ("G02", 1, 1), ("G03", 1, 1), ("G03", 1, 2)]
 SITE_POSITIONS = {1: (-4.0, 0.0), 2: (4.0, 0.0)}
@@ -58,7 +89,6 @@ LOTS, WAFERS = 6, 2
 
 def build() -> dict[str, bytes]:
     rng = np.random.default_rng(SEED)
-    nominal = {t["name"]: float(t["geometry"]["parameters"]["line_width"]) for t in TARGETS}
     # One wafer-level offset and one die-level offset, so grouping by wafer matters.
     wafer_offset = {(lot, wafer): rng.normal(0, 1.5) for lot in range(1, LOTS + 1) for wafer in range(1, WAFERS + 1)}
     files: dict[str, bytes] = {}
@@ -74,7 +104,9 @@ def build() -> dict[str, bytes]:
                 for die, (x, y) in DIES.items():
                     die_offset = rng.normal(0, 0.6)
                     for target, site, repeat in SAMPLING:
-                        width = nominal[target] + wafer_offset[(lot, wafer)] + die_offset + rng.normal(0, 0.2)
+                        target_design = design(lot_id, wafer_id, die, target)
+                        nominal = float(target_design["geometry"]["parameters"]["line_width"])
+                        width = nominal + wafer_offset[(lot, wafer)] + die_offset + rng.normal(0, 0.2)
                         stamp = start + timedelta(minutes=len(measurements))
                         identity = f"{lot_id}_{wafer_id}_s{step['measurement_step']}_d{die}_{target}_{site}_{repeat}"
                         path = f"sherpa/spectra/{identity}.csv"
@@ -90,7 +122,7 @@ def build() -> dict[str, bytes]:
                         raw = ("\n".join(lines) + "\n").encode()
                         files[path] = raw
                         dx, dy = SITE_POSITIONS[site] if target == "G01" else (0.0, 0.0)
-                        location = next(t["location"] for t in TARGETS if t["name"] == target)
+                        location = target_design["location"]
                         metadata = {
                             "measurement_id": identity,
                             "acquisition_id": f"acq-{len(measurements) + 1:05d}",
@@ -138,7 +170,7 @@ def build() -> dict[str, bytes]:
             {
                 "schema_version": "virtual-fab-sherpa-data/2",
                 "wafer": {"notch_deg": 270.0},
-                "targets": TARGETS,
+                "targets": TARGETS + SCOPED_TARGETS,
                 "profiles": profiles,
                 "measurements": measurements,
             },

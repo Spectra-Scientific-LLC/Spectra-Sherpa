@@ -79,6 +79,19 @@ async def read_all(app, connection, pid, built) -> dict:
     return answers
 
 
+async def target_designs(http, pid, runs) -> dict:
+    """Each physical target's design and die location, as every saved Run retained it."""
+    designs = {}
+    for key, run in sorted(runs.items()):
+        response = await http.get(f"/api/v1/runs/{run}/outputs/data_1/default", params={"project_id": pid})
+        require(response.is_success, f"Retained data of Run {run}: {response.status_code}")
+        table = response.json()["value"]["y_axis"]["sample_table"]
+        designs[key] = sorted(
+            set(zip(table["target_instance_id"], table["target_geometry"], table["target_x"], table["target_y"]))
+        )
+    return designs
+
+
 def leaked(answers) -> list[str]:
     text = json.dumps(answers)
     return sorted(
@@ -117,6 +130,10 @@ async def qualify(root: Path) -> dict:
                 )
                 require(response.status_code == 201, response.text)
                 connections[key] = response.json()
+            retained = await target_designs(http, pid, built["runs"])
+        for key, rows in retained.items():
+            # 144 physical targets; scoped definitions give some of them their own design or location.
+            require(len(rows) == 144 and len({row[1:] for row in rows}) == 6, f"Target designs of Run {key}")
         before = {key: await read_all(app, connection, pid, built) for key, connection in connections.items()}
         for key, answers in before.items():
             require(not leaked(answers), f"{key} access leaked identities: {leaked(answers)[:5]}")
@@ -129,6 +146,8 @@ async def qualify(root: Path) -> dict:
         detail = find(full, "describe_dataset", dataset_id=built["dataset_id"], file_id=built["file_ids"][0])
         levels = {row["level"]: row["distinct"] for row in detail["measurement_identity"]["levels"]}
         require((levels["wafer"], levels["target"], levels["site"]) == (12, 144, 2), f"Identity levels: {levels}")
+        scoped = [row["scope"] for row in detail["coordinates"]["target_designs"] if row["scope"]]
+        require(len(scoped) == 3, f"Scoped target definitions: {scoped}")
         require(detail["coordinates"]["alignment"] == "unevaluated", "Coordinate frames were compared")
         overlap = {
             key: find(full, "get_run_settings", run_id=run)["partitions"][0] for key, run in built["runs"].items()
@@ -161,6 +180,10 @@ async def qualify(root: Path) -> dict:
         await app.require_stopped()
         await app.start()
         require(len(set(app.pids)) == 2, "The application was not restarted")
+        async with httpx.AsyncClient(
+            base_url=app.origin, headers={"Origin": app.origin}, trust_env=False, timeout=120
+        ) as http:
+            require(await target_designs(http, pid, built["runs"]) == retained, "Target designs changed in saved Runs")
         after = {key: await read_all(app, connection, pid, built) for key, connection in connections.items()}
         for key, answers in after.items():
             require(not leaked(answers), f"{key} access leaked identities after the changes")
@@ -178,9 +201,10 @@ async def qualify(root: Path) -> dict:
             "identities_checked": len(project.identities()),
             "access_levels": sorted(connections),
             "models_per_run": models,
+            "target_designs_per_run": {key: len({row[1:] for row in rows}) for key, rows in retained.items()},
             "overlap": verdicts,
-            "after_edit_deletion_restart": "Run settings and results unchanged; edited design current; deleted "
-            "worksheet and dataset not listed",
+            "after_edit_deletion_restart": "Run settings, results and target designs unchanged; edited design "
+            "current; deleted worksheet and dataset not listed",
             "application_processes": len(app.pids),
         }
     finally:

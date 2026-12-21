@@ -180,27 +180,8 @@ def test_variable_selection_reads_through_to_its_exact_predecessor():
     assert not stateless_application_predecessor_is_compatible("selection.variable_select", current, previous)
 
 
-def _scoped(data, members):
-    """G02 moves on die 3, and on one wafer's die 3 it is also a different design. G03 differs on one wafer."""
-    base = {t["name"]: t for t in data["targets"]}
-    data["targets"] += [
-        {**base["G02"], "scope": {"die_number": "3"}, "location": {**base["G02"]["location"], "x": 500.0, "y": 500.0}},
-        {
-            "name": "G02",
-            "scope": {"lot_id": "L002", "wafer_id": "L002-W01", "die_number": "3"},
-            "geometry": {"kind": "line_space", "parameters": {"line_width": 60, "space_width": 40}, "units": "nm"},
-            "location": {"x": 700.0, "y": -700.0, "units": "um", "frame": "die"},
-        },
-        {
-            **base["G03"],
-            "scope": {"wafer_id": "L001-W02"},
-            "geometry": {"kind": "line_space", "parameters": {"line_width": 45, "space_width": 55}, "units": "nm"},
-        },
-    ]
-
-
 def test_a_repeated_target_name_can_have_its_own_design_and_location(tmp_path):
-    result = ingest(tmp_path, reseal(fixture.build(), _scoped))
+    result = ingest(tmp_path)
     for asset in result.assets:
         table = asset.dataset.sample_axis.sample_table
         rows = list(
@@ -250,10 +231,11 @@ def test_scoped_target_definitions_refuse_ambiguity(tmp_path, problem):
         if problem == "same_scope":
             data["targets"] += [{**base, "scope": {"die_number": "3"}}, {**base, "scope": {"die_number": "3"}}]
         elif problem == "tie":
-            data["targets"] += [{**base, "scope": {"die_number": "3"}}, {**base, "scope": {"lot_id": "L001"}}]
+            # Equally specific on L001's die 2: one scope names the die, the other the lot.
+            data["targets"] += [{**base, "scope": {"die_number": "2"}}, {**base, "scope": {"lot_id": "L001"}}]
         elif problem == "missing":
-            # Only scoped definitions: G02 on die 1 has none.
-            data["targets"][1] = {**base, "scope": {"die_number": "3"}}
+            # Only scoped definitions remain for G02, so G02 on die 1 has none.
+            data["targets"][1] = {**base, "scope": {"die_number": "4"}}
         elif problem == "bad_scope":
             data["targets"].append({**base, "scope": {"site_index": "1"}})
         else:
@@ -267,7 +249,7 @@ def test_scoped_designs_reach_the_assistant_with_coded_lots_and_wafers(tmp_path)
     from spectra_sherpa.app.services.inspection_disclosure import AttributePolicy, Disclosure, new_policy
     from spectra_sherpa.app.services.inspection_sources import describe_contents
 
-    asset = ingest(tmp_path, reseal(fixture.build(), _scoped)).assets[0]
+    asset = ingest(tmp_path).assets[0]
     disclosure = Disclosure(AttributePolicy.from_stored(new_policy()))
     released = disclosure.release(describe_contents(asset.dataset, disclosure))
     designs = released["coordinates"]["target_designs"]

@@ -116,8 +116,14 @@ async def test_measurement_identity_and_coordinates(science):  # noqa: F811
         coordinates["measurement_position"]["frame"] == "wafer" and coordinates["measurement_position"]["units"] == "mm"
     )
     designs = coordinates["target_designs"]
-    assert [d["location"]["frame"] for d in designs] == ["die"] * 3
-    assert len({json.dumps(d["geometry"]) for d in designs}) == 2
+    # Three shared definitions and three scoped to a die, a wafer, or a wafer's die.
+    assert [d["location"]["frame"] for d in designs] == ["die"] * 6
+    assert len({json.dumps(d["geometry"]) for d in designs}) == 4
+    assert sorted(sorted(d["scope"]) for d in designs if d["scope"]) == [
+        ["die_number"],
+        ["die_number", "lot_id", "wafer_id"],
+        ["wafer_id"],
+    ]
     assert coordinates["wafer"] == {"diameter_mm": 300.0, "diameter_source": "default", "notch_deg": 270.0}
     assert detail["responses"] == [{"name": "measured_cd_nm", "units": "nm", "type": "continuous", "missing": 0}]
     assert detail["parsing"]["package_schema"] == "virtual-fab-point-spectra/2"
@@ -255,3 +261,38 @@ async def test_vip_assisted_starter_runs_on_a_grouped_portfolio(science, auth_cl
     assert executed["status"] == "completed", executed.get("error")
     run = await science.read("full", "get_run", run_id=executed["run_id"])
     assert {model["node_id"] for model in run["models"]} == {"pls_full", "pls_reduced"}
+
+
+async def test_scoped_target_designs_survive_portfolios_and_saved_runs(science, auth_client):  # noqa: F811
+    """Each physical target keeps its own design and location through a portfolio-bound Run."""
+    fixture = project_builder.targets_fixture()
+    expected = {}
+    for lot in range(1, fixture.LOTS + 1):
+        for wafer in range(1, fixture.WAFERS + 1):
+            lot_id, wafer_id = f"L{lot:03d}", f"L{lot:03d}-W{wafer:02d}"
+            for die in fixture.DIES:
+                for name in ("G01", "G02", "G03"):
+                    design = fixture.design(lot_id, wafer_id, die, name)
+                    width = design["geometry"]["parameters"]
+                    expected[f"{lot_id}/{wafer_id}/{die}/{name}"] = (
+                        f"line_width={width['line_width']:g} space_width={width['space_width']:g} nm",
+                        f"{design['location']['x']:g}",
+                        f"{design['location']['y']:g}",
+                    )
+    assert len(expected) == 144 and len(set(expected.values())) == 6
+    for key, run in science.runs.items():
+        response = await auth_client.get(
+            f"/api/v1/runs/{run}/outputs/data_1/default", params={"project_id": science.project_id}
+        )
+        assert response.status_code == 200, response.text[:300]
+        # The retained data output keeps the measurement table on its sample axis.
+        table = response.json()["value"]["y_axis"]["sample_table"]
+        recorded = {
+            instance: (geometry, x, y)
+            for instance, geometry, x, y in zip(
+                table["target_instance_id"], table["target_geometry"], table["target_x"], table["target_y"]
+            )
+        }
+        # The portfolio selected all 240 measurements, so every physical target is present with its own design.
+        assert recorded == expected, key
+        assert len(table["target_instance_id"]) == 240
