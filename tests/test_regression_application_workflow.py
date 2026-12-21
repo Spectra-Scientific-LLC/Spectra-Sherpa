@@ -122,8 +122,13 @@ def test_regression_pair_matrix(source, target):
 @pytest.mark.parametrize(
     "source,target",
     itertools.product(
-        ["classification.knn", "classification.plsda", "classification.simca"],
-        ["classification.apply_knn", "classification.apply_plsda", "classification.apply_simca"],
+        ["classification.knn", "classification.lda", "classification.plsda", "classification.simca"],
+        [
+            "classification.apply_knn",
+            "classification.apply_lda",
+            "classification.apply_plsda",
+            "classification.apply_simca",
+        ],
     ),
 )
 def test_classifier_pair_matrix(source, target):
@@ -192,7 +197,7 @@ def test_every_model_consuming_node_has_an_audited_disposition():
         ("transfer.apply_fitted", "fitted_state"),
         ("model.predict_regression", "fitted_state"),
         *{(f"model.apply_fitted_{name}", "fitted_state") for name in ("pls", "pcr", "svr", "linear_regression")},
-        *{(f"classification.apply_{name}", "fitted_state") for name in ("knn", "plsda", "simca")},
+        *{(f"classification.apply_{name}", "fitted_state") for name in ("knn", "lda", "plsda", "simca")},
     }, "A new model consumer needs an explicit compatibility audit and cross-family tests"
 
 

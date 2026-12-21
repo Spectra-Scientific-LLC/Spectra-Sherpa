@@ -101,6 +101,9 @@ NEW_NODE_TYPES = {
     "preprocess.resample_grid",
     "selection.band_area",
     "selection.weighted_band_summary",
+    "model.svd",
+    "classification.lda",
+    "classification.apply_lda",
 }
 
 

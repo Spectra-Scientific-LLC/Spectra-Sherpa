@@ -187,6 +187,7 @@ _CASES: dict[str, LifecycleCase] = {
     "classification.plsda": LifecycleCase(
         {"n_components": 2, "scale": False}, _classification_inputs, None, "fitted_state"
     ),
+    "classification.lda": LifecycleCase({"priors": "equal", "tol": 1e-4}, _classification_inputs, None, "fitted_state"),
     "classification.simca": LifecycleCase(
         {"n_components": 2, "confidence_level": 0.95, "critical_limits_method": "ddmoments"},
         _classification_inputs,

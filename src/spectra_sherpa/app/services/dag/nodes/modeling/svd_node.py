@@ -215,7 +215,7 @@ class SVDNode(Node):
                     "Relative singular values",
                     "numeric_vector",
                     ("relative_values",),
-                    ("plot", "table"),
+                    ("table",),
                     "Each singular value divided by the first.",
                 ),
                 ScientificPresentation(
@@ -223,7 +223,7 @@ class SVDNode(Node):
                     "Singular values",
                     "numeric_vector",
                     ("singular_values",),
-                    ("plot", "table"),
+                    ("table",),
                     "Full singular spectrum in descending order.",
                 ),
                 ScientificPresentation(
@@ -231,7 +231,7 @@ class SVDNode(Node):
                     "Relative residual by rank",
                     "numeric_vector",
                     ("residual_fraction",),
-                    ("plot", "table"),
+                    ("table",),
                     "Frobenius residual divided by the analyzed matrix norm.",
                 ),
                 ScientificPresentation(
@@ -239,7 +239,7 @@ class SVDNode(Node):
                     "Energy by component",
                     "numeric_vector",
                     ("energy_fraction",),
-                    ("plot", "table"),
+                    ("table",),
                     "Squared singular values divided by total squared singular values.",
                 ),
                 ScientificPresentation(

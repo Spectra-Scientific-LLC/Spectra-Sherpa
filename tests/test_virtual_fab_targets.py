@@ -162,16 +162,19 @@ def test_variable_selection_reads_through_to_its_exact_predecessor():
     from spectra_sherpa.app.services.dag.node_base import node_registry
     from spectra_sherpa.core.contract_compatibility import (
         _VARIABLE_SELECT_BINDING_READERS,
+        _projection_inspection_reader,
         _rpd_inspection_reader,
         _variable_select_binding_inspection_reader,
         stateless_application_predecessor_is_compatible,
     )
 
     for operation, (current, previous) in _VARIABLE_SELECT_BINDING_READERS.items():
-        live = node_registry.get_metadata(operation).resolved_execution_contract()
+        newest = node_registry.get_metadata(operation).resolved_execution_contract()
+        # model.load_apply later added projected PLS scores; that newer layer is read first.
+        live = _projection_inspection_reader(newest)
         assert live.digest == current
         assert _variable_select_binding_inspection_reader(live).digest == previous
-        assert _rpd_inspection_reader(live).digest == previous
+        assert _rpd_inspection_reader(newest).digest == previous
     current, previous = _VARIABLE_SELECT_BINDING_READERS["selection.variable_select"]
     assert stateless_application_predecessor_is_compatible("selection.variable_select", previous, current)
     assert not stateless_application_predecessor_is_compatible("selection.variable_select", current, previous)

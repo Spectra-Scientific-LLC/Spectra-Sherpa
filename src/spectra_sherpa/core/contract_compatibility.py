@@ -2000,6 +2000,10 @@ def stratified_quantile_previous_consumer(operation: str, consumer: str) -> str 
 
 def stateless_application_predecessor_is_compatible(operation: str, predecessor: object, consumer: str) -> bool:
     """Read an exact saved stateless transform for application only."""
+    prior = projection_application_predecessor(operation, consumer)
+    if prior is not None:
+        # Same predictions and outputs, plus projected scores: read everything its predecessor read.
+        return predecessor == prior or stateless_application_predecessor_is_compatible(operation, predecessor, prior)
     succeeded = stratified_quantile_previous_consumer(operation, consumer)
     if succeeded is not None:
         # The successor reads everything its exact predecessor read, plus that predecessor itself.
@@ -2389,6 +2393,40 @@ _VIRTUAL_FAB_TARGET_READERS = {
 _PRE_VIRTUAL_FAB_TARGET_COMPONENT = "3ba1e9427479a1b430cdefc38568508acfb40d225552324604a9d9c1eb0608b7"
 
 
+@lru_cache(maxsize=1)
+def _v079_projection_bindings() -> dict:
+    """Six application contracts before PLS scores became an application output."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v079_projection.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "e2e7de3b688f1ece926b524222cec698fb357951f52a7b975a222bcc35939707":
+        raise ValueError("v0.7.9 projection reader declarations differ")
+    return json.loads(raw)["readers"]
+
+
+def projection_application_predecessor(operation: str, consumer: str) -> str | None:
+    """The exact application contract this one succeeded when it added projected PLS scores."""
+    record = _v079_projection_bindings().get(operation)
+    if record is None or record["consumer_digest"] != consumer:
+        return None
+    return str(record["previous"]["digest"])
+
+
+def _projection_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    record = _v079_projection_bindings().get(current.payload["operation_id"])
+    if record is None or record["consumer_digest"] != current.digest:
+        return current
+    previous = NodeExecutionContract.from_dict(record["previous"]["payload"])
+    ignored = {"implementation_components", "implementation_digest", "semantic_outputs"}
+    if (
+        previous.digest != record["previous"]["digest"]
+        or {k: v for k, v in previous.payload.items() if k not in ignored}
+        != {k: v for k, v in current.payload.items() if k not in ignored}
+        # Projected scores are an added output: every earlier output keeps its declaration.
+        or any(port not in current.payload["semantic_outputs"] for port in previous.payload["semantic_outputs"])
+    ):
+        raise ValueError("v0.7.9 projection inspection predecessor mismatch")
+    return previous
+
+
 # v0.7.9: variable selection now re-derives the supervision receipt for its reduced X, as other
 # feature transforms do. The selected variables and every output value are unchanged.
 _VARIABLE_SELECT_BINDING_READERS = {
@@ -2549,6 +2587,7 @@ def _response_axes_inspection_reader(current: NodeExecutionContract) -> NodeExec
 
 def _rpd_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     # The newest layers are read first: each live node becomes its contract before v0.7.9.
+    current = _projection_inspection_reader(current)
     current = _variable_select_binding_inspection_reader(current)
     current = _virtual_fab_target_inspection_reader(current)
     pair = _RPD_READERS.get(current.payload["operation_id"])

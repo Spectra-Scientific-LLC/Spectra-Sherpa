@@ -22,6 +22,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from spectra_sherpa.core.contract_compatibility import projection_application_predecessor
 from spectra_sherpa.core.node_identity import canonical_node_type, node_contract_digest_is_compatible
 from spectra_sherpa.execution_contract_vocabulary import (
     LifecycleKind,
@@ -342,7 +343,10 @@ class CanonicalApplicationPlan:
                 application_operation_id=application_operation,
                 source_serializer=source_serializer,
             )
-            if application_contract_digest != admitted_digest:
+            if application_contract_digest != admitted_digest and application_contract_digest != (
+                # A plan saved before projected PLS scores keeps its exact earlier application contract.
+                projection_application_predecessor(application_operation, admitted_digest)
+            ):
                 raise CanonicalApplicationPlanError(
                     "application operation differs from its admitted execution contract"
                 )
