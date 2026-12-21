@@ -286,8 +286,8 @@ def test_template_bindings_distinguish_intent_from_current_execution() -> None:
         }
     )
 
-    assert len(template_nodes) == 65
-    assert list(template_statuses.values()).count("ready") == 61
+    assert len(template_nodes) == 66
+    assert list(template_statuses.values()).count("ready") == 62
     assert list(template_statuses.values()).count("pending_data") == 0
     assert list(template_statuses.values()).count("pending_qualification") == 4
     assert list(template_statuses.values()).count("wip") == 0

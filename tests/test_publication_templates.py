@@ -19,6 +19,7 @@ PUBLICATION_TEMPLATES = sorted(
 
 # The number each reproduced template must keep producing on its bundled dataset (card value).
 EXPECTED_HEADLINES = {
+    "pub-tapp-2003-olive-oil": ("eval_1", "accuracy", 113 / 120, 1e-12),
     "pub-klaverdijk-2025-yeast-ethanol": ("cv_1", "rmsecv", 4.150, 0.01),
     "pub-kusumiyati-2021-cucurbitaceae-water": ("eval_1", "rmse", 0.894, 0.002),
     "pub-erasmus-2021-turmeric-lead-chromate": ("cv_1", "rmsecv", 1.008, 0.002),
@@ -152,6 +153,30 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
         if card_r2 is not None:
             field, target = card_r2
             assert _headline(response.json()["value"], field) == pytest.approx(target, abs=0.0001)
+    if template_data["slug"] == "pub-tapp-2003-olive-oil":
+        assert template["template_data"]["publication"]["status"] == "partly_reproduced"
+        evidence = await request(
+            "GET", f"runs/{run['run_id']}/outputs/replay/evidence", params={"project_id": project["id"]}
+        )
+        receipt = evidence["value"]
+        assert receipt["folds"] == 60 and receipt["training_spectra_per_fold"] == 118
+        assert receipt["correct"] == 113 and receipt["components"] == 8
+        rows = receipt["rows"]
+        assert len(rows) == len({r["sample_id"] for r in rows}) == 120
+        assert [row["held_out_oil"] for row in rows] == [f"oil-{i:02d}" for i in range(1, 61) for _ in range(2)]
+        errors = {r["sample_id"]: r["predicted"] for r in rows if r["predicted"] != r["observed"]}
+        assert errors == {
+            f"column-{i:03d}": label
+            for i, label in [
+                (37, "Spain"),
+                (72, "Portugal"),
+                (73, "Portugal"),
+                (118, "Italy"),
+                (119, "Italy"),
+                (120, "Italy"),
+                (121, "Italy"),
+            ]
+        }
     if template_data["slug"] == "pub-munawar-2020-soil-nitrogen":
         import numpy as np
 

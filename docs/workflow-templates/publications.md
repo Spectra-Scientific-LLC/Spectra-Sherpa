@@ -3,7 +3,7 @@
 !!! abstract "Summary"
     Starters that re-run published chemometric studies on their bundled datasets, grouped by agreement, with the numbers side by side.
 
-Each publication starter runs on the study's own bundled dataset. Open it from **New Analysis** or **Analysis Starters**, choose **Publication · reproduced** or **Publication · not reproduced**, and run it.
+Each publication starter runs on the study's own bundled dataset. Open it from **New Analysis** or **Analysis Starters**, choose the agreement category, and run it.
 
 ## How a study is classified
 
@@ -28,6 +28,39 @@ Numbers are what the starter produces on the bundled data; ranges come from repe
 Other observations outside a starter include Fornasaro (2020) colloidal-silver cAg@532 (normalized RMSEP 24 % vs 20.6 %) and solid-silver sAg@532 (29 % vs 28.1 %). Their bundles hold two acquisition methods in two files, and one-click examples load a single file.
 
 ## Partial agreement
+
+### Olive oil origin by ATR-FTIR
+
+Select **Partial agreement** and open **Tapp 2003 · Olive oil origin (ATR-FTIR)**.
+The [Quadram archive](https://csr.quadram.ac.uk/example-datasets-for-download/) contains duplicate measurements of 60 oils.
+The starter uses all 570 absorbance channels from about 799 to 1897 cm⁻¹.
+Each of 60 folds holds out one oil. Both models are refitted on the remaining 118 spectra.
+Sherpa uses four country indicators, training-set centering without scaling, eight SIMPLS factors
+and equal-prior LDA with pooled Mahalanobis distance.
+
+**113 of 120 spectra were correct (94.17%).** This agrees with the approximate eight-factor
+point in [Tapp et al. (2003), Figure 3](https://doi.org/10.1021/jf030232s).
+Page 6113 reports 115/120 (96%). Neither SIMPLS nor a separate NIPALS calculation reached
+115 in the sweep of 1–30 factors. The paper does not identify the exact PLS algorithm.
+The first maximum in Sherpa was at seven factors, with a tie at eight. The complete curves differ.
+
+| Origin | Correct spectra | Total spectra |
+| --- | ---: | ---: |
+| Greece | 20 | 20 |
+| Italy | 33 | 34 |
+| Portugal | 16 | 16 |
+| Spain | 44 | 50 |
+
+Both measurements were correct for 56 oils, one for one oil and neither for three.
+The figure was read from plotted markers, not a numerical table. The authors selected the factor
+count on this same validation curve. The result does not estimate performance on an external cohort.
+Cultivar and origin may be confounded.
+
+Inspect the saved **Paired fold evidence** output for oil membership and predictions.
+Compare the [reference decisions](tapp-decisions.csv) with the [factor sweep](tapp-factors.csv).
+The latter is an independent comparison. The starter always runs eight factors.
+
+### Other studies
 
 [Lange et al. (2025), Table 2](https://doi.org/10.1016/j.saa.2025.125861) report single-instrument PLS scores for Anton 532. The `anton-532-publisher-fold-pls` starter uses `prepared-bioprocess-analytes-anton-532`. Round each pooled R² once to two decimals, with ties away from zero. Glucose (0.86786 versus 0.87) and magnesium sulfate (0.87099 versus 0.87) match. Sodium acetate rounds to 0.42 versus 0.43. The five folds support replay only. Performance on new cultivations remains unknown.
 

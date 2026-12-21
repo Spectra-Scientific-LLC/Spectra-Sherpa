@@ -1,0 +1,68 @@
+schema_version: 1
+name: Tapp 2003 · Olive oil origin (ATR-FTIR)
+slug: pub-tapp-2003-olive-oil
+description: Predict the country of origin for 60 olive oils. Hold out both spectra of each oil together and refit eight-factor PLS and LDA in every fold.
+category: classification
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Olive oil ATR-FTIR spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-tapp-olive-oils
+      selected_target: Country
+      target_type: categorical
+    position_x: 175
+    position_y: 50
+  - node_id: replay
+    node_type: selection.tapp_oil_replay
+    label: Hold out each oil · PLS and LDA
+    parameters: {}
+    position_x: 175
+    position_y: 250
+  - node_id: eval_1
+    node_type: diagnostics.classification_evaluator
+    label: Country predictions · 120 spectra
+    parameters: {}
+    position_x: 175
+    position_y: 450
+  edges:
+  - {from_node_id: data_1, from_output: default, to_node_id: replay, to_input: default}
+  - {from_node_id: replay, from_output: default, to_node_id: eval_1, to_input: default}
+  - {from_node_id: data_1, from_output: target, to_node_id: eval_1, to_input: y_true}
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled olive oil ATR-FTIR spectra
+      accepted_data_roles:
+      - X_spectra
+    class_labels:
+      role_type: class_labels
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: categorical
+      description: Published country of origin values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-tapp-olive-oils
+  publication:
+    dataset_id: prepared-tapp-olive-oils
+    status: partly_reproduced
+    citation: Tapp, Defernez & Kemsley (2003), J. Agric. Food Chem. 51, 6110–6115, Figure 3
+    doi: 10.1021/jf030232s
+    protocol: 120 ATR-FTIR spectra, 570 channels, 60 oil-disjoint folds. Sherpa uses eight mean-centered SIMPLS factors and equal-prior Mahalanobis LDA.
+    result: Sherpa correctly classified 113 of 120 spectra (94.17%). Both spectra were correct for 56 of 60 oils.
+    reason: At eight factors Sherpa agrees with the approximate reading of Figure 3. The text on page 6113 reports 115/120 (96%). Neither SIMPLS nor NIPALS recovered that count. The full curves differ.
+    comparisons:
+    - {metric: 'Figure 3 at eight factors', paper: '≈113/120', sherpa: '113/120'}
+    - {metric: 'Page 6113 text', paper: '115/120', sherpa: '113/120'}

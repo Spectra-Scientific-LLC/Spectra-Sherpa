@@ -5,7 +5,7 @@ Goto v2 https://data.mendeley.com/datasets/jp2j9hz6v9/2 (extract workbooks)
 Tanaka et al. 10.1016/j.saa.2026.128908 supplement S1–5, S7–8.
 Quadram https://csr.quadram.ac.uk/example-datasets-for-download/ (keep ZIPs)
 UCR 2015 Coffee and OliveOil archives (TRAIN/TEST text files inside ZIPs).
-The FTIR task is an exploratory benchmark, not paper reproduction.
+These FTIR benchmarks are exploratory. See verify_tapp.py for the eight-factor study.
 """
 
 import asyncio
