@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 from pathlib import Path
@@ -104,6 +105,26 @@ def _headline(value, field):
     return value[field]
 
 
+def test_tapp_separate_validation_evidence():
+    evidence = Path(__file__).resolve().parents[1] / "docs/workflow-templates"
+    with (evidence / "tapp-decisions.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert [int(row["source_column"]) for row in rows] == list(range(2, 122))
+    assert [int(row["oil"]) for row in rows] == [i for i in range(1, 61) for _ in range(2)]
+    assert [int(row["source_column"]) for row in rows if row["country"] != row["lda"]] == [
+        37,
+        72,
+        73,
+        118,
+        119,
+        120,
+        121,
+    ]
+    with (evidence / "tapp-factors.csv").open() as stream:
+        (eight,) = [row for row in csv.DictReader(stream) if row["factors"] == "8"]
+    assert eight["simpls"] == eight["nipals"] == "113"
+
+
 def test_publication_templates_cover_both_outcomes():
     statuses = {item["template_data"]["publication"]["status"] for item in PUBLICATION_TEMPLATES}
     assert statuses == {"reproduced", "partly_reproduced", "not_reproduced"}
@@ -152,6 +173,18 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
         if card_r2 is not None:
             field, target = card_r2
             assert _headline(response.json()["value"], field) == pytest.approx(target, abs=0.0001)
+    if template_data["slug"] == "pub-tapp-2003-olive-oil":
+        assert template["template_data"]["publication"]["status"] == "partly_reproduced"
+        params = {"project_id": project["id"]}
+        outputs = f"runs/{run['run_id']}/outputs"
+        metrics = (await request("GET", f"{outputs}/lda/metrics", params=params))["value"]
+        assert metrics["feature_count"] == 8
+        assert metrics["class_counts"] == [20, 34, 16, 50]
+        assert metrics["priors"] == [0.25] * 4
+        assert metrics["primary_split"] == "train" and set(metrics["splits"]) == {"train"}
+        assert metrics["scope"] == "calibration_fit_diagnostics_not_validation_evidence"
+        predictions = (await request("GET", f"{outputs}/lda/predictions", params=params))["value"]
+        assert len(predictions) == 120
     if template_data["slug"] == "pub-munawar-2020-soil-nitrogen":
         import numpy as np
 

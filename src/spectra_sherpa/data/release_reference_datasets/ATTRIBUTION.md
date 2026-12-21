@@ -1,4 +1,4 @@
-# SpectraSherpa v0.7.8 reference dataset notices
+# SpectraSherpa reference dataset notices
 
 The files in this directory retain their original dataset licenses. The package includes the license terms in the licenses directory. Sherpa prepared these views as CSV references, selected the published data scope and retained the source measurements and associated labels described below.
 
@@ -593,3 +593,9 @@ Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 65 × 3326. The pu
 
 65 author spectra and assay records. B1–B3 yielded 38 training rows, FB provided 14 test rows, and 13 B4 rows stayed reserved. Ethanol RMSEP 78.489 mM, bias −66.971 mM and R² 0.491 on the single fed-batch transfer run. The training-mean comparator RMSEP was 245.777 mM. All test rows were underpredicted and 13 references exceeded the fitted range. Glucose has five missing references and remains unmodeled.
 
+
+## Olive oil origin · ATR-FTIR
+
+Henri S. Tapp; Marianne Defernez; E. Katherine Kemsley. [Quadram Institute](https://csr.quadram.ac.uk/example-datasets-for-download/) · [Paper](https://doi.org/10.1021/jf030232s) · [Source attribution terms](licenses/LicenseRef-Quadram-Attribution.txt).
+
+The International Olive Oil Council supplied the oils to the Institute of Food Research, UK. Sherpa transposed the 120 spectra into rows and retained all 570 absorbance channels. Oil IDs come from Sample Number and observation IDs from the original column positions. The provider permits redistribution with attribution and does not state a Creative Commons version.

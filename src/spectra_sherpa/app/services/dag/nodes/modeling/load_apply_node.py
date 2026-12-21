@@ -69,13 +69,12 @@ from . import pca_nodes, saved_native_model
 logger = logging.getLogger(__name__)
 
 # Model types that support prediction (classification/regression)
-_PREDICT_TYPES = {"pls", "pcr", "linear_regression", "svr", "plsda", "knn", "simca"}
+_PREDICT_TYPES = {"pls", "pcr", "linear_regression", "svr", "plsda", "knn", "lda", "simca"}
 # Model types that support transform (decomposition)
 _TRANSFORM_TYPES = {"pca", "mcr", "simplisma", "nmf", "fastica"}
 # Model types that are diagnostic only (no prediction/transform on new data)
 _DIAGNOSTIC_TYPES = {"efa"}
 
-# Map model types to their output category
 _OUTPUT_TYPE_MAP = {
     "pca": "decomposition",
     "pls": "regression",
@@ -88,6 +87,7 @@ _OUTPUT_TYPE_MAP = {
     "simplisma": "decomposition",
     "plsda": "classification",
     "knn": "classification",
+    "lda": "classification",
     "simca": "classification",
 }
 
@@ -187,7 +187,7 @@ def _apply_model_artifact(
         return apply_saved_native_model(manifest, arrays, X_new, X_data)
     if X_data.ndim != 2:
         raise ValueError("This saved model requires two-dimensional application data")
-    if native_state or model_type in {"pca", "knn", "simca", "mcr", "fastica", "plsda"}:
+    if native_state or model_type in {"pca", "knn", "lda", "simca", "mcr", "fastica", "plsda"}:
         X_new, replay_warnings = replay.prepare_dataset(X_data, X_new, manifest)
         X_data = np.asarray(X_new.X)
     else:
@@ -212,7 +212,7 @@ def _apply_model_artifact(
         acknowledged=acknowledge_legacy_input_uncertainty,
         local_allowed=bool(legacy_permission()) if callable(legacy_permission) else False,
     )
-    if model_type in {"pca", "knn", "simca", "mcr", "fastica"} and legacy_warning is None:
+    if model_type in {"pca", "knn", "lda", "simca", "mcr", "fastica"} and legacy_warning is None:
         require_fitted_input_identity(X_new, manifest.get("input_identity"), features=X_data.shape[1])
     extract = extract_cls.from_artifact(manifest, arrays)  # type: ignore[attr-defined]
     if model_type == "plsda":

@@ -1,12 +1,14 @@
 # Classification Nodes
 
 !!! abstract "Summary"
-    Reference: nodes that assign samples to classes — KNN, PLS-DA, SIMCA, and their evaluation.
+    Reference: nodes that assign samples to classes — LDA, KNN, PLS-DA, SIMCA, and their evaluation.
 
 Classification nodes assign spectra or feature rows to classes.
 
 ## Nodes
 
+- [`classification.lda`](classification.md#registry-reference): Train linear discriminant analysis on two or more classes with at least two specimens per class. The SVD solver handles wide spectra without inverting a singular covariance matrix. Use empirical training frequencies or equal priors. Inspect within-class rank and validate on separate specimens. Scores and calibration accuracy describe training only.
+- [`classification.apply_lda`](classification.md#registry-reference): Apply the saved coefficients and intercepts on the same feature axis. Binary coefficients express the second class relative to the first. Posterior columns follow the recorded class order. Model probabilities assume shared covariance and can be overconfident.
 - [`classification.knn`](classification.md#registry-reference): You need a distance-based classifier after appropriate scaling or dimensionality reduction. Validation is owned by an explicit split plan outside this fit-only node.
 - [`classification.apply_knn`](classification.md#registry-reference): Apply the exact KNN reference set, scaling, distance, and voting state to new rows. Accepts only the KNN serializer.
 - [`classification.plsda`](classification.md#registry-reference): You want a latent-variable classifier for exactly-one-class spectral discrimination. Validation is owned by an explicit split plan outside this fit-only node. Uses the native Sherpa SIMPLS authority.
@@ -98,7 +100,7 @@ is a scientific rejection, not a fabricated class prediction.
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/classification.md", "node_types": ["classification.apply_knn", "classification.apply_plsda", "classification.apply_simca", "classification.knn", "classification.plsda", "classification.simca", "diagnostics.plsda_permutation"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/classification.md", "node_types": ["classification.apply_knn", "classification.apply_lda", "classification.apply_plsda", "classification.apply_simca", "classification.knn", "classification.lda", "classification.plsda", "classification.simca", "diagnostics.plsda_permutation"]} -->
 
 ## Registry reference
 
@@ -110,14 +112,39 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Node | Operation |
 | --- | --- |
 | Apply Fitted KNN | <code>classification.apply_knn</code> |
+| Apply Fitted LDA | <code>classification.apply_lda</code> |
 | Apply Fitted PLS-DA | <code>classification.apply_plsda</code> |
 | Apply Fitted SIMCA | <code>classification.apply_simca</code> |
 | Train KNN Classifier | <code>classification.knn</code> |
+| Train LDA Classifier | <code>classification.lda</code> |
 | Train PLS-DA Classifier | <code>classification.plsda</code> |
 | Train SIMCA Classifier | <code>classification.simca</code> |
 | PLS-DA Response Permutation | <code>diagnostics.plsda_permutation</code> |
 
 ### Apply Fitted KNN (`classification.apply_knn`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/Array2D/1.0</code> | <code>false</code> | <code>false</code> | <code>[&quot;X_spectra&quot;, &quot;X_features&quot;]</code> |
+| input | <code>X_new</code> | <code>spectrasherpa://types/Array2D/1.0</code> | <code>false</code> | <code>false</code> | <code>[&quot;X_spectra&quot;, &quot;X_features&quot;]</code> |
+| input | <code>fitted_state</code> | <code>spectrasherpa://types/ClassificationModel/1.0</code> | <code>false</code> | <code>false</code> | <code>[]</code> |
+| output | <code>y_pred</code> | <code>spectrasherpa://types/Categorical/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>y_prob</code> | <code>spectrasherpa://types/Array2D/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>artifact_digest</code> | <code>text</code> | <code>false</code> | <code>null</code> | — | — | <code>{&quot;category&quot;: &quot;internal&quot;}</code> | — |
+| <code>serializer</code> | <code>text</code> | <code>false</code> | <code>null</code> | — | — | <code>{&quot;category&quot;: &quot;internal&quot;}</code> | — |
+| <code>source_contract_digest</code> | <code>text</code> | <code>false</code> | <code>null</code> | — | — | <code>{&quot;category&quot;: &quot;internal&quot;}</code> | — |
+| <code>state_content_digest</code> | <code>text</code> | <code>false</code> | <code>null</code> | — | — | <code>{&quot;category&quot;: &quot;internal&quot;}</code> | — |
+| <code>state_digest</code> | <code>text</code> | <code>false</code> | <code>null</code> | — | — | <code>{&quot;category&quot;: &quot;internal&quot;}</code> | — |
+| <code>state_node_id</code> | <code>text</code> | <code>false</code> | <code>null</code> | — | — | <code>{&quot;category&quot;: &quot;internal&quot;}</code> | — |
+
+### Apply Fitted LDA (`classification.apply_lda`)
 
 #### Ports
 
@@ -150,6 +177,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | input | <code>fitted_state</code> | <code>spectrasherpa://types/ClassificationModel/1.0</code> | <code>false</code> | <code>false</code> | <code>[]</code> |
 | output | <code>y_pred</code> | <code>spectrasherpa://types/Categorical/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
 | output | <code>class_scores</code> | <code>spectrasherpa://types/Array2D/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>X_scores</code> | <code>spectrasherpa://types/ScoreMatrix/1.0</code> | <code>false</code> | <code>false</code> | <code>[]</code> |
 
 #### Parameters
 
@@ -214,6 +242,27 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | <code>weights</code> | <code>select</code> | <code>false</code> | <code>&quot;uniform&quot;</code> | <code>[&quot;uniform&quot;, &quot;distance&quot;]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Weight function: uniform (all equal) or distance (closer = more weight) |
 | <code>metric</code> | <code>select</code> | <code>false</code> | <code>&quot;euclidean&quot;</code> | <code>[&quot;euclidean&quot;, &quot;manhattan&quot;, &quot;chebyshev&quot;, &quot;minkowski&quot;]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Distance metric for nearest neighbor calculation |
 | <code>scale</code> | <code>boolean</code> | <code>false</code> | <code>true</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Standardize variables before distance calculations. Disable only when upstream scores or features are already on the intended scale. |
+
+### Train LDA Classifier (`classification.lda`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>X</code> | <code>spectrasherpa://types/Array2D/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;, &quot;X_features&quot;]</code> |
+| input | <code>y</code> | <code>spectrasherpa://types/TargetMatrix/1.0</code> | <code>false</code> | <code>false</code> | <code>[]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/ScoreMatrix/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>fitted_state</code> | <code>spectrasherpa://types/ClassificationModel/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>predictions</code> | <code>spectrasherpa://types/Categorical/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>class_probabilities</code> | <code>spectrasherpa://types/Array2D/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>metrics</code> | <code>spectrasherpa://types/StatisticsSummary/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>priors</code> | <code>select</code> | <code>true</code> | <code>&quot;empirical&quot;</code> | <code>[&quot;empirical&quot;, &quot;equal&quot;]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Use training frequencies or assign equal probability to every class. |
+| <code>tol</code> | <code>number</code> | <code>true</code> | <code>0.0001</code> | — | <code>{&quot;max_value&quot;: 1, &quot;min_value&quot;: 0}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Positive SVD tolerance below one. Relative rank cutoff must stay below one. |
 
 ### Train PLS-DA Classifier (`classification.plsda`)
 

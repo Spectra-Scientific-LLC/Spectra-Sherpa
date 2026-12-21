@@ -880,6 +880,7 @@ class TestExtractRegistry:
             "nmf",
             "fastica",
             "knn",
+            "lda",
             "simca",
         }
         assert set(EXTRACT_REGISTRY.keys()) == expected

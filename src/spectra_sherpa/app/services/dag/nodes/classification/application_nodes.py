@@ -25,6 +25,7 @@ from spectra_sherpa.execution_contract_vocabulary import (
     WorkerCapability,
 )
 
+from ..modeling import pls_projection
 from . import knn_nodes, plsda_state, simca_nodes
 from .knn_nodes import KNN_FITTED_STATE_SERIALIZER, apply_knn_fitted_state
 from .plsda_state import FITTED_STATE_SERIALIZER as PLSDA_FITTED_STATE_SERIALIZER
@@ -66,7 +67,7 @@ def _application_result(
     labels, numeric = apply(input_data, fitted_state)
     labels = np.asarray(labels, dtype=object)
     matrix = np.asarray(numeric, dtype=np.float64)
-    outputs = {"y_pred": labels.tolist(), numeric_port: matrix.tolist()}
+    outputs: dict[str, Any] = {"y_pred": labels.tolist(), numeric_port: matrix.tolist()}
     diagnostics = {
         "node_id": node_id,
         "method": method,
@@ -90,6 +91,32 @@ def _application_result(
 
         artifact = SherpaPLSDAArtifact.from_fitted_state(fitted_state)
         diagnostics["applicability"] = artifact.applicability(input_data.X if hasattr(input_data, "X") else input_data)
+        if artifact.screening is not None:
+            from spectra_sherpa.app.services.dag import meta_helpers
+            from spectra_sherpa.app.services.dag.io_contracts import coerce_to_sherpa
+
+            from ..modeling.core_utils import create_spectral_dataset
+            from .core_utils import make_labeled_coord
+
+            source = coerce_to_sherpa(input_data, input_name="default")
+            scores = pls_projection.project_scores(source.X, artifact.x_offset, artifact.screening)
+            projected = create_spectral_dataset(
+                data=scores,
+                x_coord=make_labeled_coord([f"LV{i+1}" for i in range(scores.shape[1])], title="Latent Variable"),
+                y_coord=source.sample_axis,
+                units="score",
+                title="Projected PLS-DA Scores",
+                data_role="X_features",
+            )
+            meta_helpers.copy_processing_history(source, projected)
+            meta_helpers.inherit_origin_flags(source, projected)
+            meta_helpers.inherit_sample_flags(source, projected)
+            meta_helpers.add_processing_step(
+                projected, "classification.apply_plsda.scores", {"components": scores.shape[1]}, node_id=node_id
+            )
+            outputs["X_scores"] = projected
+        else:
+            diagnostics["projection_unavailable"] = "Refit PLS-DA to retain the latent projection"
     if method == "simca":
         diagnostics["n_rejected"] = int(np.sum(labels == "unassigned"))
     return NodeResult(outputs=outputs, diagnostics=diagnostics)
@@ -216,6 +243,7 @@ def _metadata(
     *,
     canonical_artifact_binding: bool = False,
     local_input_alias: bool = False,
+    extra_outputs: tuple[PortMetadata, ...] = (),
 ) -> NodeMetadata:
     parameters = (
         [
@@ -286,6 +314,7 @@ def _metadata(
                 label="Predicted Classes",
             ),
             numeric_port,
+            *extra_outputs,
         ],
         input_types=["SherpaDataset", "dict"],
         output_type="dict",
@@ -335,7 +364,19 @@ class ApplyPLSDANode(_ClassifierApplicationNode):
             label="PLS-DA Class Responses",
         ),
         canonical_artifact_binding=True,
+        extra_outputs=(
+            PortMetadata(
+                name="X_scores",
+                type_ref="spectrasherpa://types/ScoreMatrix/1.0",
+                required=False,
+                label="Projected PLS-DA Scores",
+                description="Training-basis coordinates, distinct from class responses. Requires saved projection.",
+            ),
+        ),
     )
+
+    def exported_output_ports(self) -> set[str]:
+        return super().exported_output_ports() | {"X_scores"}
 
     def _binding(self) -> dict[str, object] | None:
         present = {name for name, value in self.parameters.items() if value is not None}
@@ -425,7 +466,14 @@ class ApplyPLSDANode(_ClassifierApplicationNode):
             "X_new": inputs.get("default", inputs.get("X_new", "None")),
             "fitted_state": inputs.get("fitted_state", "None"),
         }
-        return super().generate_python(normalized, indent=indent, use_scp=use_scp)
+        # Generated PLS-DA training outputs are arrays. Keep both sides of
+        # a downstream generated classifier in that same feature representation.
+        lines = super().generate_python(normalized, indent=indent, use_scp=use_scp)
+        result = f"results[{self.node_id!r}]"
+        return lines + [
+            f"{indent}if 'X_scores' in {result}:",
+            f"{indent}    {result}['X_scores'] = {result}['X_scores'].X",
+        ]
 
 
 @register_node
@@ -481,7 +529,11 @@ def _bind_application(
         resource_hints={"timeout_seconds": 30, "cpu_seconds": 30, "memory_bytes": 1_073_741_824},
         license_id="BSD-3-Clause",
         help_reference="docs/nodes/classification.md",
-        implementation_modules=((execution_runtime_contract, source_module) if artifact_bound else (source_module,)),
+        implementation_modules=(
+            (execution_runtime_contract, source_module, pls_projection)
+            if node_class is ApplyPLSDANode
+            else (execution_runtime_contract, source_module)
+        ),
         implementation_distributions=distributions,
         runtime_requirements=requirements,
         citations=citations,

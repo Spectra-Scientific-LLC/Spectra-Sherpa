@@ -291,6 +291,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | input | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
 | input | <code>fitted_state</code> | <code>spectrasherpa://types/RegressionModel/1.0</code> | <code>false</code> | <code>false</code> | <code>[]</code> |
 | output | <code>default</code> | <code>spectrasherpa://types/TargetMatrix/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>x_scores</code> | <code>spectrasherpa://types/ScoreMatrix/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
 | output | <code>prediction_intervals</code> | <code>spectrasherpa://types/PredictionIntervals/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
 | output | <code>applicability</code> | <code>spectrasherpa://types/ApplicabilityScreening/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
 | output | <code>prediction_identity</code> | <code>spectrasherpa://types/PredictionIdentity/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |

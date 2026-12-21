@@ -19,6 +19,7 @@ from . import (  # noqa: F401
 )
 from .application_nodes import ApplyKNNNode, ApplyPLSDANode, ApplySIMCANode
 from .knn_nodes import KNNNode
+from .lda_node import ApplyLDANode, LDANode
 
 # Re-export node classes for backward compatibility
 from .plsda_nodes import PLSDANode
@@ -27,6 +28,8 @@ from .simca_nodes import SIMCANode
 __all__ = [
     "PLSDANode",
     "KNNNode",
+    "LDANode",
+    "ApplyLDANode",
     "SIMCANode",
     "ApplyKNNNode",
     "ApplyPLSDANode",

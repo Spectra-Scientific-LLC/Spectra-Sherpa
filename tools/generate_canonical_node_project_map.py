@@ -120,6 +120,13 @@ EXECUTED_TEMPLATE_PROJECTS: dict[str, dict[str, str]] = {
         ),
         "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
     },
+    "pub-tapp-2003-olive-oil": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-tapp-2003-olive-oil]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
     "anton-532-publisher-fold-pls": {
         "evidence_test_id": (
             "tests/test_publication_templates.py::"
@@ -641,6 +648,30 @@ SYSTEM_PROJECTS: dict[str, dict[str, Any]] = {
         "evidence_test_path": "packages/spectra-sherpa/tests/test_c2_plsda_contract.py",
         "status": "existing_execution",
     },
+    "svd-spectral-qualification": {
+        "kind": "canonical_qualification_project",
+        "required_evidence": "absorbance_rank_and_reconstruction",
+        "scientific_question": "Can uncentered absorbance spectra retain expected rank and reconstruction?",
+        "source_paths": [
+            "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/svd_node.py",
+            "packages/spectra-sherpa/tests/nodes/test_svd_node.py",
+        ],
+        "evidence_test_id": "tests/nodes/test_svd_node.py::test_absorbance_rank_and_reconstruction",
+        "evidence_test_path": "packages/spectra-sherpa/tests/nodes/test_svd_node.py",
+        "status": "existing_execution",
+    },
+    "lda-spectral-qualification": {
+        "kind": "canonical_qualification_project",
+        "required_evidence": "disjoint_held_out_classification",
+        "scientific_question": "Can LDA score disjoint specimens from serialized training state without refitting?",
+        "source_paths": [
+            "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/classification/lda_node.py",
+            "packages/spectra-sherpa/tests/nodes/test_lda_node.py",
+        ],
+        "evidence_test_id": "tests/nodes/test_lda_node.py::test_disjoint_held_out_classification",
+        "evidence_test_path": "packages/spectra-sherpa/tests/nodes/test_lda_node.py",
+        "status": "existing_execution",
+    },
     "plsda-classification-fit": {
         "kind": "canonical_qualification_project",
         "required_evidence": "categorical_fit_live_generated_and_diagnostic_equivalence",
@@ -924,6 +955,9 @@ EXACT_SYSTEM_BINDINGS: dict[str, tuple[str, ...]] = {
     "selection.select_columns": ("sample-aligned-feature-engineering",),
     "analysis.compare_library": ("spectral-library-comparison",),
     "classification.apply_plsda": ("plsda-fitted-application",),
+    "model.svd": ("svd-spectral-qualification",),
+    "classification.lda": ("lda-spectral-qualification",),
+    "classification.apply_lda": ("lda-spectral-qualification",),
     "classification.plsda": ("plsda-classification-fit",),
     "diagnostics.plsda_permutation": ("plsda-response-permutation",),
     "data.file_load": ("canonical-managed-pls-campaign",),
@@ -995,6 +1029,7 @@ def _slice_for(node_type: str) -> str:
             "model.kmeans",
             "model.mcr_als",
             "model.nmf",
+            "model.svd",
             "model.parafac",
             "model.pca",
             "model.pca_transform",

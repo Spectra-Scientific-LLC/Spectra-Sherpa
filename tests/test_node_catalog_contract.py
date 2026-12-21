@@ -47,11 +47,11 @@ def test_builtin_catalog_uses_coherent_scientist_families() -> None:
         counts[metadata.category] = counts.get(metadata.category, 0) + 1
 
     assert counts == {
-        "classification": 6,
+        "classification": 8,
         "clustering": 3,
         "data": 9,
         "deploy": 3,
-        "exploratory": 10,
+        "exploratory": 11,
         "output": 4,
         "preprocessing": 20,
         "regression": 14,
@@ -208,7 +208,7 @@ def test_census_classifies_the_entire_catalog_against_the_managed_optimization_p
     assert census["aggregates"]["managed_optimization_profile_eligible"] == len(eligible)
     assert census["aggregates"]["outside_managed_optimization_profile"] == len(rows) - len(eligible)
     assert census["aggregates"]["managed_optimization_profile_eligible"] == 22
-    assert census["aggregates"]["outside_managed_optimization_profile"] == 89
+    assert census["aggregates"]["outside_managed_optimization_profile"] == 92
     assert {
         "preprocess.clip_range",
         "baseline.rubberband",
@@ -225,6 +225,7 @@ def test_census_classifies_the_entire_catalog_against_the_managed_optimization_p
     }
     assert artifact_application_nodes == {
         "classification.apply_knn",
+        "classification.apply_lda",
         "classification.apply_plsda",
         "classification.apply_simca",
         "model.apply_fitted_pls",
