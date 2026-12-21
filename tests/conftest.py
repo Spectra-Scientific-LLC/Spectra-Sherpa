@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, AsyncGenerator
 
@@ -91,7 +92,8 @@ def _verify_environment_provenance() -> None:
 _verify_environment_provenance()
 
 
-def _configure_writable_runtime_dirs() -> None:
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config: pytest.Config) -> None:
     """Force third-party runtime state into writable temp directories.
 
     SpectroChemPy writes config files (for example, ``PCA.json`` and
@@ -101,7 +103,12 @@ def _configure_writable_runtime_dirs() -> None:
 
     global _TEST_APP_DATA_ROOT
 
-    runtime_root = Path(tempfile.mkdtemp(prefix="spectra-sherpa-pytest-")).resolve()
+    # Each pytest process (including xdist workers) owns one root. Register
+    # cleanup before collection, even when no test or fixture ever runs.
+    stack = ExitStack()
+    config.add_cleanup(stack.close)
+    runtime_root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="spectra-sherpa-pytest-"))).resolve()
+    patch = stack.enter_context(pytest.MonkeyPatch.context())
     scp_config = runtime_root / "scp-config"
     scp_projects = runtime_root / "scp-projects"
     mpl_config = runtime_root / "mplconfig"
@@ -111,18 +118,16 @@ def _configure_writable_runtime_dirs() -> None:
     for path in (scp_config, scp_projects, mpl_config, app_data):
         path.mkdir(parents=True, exist_ok=True)
 
-    os.environ["DATA_DIR"] = str(app_data)
+    patch.setenv("DATA_DIR", str(app_data))
     # Another package may have imported the frozen singleton during collection.
     # Its storage must follow the same root that the isolation fixture cleans.
     from spectra_sherpa.app.core.config import settings
 
+    stack.callback(object.__setattr__, settings, "data_dir", settings.data_dir)
     object.__setattr__(settings, "data_dir", app_data)
-    os.environ["SCP_CONFIG_HOME"] = str(scp_config)
-    os.environ["SCP_PROJECTS_HOME"] = str(scp_projects)
-    os.environ["MPLCONFIGDIR"] = str(mpl_config)
-
-
-_configure_writable_runtime_dirs()
+    patch.setenv("SCP_CONFIG_HOME", str(scp_config))
+    patch.setenv("SCP_PROJECTS_HOME", str(scp_projects))
+    patch.setenv("MPLCONFIGDIR", str(mpl_config))
 
 
 @pytest.fixture(autouse=True)
