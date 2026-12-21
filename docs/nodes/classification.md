@@ -8,7 +8,7 @@ Classification nodes assign spectra or feature rows to classes.
 ## Nodes
 
 - [`classification.lda`](classification.md#registry-reference): Train linear discriminant analysis on two or more classes with at least two specimens per class. The SVD solver handles wide spectra without inverting a singular covariance matrix. Use empirical training frequencies or equal priors. Inspect within-class rank and validate on separate specimens. Scores and calibration accuracy describe training only.
-- [`classification.apply_lda`](classification.md#registry-reference): Apply the saved coefficients and intercepts on the same feature axis. Binary coefficients express the second class relative to the first. Posterior columns follow the recorded class order. Model probabilities assume shared covariance and can be overconfident.
+- [`classification.apply_lda`](classification.md#registry-reference): Apply the saved coefficients and intercepts on the same feature axis. A model trained on PLS-DA scores accepts only scores from the same fitted PLS-DA: train it on scores from Apply Fitted PLS-DA, because PLS-DA training scores do not identify their projection. Binary coefficients express the second class relative to the first. Posterior columns follow the recorded class order. Model probabilities assume shared covariance and can be overconfident.
 - [`classification.knn`](classification.md#registry-reference): You need a distance-based classifier after appropriate scaling or dimensionality reduction. Validation is owned by an explicit split plan outside this fit-only node.
 - [`classification.apply_knn`](classification.md#registry-reference): Apply the exact KNN reference set, scaling, distance, and voting state to new rows. Accepts only the KNN serializer.
 - [`classification.plsda`](classification.md#registry-reference): You want a latent-variable classifier for exactly-one-class spectral discrimination. Validation is owned by an explicit split plan outside this fit-only node. Uses the native Sherpa SIMPLS authority.
@@ -262,7 +262,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | <code>priors</code> | <code>select</code> | <code>true</code> | <code>&quot;empirical&quot;</code> | <code>[&quot;empirical&quot;, &quot;equal&quot;]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Use training frequencies or assign equal probability to every class. |
-| <code>tol</code> | <code>number</code> | <code>true</code> | <code>0.0001</code> | — | <code>{&quot;max_value&quot;: 1, &quot;min_value&quot;: 0}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Positive SVD tolerance below one. Relative rank cutoff must stay below one. |
+| <code>tol</code> | <code>number</code> | <code>true</code> | <code>0.0001</code> | — | <code>{&quot;max_value&quot;: 0.999999, &quot;min_value&quot;: 1e-12}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Positive SVD tolerance below one. Strictly between 0 and 1. Relative rank cutoff must stay strictly between zero and one. |
 
 ### Train PLS-DA Classifier (`classification.plsda`)
 

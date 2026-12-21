@@ -51,6 +51,10 @@ describe("template provenance", () => {
     expect(templateProvenance(NOT_REPRODUCED)).toBe("not_reproduced");
     expect(templatePublication(NOT_REPRODUCED)?.reason).toContain("Outliers");
     expect(templatePublication({ template_data: { publication: { status: "maybe" } } })).toBeNull();
+    expect(templatePublication(REPRODUCED)?.launch_note).toBeNull();
+    const note = "The worksheet fits all 120 spectra. See the study card for the separate validation results.";
+    const block = { ...publication("not_reproduced"), launch_note: note };
+    expect(templatePublication(starter(4, "Tapp 2003", block))?.launch_note).toBe(note);
   });
 
   it("counts every view and defaults to generic", () => {

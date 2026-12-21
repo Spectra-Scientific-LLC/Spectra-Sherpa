@@ -26,16 +26,24 @@ template_data:
     parameters: {n_components: 8, scale: false}
     position_x: 175
     position_y: 250
+  - node_id: scores
+    node_type: classification.apply_plsda
+    label: PLS scores with projection identity
+    parameters: {}
+    position_x: 175
+    position_y: 450
   - node_id: lda
     node_type: classification.lda
     label: LDA · training results only
     parameters: {priors: equal}
     position_x: 175
-    position_y: 450
+    position_y: 650
   edges:
   - {from_node_id: data_1, from_output: default, to_node_id: pls, to_input: X}
   - {from_node_id: data_1, from_output: target, to_node_id: pls, to_input: y}
-  - {from_node_id: pls, from_output: X_scores, to_node_id: lda, to_input: X}
+  - {from_node_id: data_1, from_output: default, to_node_id: scores, to_input: default}
+  - {from_node_id: pls, from_output: fitted_state, to_node_id: scores, to_input: fitted_state}
+  - {from_node_id: scores, from_output: X_scores, to_node_id: lda, to_input: X}
   - {from_node_id: data_1, from_output: target, to_node_id: lda, to_input: y}
   data_roles:
     X_spectra:
@@ -61,9 +69,10 @@ template_data:
     status: partly_reproduced
     citation: Tapp, Defernez & Kemsley (2003), J. Agric. Food Chem. 51, 6110–6115, Figure 3
     doi: 10.1021/jf030232s
-    protocol: The worksheet fits eight unscaled SIMPLS factors on country indicators and equal-prior LDA on the scores using all 120 spectra. It reports calibration only. A separate study refits both steps in 60 folds, withholding both spectra of one oil each time.
+    protocol: The worksheet fits eight unscaled SIMPLS factors on country indicators, projects all 120 spectra with the fitted PLS-DA, and fits equal-prior LDA on those scores. It reports calibration only. A separate study refits both steps in 60 folds, withholding both spectra of one oil each time.
     result: Separate leave-one-oil-out cross-validation classified 113/120 spectra correctly (94.17%). Both spectra were correct for 56/60 oils. No oil crossed a fold boundary between training and validation.
     reason: Partial agreement applies to the separate study. At eight factors the result agrees with Figure 3 but differs from 115/120 in the text. The full curves differ. Factor selection used the same validation curve. There was no external test set. Cultivar and origin may be confounded.
+    launch_note: The worksheet fits all 120 spectra. See the study card for the separate validation results.
     comparisons:
     - {metric: 'Separate CV · Figure 3 at eight factors', paper: '≈113/120', sherpa: '113/120'}
     - {metric: 'Separate CV · page 6113 text', paper: '115/120', sherpa: '113/120'}

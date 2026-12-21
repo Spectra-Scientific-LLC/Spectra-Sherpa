@@ -23,7 +23,7 @@ from ...node_base import Node, NodeMetadata, NodeParameter, NodePolicy, NodeResu
 from ...presentation_contract import NodePresentationContract, ScientificPresentation
 from ...stable_execution_contract import bind_stable_execution_contract
 from ..modeling import _artifact_builder, create_spectral_dataset
-from . import core_utils
+from . import core_utils, score_basis
 from .application_nodes import _bind_application, _ClassifierApplicationNode, _metadata
 
 _CITATIONS = (
@@ -32,6 +32,7 @@ _CITATIONS = (
 )
 _REQUIREMENTS = (("numpy", "1.26.4"), ("scipy", "1.17.1"), ("scikit-learn", "1.9.0"))
 _SCOPE = "calibration_fit_diagnostics_not_validation_evidence"
+_SCOPE_LABEL = "Training results only"
 
 
 def _parameters(values: dict[str, Any]) -> dict[str, Any]:
@@ -46,7 +47,7 @@ def _parameters(values: dict[str, Any]) -> dict[str, Any]:
 def apply_lda_fitted_state(input_data: Any, state: Any) -> tuple[np.ndarray, np.ndarray]:
     if (
         not isinstance(state, dict)
-        or set(state) != {"serializer", "metadata", "arrays", "input_identity"}
+        or set(state) != {"serializer", "metadata", "arrays", "input_identity", "score_basis"}
         or state["serializer"] != lda.SERIALIZER
     ):
         raise ValueError("Expected a closed LDA fitted state")
@@ -62,6 +63,8 @@ def apply_lda_fitted_state(input_data: Any, state: Any) -> tuple[np.ndarray, np.
     if len(data.shape) != 2:
         raise ValueError("LDA application requires a matrix")
     identity.require_fitted_input_identity(data, state["input_identity"], features=data.shape[1])
+    # LV names are shared by every PLS-DA model; the projection digest is not.
+    score_basis.require_matching_basis(state["score_basis"], score_basis.score_basis(data))
     return model.predict(data.X)
 
 
@@ -100,17 +103,20 @@ def fit_lda(X: Any, y: Any, *, parameters: dict[str, Any], node_id: str) -> Node
     if not scores.shape[1] or not np.isfinite(scores).all():
         raise ValueError("LDA has no resolved discriminant direction")
     model = lda.LDAExtract(estimator.classes_.tolist(), estimator.coef_, estimator.intercept_, estimator.priors_)
+    basis = score_basis.score_basis(source)
     meta, arrays = model.to_artifact()
     state = {
         "serializer": lda.SERIALIZER,
         "metadata": meta,
         "arrays": {k: v.tolist() for k, v in arrays.items()},
         "input_identity": identity.fitted_input_identity(source, features=matrix.shape[1]),
+        "score_basis": basis,
     }
     pred, probabilities = model.predict(matrix)
     train = core_utils.classification_scalar_metrics(labels, pred, classes, prefix="train_")
     diagnostics = {
-        "scope": _SCOPE,
+        "scope": _SCOPE_LABEL,
+        "evidence_scope": _SCOPE,
         "classes": model.classes,
         "class_counts": counts.tolist(),
         "priors": model.priors.tolist(),
@@ -120,8 +126,16 @@ def fit_lda(X: Any, y: Any, *, parameters: dict[str, Any], node_id: str) -> Node
         "rank_deficient": rank < matrix.shape[1],
         "solver": "svd",
     }
+    warnings = []
     if rank < matrix.shape[1]:
-        diagnostics["warning"] = "Within-class rank is below feature count. Validate on independent specimens."
+        warnings.append("Within-class rank is below feature count. Validate on independent specimens.")
+    if basis == score_basis.UNVERIFIED:
+        warnings.append(
+            "Trained on PLS-DA training scores, which do not identify their projection. "
+            "This model cannot be applied. Use scores from Apply Fitted PLS-DA to train a reusable model."
+        )
+    if warnings:
+        diagnostics["warning"] = " ".join(warnings)
     metrics = core_utils.classification_metrics_contract(
         classes=classes,
         train_metrics=train,
@@ -133,7 +147,9 @@ def fit_lda(X: Any, y: Any, *, parameters: dict[str, Any], node_id: str) -> Node
     artifact = _artifact_builder.build_model_artifact(
         model, source, node_id=node_id, metrics={**train, "classification_metrics": metrics, "scope": _SCOPE}
     )
-    artifact["metadata"].update(fitted_parameters=params, metrics_scope=_SCOPE, input_identity=state["input_identity"])
+    artifact["metadata"].update(
+        fitted_parameters=params, metrics_scope=_SCOPE, input_identity=state["input_identity"], score_basis=basis
+    )
     score_data = create_spectral_dataset(
         data=scores,
         x_coord=core_utils.make_labeled_coord([f"LD{i + 1}" for i in range(scores.shape[1])], "Discriminant"),
@@ -213,10 +229,11 @@ class LDANode(Node):
                 label="Rank Tolerance",
                 param_type="number",
                 default=0.0001,
-                min_value=0,
-                max_value=1,
-                max_value_reason="Relative rank cutoff must stay below one.",
+                min_value=1e-12,
+                max_value=0.999999,
+                max_value_reason="Relative rank cutoff must stay strictly between zero and one.",
                 description="Positive SVD tolerance below one.",
+                hint="Strictly between 0 and 1.",
             ),
         ],
         input_types=["SherpaDataset", "array"],
@@ -295,7 +312,7 @@ bind_stable_execution_contract(
     resource_hints={"timeout_seconds": 60, "cpu_seconds": 60, "memory_bytes": 1_073_741_824},
     license_id="BSD-3-Clause",
     help_reference="docs/nodes/classification.md",
-    implementation_modules=(lda, identity, io_contracts, meta_helpers, core_utils, _artifact_builder),
+    implementation_modules=(lda, identity, io_contracts, meta_helpers, core_utils, _artifact_builder, score_basis),
     implementation_distributions=("numpy", "scipy", "scikit-learn"),
     runtime_requirements=_REQUIREMENTS,
     citations=_CITATIONS,
@@ -336,4 +353,5 @@ _bind_application(
     distributions=("numpy", "scipy", "scikit-learn"),
     requirements=_REQUIREMENTS,
     citations=_CITATIONS,
+    extra_modules=(score_basis,),
 )

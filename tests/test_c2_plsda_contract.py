@@ -778,7 +778,10 @@ def test_project_disjoint_scores_through_live_and_exported_classifier(scale, met
     assert scores.target is None and scores.shape == (6, 2) and np.shape(projected["class_scores"]) == (6, 3)
     mapping = np.linalg.lstsq(x - x.mean(0), state["X_scores"].X, rcond=None)[0]
     np.testing.assert_allclose(scores.X, (held - x.mean(0)) @ mapping, atol=1e-12)
-    second = asyncio.run(classifier.execute(state["X_scores"], y)).outputs
+    # A reusable classifier trains on scores that carry their projection identity.
+    training = asyncio.run(apply.execute(default=train, fitted_state=state["fitted_state"])).outputs["X_scores"]
+    np.testing.assert_allclose(training.X, state["X_scores"].X, atol=1e-12)
+    second = asyncio.run(classifier.execute(training, y)).outputs
     expected = asyncio.run(predict.execute(default=scores, fitted_state=second["fitted_state"])).outputs
     ns = {"train": train, "test": test, "y": y, "results": {}}
     for op, inputs in [

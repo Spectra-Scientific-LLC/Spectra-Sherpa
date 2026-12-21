@@ -18,6 +18,8 @@ export interface TemplatePublication {
   result: string;
   comparisons: TemplatePublicationComparison[];
   reason?: string | null;
+  /** What the launched worksheet shows when running it is not the paper comparison. */
+  launch_note?: string | null;
 }
 
 interface TemplateLike {
@@ -78,6 +80,7 @@ export function templatePublication(template: TemplateLike): TemplatePublication
     result: text("result"),
     comparisons,
     reason: typeof block.reason === "string" ? block.reason : null,
+    launch_note: typeof block.launch_note === "string" ? block.launch_note : null,
   };
 }
 

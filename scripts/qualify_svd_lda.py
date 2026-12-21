@@ -166,7 +166,10 @@ async def oil_folds(root, *, components=5, include_knn=True):
             raise ValueError("Contradictory labels for replicate measurements")
         fit = await node("classification.plsda", n_components=components, scale=False).execute(spectra(train), y[train])
         app = await node("classification.apply_plsda").execute(default=spectra(held), fitted_state=saved(fit))
-        a, b = fit.outputs["X_scores"], app.outputs["X_scores"]
+        # Train on the fitted projection's own scores so the model records which projection it needs.
+        projected = await node("classification.apply_plsda").execute(default=spectra(train), fitted_state=saved(fit))
+        a, b = projected.outputs["X_scores"], app.outputs["X_scores"]
+        np.testing.assert_allclose(a.X, fit.outputs["X_scores"].X, atol=1e-10, rtol=1e-9)
         u, v = reference_scores(x[train], y[train], x[held], components)
         signs = np.sign((u * a.X).sum(0))
         np.testing.assert_allclose(u * signs, a.X, atol=1e-10, rtol=1e-9)

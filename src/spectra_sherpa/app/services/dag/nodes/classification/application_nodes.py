@@ -26,7 +26,7 @@ from spectra_sherpa.execution_contract_vocabulary import (
 )
 
 from ..modeling import pls_projection
-from . import knn_nodes, plsda_state, simca_nodes
+from . import knn_nodes, plsda_state, score_basis, simca_nodes
 from .knn_nodes import KNN_FITTED_STATE_SERIALIZER, apply_knn_fitted_state
 from .plsda_state import FITTED_STATE_SERIALIZER as PLSDA_FITTED_STATE_SERIALIZER
 from .plsda_state import apply_fitted_state as apply_plsda_fitted_state
@@ -112,7 +112,13 @@ def _application_result(
             meta_helpers.inherit_origin_flags(source, projected)
             meta_helpers.inherit_sample_flags(source, projected)
             meta_helpers.add_processing_step(
-                projected, "classification.apply_plsda.scores", {"components": scores.shape[1]}, node_id=node_id
+                projected,
+                score_basis.APPLIED_SCORES_STEP,
+                {
+                    "components": scores.shape[1],
+                    "projection_sha256": score_basis.projection_digest(artifact.x_offset, artifact.screening),
+                },
+                node_id=node_id,
             )
             outputs["X_scores"] = projected
         else:
@@ -510,6 +516,7 @@ def _bind_application(
     requirements: tuple[tuple[str, str], ...],
     citations: tuple[str, ...],
     implementation_version: str = "1.0.0",
+    extra_modules: tuple[Any, ...] = (),
 ) -> None:
     artifact_bound = True
     bind_stable_execution_contract(
@@ -530,9 +537,9 @@ def _bind_application(
         license_id="BSD-3-Clause",
         help_reference="docs/nodes/classification.md",
         implementation_modules=(
-            (execution_runtime_contract, source_module, pls_projection)
+            (execution_runtime_contract, source_module, pls_projection, score_basis)
             if node_class is ApplyPLSDANode
-            else (execution_runtime_contract, source_module)
+            else (execution_runtime_contract, source_module, *extra_modules)
         ),
         implementation_distributions=distributions,
         runtime_requirements=requirements,

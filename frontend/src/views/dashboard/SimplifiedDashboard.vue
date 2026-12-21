@@ -752,7 +752,9 @@ async function startPublicationTemplate(template: WorkflowTemplate): Promise<voi
     toast.add({
       severity: "success",
       summary: "Publication starter ready",
-      detail: `${template.name} is set up on its bundled dataset. Run it to compare with the paper.`,
+      detail:
+        templatePublication(template)?.launch_note ??
+        `${template.name} is set up on its bundled dataset. Run it to compare with the paper.`,
       life: 4000,
     });
     await router.push("/workflow");

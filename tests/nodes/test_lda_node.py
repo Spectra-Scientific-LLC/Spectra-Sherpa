@@ -45,7 +45,9 @@ def test_pooled_gaussian_oracle_and_export(count, priors):
     assert result.outputs["y_pred"] == classes[logits.argmax(1)].tolist()
     assert result.diagnostics["classes"] == classes.tolist()
     assert out.outputs["default"].shape == (len(y), count - 1)
-    assert out.diagnostics["scope"] == "calibration_fit_diagnostics_not_validation_evidence"
+    assert out.diagnostics["scope"] == "Training results only"
+    assert out.diagnostics["evidence_scope"] == "calibration_fit_diagnostics_not_validation_evidence"
+    assert out.outputs["fitted_state"]["score_basis"] is None
     assert out.outputs["_model_artifact"]["metadata"]["model_type"] == "lda"
     code = train.generate_python({"X": "X", "y": "y"}, indent="")
     code += apply.generate_python({"default": "new", "fitted_state": "results['train']['fitted_state']"}, indent="")
@@ -130,3 +132,81 @@ def test_disjoint_held_out_classification():
     np.testing.assert_array_equal(preds, expected)
     assert metrics["accuracy"] == pytest.approx(np.mean(expected == y[test]))
     assert np.sum(metrics["confusion_matrix"]) == test.sum()
+
+
+def _spectra(x):
+    return SherpaDataset(
+        X=x, feature_axis=SpectralAxis(values=np.arange(x.shape[1]) + 1000.0, units="cm^-1"), units="absorbance"
+    )
+
+
+def _saved(result):
+    return json.loads(json.dumps(result.outputs["fitted_state"], allow_nan=False))
+
+
+def _plsda(x, y, *, scale=False):
+    node = node_registry.create_node("classification.plsda", "pls", {"n_components": 3, "scale": scale})
+    return asyncio.run(node.execute(_spectra(x), y))
+
+
+def _project(fit, x):
+    node = node_registry.create_node("classification.apply_plsda", "project", {})
+    return asyncio.run(node.execute(default=_spectra(x), fitted_state=_saved(fit))).outputs["X_scores"]
+
+
+def test_lda_on_pls_scores_is_bound_to_the_exact_projection():
+    from spectra_sherpa.app.services.dag.nodes.classification import score_basis
+
+    x, y, new = data(p=40)
+    new = np.vstack([new, new])
+    fit = _plsda(x, y)
+    training = _project(fit, x)
+    # Applying the fitted projection to its own training spectra reproduces the training scores.
+    np.testing.assert_allclose(training.X, fit.outputs["X_scores"].X, atol=1e-10)
+    trained = run(training, y)
+    state = _saved(trained)
+    recorded = state["score_basis"]
+    assert isinstance(recorded, str) and len(recorded) == 64
+    assert trained.outputs["_model_artifact"]["metadata"]["score_basis"] == recorded
+    labels, probabilities = apply_lda_fitted_state(_project(fit, x), state)
+    assert labels.tolist() == trained.outputs["predictions"]
+    np.testing.assert_allclose(probabilities, trained.outputs["class_probabilities"], atol=1e-12)
+    apply_lda_fitted_state(_project(fit, new), state)
+
+    # Same LV names and units, different coordinate systems: refused, not silently re-predicted.
+    scaled = _plsda(x, y, scale=True)
+    retrained = _plsda(x[1:], y[1:])
+    for other in (scaled, retrained):
+        with pytest.raises(ValueError, match="different PLS-DA projection"):
+            apply_lda_fitted_state(_project(other, new), state)
+    # Spectra-trained models already refuse score axes before the projection check.
+    with pytest.raises(ValueError, match="differs from fitted input authority"):
+        apply_lda_fitted_state(_project(fit, new), _saved(run(_spectra(x[:, :3]), y)))
+    tampered = {**state, "score_basis": "0" * 63}
+    with pytest.raises(ValueError, match="malformed"):
+        apply_lda_fitted_state(_project(fit, new), tampered)
+    assert score_basis.score_basis(_project(fit, new)) == recorded != score_basis.score_basis(_project(scaled, new))
+
+
+def test_lda_on_unidentified_training_scores_fits_but_cannot_be_applied():
+    x, y, new = data(p=40)
+    fit = _plsda(x, y)
+    trained = run(fit.outputs["X_scores"], y)
+    assert trained.outputs["fitted_state"]["score_basis"] == "unverified_training_scores"
+    assert "cannot be applied" in trained.diagnostics["warning"]
+    with pytest.raises(ValueError, match="do not identify their projection"):
+        apply_lda_fitted_state(_project(fit, np.vstack([new, new])), _saved(trained))
+
+
+def test_projection_identity_rules():
+    from spectra_sherpa.app.services.dag.nodes.classification import score_basis
+
+    digest = "a" * 64
+    score_basis.require_matching_basis(None, None)
+    score_basis.require_matching_basis(digest, digest)
+    with pytest.raises(ValueError, match="not trained on PLS-DA scores"):
+        score_basis.require_matching_basis(None, digest)
+    with pytest.raises(ValueError, match="different PLS-DA projection"):
+        score_basis.require_matching_basis(digest, None)
+    with pytest.raises(ValueError, match="do not identify"):
+        score_basis.require_matching_basis(score_basis.UNVERIFIED, score_basis.UNVERIFIED)

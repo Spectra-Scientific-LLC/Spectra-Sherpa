@@ -182,7 +182,11 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
         assert metrics["class_counts"] == [20, 34, 16, 50]
         assert metrics["priors"] == [0.25] * 4
         assert metrics["primary_split"] == "train" and set(metrics["splits"]) == {"train"}
-        assert metrics["scope"] == "calibration_fit_diagnostics_not_validation_evidence"
+        assert metrics["scope"] == "Training results only"
+        assert metrics["evidence_scope"] == "calibration_fit_diagnostics_not_validation_evidence"
+        # The worksheet's LDA records the PLS-DA projection it was trained on.
+        state = (await request("GET", f"{outputs}/lda/fitted_state", params=params))["value"]
+        assert len(state["score_basis"]) == 64
         predictions = (await request("GET", f"{outputs}/lda/predictions", params=params))["value"]
         assert len(predictions) == 120
     if template_data["slug"] == "pub-munawar-2020-soil-nitrogen":

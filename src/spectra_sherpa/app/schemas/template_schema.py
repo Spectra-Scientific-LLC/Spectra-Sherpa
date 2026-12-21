@@ -189,6 +189,12 @@ class TemplatePublication(BaseModel):
     result: str = Field(..., min_length=1, max_length=400)
     comparisons: list[PublicationComparison] = Field(..., min_length=1, max_length=12)
     reason: str | None = Field(None, min_length=1, max_length=600)
+    launch_note: str | None = Field(
+        None,
+        min_length=1,
+        max_length=200,
+        description="What the launched worksheet shows when running it is not the paper comparison",
+    )
 
     @model_validator(mode="after")
     def _reason_matches_status(self) -> "TemplatePublication":

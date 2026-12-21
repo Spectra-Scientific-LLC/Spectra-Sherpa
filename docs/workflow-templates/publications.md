@@ -34,8 +34,9 @@ Other observations outside a starter include Fornasaro (2020) colloidal-silver c
 Select **Partial agreement** and open **Tapp 2003 · Olive oil origin (ATR-FTIR)**.
 The [Quadram archive](https://csr.quadram.ac.uk/example-datasets-for-download/) contains duplicate measurements of 60 oils.
 The starter uses all 570 absorbance channels from about 799 to 1897 cm⁻¹.
-The worksheet fits **PLS-DA → LDA** on all 120 spectra. The first model supplies its
-X scores to LDA. Both nodes receive the country labels. The LDA training results describe
+The worksheet fits **PLS-DA → Apply Fitted PLS-DA → LDA** on all 120 spectra. Applying the
+fitted PLS-DA gives LDA the training scores together with the identity of their projection.
+Both models receive the country labels. The LDA training results describe
 calibration only. Running this worksheet does not perform cross-validation.
 
 **Separate publication evidence.** Partial agreement refers to the eight-factor study below.

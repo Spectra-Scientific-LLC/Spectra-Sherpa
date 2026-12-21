@@ -2397,7 +2397,7 @@ _PRE_VIRTUAL_FAB_TARGET_COMPONENT = "3ba1e9427479a1b430cdefc38568508acfb40d22555
 def _v079_projection_bindings() -> dict:
     """Six application contracts before PLS scores became an application output."""
     raw = files("spectra_sherpa.core").joinpath("contract_readers_v079_projection.json").read_bytes()
-    if hashlib.sha256(raw).hexdigest() != "e2e7de3b688f1ece926b524222cec698fb357951f52a7b975a222bcc35939707":
+    if hashlib.sha256(raw).hexdigest() != "33cb318838d29a4efc6316fca3b1180670a9780b9eaec5a5644d88c43dd642b2":
         raise ValueError("v0.7.9 projection reader declarations differ")
     return json.loads(raw)["readers"]
 

@@ -2,7 +2,7 @@
  "description": "v0.7.9: PLS projection outputs. Exact predecessor contracts of six application operations, read for application and inspection only.",
  "readers": {
   "classification.apply_knn": {
-   "consumer_digest": "fc8f95c67abac85c0c681c0e9e25dbbf399d235e101f78cbfd5a7a0355a29b8b",
+   "consumer_digest": "e3e76dd6d64dcb31ef08cba0e7e1899bba461fd7c72a92c5bbab4cea2e3e44a4",
    "previous": {
     "digest": "605c06f5d855d122be10b7497f17351f3eb8b929136579690644276ee99cf74a",
     "payload": {
@@ -124,7 +124,7 @@
    }
   },
   "classification.apply_plsda": {
-   "consumer_digest": "fd312402c9b1ba7be4e0c2a83fe2614f863b5dc148d421bd5b8574cee2a74d16",
+   "consumer_digest": "9a7a46d38c91e9e42a037b6b2ed41ac4acee2d56d6ceacdfc1dbe56019979396",
    "previous": {
     "digest": "7119b21c01593405c2cd90227beffb65d72285841ebb4ac59aa181617c5560c8",
     "payload": {
@@ -236,7 +236,7 @@
    }
   },
   "classification.apply_simca": {
-   "consumer_digest": "f3ca83c0104f773c81997619898eddd6d27aa1d182492726bea6a336926296e7",
+   "consumer_digest": "ee463b900d5be5515ef51aa40043ccbdd015d3354b175181ecd41cf328219041",
    "previous": {
     "digest": "49a4bc8636cf649a95a9096aae92009680bf6db1fbb98fb4a841531dda2d0393",
     "payload": {

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An LDA model trained on PLS-DA scores accepts only scores from the same fitted PLS-DA. Scores from another projection share the LV names but are refused instead of silently changing predictions. The Tapp starter now says that its worksheet fits all 120 spectra and points to the study card for validation.
 - Saved model applications, deployments and Runs keep working after PLS, PLS-DA and the other classifiers gained projected scores. Sherpa reads each saved application with its exact earlier definition.
 - VIP-assisted PLS now runs on a Data Portfolio with validation groups. Variable selection kept the earlier receipt for its target and groups, so the model fitted on the selected variables refused to run.
 - My Dataset keeps the plotted dataset, the title and the workflow source together. Previously, with several datasets in one project, the plot could show one dataset while Build workflow sent another.
