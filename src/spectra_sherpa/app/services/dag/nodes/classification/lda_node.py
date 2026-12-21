@@ -22,8 +22,8 @@ from ... import io_contracts, meta_helpers
 from ...node_base import Node, NodeMetadata, NodeParameter, NodePolicy, NodeResult, PortMetadata, register_node
 from ...presentation_contract import NodePresentationContract, ScientificPresentation
 from ...stable_execution_contract import bind_stable_execution_contract
-from ..modeling import _artifact_builder, create_spectral_dataset
-from . import core_utils, score_basis
+from ..modeling import _artifact_builder, create_spectral_dataset, score_basis
+from . import core_utils
 from .application_nodes import _bind_application, _ClassifierApplicationNode, _metadata
 
 _CITATIONS = (
@@ -33,6 +33,15 @@ _CITATIONS = (
 _REQUIREMENTS = (("numpy", "1.26.4"), ("scipy", "1.17.1"), ("scikit-learn", "1.9.0"))
 _SCOPE = "calibration_fit_diagnostics_not_validation_evidence"
 _SCOPE_LABEL = "Training results only"
+_NO_FEATURE_AXIS = (
+    "This LDA model was trained on a matrix without a feature axis, so Sherpa cannot check which features new "
+    "data carries. Train it on a dataset with a feature axis, such as scores from Apply Fitted PLS or "
+    "Apply Fitted PLS-DA."
+)
+
+
+def _has_feature_identity(input_identity: dict) -> bool:
+    return any(digest is not None for digest in input_identity["axis"][:2])
 
 
 def _parameters(values: dict[str, Any]) -> dict[str, Any]:
@@ -62,6 +71,8 @@ def apply_lda_fitted_state(input_data: Any, state: Any) -> tuple[np.ndarray, np.
     data = io_contracts.bind_X(input_data, allow_array=True)
     if len(data.shape) != 2:
         raise ValueError("LDA application requires a matrix")
+    if not _has_feature_identity(identity.validate_fitted_input_identity(state["input_identity"])):
+        raise ValueError(_NO_FEATURE_AXIS)
     identity.require_fitted_input_identity(data, state["input_identity"], features=data.shape[1])
     # LV names are shared by every PLS-DA model; the projection digest is not.
     score_basis.require_matching_basis(state["score_basis"], score_basis.score_basis(data))
@@ -129,6 +140,11 @@ def fit_lda(X: Any, y: Any, *, parameters: dict[str, Any], node_id: str) -> Node
     warnings = []
     if rank < matrix.shape[1]:
         warnings.append("Within-class rank is below feature count. Validate on independent specimens.")
+    if not _has_feature_identity(state["input_identity"]):
+        warnings.append(
+            "Trained on a matrix without a feature axis. This model cannot be applied. "
+            "Train on a dataset with a feature axis to reuse it."
+        )
     if basis == score_basis.UNVERIFIED:
         warnings.append(
             "Trained on PLS-DA training scores, which do not identify their projection. "
@@ -150,6 +166,11 @@ def fit_lda(X: Any, y: Any, *, parameters: dict[str, Any], node_id: str) -> Node
     artifact["metadata"].update(
         fitted_parameters=params, metrics_scope=_SCOPE, input_identity=state["input_identity"], score_basis=basis
     )
+    if basis is not None:
+        # The model's input is the score matrix. The spectral steps before PLS belong to the PLS model,
+        # which must be applied upstream; replaying them on scores would be wrong.
+        artifact["metadata"].pop("preprocessing_chain", None)
+        artifact["metadata"].pop("pack_preprocessing_binding", None)
     score_data = create_spectral_dataset(
         data=scores,
         x_coord=core_utils.make_labeled_coord([f"LD{i + 1}" for i in range(scores.shape[1])], "Discriminant"),

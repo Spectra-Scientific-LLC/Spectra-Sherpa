@@ -64,7 +64,7 @@ from ...node_base import (
     register_node,
 )
 from ...stable_execution_contract import bind_stable_execution_contract
-from . import pca_nodes, saved_native_model
+from . import pca_nodes, saved_native_model, score_basis
 
 logger = logging.getLogger(__name__)
 
@@ -187,6 +187,8 @@ def _apply_model_artifact(
         return apply_saved_native_model(manifest, arrays, X_new, X_data)
     if X_data.ndim != 2:
         raise ValueError("This saved model requires two-dimensional application data")
+    # Before any replay: an LDA model trained on PLS scores applies only to scores of the same projection.
+    score_basis.require_saved_lda_input(manifest, X_new)
     if native_state or model_type in {"pca", "knn", "lda", "simca", "mcr", "fastica", "plsda"}:
         X_new, replay_warnings = replay.prepare_dataset(X_data, X_new, manifest)
         X_data = np.asarray(X_new.X)
@@ -502,6 +504,7 @@ bind_stable_execution_contract(
         scale_node,
         smooth_node,
         variable_select_node,
+        score_basis,
     ),
     implementation_distributions=("numpy", "scipy", "scikit-learn"),
     runtime_requirements=(("numpy", "1.26.4"), ("scipy", "1.17.1"), ("scikit-learn", "1.9.0")),

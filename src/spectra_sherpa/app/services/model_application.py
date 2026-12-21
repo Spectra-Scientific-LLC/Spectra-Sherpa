@@ -393,6 +393,9 @@ def preflight_model_application(
             raise ValueError(f"The dataset's {target_type} target is incompatible with this {kind} model.")
         if kind == "regression" and not np.issubdtype(target.dtype, np.number):
             raise ValueError("Regression reference targets must be numeric.")
+    from spectra_sherpa.app.services.dag.nodes.modeling.score_basis import require_saved_lda_input
+
+    require_saved_lda_input(manifest, dataset)
     prepared, _ = ApplicationModelArtifactReplay().prepare_dataset(dataset.X, dataset, manifest)
     from spectra_sherpa.app.services.legacy_model_application import require_legacy_application_acknowledgement
 

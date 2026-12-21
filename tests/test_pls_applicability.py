@@ -197,7 +197,8 @@ def test_project_held_out_in_retained_training_coordinates(scale):
     scores = asyncio.run(apply.execute(held, state)).outputs["x_scores"]
     # Full column rank enables independent recovery of the raw-space map.
     mapping = np.linalg.lstsq(x - x.mean(0), out["x_scores"], rcond=None)[0]
-    np.testing.assert_allclose(scores, (held.X - x.mean(0)) @ mapping, atol=1e-12)
+    assert scores.feature_axis.labels == ["LV1", "LV2"]
+    np.testing.assert_allclose(scores.X, (held.X - x.mean(0)) @ mapping, atol=1e-12)
     ns = {"held": held, "state": state, "results": {}}
     exec("\n".join(apply.generate_python({"default": "held", "fitted_state": "state"}, indent="")), ns)
-    np.testing.assert_allclose(ns["results"]["apply"]["x_scores"], scores)
+    np.testing.assert_allclose(ns["results"]["apply"]["x_scores"].X, scores.X)

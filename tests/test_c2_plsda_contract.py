@@ -784,13 +784,20 @@ def test_project_disjoint_scores_through_live_and_exported_classifier(scale, met
     second = asyncio.run(classifier.execute(training, y)).outputs
     expected = asyncio.run(predict.execute(default=scores, fitted_state=second["fitted_state"])).outputs
     ns = {"train": train, "test": test, "y": y, "results": {}}
-    for op, inputs in [
+    steps = [
         (fit, {"X": "train", "y": "y"}),
         (apply, {"default": "test", "fitted_state": "results['fit']['fitted_state']"}),
         (classifier, {"X": "results['fit']['X_scores']", "y": "y"}),
         (predict, {"default": "results['project']['X_scores']", "fitted_state": "results['train']['fitted_state']"}),
-    ]:
+    ]
+    for op, inputs in steps[:-1]:
         exec("\n".join(op.generate_python(inputs, indent="")), ns)
+    if method == "lda":
+        # Exported scores are bare arrays, so an exported LDA cannot check its projection and is not applied.
+        with pytest.raises(ValueError, match="without a feature axis"):
+            exec("\n".join(predict.generate_python(steps[-1][1], indent="")), ns)
+        return
+    exec("\n".join(predict.generate_python(steps[-1][1], indent="")), ns)
     np.testing.assert_allclose(ns["results"]["project"]["X_scores"], scores.X)
     np.testing.assert_allclose(ns["results"]["apply"]["y_prob"], expected["y_prob"])
     assert ns["results"]["apply"]["y_pred"] == expected["y_pred"]

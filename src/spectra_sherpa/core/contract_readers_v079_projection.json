@@ -2,7 +2,7 @@
  "description": "v0.7.9: PLS projection outputs. Exact predecessor contracts of six application operations, read for application and inspection only.",
  "readers": {
   "classification.apply_knn": {
-   "consumer_digest": "e3e76dd6d64dcb31ef08cba0e7e1899bba461fd7c72a92c5bbab4cea2e3e44a4",
+   "consumer_digest": "cf42e439510eb850387bf97d2416b1b5d649fda4a56f45e78186cc5bffdf5fa9",
    "previous": {
     "digest": "605c06f5d855d122be10b7497f17351f3eb8b929136579690644276ee99cf74a",
     "payload": {
@@ -124,7 +124,7 @@
    }
   },
   "classification.apply_plsda": {
-   "consumer_digest": "9a7a46d38c91e9e42a037b6b2ed41ac4acee2d56d6ceacdfc1dbe56019979396",
+   "consumer_digest": "881192a5d85c08a0bca77fa3078dee74dcbd3a024de86eba822643a8e75adacd",
    "previous": {
     "digest": "7119b21c01593405c2cd90227beffb65d72285841ebb4ac59aa181617c5560c8",
     "payload": {
@@ -236,7 +236,7 @@
    }
   },
   "classification.apply_simca": {
-   "consumer_digest": "ee463b900d5be5515ef51aa40043ccbdd015d3354b175181ecd41cf328219041",
+   "consumer_digest": "5d5f392c9036e87105f1de2b4e0314dfbbf72c24b12d9ab63ed0dcd0518b0bd2",
    "previous": {
     "digest": "49a4bc8636cf649a95a9096aae92009680bf6db1fbb98fb4a841531dda2d0393",
     "payload": {
@@ -366,7 +366,7 @@
    }
   },
   "model.apply_fitted_pls": {
-   "consumer_digest": "d89c1190d91e2da12df852085629fd3d8d52c76fae4c0b49986292eca4ad7bb4",
+   "consumer_digest": "199970eb8967e37c8daaf3feff8428c6b0de54fde62e0fad3d983f2635db5d35",
    "previous": {
     "digest": "cbae475cc5f33a0da96ea9363e79891f00ae4cc5ab0cf00c56d6609b50db4954",
     "payload": {
@@ -495,7 +495,7 @@
    }
   },
   "model.load_apply": {
-   "consumer_digest": "da9c5d37ee40f8f6728d32e3fa6adc28a465b32462d187dcc24dfde86c5f8f0c",
+   "consumer_digest": "39f1a3269c9f0b2aa262f5194e610fd3fbbd8a76a36eded723266c6fc247c04f",
    "previous": {
     "digest": "81063797726114e4a5b65c92d15204924db7ff45bbc50b06e846ab1e00412f7b",
     "payload": {
@@ -685,7 +685,7 @@
    }
   },
   "model.predict_regression": {
-   "consumer_digest": "33a71711828db028c84e891ccec2490a39c3196b83a9e141f9e8d9f54c2cff49",
+   "consumer_digest": "d62eb869b67c82dc9f46301d570d54e3232ccbdc09a599093c9ea13ed48519d9",
    "previous": {
     "digest": "a27b597a61bb9f62343ce84a914963264357899d4e8b0be015e63ad3e2e5a2c7",
     "payload": {

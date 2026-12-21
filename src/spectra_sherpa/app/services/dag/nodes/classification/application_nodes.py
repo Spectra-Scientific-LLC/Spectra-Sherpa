@@ -25,8 +25,8 @@ from spectra_sherpa.execution_contract_vocabulary import (
     WorkerCapability,
 )
 
-from ..modeling import pls_projection
-from . import knn_nodes, plsda_state, score_basis, simca_nodes
+from ..modeling import pls_projection, score_basis
+from . import knn_nodes, plsda_state, simca_nodes
 from .knn_nodes import KNN_FITTED_STATE_SERIALIZER, apply_knn_fitted_state
 from .plsda_state import FITTED_STATE_SERIALIZER as PLSDA_FITTED_STATE_SERIALIZER
 from .plsda_state import apply_fitted_state as apply_plsda_fitted_state
