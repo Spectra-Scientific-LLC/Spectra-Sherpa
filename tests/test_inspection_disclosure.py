@@ -1,6 +1,7 @@
 """Attribute types, per-connection codes and the last check before release."""
 
 import json
+import re
 
 import pytest
 
@@ -96,7 +97,92 @@ def test_release_replaces_values_that_reached_labels_keys_and_errors():
     released = disclosure.release(response)
     text = json.dumps(released)
     assert "CANARY-WAFER-0042" not in text and code in text
-    # A short or numeric value is replaced only where it is the whole string.
+    # Numbers stay numbers; 17 and 7.5 are not the identity 7.
     assert released[code] == [1, code, short, "17 samples, 7.5 nm"]
     # Part of a longer token is not an occurrence.
     assert disclosure.release("CANARY-WAFER-00421") == "CANARY-WAFER-00421"
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_short_and_numeric_identities_never_leave_inside_text(legacy):
+    disclosure = Disclosure(AttributePolicy.from_stored(None if legacy else new_policy()))
+    identities = {"sample_id": "123", "lot_id": "42", "wafer_id": "7", "target": "A", "specimen_id": "B2"}
+    for attribute, value in identities.items():
+        disclosure.value(attribute, value)
+    science = {"n_samples": 123, "wavelength_nm": 42.0, "rmse": 0.7, "folds": 7, "lv": [1, 2, 3]}
+    response = {
+        "reason": "Excluded sample 123 after review",
+        "label": "Lot 42, wafer 7",
+        "warning": {"warning": "Lot 123 and wafer 456"},
+        "link": "/runs/9/samples/123",
+        "error": "target A is missing",
+        "list": ["ID 42", "specimen B2 (edge)", "sample 123."],
+        "123": "keyed by identity",
+        "Lot 42": "composite key",
+        "Lot 7": "second composite key",
+        "metrics": science,
+        "notes": ["17 samples, 7.5 nm", "RMSE 0.7 at 1230 nm", "A1 band", "v7 grid", "1.23e-4"],
+    }
+    released = disclosure.release(response)
+
+    def strings(item):
+        if isinstance(item, str):
+            yield item
+        elif isinstance(item, list):
+            for part in item:
+                yield from strings(part)
+        elif isinstance(item, dict):
+            for name, part in item.items():
+                yield name
+                yield from strings(part)
+
+    # Identities travel as text; numbers sent as numbers are scientific values and stay.
+    text = "\n".join(strings(released))
+    for value in identities.values():
+        assert re.search(rf"(?<![A-Za-z0-9.]){re.escape(value)}(?![A-Za-z0-9]|\.\d)", text) is None, value
+    assert released["metrics"] == science
+    assert released["notes"] == ["17 samples, 7.5 nm", "RMSE 0.7 at 1230 nm", "A1 band", "v7 grid", "1.23e-4"]
+    for field in ("reason", "label", "link", "error"):
+        assert released[field] == WITHHELD
+    assert released["warning"] == {"warning": WITHHELD}
+    assert released["list"] == [WITHHELD] * 3
+    # Composite keys are withheld without merging their entries.
+    withheld_keys = sorted(v for k, v in released.items() if k.startswith(WITHHELD))
+    expected_keys = ["composite key", "second composite key"] + (["keyed by identity"] if legacy else [])
+    assert withheld_keys == sorted(expected_keys)
+    assert disclosure.release("123") == (WITHHELD if legacy else disclosure.released["123"])
+
+
+@pytest.mark.parametrize("policy", ["default", "class_coded", "legacy"])
+def test_describe_contents_reports_categorical_responses_without_identities(policy):
+    import numpy as np
+
+    from spectra_sherpa.app.lib.sherpa_dataset import SampleAxis, SherpaDataset, SpectralAxis, TargetContext
+    from spectra_sherpa.app.services.inspection_sources import describe_contents
+
+    sample_ids = ["123", "42", "7", "A", "B2", "908"]
+    lots = ["17", "17", "9", "9", "9", "17"]
+    classes = ["Greece", "Spain", "", "NA", None, "Spain"]
+    dataset = SherpaDataset(
+        X=np.arange(6 * 5, dtype=float).reshape(6, 5),
+        feature_axis=SpectralAxis(values=np.linspace(800.0, 1000.0, 5), units="cm-1", title="Wavenumber"),
+        sample_axis=SampleAxis(
+            labels=sample_ids, sample_table={"sample_id": sample_ids, "lot_id": lots, "country": classes}
+        ),
+        units="absorbance",
+        data_role="X_spectra",
+    )
+    dataset.target = np.asarray(classes, dtype=object)
+    dataset.target_context = TargetContext(target_type="categorical", target_name="country", target_names=["country"])
+    overrides = {"country": "coded"} if policy == "class_coded" else {}
+    disclosure = Disclosure(AttributePolicy.from_stored(None if policy == "legacy" else new_policy(overrides)))
+    released = disclosure.release(describe_contents(dataset, disclosure, {"group_column": "lot_id"}))
+
+    (response,) = released["responses"]
+    assert response == {"name": "country", "units": None, "type": "categorical", "missing": 3}
+    assert released["dimensions"] == {"shape": [6, 5], "n_samples": 6}
+    text = json.dumps(released)
+    for value in sample_ids + ["17", "9"]:
+        assert re.search(rf'"{re.escape(value)}"|(?<![A-Za-z0-9.]){re.escape(value)}(?![A-Za-z0-9]|\.\d)', text) is None
+    # A class is context, open by default; it is coded when the scientist ticks it.
+    assert ('"Greece"' in text) == (policy == "default")

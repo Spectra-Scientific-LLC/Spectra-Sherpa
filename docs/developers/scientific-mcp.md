@@ -102,7 +102,11 @@ connecting.
 - **Codes apply everywhere:** every reader, label, link, count, error message and
   the Activity log.
 - **Last-mile check.** Before a response is released, Sherpa checks it for every
-  coded value the read touched and replaces any that remain.
+  coded value the read touched and replaces any that remain. A short or
+  all-digit value, such as sample `7` or lot `123`, cannot be told apart from a
+  count or a channel inside text, so any text that contains one as a separate
+  word is withheld whole. Numbers sent as numbers, such as counts and metrics,
+  are never changed.
 - **The scientist can look codes up.** My Dataset shows each coded value's code
   for the connected assistant.
 - **Older connections are unchanged.** Connections made before 0.7.9 send no

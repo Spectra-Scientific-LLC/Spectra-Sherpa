@@ -178,3 +178,104 @@ def test_variable_selection_reads_through_to_its_exact_predecessor():
     current, previous = _VARIABLE_SELECT_BINDING_READERS["selection.variable_select"]
     assert stateless_application_predecessor_is_compatible("selection.variable_select", previous, current)
     assert not stateless_application_predecessor_is_compatible("selection.variable_select", current, previous)
+
+
+def _scoped(data, members):
+    """G02 moves on die 3, and on one wafer's die 3 it is also a different design. G03 differs on one wafer."""
+    base = {t["name"]: t for t in data["targets"]}
+    data["targets"] += [
+        {**base["G02"], "scope": {"die_number": "3"}, "location": {**base["G02"]["location"], "x": 500.0, "y": 500.0}},
+        {
+            "name": "G02",
+            "scope": {"lot_id": "L002", "wafer_id": "L002-W01", "die_number": "3"},
+            "geometry": {"kind": "line_space", "parameters": {"line_width": 60, "space_width": 40}, "units": "nm"},
+            "location": {"x": 700.0, "y": -700.0, "units": "um", "frame": "die"},
+        },
+        {
+            **base["G03"],
+            "scope": {"wafer_id": "L001-W02"},
+            "geometry": {"kind": "line_space", "parameters": {"line_width": 45, "space_width": 55}, "units": "nm"},
+        },
+    ]
+
+
+def test_a_repeated_target_name_can_have_its_own_design_and_location(tmp_path):
+    result = ingest(tmp_path, reseal(fixture.build(), _scoped))
+    for asset in result.assets:
+        table = asset.dataset.sample_axis.sample_table
+        rows = list(
+            zip(
+                table["lot_id"],
+                table["wafer_id"],
+                table["die_number"],
+                table["target_name"],
+                table["target_geometry"],
+                table["target_x"],
+                table["target_y"],
+            )
+        )
+        # No observation is dropped and every physical target keeps its own identity.
+        assert len(rows) == 240 and len(set(table["target_instance_id"])) == 144
+        design = {(lot, wafer, die, name): (geometry, x, y) for lot, wafer, die, name, geometry, x, y in rows}
+        shared = ("line_width=50 space_width=50 nm", "1500", "-600")
+        assert design[("L001", "L001-W01", "1", "G02")] == shared
+        # The die-3 definition moves G02 on every wafer's die 3 but keeps its design.
+        assert design[("L003", "L003-W02", "3", "G02")] == ("line_width=50 space_width=50 nm", "500", "500")
+        # The most specific definition wins on that one wafer's die 3.
+        assert design[("L002", "L002-W01", "3", "G02")] == ("line_width=60 space_width=40 nm", "700", "-700")
+        assert design[("L002", "L002-W02", "3", "G02")][1:] == ("500", "500")
+        assert {g for (lot, wafer, die, name), (g, _, _) in design.items() if name == "G03"} == {
+            "line_width=40 space_width=60 nm",
+            "line_width=45 space_width=55 nm",
+        }
+        assert {w for (lot, w, die, name), (g, _, _) in design.items() if g.startswith("line_width=45")} == {"L001-W02"}
+        # Sites and repeats are untouched by the target definitions.
+        assert Counter(table["repeat_index"]) == {"1": 192, "2": 48}
+        recorded = asset.dataset.get_extra("virtual_fab.targets")
+        assert set(recorded) == {
+            "G01",
+            "G02",
+            "G03",
+            "G02 [die_number=3]",
+            "G02 [lot_id=L002, wafer_id=L002-W01, die_number=3]",
+            "G03 [wafer_id=L001-W02]",
+        }
+        assert recorded["G03 [wafer_id=L001-W02]"]["scope"] == {"wafer_id": "L001-W02"}
+
+
+@pytest.mark.parametrize("problem", ["same_scope", "tie", "missing", "bad_scope", "empty_scope"])
+def test_scoped_target_definitions_refuse_ambiguity(tmp_path, problem):
+    def change(data, members):
+        base = data["targets"][1]  # G02
+        if problem == "same_scope":
+            data["targets"] += [{**base, "scope": {"die_number": "3"}}, {**base, "scope": {"die_number": "3"}}]
+        elif problem == "tie":
+            data["targets"] += [{**base, "scope": {"die_number": "3"}}, {**base, "scope": {"lot_id": "L001"}}]
+        elif problem == "missing":
+            # Only scoped definitions: G02 on die 1 has none.
+            data["targets"][1] = {**base, "scope": {"die_number": "3"}}
+        elif problem == "bad_scope":
+            data["targets"].append({**base, "scope": {"site_index": "1"}})
+        else:
+            data["targets"].append({**base, "scope": {}})
+
+    with pytest.raises(UnreadableSpectrumError):
+        ingest(tmp_path, reseal(fixture.build(), change))
+
+
+def test_scoped_designs_reach_the_assistant_with_coded_lots_and_wafers(tmp_path):
+    from spectra_sherpa.app.services.inspection_disclosure import AttributePolicy, Disclosure, new_policy
+    from spectra_sherpa.app.services.inspection_sources import describe_contents
+
+    asset = ingest(tmp_path, reseal(fixture.build(), _scoped)).assets[0]
+    disclosure = Disclosure(AttributePolicy.from_stored(new_policy()))
+    released = disclosure.release(describe_contents(asset.dataset, disclosure))
+    designs = released["coordinates"]["target_designs"]
+    scopes = [design["scope"] for design in designs if design["scope"]]
+    assert len(designs) == 6 and len(scopes) == 3
+    assert {"die_number": "3"} in scopes
+    text = json.dumps(released)
+    for identity in ("L002-W01", "L001-W02", '"L002"'):
+        assert identity not in text
+    full = next(scope for scope in scopes if len(scope) == 3)
+    assert full["die_number"] == "3" and full["lot_id"].startswith("LOT-") and full["wafer_id"].startswith("WAF-")

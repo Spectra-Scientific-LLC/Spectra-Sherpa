@@ -402,16 +402,37 @@ def _wafer_v2(value):
     return diameter, "recorded" if "diameter_mm" in value else "default", notch
 
 
+_TARGET_SCOPE = ("lot_id", "wafer_id", "die_number")
+
+
 def _target_catalog(values):
-    """Named physical targets with nominal geometry and a location relative to their die."""
-    if not isinstance(values, list) or not 1 <= len(values) <= 64:
-        raise ValueError("Expected 1–64 named targets")
-    catalog = {}
+    """Named physical targets with nominal geometry and a location relative to their die.
+
+    A definition without a scope applies to every target of that name. A scope
+    (any of lot, wafer and die) gives the same name a different design or
+    location there. Each measurement takes the most specific matching
+    definition; two equally specific matches are refused as ambiguous.
+    """
+    if not isinstance(values, list) or not 1 <= len(values) <= 4096:
+        raise ValueError("Expected 1–4,096 target definitions")
+    catalog: dict[str, list[dict]] = {}
     for target in values:
-        _closed(target, ("name", "geometry", "location"), "target")
+        _closed(target, ("name", "geometry", "location", *(("scope",) if "scope" in target else ())), "target")
         name = target["name"]
-        if not isinstance(name, str) or not _NAME.fullmatch(name) or name in catalog:
-            raise ValueError("Invalid or repeated target name")
+        if not isinstance(name, str) or not _NAME.fullmatch(name):
+            raise ValueError("Invalid target name")
+        scope = target.get("scope", {})
+        if (
+            not isinstance(scope, dict)
+            or ("scope" in target and not scope)
+            or not set(scope) <= set(_TARGET_SCOPE)
+            or any(not isinstance(value, str) or not _NAME.fullmatch(value) for value in scope.values())
+            or ("die_number" in scope and not scope["die_number"].isdigit())
+        ):
+            raise ValueError("A target scope names a lot_id, wafer_id or die_number")
+        scope = {key: scope[key] for key in _TARGET_SCOPE if key in scope}
+        if any(existing["scope"] == scope for existing in catalog.get(name, [])):
+            raise ValueError("Repeated target name in the same scope")
         geometry = _closed(target["geometry"], ("kind", "parameters", "units"), "target geometry")
         if not isinstance(geometry["kind"], str) or not _NAME.fullmatch(geometry["kind"]):
             raise ValueError("Invalid target geometry kind")
@@ -426,15 +447,48 @@ def _target_catalog(values):
         location = _closed(target["location"], ("x", "y", "units", "frame"), "target location")
         if location["frame"] != "die" or location["units"] not in {"um", "mm"}:
             raise ValueError("A target location is relative to its die, in um or mm")
-        catalog[name] = {
-            "kind": geometry["kind"],
-            "parameters": dict(sorted(sizes.items())),
-            "units": geometry["units"],
-            "x": _finite(location["x"], "target x"),
-            "y": _finite(location["y"], "target y"),
-            "location_units": location["units"],
-        }
+        catalog.setdefault(name, []).append(
+            {
+                "scope": scope,
+                "kind": geometry["kind"],
+                "parameters": dict(sorted(sizes.items())),
+                "units": geometry["units"],
+                "x": _finite(location["x"], "target x"),
+                "y": _finite(location["y"], "target y"),
+                "location_units": location["units"],
+            }
+        )
     return catalog
+
+
+def _target_definition(catalog, row) -> dict:
+    """The most specific definition of this measurement's target name for its lot, wafer and die."""
+    matches = [
+        design
+        for design in catalog.get(row["target_name"], [])
+        if all(row[key] == value for key, value in design["scope"].items())
+    ]
+    if not matches:
+        raise ValueError("A measured target has no definition for its lot, wafer and die")
+    best = max(len(design["scope"]) for design in matches)
+    chosen = [design for design in matches if len(design["scope"]) == best]
+    if len(chosen) > 1:
+        raise ValueError("Two equally specific target definitions match one measurement")
+    return chosen[0]
+
+
+def _catalog_record(catalog) -> dict:
+    """Unscoped definitions keep their name as the key; scoped ones name their scope too."""
+    record = {}
+    for name in sorted(catalog):
+        for design in catalog[name]:
+            entry = {key: value for key, value in design.items() if key != "scope"}
+            if not design["scope"]:
+                record[name] = entry
+                continue
+            label = ", ".join(f"{key}={value}" for key, value in design["scope"].items())
+            record[f"{name} [{label}]"] = {**entry, "name": name, "scope": dict(design["scope"])}
+    return dict(sorted(record.items()))
 
 
 def _profiles_v2(values):
@@ -526,6 +580,7 @@ def _targets_v2(source, archive, sizes, manifest, metadata_bytes):
             or target not in catalog
         ):
             raise ValueError("Invalid lot, wafer, step, die, target, site or repeat identity")
+        _target_definition(catalog, row)
         identity = (lot, wafer, step, die, target, site, repeat)
         path = record["path"]
         if (
@@ -596,7 +651,7 @@ def _targets_v2(source, archive, sizes, manifest, metadata_bytes):
         table = {key: [item[0][key] for item in observations] for key in sorted(METADATA_V2)}
         for key in sorted(OPTIONAL_V2):
             table[key] = [item[0].get(key) for item in observations]
-        designs = [catalog[name] for name in table["target_name"]]
+        designs = [_target_definition(catalog, row) for row, _, _ in observations]
         table.update(
             sample_id=table["measurement_id"],
             specimen_id=table["wafer_id"],
@@ -641,7 +696,7 @@ def _targets_v2(source, archive, sizes, manifest, metadata_bytes):
                     "virtual_fab.measurement_profile": next(
                         p for p in manifest["profiles"] if p["measurement_step"] == step
                     ),
-                    "virtual_fab.targets": {name: catalog[name] for name in sorted(catalog)},
+                    "virtual_fab.targets": _catalog_record(catalog),
                 },
                 data_role="X_spectra",
             )

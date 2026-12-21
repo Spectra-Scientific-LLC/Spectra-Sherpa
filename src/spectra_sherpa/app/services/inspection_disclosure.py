@@ -158,29 +158,61 @@ class Disclosure:
         return self.policy.kind(attribute, grouping=attribute in self.grouping)
 
     def release(self, response: Any) -> Any:
-        """Replace any coded value that is still present anywhere in the response."""
+        """Remove every coded value that is still present anywhere in the response.
+
+        A string that is exactly a coded value becomes its code. Inside longer
+        text, a distinctive value (three or more characters, not only digits)
+        is replaced by its code. A short or all-digit value cannot be told
+        apart from a count, a channel or an ordinary word, so any text that
+        contains one as a separate token is withheld whole. Numbers sent as
+        numbers are never changed.
+        """
         if not self.released:
             return response
-        long = sorted((v for v in self.released if len(v) >= 3 and not v.isdigit()), key=len, reverse=True)
-        pattern = (
-            re.compile("(?<![A-Za-z0-9])(" + "|".join(map(re.escape, long)) + ")(?![A-Za-z0-9])") if long else None
+        distinctive = sorted((v for v in self.released if _distinctive(v)), key=len, reverse=True)
+        replace = (
+            re.compile("(?<![A-Za-z0-9])(" + "|".join(map(re.escape, distinctive)) + ")(?![A-Za-z0-9])")
+            if distinctive
+            else None
         )
+        ambiguous = sorted((v for v in self.released if v and not _distinctive(v)), key=len, reverse=True)
+        # A separate token: not inside a word or a decimal number such as 7.5 or 0.7.
+        hidden = (
+            re.compile(r"(?<![A-Za-z0-9.])(?:" + "|".join(map(re.escape, ambiguous)) + r")(?![A-Za-z0-9]|\.\d)")
+            if ambiguous
+            else None
+        )
+        withheld_keys = 0
 
         def text(item: str) -> str:
             if item in self.released:
                 return self.released[item]
-            return pattern.sub(lambda match: self.released[match.group(1)], item) if pattern else item
+            if hidden is not None and hidden.search(item):
+                return WITHHELD
+            return replace.sub(lambda match: self.released[match.group(1)], item) if replace else item
+
+        def key(item: str) -> str:
+            nonlocal withheld_keys
+            released = text(item)
+            if released != WITHHELD:
+                return released
+            withheld_keys += 1
+            return f"{WITHHELD} {withheld_keys}"
 
         def walk(item: Any) -> Any:
             if isinstance(item, str):
                 return text(item)
-            if isinstance(item, list):
+            if isinstance(item, (list, tuple)):
                 return [walk(part) for part in item]
             if isinstance(item, dict):
-                return {text(key) if isinstance(key, str) else key: walk(part) for key, part in item.items()}
+                return {key(name) if isinstance(name, str) else name: walk(part) for name, part in item.items()}
             return item
 
         return walk(response)
+
+
+def _distinctive(value: str) -> bool:
+    return len(value) >= 3 and not value.isdigit()
 
 
 _current: contextvars.ContextVar[Disclosure | None] = contextvars.ContextVar("inspection_disclosure", default=None)

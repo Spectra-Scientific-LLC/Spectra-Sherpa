@@ -2378,15 +2378,15 @@ _RESPONSE_IDENTITY_READERS = {
 # unchanged (tests/test_virtual_fab_targets.py), so earlier loads keep their exact identity.
 _VIRTUAL_FAB_TARGET_READERS = {
     "data.collection_load": (
-        "695bd3d6f17b981ad07648d3f53e69cd46dafec43633380618881104c84062ba",
+        "cb90671996bb06d09d4cd3989e7b7a9ae4c64c28336a83f786cd893a0564505e",
         "a5fdf52a073e320078ab416c4315a432acfb3fdf465e80f7b984f1c0d96042de",
     ),
     "data.file_load": (
-        "568db44ddc537a6519ec8b59da73380eeab9b0366d2c9be1d25a8c3300f3671e",
+        "4b1707b3703cf38c306d0a6d35d9cc405023cf393b10fa9acbab1051efcc11e6",
         "e59a032f60d284829d628b1ee991cf7a864ac3c99f2ed21390c1898002ebf53f",
     ),
     "data.load_group": (
-        "ba7b99222c296ec5bdbc633a1dbb4976a93c4646baabf9701c00a92f434d599c",
+        "00c425c83a27acee5302eee9b420e9e530331cbe80b9a40f24dd4938c636cbfe",
         "07352635bee550897f3bb31004fe0688b45f9bb34f3d492fdfaf771a5d0c994b",
     ),
 }

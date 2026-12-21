@@ -253,7 +253,8 @@ def describe_contents(dataset, disclosure, selection: dict | None = None) -> dic
     names = list(
         getattr(context, "target_names", None) or ([context.target_name] if context and context.target_name else [])
     )
-    target = None if dataset.target is None else np.asarray(dataset.target, dtype=float).reshape(dataset.n_samples, -1)
+    # Class labels are text: never coerce a response to numbers to count what is missing.
+    target = None if dataset.target is None else np.asarray(dataset.target, dtype=object).reshape(dataset.n_samples, -1)
     mask = getattr(dataset.sample_axis, "include_mask", None) if dataset.sample_axis is not None else None
     included = int(np.asarray(mask, dtype=bool).sum()) if mask is not None else dataset.n_samples
     limitations = [
@@ -293,9 +294,9 @@ def describe_contents(dataset, disclosure, selection: dict | None = None) -> dic
                 "name": name,
                 "units": (getattr(context, "target_units_by_name", None) or {}).get(name)
                 or getattr(context, "target_units", None),
-                "type": getattr(context, "target_type", None),
+                "type": getattr(context, "target_type", None) or _response_type(target, index),
                 "missing": (
-                    int((~np.isfinite(target[:, index])).sum())
+                    sum(_missing_response(value) for value in target[:, index])
                     if target is not None and index < target.shape[1]
                     else None
                 ),
@@ -315,6 +316,31 @@ def describe_contents(dataset, disclosure, selection: dict | None = None) -> dic
         "source_exclusions": {"included": included, "excluded": int(dataset.n_samples) - included},
         "limitations": limitations,
     }
+
+
+_MISSING_LABELS = {"", "na", "n/a", "nan", "null", "none"}
+
+
+def _missing_response(value) -> bool:
+    """A missing response: no value, a non-finite number, or an empty or missing-value label."""
+    if value is None:
+        return True
+    if isinstance(value, (bool, np.bool_)):
+        return False
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        return not math.isfinite(float(value))
+    return isinstance(value, str) and value.strip().casefold() in _MISSING_LABELS
+
+
+def _response_type(target, index: int) -> str | None:
+    if target is None or index >= target.shape[1]:
+        return None
+    present = [value for value in target[:, index] if not _missing_response(value)]
+    numeric = all(
+        isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, (bool, np.bool_))
+        for value in present
+    )
+    return "continuous" if present and numeric else "categorical" if present else None
 
 
 def _missing(value) -> bool:
@@ -405,7 +431,9 @@ def _coordinates(table: dict, dataset, disclosure) -> dict[str, Any]:
     if isinstance(targets, dict) and targets:
         result["target_designs"] = [
             {
-                "target": disclosure.value("target_name", name),
+                "target": disclosure.value("target_name", design.get("name", name)),
+                # A scoped definition applies only on that lot, wafer or die.
+                "scope": {key: disclosure.value(key, value) for key, value in (design.get("scope") or {}).items()},
                 "geometry_kind": design.get("kind"),
                 "geometry": design.get("parameters"),
                 "geometry_units": design.get("units"),

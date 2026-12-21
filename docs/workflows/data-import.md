@@ -292,6 +292,13 @@ also record:
   and spaces of 50/50 nm, and a location relative to its die. Two targets can
   share a design. The same name on another die is another target; Sherpa
   records each as `target_instance_id` (lot, wafer, die and name).
+- **Target definitions by scope.** A definition without a `scope` applies to
+  every target of that name. A definition with a `scope` of `lot_id`,
+  `wafer_id` and/or `die_number` gives the same name its own design or die
+  location there. Each measurement uses the most specific matching definition.
+  Sherpa refuses the package when two definitions have the same name and scope,
+  when two equally specific definitions match one measurement, or when a
+  measured target has no matching definition.
 - **Sites and repeats.** Optional sampling positions within one target, and
   repeated acquisitions, each with its own acquisition ID.
 - **Wafer geometry.** The diameter and notch angle. Without a recorded diameter,
