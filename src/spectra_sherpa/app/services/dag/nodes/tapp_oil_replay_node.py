@@ -15,6 +15,7 @@ from spectra_sherpa.app.services.dag.node_base import (
     NodePolicy,
     NodeResult,
     PortMetadata,
+    node_registry,
     register_node,
 )
 from spectra_sherpa.app.services.dag.nodes.classification import application_nodes, lda_node, plsda_nodes
@@ -104,14 +105,16 @@ class TappOilReplayNode(Node):
             def spectra(mask: np.ndarray) -> SherpaDataset:
                 return SherpaDataset(X=input_data.X[mask], feature_axis=input_data.feature_axis, units=input_data.units)
 
-            fit = await plsda_nodes.PLSDANode("pls", {"n_components": 8, "scale": False}).execute(
-                spectra(train), y[train]
-            )
-            projected = await application_nodes.ApplyPLSDANode("project", {}).execute(
+            fit = await node_registry.create_node(
+                "classification.plsda", "pls", {"n_components": 8, "scale": False}
+            ).execute(spectra(train), y[train])
+            projected = await node_registry.create_node("classification.apply_plsda", "project", {}).execute(
                 default=spectra(held), fitted_state=fit.outputs["fitted_state"]
             )
-            model = await lda_node.LDANode("lda", {"priors": "equal"}).execute(fit.outputs["X_scores"], y[train])
-            applied = await lda_node.ApplyLDANode("predict", {}).execute(
+            model = await node_registry.create_node("classification.lda", "lda", {"priors": "equal"}).execute(
+                fit.outputs["X_scores"], y[train]
+            )
+            applied = await node_registry.create_node("classification.apply_lda", "predict", {}).execute(
                 default=projected.outputs["X_scores"], fitted_state=model.outputs["fitted_state"]
             )
             predictions[held] = applied.outputs["y_pred"]
