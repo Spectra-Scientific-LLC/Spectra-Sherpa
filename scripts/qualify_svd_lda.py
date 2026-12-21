@@ -118,7 +118,7 @@ async def food(root, name, source, n, expected):
     return {key: metrics[key] for key in ("accuracy", "balanced_accuracy", "confusion_matrix")}
 
 
-def reference_scores(train, y, test):
+def reference_scores(train, y, test, components):
     """Independent SIMPLS check via SVD and full QR of the loadings at each step."""
     x = train - train.mean(0)
     dummy = (y[:, None] == np.unique(y)).astype(float)
@@ -126,7 +126,7 @@ def reference_scores(train, y, test):
     residual = cross
     loadings = []
     basis = []
-    for _ in range(5):
+    for _ in range(components):
         direction = np.linalg.svd(residual, full_matrices=False)[0][:, 0]
         direction /= np.linalg.norm(x @ direction)
         basis.append(direction)
@@ -137,8 +137,8 @@ def reference_scores(train, y, test):
     return x @ rotation, (test - train.mean(0)) @ rotation
 
 
-async def oil_folds(root):
-    """Exploratory Tapp et al. comparison (10.1021/jf030232s), not a protocol match."""
+async def oil_folds(root, *, components=5, include_knn=True):
+    """Leave one oil out. The default five-factor benchmark is exploratory."""
     x, w, ids, y = food_data(root, "OliveOils")
     oils, counts = np.unique(ids, return_counts=True)
     if x.shape != (120, 570) or len(oils) != 60 or not np.all(counts == 2):
@@ -154,16 +154,20 @@ async def oil_folds(root):
         "lda": {"priors": "equal"},
         "knn": {"n_neighbors": 5, "scale": False, "weights": "uniform", "metric": "euclidean"},
     }
+    if not include_knn:
+        del settings["knn"]
     predictions = {k: np.full(len(y), None, dtype=object) for k in settings}
     for oil in oils:
         held = ids == oil
         train = ~held
+        if train.sum() != 118 or np.intersect1d(ids[train], ids[held]).size:
+            raise ValueError("Oil folds must have 118 training spectra and no oil overlap")
         if len(set(y[held])) != 1:
             raise ValueError("Contradictory labels for replicate measurements")
-        fit = await node("classification.plsda", n_components=5, scale=False).execute(spectra(train), y[train])
+        fit = await node("classification.plsda", n_components=components, scale=False).execute(spectra(train), y[train])
         app = await node("classification.apply_plsda").execute(default=spectra(held), fitted_state=saved(fit))
         a, b = fit.outputs["X_scores"], app.outputs["X_scores"]
-        u, v = reference_scores(x[train], y[train], x[held])
+        u, v = reference_scores(x[train], y[train], x[held], components)
         signs = np.sign((u * a.X).sum(0))
         np.testing.assert_allclose(u * signs, a.X, atol=1e-10, rtol=1e-9)
         np.testing.assert_allclose(v * signs, b.X, atol=1e-10, rtol=1e-9)
@@ -195,6 +199,7 @@ async def oil_folds(root):
             both_correct=sum(bool((pred[ids == i] == y[ids == i]).all()) for i in oils),
             disagreements=sum(len(set(pred[ids == i])) > 1 for i in oils),
         )
+    report["lda"]["predictions"] = predictions["lda"].tolist()
     return report
 
 

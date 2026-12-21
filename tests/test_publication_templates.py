@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,6 @@ PUBLICATION_TEMPLATES = sorted(
 
 # The number each reproduced template must keep producing on its bundled dataset (card value).
 EXPECTED_HEADLINES = {
-    "pub-tapp-2003-olive-oil": ("eval_1", "accuracy", 113 / 120, 1e-12),
     "pub-klaverdijk-2025-yeast-ethanol": ("cv_1", "rmsecv", 4.150, 0.01),
     "pub-kusumiyati-2021-cucurbitaceae-water": ("eval_1", "rmse", 0.894, 0.002),
     "pub-erasmus-2021-turmeric-lead-chromate": ("cv_1", "rmsecv", 1.008, 0.002),
@@ -105,6 +105,26 @@ def _headline(value, field):
     return value[field]
 
 
+def test_tapp_separate_validation_evidence():
+    evidence = Path(__file__).resolve().parents[1] / "docs/workflow-templates"
+    with (evidence / "tapp-decisions.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert [int(row["source_column"]) for row in rows] == list(range(2, 122))
+    assert [int(row["oil"]) for row in rows] == [i for i in range(1, 61) for _ in range(2)]
+    assert [int(row["source_column"]) for row in rows if row["country"] != row["lda"]] == [
+        37,
+        72,
+        73,
+        118,
+        119,
+        120,
+        121,
+    ]
+    with (evidence / "tapp-factors.csv").open() as stream:
+        (eight,) = [row for row in csv.DictReader(stream) if row["factors"] == "8"]
+    assert eight["simpls"] == eight["nipals"] == "113"
+
+
 def test_publication_templates_cover_both_outcomes():
     statuses = {item["template_data"]["publication"]["status"] for item in PUBLICATION_TEMPLATES}
     assert statuses == {"reproduced", "partly_reproduced", "not_reproduced"}
@@ -155,38 +175,16 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
             assert _headline(response.json()["value"], field) == pytest.approx(target, abs=0.0001)
     if template_data["slug"] == "pub-tapp-2003-olive-oil":
         assert template["template_data"]["publication"]["status"] == "partly_reproduced"
-        evidence = await request(
-            "GET", f"runs/{run['run_id']}/outputs/replay/evidence", params={"project_id": project["id"]}
-        )
-        receipt = evidence["value"]
-        assert receipt["folds"] == 60 and receipt["training_spectra_per_fold"] == 118
-        assert receipt["correct"] == 113 and receipt["components"] == 8
-        rows = receipt["rows"]
-        assert len(rows) == len({r["sample_id"] for r in rows}) == 120
-        assert [row["held_out_oil"] for row in rows] == [f"oil-{i:02d}" for i in range(1, 61) for _ in range(2)]
-        folds = receipt["fold_membership"]
-        assert len(folds) == 60 and receipt["max_oil_overlap"] == 0
-        oils = {r["held_out_oil"] for r in rows}
-        assert {fold["held_out_oil"] for fold in folds} == oils
-        for fold in folds:
-            oil = fold["held_out_oil"]
-            assert len(fold["training_oils"]) == 59
-            assert set(fold["training_oils"]) == oils - {oil}
-            assert fold["oil_overlap_count"] == 0
-            assert fold["held_out_samples"] == [r["sample_id"] for r in rows if r["held_out_oil"] == oil]
-        errors = {r["sample_id"]: r["predicted"] for r in rows if r["predicted"] != r["observed"]}
-        assert errors == {
-            f"column-{i:03d}": label
-            for i, label in [
-                (37, "Spain"),
-                (72, "Portugal"),
-                (73, "Portugal"),
-                (118, "Italy"),
-                (119, "Italy"),
-                (120, "Italy"),
-                (121, "Italy"),
-            ]
-        }
+        params = {"project_id": project["id"]}
+        outputs = f"runs/{run['run_id']}/outputs"
+        metrics = (await request("GET", f"{outputs}/lda/metrics", params=params))["value"]
+        assert metrics["feature_count"] == 8
+        assert metrics["class_counts"] == [20, 34, 16, 50]
+        assert metrics["priors"] == [0.25] * 4
+        assert metrics["primary_split"] == "train" and set(metrics["splits"]) == {"train"}
+        assert metrics["scope"] == "calibration_fit_diagnostics_not_validation_evidence"
+        predictions = (await request("GET", f"{outputs}/lda/predictions", params=params))["value"]
+        assert len(predictions) == 120
     if template_data["slug"] == "pub-munawar-2020-soil-nitrogen":
         import numpy as np
 

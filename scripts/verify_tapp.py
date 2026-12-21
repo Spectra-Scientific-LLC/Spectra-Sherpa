@@ -4,13 +4,14 @@ Run PYTHONPATH=src python scripts/verify_tapp.py /path/to/FTIRSpectraOliveOils.z
 The digitized Figure 3 column is a visual reference, never an input to fitting.
 """
 
+import asyncio
 import hashlib
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from qualify_svd_lda import SHA256, food_data
+from qualify_svd_lda import SHA256, food_data, oil_folds
 from sklearn.cross_decomposition import PLSRegression
 
 from spectra_sherpa.app.lib.io import load_csv_as_sherpa
@@ -39,6 +40,13 @@ def verify(archive: Path) -> None:
     np.testing.assert_array_equal(decisions.oil, ids)
     np.testing.assert_array_equal(decisions.source_column, np.arange(2, 122))
     np.testing.assert_array_equal(curve.factors, np.arange(1, 31))
+    # Compare all held-out decisions from the registered fit/apply operations
+    # before checking the complete curves by direct pooled distances.
+    report = asyncio.run(oil_folds(archive.parent, components=8, include_knn=False))
+    np.testing.assert_array_equal(report["lda"]["predictions"], decisions.lda)
+    np.testing.assert_equal(report["lda"]["correct"], 113)
+    np.testing.assert_equal(report["lda"]["both_correct"], 56)
+    print("Sherpa PLS → LDA: 60 disjoint oil folds, 113/120 spectra, 56/60 pairs fully correct")
     labels, truth = np.unique(y, return_inverse=True)
     for kind in ("simpls", "nipals"):
         predictions = np.full((30, len(y)), -1)

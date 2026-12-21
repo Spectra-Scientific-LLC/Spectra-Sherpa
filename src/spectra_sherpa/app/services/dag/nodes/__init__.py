@@ -22,7 +22,6 @@ if os.environ.get("SPECTRA_DAG_SKIP_BUILTIN_REGISTRATION") != "1":
         preprocessing,
         regression_evaluator_node,
         selection,
-        tapp_oil_replay_node,
         time_series,
         transfer,
     )
@@ -42,6 +41,5 @@ __all__ = [
     "deploy_nodes",
     "regression_evaluator_node",
     "selection",
-    "tapp_oil_replay_node",
     "transfer",
 ]

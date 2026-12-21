@@ -11,7 +11,7 @@ Each publication starter runs on the study's own bundled dataset. Open it from *
 - **Partial agreement** applies when only some claims match or a scoring role remains unresolved.
 - **Not reproduced**: otherwise, or the paper's protocol cannot be formed from the paper and the bundled data. Each starter states the reason.
 
-Numbers are what the starter produces on the bundled data; ranges come from repeated random splits where the paper does not state its split. Automated tests run every publication starter on its bundled data. They pin the displayed headline numbers of the Klaverdijk, Kusumiyati, Fornasaro (cAu and sAu), Chen, Peng, Erasmus, Lange (Kaiser, tec5, Timegate and Anton 532) and Munawar starters. The Öland variance shares are checked by the existing Öland reproduction evidence. The Flanagan peak counts were matched by hand per spectrum against the paper's tables and are not regression-tested.
+Unless explicitly marked as a separate study, numbers are what the starter produces on the bundled data. Ranges come from repeated random splits where the paper does not state its split. Automated tests run every publication starter on its bundled data. They pin the displayed headline numbers of the Klaverdijk, Kusumiyati, Fornasaro (cAu and sAu), Chen, Peng, Erasmus, Lange (Kaiser, tec5, Timegate and Anton 532) and Munawar starters. The Öland variance shares are checked by the existing Öland reproduction evidence. The Flanagan peak counts were matched by hand per spectrum against the paper's tables and are not regression-tested.
 
 ## Reasonably reproduced
 
@@ -34,6 +34,11 @@ Other observations outside a starter include Fornasaro (2020) colloidal-silver c
 Select **Partial agreement** and open **Tapp 2003 · Olive oil origin (ATR-FTIR)**.
 The [Quadram archive](https://csr.quadram.ac.uk/example-datasets-for-download/) contains duplicate measurements of 60 oils.
 The starter uses all 570 absorbance channels from about 799 to 1897 cm⁻¹.
+The worksheet fits **PLS-DA → LDA** on all 120 spectra. The first model supplies its
+X scores to LDA. Both nodes receive the country labels. The LDA training results describe
+calibration only. Running this worksheet does not perform cross-validation.
+
+**Separate publication evidence.** Partial agreement refers to the eight-factor study below.
 Each of 60 folds holds out one oil. Both models are refitted on the remaining 118 spectra.
 Sherpa uses four country indicators, training-set centering without scaling, eight SIMPLS factors
 and equal-prior LDA with pooled Mahalanobis distance.
@@ -56,13 +61,15 @@ The figure was read from plotted markers, not a numerical table. The authors sel
 count on this same validation curve. The result does not estimate performance on an external cohort.
 Cultivar and origin may be confounded.
 
-In the saved Run, open **Paired fold evidence**. Each entry in `fold_membership` lists
-the 59 training oils, the held-out oil and its two sample IDs. The maximum number of oils
-shared between training and validation in any fold was zero. Match the sample IDs to
-`rows` for observed and predicted countries. The replay records these splits internally.
-The generic evaluator scores the predictions but cannot independently verify the internal fits.
-Compare the [reference decisions](tapp-decisions.csv) with the [factor sweep](tapp-factors.csv).
-The latter is an independent comparison. The starter always runs eight factors.
+The [held-out decisions](tapp-decisions.csv) record fold membership by oil. For each oil,
+its two source columns form the validation pair and all other oils form the training set.
+No oil occurs on both sides of a split. Compare the [factor sweep](tapp-factors.csv)
+with Figure 3. These files describe only the original data and fixed study protocol.
+
+To verify the comparison, download the [Quadram olive oil archive](https://csr.quadram.ac.uk/example-datasets-for-download/)
+and run `PYTHONPATH=src python scripts/verify_tapp.py /path/to/FTIRSpectraOliveOils.zip`
+from the package root. This checks the bundled data against the source, refits the registered
+PLS and LDA operations for each fold, compares all 120 decisions and checks both factor curves.
 
 ### Other studies
 

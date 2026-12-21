@@ -1,7 +1,7 @@
 schema_version: 1
 name: Tapp 2003 · Olive oil origin (ATR-FTIR)
 slug: pub-tapp-2003-olive-oil
-description: Predict the country of origin for 60 olive oils. Hold out both spectra of each oil together and refit eight-factor PLS and LDA in every fold.
+description: Fit eight PLS scores and classify olive oil origin with LDA. This worksheet shows training results only. The publication comparison uses a separate validation study.
 category: classification
 is_active: true
 status: ready
@@ -20,22 +20,23 @@ template_data:
       target_type: categorical
     position_x: 175
     position_y: 50
-  - node_id: replay
-    node_type: selection.tapp_oil_replay
-    label: Hold out each oil · PLS and LDA
-    parameters: {}
+  - node_id: pls
+    node_type: classification.plsda
+    label: PLS scores · 8 factors
+    parameters: {n_components: 8, scale: false}
     position_x: 175
     position_y: 250
-  - node_id: eval_1
-    node_type: diagnostics.classification_evaluator
-    label: Country predictions · 120 spectra
-    parameters: {}
+  - node_id: lda
+    node_type: classification.lda
+    label: LDA · training results only
+    parameters: {priors: equal}
     position_x: 175
     position_y: 450
   edges:
-  - {from_node_id: data_1, from_output: default, to_node_id: replay, to_input: default}
-  - {from_node_id: replay, from_output: default, to_node_id: eval_1, to_input: default}
-  - {from_node_id: data_1, from_output: target, to_node_id: eval_1, to_input: y_true}
+  - {from_node_id: data_1, from_output: default, to_node_id: pls, to_input: X}
+  - {from_node_id: data_1, from_output: target, to_node_id: pls, to_input: y}
+  - {from_node_id: pls, from_output: X_scores, to_node_id: lda, to_input: X}
+  - {from_node_id: data_1, from_output: target, to_node_id: lda, to_input: y}
   data_roles:
     X_spectra:
       role_type: X_spectra
@@ -60,9 +61,9 @@ template_data:
     status: partly_reproduced
     citation: Tapp, Defernez & Kemsley (2003), J. Agric. Food Chem. 51, 6110–6115, Figure 3
     doi: 10.1021/jf030232s
-    protocol: Internal leave-one-oil-out cross-validation on 120 ATR-FTIR spectra (570 channels). Each of 60 folds holds out both spectra of one oil and refits eight mean-centered SIMPLS factors and equal-prior Mahalanobis LDA on the remaining 59 oils.
-    result: Sherpa correctly classified 113 of 120 spectra (94.17%). Both spectra were correct for 56 of 60 oils. No oil appeared in both training and validation within a fold.
-    reason: At eight factors Sherpa agrees with the approximate reading of Figure 3. The text on page 6113 reports 115/120 (96%). Neither SIMPLS nor NIPALS recovered that count. The full curves differ. The paper chose the factor count on the same validation curve. There was no external test set. Cultivar and origin may be confounded.
+    protocol: The worksheet fits eight unscaled SIMPLS factors on country indicators and equal-prior LDA on the scores using all 120 spectra. It reports calibration only. A separate study refits both steps in 60 folds, withholding both spectra of one oil each time.
+    result: Separate leave-one-oil-out cross-validation classified 113/120 spectra correctly (94.17%). Both spectra were correct for 56/60 oils. No oil crossed a fold boundary between training and validation.
+    reason: Partial agreement applies to the separate study. At eight factors the result agrees with Figure 3 but differs from 115/120 in the text. The full curves differ. Factor selection used the same validation curve. There was no external test set. Cultivar and origin may be confounded.
     comparisons:
-    - {metric: 'Figure 3 at eight factors', paper: '≈113/120', sherpa: '113/120'}
-    - {metric: 'Page 6113 text', paper: '115/120', sherpa: '113/120'}
+    - {metric: 'Separate CV · Figure 3 at eight factors', paper: '≈113/120', sherpa: '113/120'}
+    - {metric: 'Separate CV · page 6113 text', paper: '115/120', sherpa: '113/120'}
