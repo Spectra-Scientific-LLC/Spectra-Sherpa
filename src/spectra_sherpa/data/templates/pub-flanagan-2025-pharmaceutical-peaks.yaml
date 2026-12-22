@@ -58,7 +58,7 @@ template_data:
     name: prepared-pharmaceutical-ingredients
   publication:
     dataset_id: prepared-pharmaceutical-ingredients
-    status: reproduced
+    status: partly_reproduced
     citation: Flanagan & Glavin (2025) Scientific Data
     doi: 10.1038/s41597-025-04848-6
     protocol: Unprocessed spectra scaled 0–1; peaks with prominence ≥ 0.01 and ≥ 10 points apart; matched to Tables
@@ -67,6 +67,7 @@ template_data:
       the published distinct peaks (matched by hand to the paper's Tables 2–3; the starter itself reports the peaks
       found across the bundle). The paper's tetrahydrofuran row duplicates its formic-acid row; Sherpa finds tetrahydrofuran's
       own bands.
+    reason: 'Sherpa did not match 24 of the 394 listed peaks, or 6 of the 192 distinct peaks. Peaks were matched by hand, and no automated test repeats the count.'
     comparisons:
     - metric: Peaks matched (±3 cm⁻¹)
       paper: 394 listed

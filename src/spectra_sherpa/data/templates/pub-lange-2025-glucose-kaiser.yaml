@@ -73,7 +73,7 @@ template_data:
       cross-validation (paper Table 2, PLS column). This template uses MSC refitted in every fold and SG smoothing
       (11, 2), the best of six filter settings, with 5 contiguous folds because this bundle carries no published
       fold_idx.
-    result: Cross-validated glucose R² is within 0.03 of the published PLS value for the Kaiser RXN1.
+    result: Cross-validated glucose R² is 0.908 for the Kaiser RXN1, which rounds to the published 0.91.
     comparisons:
     - metric: Glucose R² (5-fold CV, PLS)
       paper: '0.91'

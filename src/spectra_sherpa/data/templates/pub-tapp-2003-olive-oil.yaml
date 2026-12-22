@@ -71,7 +71,7 @@ template_data:
     doi: 10.1021/jf030232s
     protocol: The worksheet fits eight unscaled SIMPLS factors on country indicators, projects all 120 spectra with the fitted PLS-DA, and fits equal-prior LDA on those scores. It reports calibration only. A separate study refits both steps in 60 folds, withholding both spectra of one oil each time.
     result: Separate leave-one-oil-out cross-validation classified 113/120 spectra correctly (94.17%). Both spectra were correct for 56/60 oils. No oil crossed a fold boundary between training and validation.
-    reason: Partial agreement applies to the separate study. At eight factors the result agrees with Figure 3 but differs from 115/120 in the text. The full curves differ. Factor selection used the same validation curve. There was no external test set. Cultivar and origin may be confounded.
+    reason: Partially reproduced applies to the separate study. At eight factors the result agrees with Figure 3 but differs from 115/120 in the text. The full curves differ. Factor selection used the same validation curve. There was no external test set. Cultivar and origin may be confounded.
     launch_note: The worksheet fits all 120 spectra. See the study card for the separate validation results.
     comparisons:
     - {metric: 'Separate CV · Figure 3 at eight factors', paper: '≈113/120', sherpa: '113/120'}

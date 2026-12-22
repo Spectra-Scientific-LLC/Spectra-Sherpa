@@ -32,7 +32,7 @@ defineProps<{ publication: TemplatePublication }>();
       </tbody>
     </table>
     <p v-if="publication.reason" class="publication-reason">
-      <strong>{{ publication.status === "partly_reproduced" ? "Scope:" : "Comparison notes:" }}</strong> {{ publication.reason }}
+      <strong>{{ publication.status === "partly_reproduced" ? "Why partial:" : "Comparison notes:" }}</strong> {{ publication.reason }}
     </p>
     <details class="publication-protocol">
       <summary>Published protocol</summary>
