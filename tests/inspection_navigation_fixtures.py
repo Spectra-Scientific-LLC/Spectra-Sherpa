@@ -35,7 +35,7 @@ class NavigationFixture:
 
     async def read(self, client, operation, **arguments):
         grant = self.grants[client]
-        return await InspectionBridge().call(
+        return await InspectionBridge(timeout_seconds=30).call(
             self.sessions,
             token=grant.token,
             client_id=grant.identity.client_id,

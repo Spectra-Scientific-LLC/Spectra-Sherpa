@@ -35,7 +35,7 @@ async def managed(navigation, test_user, monkeypatch):  # noqa: F811
 
 
 async def read(nav, pair, key):
-    return await bridge.InspectionBridge().call(
+    return await bridge.InspectionBridge(timeout_seconds=30).call(
         nav.sessions,
         token=pair.token,
         client_id=pair.pairing_id,
@@ -196,7 +196,7 @@ async def test_grant_change_during_final_verification(managed, test_user, monkey
     monkeypatch.setattr(bridge, "authorize_inspection_result", verify)
     expected = "privacy_denied" if change == "privacy" else "access_denied"
     with pytest.raises(bridge.InspectionRefused if change == "privacy" else InspectionAccessDenied):
-        await bridge.InspectionBridge().call(
+        await bridge.InspectionBridge(timeout_seconds=30).call(
             nav.sessions,
             token=pair.token,
             client_id=pair.pairing_id,

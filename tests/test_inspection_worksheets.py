@@ -232,7 +232,7 @@ async def test_the_unscoped_provider_tool_never_answers_a_connection(navigation,
     assert handler is inspection_worksheets.read_worksheets and handler is not unscoped
     assert "limit" in provider.parameters["properties"] and provider.mcp_name is None
     assert definition.parameters["additionalProperties"] is False
-    result = await InspectionBridge().call(
+    result = await InspectionBridge(timeout_seconds=30).call(
         navigation.sessions,
         token=navigation.grants["ClaudeB"].token,
         client_id=navigation.grants["ClaudeB"].identity.client_id,

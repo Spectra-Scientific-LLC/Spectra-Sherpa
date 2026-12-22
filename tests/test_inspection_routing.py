@@ -32,7 +32,7 @@ def test_managed_schema_is_explicit_and_read_only():
 
 async def read(nav, pairing, operation="list_projects", **arguments):
     return await projects.paired_call(
-        InspectionBridge(),
+        InspectionBridge(timeout_seconds=30),
         nav.sessions,
         token=pairing.token,
         client_id=pairing.pairing_id,
@@ -160,7 +160,7 @@ async def test_fixed_credentials_cannot_use_pairing_endpoint(managed):  # noqa: 
     for name, arguments in [("list_projects", {}), ("list_runs", {"project_id": grant.identity.project_id})]:
         with pytest.raises(InspectionAccessDenied):
             await projects.paired_call(
-                InspectionBridge(),
+                InspectionBridge(timeout_seconds=30),
                 nav.sessions,
                 token=grant.token,
                 client_id=grant.identity.client_id,

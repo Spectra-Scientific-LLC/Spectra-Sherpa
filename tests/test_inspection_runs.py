@@ -51,7 +51,7 @@ async def run_facts(test_session, test_engine, test_user, monkeypatch):
 
 async def call(facts, operation, arguments):
     sessions, grant, *_ = facts
-    return await InspectionBridge().call(
+    return await InspectionBridge(timeout_seconds=30).call(
         sessions,
         token=grant.token,
         client_id=grant.identity.client_id,

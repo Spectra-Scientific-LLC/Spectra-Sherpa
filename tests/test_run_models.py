@@ -37,7 +37,7 @@ class Case:
     async def call(self, operation, *, legacy=False, **arguments):
         # A new bridge and session factory each time stands in for a restarted process.
         sessions = async_sessionmaker(self.db.bind, expire_on_commit=False)
-        return await InspectionBridge().call(
+        return await InspectionBridge(timeout_seconds=30).call(
             sessions,
             token=self.grant.token,
             client_id=self.grant.identity.client_id,
