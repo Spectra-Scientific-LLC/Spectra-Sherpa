@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import os
 import shutil
 import tempfile
@@ -107,7 +108,14 @@ def pytest_configure(config: pytest.Config) -> None:
     # cleanup before collection, even when no test or fixture ever runs.
     stack = ExitStack()
     config.add_cleanup(stack.close)
-    runtime_root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="spectra-sherpa-pytest-"))).resolve()
+    # Windows refuses to delete a SQLite file that an engine, a desktop
+    # subprocess or an unreferenced connection still holds. Removal there is
+    # best effort: never turn a passing session into a teardown error.
+    runtime_root = Path(
+        stack.enter_context(tempfile.TemporaryDirectory(prefix="spectra-sherpa-pytest-", ignore_cleanup_errors=True))
+    ).resolve()
+    # Runs before the directory is removed (LIFO): drop unreferenced handles.
+    stack.callback(gc.collect)
     patch = stack.enter_context(pytest.MonkeyPatch.context())
     scp_config = runtime_root / "scp-config"
     scp_projects = runtime_root / "scp-projects"

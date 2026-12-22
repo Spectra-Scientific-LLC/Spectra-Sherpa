@@ -12,7 +12,28 @@
 # expires = "2026-07-31"
 
 [pip-audit]
-ignore = []
+# Rechecked 2026-12-21 against the locked wheels (spectrochempy 0.8.1,
+# numpydoc 1.11.0, matplotlib 3.10.8). All three reach only the optional scp
+# extra. docutils comes from numpydoc -> sphinx; Sphinx 9.0.x and 9.1.x cap it
+# below 0.23 on Python 3.11 and 3.12, so the fixed 0.23.1 cannot be locked.
+# Only Sphinx-extension modules import docutils, and Sherpa never renders
+# reStructuredText through its HTML or LaTeX writers. Pillow has no fixed
+# release; no locked package calls ImageMath. Recheck before these expire.
+
+[[pip-audit.ignore]]
+id = "CVE-2026-144963"
+reason = "docutils LaTeX-writer TeX injection (GHSA-c3cf-rq9c-2hg9). Optional scp extra via numpydoc -> sphinx, which caps docutils <0.23 on Python 3.11/3.12. Sherpa never runs the LaTeX writer on supplied reST."
+expires = "2027-01-31"
+
+[[pip-audit.ignore]]
+id = "CVE-2026-144966"
+reason = "docutils HTML image :alt: XSS (GHSA-v94f-35v7-v735). Optional scp extra via numpydoc -> sphinx, which caps docutils <0.23 on Python 3.11/3.12. Sherpa never renders supplied reST to HTML."
+expires = "2027-01-31"
+
+[[pip-audit.ignore]]
+id = "CVE-2026-137940"
+reason = "Pillow ImageMath INT32_MIN / -1 crash (GHSA-rr9w-vmjp-9cg9); no fixed release. Optional scp/hitran extras via matplotlib. No Sherpa or locked dependency code calls ImageMath."
+expires = "2027-01-31"
 
 # Reviewed npm-audit suppressions for the full-lockfile (dev-inclusive) gate.
 # Same risk-decision contract as pip-audit, with two stricter rules: expires
