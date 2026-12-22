@@ -65,3 +65,17 @@ package = "minimatch"
 lockfile = "frontend/package-lock.json"
 severity = "moderate"
 versions = ["3.1.5", "5.1.9"]
+
+# Version-specific non-applicability. The advisory's vulnerable function,
+# parseBinary, does not exist in plist 3.1.1: its lib/ holds only the XML parse.js
+# and build.js (inspected 2026-12-21; tarball integrity matches the lock). The
+# fixed 5.0.1 is a major version that @electron/packager 20.3.x, osx-sign 2.7.x
+# and universal 3.0.6 do not accept (^3). Build-time packaging tooling only.
+[[npm-audit.ignore]]
+id = "GHSA-rwwr-mcmf-whxp"
+reason = "Exact plist 3.1.1 has no binary property-list parser (parseBinary); only XML parse/build exist. Required at ^3 by @electron/packager, osx-sign and universal for desktop packaging; fixed 5.x is not accepted upstream."
+expires = "2027-01-31"
+package = "plist"
+lockfile = "desktop/electron/package-lock.json"
+severity = "high"
+versions = ["3.1.1"]
