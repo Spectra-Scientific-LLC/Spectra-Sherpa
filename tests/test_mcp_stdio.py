@@ -182,9 +182,11 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                 "SPECTRA_INSPECTION_CREDENTIAL": credential.token,
             },
         )
-        async with asyncio.timeout(30):
+        # Starting the adapter imports the scientific stack, which took over 10 s
+        # on a loaded macOS runner. These limits only stop a hang.
+        async with asyncio.timeout(120):
             async with stdio_client(params) as (read, write):
-                async with ClientSession(read, write, read_timeout_seconds=10) as client:
+                async with ClientSession(read, write, read_timeout_seconds=60) as client:
                     initialized = await client.initialize()
                     check_navigation(initialized.instructions, managed=False)
                     assert initialized.server_info.title == "Spectra Sherpa Local MCP"
@@ -448,7 +450,7 @@ async def test_managed_stdio_restart_and_live_project_selection(
             assert (await probe.get(path, headers=headers)).status_code == 403
         for restart in (False, True):
             async with (
-                asyncio.timeout(40),
+                asyncio.timeout(120),
                 stdio_client(params) as (reader, writer),
                 ClientSession(reader, writer) as client,
             ):
