@@ -40,6 +40,13 @@ afterwards. Each job uploads a `spectra-desktop-installer-rehearsal/1` receipt,
 and the wheel rows upload `spectra-public-install-qualification/1` reports.
 Wheel reports now record `platform` (system, machine, release).
 
+The run also keeps the unsigned files for hands-on checks. Both are internal and
+are not releases:
+
+- `internal-unsigned-macos-arm64-dmg`, kept for 7 days;
+- `internal-unsigned-linux-x86_64-appimage`, kept for 30 days. Compare its
+  SHA-256 with `artifact.sha256` in the `linux-x86_64.json` receipt.
+
 ## Installing on Linux by hand
 
 ```sh

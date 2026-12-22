@@ -617,3 +617,21 @@ def test_installed_adapter_must_refuse_cleanly_without_the_window(tmp_path, body
     else:
         with pytest.raises(RuntimeError, match="did not start cleanly"):
             rehearsal.adapter_starts_alone(image)
+
+
+def test_tested_appimage_is_kept_for_clean_desktop_acceptance():
+    """The retained file must be the one the rehearsal installed, kept only after it passed."""
+    steps = _workflow()["jobs"]["linux-installer"]["steps"]
+    kept = [
+        (i, s)
+        for i, s in enumerate(steps)
+        if s.get("uses", "").startswith("actions/upload-artifact") and ".AppImage" in s["with"]["path"]
+    ]
+    assert len(kept) == 1
+    index, step = kept[0]
+    assert step["with"]["name"] == "internal-unsigned-linux-x86_64-appimage"
+    assert step["with"]["if-no-files-found"] == "error"
+    assert "if" not in step
+    rehearsed = next(i for i, s in enumerate(steps) if "installer_rehearsal.py linux" in s.get("run", ""))
+    assert rehearsed < index
+    assert f"--appimage {step['with']['path']}" in steps[rehearsed]["run"]
