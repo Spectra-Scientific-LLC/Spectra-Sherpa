@@ -2271,8 +2271,9 @@ function safeFilename(value: string): string {
 
 .run-kind-filter {
   display: flex;
-  flex-direction: column;
-  gap: .5rem;
+  align-items: center;
+  gap: .75rem;
+  min-width: 0;
 }
 
 .run-kind-filter label,
@@ -2288,7 +2289,8 @@ function safeFilename(value: string): string {
 }
 
 .run-kind-dropdown {
-  min-width: 11rem;
+  width: 11rem;
+  min-width: 0;
 }
 
 .run-name-cell {
@@ -2721,12 +2723,13 @@ function safeFilename(value: string): string {
   .runs-section-picker {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: .75rem;
     margin-bottom: 0.75rem;
   }
 
   .runs-section-picker select {
+    flex: 1;
+    min-width: 0;
     color: var(--text-color);
     background: var(--surface-card);
     border: 1px solid var(--ss-border-strong);

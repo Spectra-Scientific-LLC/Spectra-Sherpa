@@ -160,3 +160,22 @@ test("Projects keeps header spacing above search on desktop and narrow screens",
     }).toBeGreaterThanOrEqual(12);
   }
 });
+
+test("Run filters keep each label beside its control at both widths", async ({ page }) => {
+  await page.goto("/runs?project=1&tab=run_history");
+  const role = page.locator(".run-kind-filter");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(role).toBeVisible();
+    const label = await role.locator("label").boundingBox();
+    const dropdown = await role.locator(".p-dropdown").boundingBox();
+    expect(dropdown!.x - label!.x - label!.width).toBeCloseTo(12, 0);
+    expect(Math.abs(dropdown!.y + dropdown!.height / 2 - label!.y - label!.height / 2)).toBeLessThan(2);
+    await role.locator(".p-dropdown").click();
+    const name = width === 1440 ? "Data" : "All";
+    await page.getByRole("option", { name, exact: true }).click();
+    await expect(role).toContainText(name);
+    const trainingRun = page.getByRole("button", { name: `${run.name} · Run #${run.id}`, exact: true });
+    await expect(trainingRun).toBeVisible({ visible: name === "All" });
+  }
+});

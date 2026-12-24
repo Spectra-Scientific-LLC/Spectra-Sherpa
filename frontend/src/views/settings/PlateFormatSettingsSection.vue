@@ -70,13 +70,14 @@ onMounted(load);
 
 <style scoped>
 .plate-preferences {
-  align-items: end;
+  container-type: inline-size;
+  align-items: center;
   border: 1px solid var(--surface-border);
   border-radius: 8px;
   background: var(--surface-card);
   display: grid;
   gap: 1rem;
-  grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   padding: 1.25rem;
 }
 .plate-preferences h3 {
@@ -91,7 +92,9 @@ onMounted(load);
 }
 .field {
   display: grid;
-  gap: .5rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
 }
 .eyebrow {
   color: var(--text-color-secondary);
@@ -103,9 +106,7 @@ onMounted(load);
 .error {
   color: var(--ss-danger) !important;
 }
-@media (max-width: 700px) {
-  .plate-preferences {
-    grid-template-columns: 1fr;
-  }
+@container (max-width: 17rem) {
+  .field { grid-template-columns: 1fr; gap: .375rem; }
 }
 </style>

@@ -8022,7 +8022,7 @@ function formatDate(dateStr: string): string {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 0.5rem;
+  gap: .75rem;
 }
 
 .library-source-field label {
@@ -8382,15 +8382,17 @@ function formatDate(dateStr: string): string {
 }
 
 .reference-filters {
+  container-type: inline-size;
   display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .75rem 1.5rem;
 }
 
 .reference-filters label {
   display: grid;
-  gap: 4px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
   font-weight: 600;
   min-width: 0;
 }
@@ -8414,8 +8416,9 @@ function formatDate(dateStr: string): string {
   color: var(--ss-text-secondary);
 }
 
-@media (max-width: 680px) {
-  .reference-filters { grid-template-columns: minmax(0, 1fr); }
+.reference-filters label:first-child { grid-column: 1 / -1; }
+@container (max-width: 20rem) {
+  .reference-filters label:first-child { grid-template-columns: 1fr; gap: .375rem; }
 }
 
 .ref-group-panel {

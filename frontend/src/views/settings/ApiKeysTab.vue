@@ -897,6 +897,7 @@ onMounted(async () => {
 }
 
 .key-section {
+  container-type: inline-size;
   background: var(--surface-card);
   border: 1px solid var(--surface-border);
   border-radius: 8px;
@@ -965,6 +966,17 @@ onMounted(async () => {
   font-size: 0.875rem;
   color: var(--text-color);
   margin-bottom: 0.375rem;
+}
+
+@container (min-width: 32rem) {
+  .field:has(> label:first-child):not(:has(.slider-row)) {
+    display: grid;
+    grid-template-columns: 10rem minmax(0, 1fr);
+    align-items: center;
+    gap: .375rem .75rem;
+  }
+  .field > label:first-child { margin: 0; text-align: end; }
+  .field > .hint { grid-column: 2; }
 }
 
 .saved-indicator {

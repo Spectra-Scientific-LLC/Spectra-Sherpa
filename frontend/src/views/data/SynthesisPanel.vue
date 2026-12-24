@@ -2294,6 +2294,7 @@ function variantLabel(component: ComponentSummary) {
 <style scoped>
 .source-title { display: inline-flex; align-items: center; gap: .5rem; }
 .synthesis-panel {
+  container: synthesis / inline-size;
   display: flex;
   flex-direction: column;
   gap: 1rem;

@@ -103,11 +103,17 @@ async function load(older: boolean) {
 <style scoped>
 .log { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; padding: 1.25rem; min-width: 0; }
 .log > summary { font-size: 1.17em; font-weight: 700; }
-.filters { margin: .75rem 0; }
+.filters { margin: .75rem 0; container-type: inline-size; }
 summary { cursor: pointer; font-weight: 600; }
-form, .filters details > label { display: inline-flex; align-items: end; flex-wrap: wrap; gap: .75rem; margin: .75rem .5rem .75rem 0; }
+.filters details > label { display: inline-flex; align-items: end; flex-wrap: wrap; gap: .75rem; margin: .75rem .5rem .75rem 0; }
 form, form label, select { min-width: 0; max-width: 100%; }
-form label { display: grid; gap: .25rem; }
+form { display: grid; gap: .75rem 1.5rem; margin-block: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); align-items: center; }
+form label { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: .75rem; }
+form label > * { min-width: 0; width: 100%; }
+form button { justify-self: start; }
+@container (max-width: 20rem) {
+  form label { grid-template-columns: 1fr; row-gap: .375rem; }
+}
 .results { container-type: inline-size; overflow: auto; margin-top: .75rem; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--surface-border); }

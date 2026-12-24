@@ -182,20 +182,28 @@ const includePdf = defineModel<boolean>("includePdf", { required: true });
 }
 
 .field-grid {
+  container-type: inline-size;
   display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   margin-top: 16px;
 }
 
 label {
   color: var(--ss-action-text);
   display: flex;
-  flex-direction: column;
   font-size: 0.84rem;
   font-weight: 700;
   gap: 6px;
 }
+
+label:not(.checkbox-field) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
+}
+.field-grid input, .field-grid select { min-width: 0; }
 
 .checkbox-field {
   align-items: center;
@@ -287,5 +295,8 @@ select {
     flex-direction: column;
     gap: 12px;
   }
+}
+@container (max-width: 19rem) {
+  .field-grid label:has(input[type="datetime-local"]) { grid-template-columns: 1fr; gap: .375rem; }
 }
 </style>
