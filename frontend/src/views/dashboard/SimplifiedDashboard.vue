@@ -641,6 +641,7 @@ async function createAnalysisStarter(template?: WorkflowTemplate, goalStart?: An
       return;
     }
 
+    if (!projectStore.ownsSelection(project.id)) return;
     // A goal's plan names its starter even when no template record was
     // resolved here, so prefer the plan's slug for goal starts.
     const templateSlug = (goalStart ? goalStart.goalPlan.template_slug : template?.slug) ?? null;
@@ -667,7 +668,9 @@ async function createAnalysisStarter(template?: WorkflowTemplate, goalStart?: An
       );
     }
 
-    await projectStore.fetchProject(project.id);
+    if (!projectStore.ownsSelection(project.id)) return;
+    const selected = await projectStore.fetchProject(project.id);
+    if (selected?.id !== project.id || !projectStore.ownsSelection(project.id)) return;
 
     templateGalleryVisible.value = false;
     toast.add({
@@ -765,17 +768,19 @@ async function startPublicationTemplate(template: WorkflowTemplate): Promise<voi
       });
       return;
     }
+    // Creation commits selection only while the initiating workspace still owns it.
+    if (!projectStore.ownsSelection(project.id)) return;
     createdProjectId = project.id;
     const selected = await projectStore.fetchProject(project.id);
-    if (selected?.id !== project.id || projectStore.currentProjectId !== project.id) return;
+    if (selected?.id !== project.id || !projectStore.ownsSelection(project.id)) return;
     const workbookStore = useWorkbookStore();
     await workbookStore.loadSheets(project.id);
-    if (projectStore.currentProjectId !== project.id) return;
+    if (!projectStore.ownsSelection(project.id)) return;
     await workbookStore.openTemplateAsSheet(template.id, template.name, {
       launchMode: "example",
       onInstantiated: () => { createdProjectId = null; },
     });
-    if (projectStore.currentProjectId !== project.id) return;
+    if (!projectStore.ownsSelection(project.id)) return;
     templateGalleryVisible.value = false;
     toast.add({
       severity: "success",

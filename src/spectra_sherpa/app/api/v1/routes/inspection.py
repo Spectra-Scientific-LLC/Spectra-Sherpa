@@ -540,7 +540,7 @@ class ConnectClaudeDesktop(BaseModel):
     access: Literal["catalog", "summaries", "results"]
     ttl_seconds: int = Field(ge=1, le=MAX_TTL_SECONDS)
     confirm_external_provider: Literal[True]
-    # Changes to the current pairing. Untouched overrides survive a scope change.
+    # Only coded restrictions carry across a scope change without confirmation.
     attributes: AttributeChoices = Field(default_factory=dict, max_length=256)
 
 
@@ -765,20 +765,21 @@ def _attribute_control(request: Request) -> None:
         raise HTTPException(403, "Workbench control required")
 
 
-async def _project_policy(session: AsyncSession, user: User, project_id: int) -> tuple[bool, dict | None]:
-    """(connected, stored policy) of the connection whose codes the scientist should see."""
+async def _project_policy(session: AsyncSession, user: User, project_id: int) -> tuple[bool, dict | None, str | None]:
+    """(connected, stored policy, local grant ID) of the connection whose codes the scientist should see."""
     from spectra_sherpa.app.contracts.attribute_codes import get_attribute_policy_provider
 
     provider = get_attribute_policy_provider()
     if provider is not None:
         found = await provider(session, user, project_id)
-        return found is not None, None if found is None else found.get("policy")
+        return found is not None, None if found is None else found.get("policy"), None
     grant = await _project_claude_grant(session, user, project_id) if is_local() else None
-    return grant is not None, None if grant is None else grant.attribute_policy
+    return grant is not None, None if grant is None else grant.attribute_policy, grant.id if grant else None
 
 
 @router.get("/projects/{project_id}/inspection-attributes")
 async def project_inspection_attributes(
+    response: Response,
     project_id: int,
     request: Request,
     user: User = Depends(get_current_user),
@@ -813,7 +814,10 @@ async def project_inspection_attributes(
         names.update(table or {})
     from spectra_sherpa.app.services.inspection_sources import project_grouping
 
-    connected, stored = await _project_policy(session, user, project_id)
+    connected, stored, grant_id = await _project_policy(session, user, project_id)
+    if is_local():
+        response.headers["X-Spectra-Grant"] = grant_id or "none"
+        response.headers["Cache-Control"] = "no-store"
     policy = AttributePolicy.from_stored(stored) if connected else None
     grouping = await project_grouping(session, project_id, user.id)
     return ProjectAttributes(
@@ -842,7 +846,7 @@ async def project_inspection_codes(
 
     _attribute_control(request)
     await require_project(project_id, user.id, session, operation="read")
-    connected, stored = await _project_policy(session, user, project_id)
+    connected, stored, _ = await _project_policy(session, user, project_id)
     if not connected:
         raise HTTPException(404, "No assistant is connected to this project")
     from spectra_sherpa.app.services.inspection_sources import project_grouping
@@ -900,7 +904,7 @@ async def connect_claude_desktop(
     await require_project(project_id, user.id, session, operation="read")
     if importlib.util.find_spec("mcp") is None:
         raise HTTPException(503, "Install the local MCP adapter")
-    choices = dict(body.attributes)
+    choices = {} if body.access == "catalog" else dict(body.attributes)
     owner = await _claude_owner(session, user)
     created = None
     try:
@@ -916,10 +920,18 @@ async def connect_claude_desktop(
             # A partial file inventory or a scope-only update cannot undo coding.
             link = await session.get(InspectionProjectLink, (pair.id, project_id), populate_existing=True)
             prior = await session.get(InspectionGrant, link.grant_id, populate_existing=True) if link else None
+        # A grant is replaced on every policy change. Refuse a stale Workbench
+        # form before revoking credentials or touching protected storage.
+        reviewed = request.headers.get("X-Spectra-Grant")
+        live = prior is not None and prior.revoked_at is None and _utc(prior.expires_at) > datetime.now(timezone.utc)
+        if reviewed is not None and reviewed != (prior.id if prior is not None and live else "none"):
+            raise HTTPException(409, "Grant changed")
+        if pair is not None:
             if prior is not None and prior.revoked_at is None:
                 policy = AttributePolicy.from_stored(prior.attribute_policy)
-                live = _utc(prior.expires_at) > datetime.now(timezone.utc)
-                retained = {k: v for k, v in policy.overrides.items() if live or v == "coded"}
+                # Retain restrictions across scope changes. An open exception
+                # requires explicit resubmission from the visible inventory.
+                retained = {k: v for k, v in policy.overrides.items() if v == "coded"}
                 choices = {**retained, **choices}
                 if len(choices) > MAX_OVERRIDES:
                     raise HTTPException(422, "Attribute choices must be a bounded mapping")

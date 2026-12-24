@@ -201,3 +201,22 @@ it('sends only explicit overrides for a wide dataset', async () => {
   expect(mocks.post.mock.calls[0][1].attributes).toEqual({ column256: 'coded' });
   w.unmount();
 });
+
+it('refreshes stale choices on a conflicting grant and never retries a consent automatically', async () => {
+  mocks.get.mockImplementation(async (url: string) => url.endsWith('/inspection-attributes')
+    ? { headers: { 'x-spectra-grant': 'g' }, data: { attributes: [
+      { name: 'wafer_id', default: 'coded', current: 'open' },
+    ] } } : { data: { state: 'configured', pairing_id: 'pair' } });
+  mocks.post.mockRejectedValueOnce({ response: { status: 409, data: { detail: 'Grant changed' } } });
+  const w = open({ directory: [grant()] });
+  await flushPromises();
+  await w.get('input[value=results]').setValue(true);
+  await button(w, 'Agree and update').trigger('click');
+  await flushPromises();
+  expect(mocks.post).toHaveBeenCalledOnce();
+  expect(mocks.post.mock.calls[0][1].attributes).toEqual({ wafer_id: 'open' });
+  expect(mocks.post.mock.calls[0][2].headers['X-Spectra-Grant']).toBe('g');
+  expect(button(w, 'Agree and update').attributes('disabled')).toBeDefined();
+  expect(mocks.get.mock.calls.filter(([url]) => url.endsWith('/inspection-attributes'))).toHaveLength(2);
+  w.unmount();
+});

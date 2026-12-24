@@ -224,3 +224,36 @@ it('does not restore a stale project row when an earlier access refresh returns 
   expect(wrapper.find('.grants').exists()).toBe(false);
   wrapper.unmount();
 });
+
+it('invalidates checked attributes on revoke and reviews the new grant before reconnecting', async () => {
+  let active = true;
+  mocks.get.mockImplementation(async (url: string) => {
+    if (url === '/inspection-setup') return { data: setup };
+    if (url === '/claude-desktop') return { data: { state: 'configured', pairing_id: 'pair' } };
+    if (url === '/inspection-projects') return { data: [{ id: 1, name: 'First', connections: active
+      ? [{ ...connection, pairing_id: 'pair', expires_at: new Date(Date.now() + 3600000).toISOString() }] : [] }] };
+    if (url.endsWith('/inspection-attributes')) return {
+      headers: { 'x-spectra-grant': active ? 'client-a' : 'none' },
+      data: { attributes: [{ name: 'supplier', default: 'open', current: active ? 'coded' : null }] },
+    };
+    return { data: [] };
+  });
+  mocks.delete.mockImplementationOnce(async () => { active = false; return {}; });
+  const w = mountSettings();
+  await flushPromises();
+  const choose = () => w.get('input[value=results]').setValue(true);
+  const box = () => w.get('input[aria-label="Send supplier only as codes"]');
+  await choose();
+  expect((box().element as HTMLInputElement).checked).toBe(true);
+  await w.get('button[aria-label^="Revoke "]').trigger('click');
+  await flushPromises();
+  expect(active).toBe(false);
+  await choose();
+  expect((box().element as HTMLInputElement).checked).toBe(false);
+  await box().setValue(true);
+  await w.findAll('button').find(b => b.text().includes('Agree and connect'))!.trigger('click');
+  expect(mocks.post).toHaveBeenCalledWith('/projects/1/claude-desktop',
+    expect.objectContaining({ attributes: { supplier: 'coded' } }),
+    expect.objectContaining({ headers: expect.objectContaining({ 'X-Spectra-Grant': 'none' }) }));
+  w.unmount();
+});

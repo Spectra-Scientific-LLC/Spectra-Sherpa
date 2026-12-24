@@ -97,7 +97,11 @@ describe("SimplifiedDashboard analysis starters", () => {
       vi.spyOn(projectStore, "ensureProjectForBrowserTab").mockResolvedValue(null);
       vi.spyOn(projectStore, "fetchProjects").mockResolvedValue(undefined);
       vi.spyOn(projectStore, "fetchArchivedProjects").mockResolvedValue([]);
-      vi.spyOn(projectStore, "createProject").mockResolvedValue(createdProject());
+      vi.spyOn(projectStore, "createProject").mockImplementation(async () => {
+        const project = createdProject();
+        projectStore.currentProjectId = project.id;
+        return project;
+      });
       vi.spyOn(projectStore, "fetchProject").mockResolvedValue(createdProject());
       vi.spyOn(workflowStore, "fetchTemplates").mockResolvedValue([]);
       vi.spyOn(workflowStore, "fetchCompatibilityMatrix").mockResolvedValue(null);
@@ -358,6 +362,21 @@ describe("SimplifiedDashboard publication starters", () => {
     await flushPromises();
     expect(projectStore.createProject).toHaveBeenCalledOnce();
     expect(instantiate).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
+
+  it("does not reclaim selection after a delayed project creation", async () => {
+    const { wrapper, projectStore } = await mountDashboard();
+    let finish!: (value: ProjectDetail) => void;
+    vi.mocked(projectStore.createProject).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    wrapper.getComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
+    await flushPromises();
+    projectStore.currentProjectId = 100;
+    finish(createdProject());
+    await flushPromises();
+    expect(projectStore.fetchProject).not.toHaveBeenCalledWith(99);
+    expect(projectStore.currentProjectId).toBe(100);
+    expect(mocks.routerPush).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 

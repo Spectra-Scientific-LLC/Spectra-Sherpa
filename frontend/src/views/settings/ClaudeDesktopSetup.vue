@@ -107,10 +107,12 @@ const coded = ref<Record<string, boolean>>({});
 const attributesReady = ref(false);
 const attributeError = ref(false);
 let attributeRequest = 0;
-// Submit only deliberate changes. Defaults (including future grouping) stay dynamic.
+let reviewedGrant = 'none';
+// Reconfirm visible open exceptions only. Unseen exceptions must expire.
 const changes = computed(() => Object.fromEntries(attributes.value.flatMap(item => {
   const kind = coded.value[item.name] ? 'coded' : 'open';
-  return kind === (item.current ?? item.default) ? [] : [[item.name, kind] as const];
+  const changed = kind !== (item.current ?? item.default);
+  return changed || (kind === 'open' && item.default === 'coded') ? [[item.name, kind] as const] : [];
 })));
 const canSubmit = computed(() => access.value === 'catalog' ||
   (!!access.value && attributesReady.value && Object.keys(changes.value).length <= 256));
@@ -158,7 +160,9 @@ async function connect() {
   busy.value = true; error.value = '';
   try {
     const started = Date.now();
-    const { data } = await api.post<Status>(`/projects/${projectId}/claude-desktop`, body, { headers: props.headers });
+    const { data } = await api.post<Status>(`/projects/${projectId}/claude-desktop`, body, {
+      headers: access.value === 'catalog' ? props.headers : { ...props.headers, 'X-Spectra-Grant': reviewedGrant },
+    });
     if (mine !== generation) return;
     status.value = data; connectedAt.value = started; access.value = null;
     emit('changed');
@@ -168,7 +172,11 @@ async function connect() {
     const response = (err as { response?: { status: number; data?: { detail?: string } } }).response;
     const detail = response?.data?.detail;
     if (response?.status === 409 && detail && detail in PROBLEMS) status.value = { state: 'blocked', problem: detail as Problem };
-    else error.value = response?.status === 503
+    else if (response?.status === 409) {
+      access.value = null;
+      emit('changed');
+      void loadAttributes(projectId);
+    } else error.value = response?.status === 503
       ? "This computer's protected password storage is unavailable. Unlock it and try again. No access was given."
       : 'Could not confirm the connection. Check Project access before trying again.';
   } finally { if (mine === generation) busy.value = false; }
@@ -180,9 +188,10 @@ async function loadAttributes(projectId: number | null) {
   attributes.value = []; coded.value = {};
   if (projectId == null) return;
   try {
-    const { data } = await api.get<{ attributes: Attribute[] }>(`/projects/${projectId}/inspection-attributes`, { headers: props.headers });
+    const { data, headers } = await api.get<{ attributes: Attribute[] }>(`/projects/${projectId}/inspection-attributes`, { headers: props.headers });
     if (mine !== attributeRequest || target.value !== projectId) return;
     if (!Array.isArray(data?.attributes)) { attributeError.value = true; return; }
+    reviewedGrant = headers?.['x-spectra-grant'] ?? 'none';
     attributes.value = data.attributes;
     coded.value = Object.fromEntries(attributes.value.map(item => [item.name, (item.current ?? item.default) === 'coded']));
     attributesReady.value = true;
@@ -191,6 +200,12 @@ async function loadAttributes(projectId: number | null) {
   }
 }
 
+watch(() => grant.value?.client_id, (id, previous) => {
+  if (previous === undefined && !attributesReady.value) return;
+  if ((id ?? 'none') === reviewedGrant && attributesReady.value) return;
+  access.value = null;
+  void loadAttributes(target.value);
+}, { flush: 'sync' });
 watch(() => props.projectId, value => { target.value = value; });
 watch(target, value => { generation++; access.value = null; busy.value = false; connectedAt.value = 0; error.value = ''; void check(); void loadAttributes(value); }, { flush: 'sync' });
 onMounted(() => {

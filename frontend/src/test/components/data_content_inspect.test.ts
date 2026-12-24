@@ -393,11 +393,12 @@ const RenderedColumnStub = defineComponent({
   `,
 });
 
-function mountDataContent() {
+function mountDataContent(panel?: import("vue").Component) {
   return mount(DataContent, {
     global: {
       provide: { [workspaceNavigationKey]: createWorkspaceNavigation() },
       stubs: {
+        ...(panel ? { DataContentsPanel: panel } : {}),
         TabView: TabViewStub,
         TabPanel: TabPanelStub,
         Button: ButtonStub,
@@ -2782,6 +2783,62 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     wrapper.unmount();
   });
 
+  it("hands off the real panel's grouped and included rows to the workflow", async () => {
+    const { default: realPanel } = await vi.importActual<typeof import("@/views/data/DataContentsPanel.vue")>(
+      "@/views/data/DataContentsPanel.vue",
+    );
+    const original = mocks.dataStore;
+    mocks.dataStore = reactive({ ...original, inspectExperimentRawFiles: vi.fn() });
+    const digest = "a".repeat(64);
+    const profile = {
+      primary_role: "X_spectra", modality: "spectra", technique: "NIR",
+      target_type: "continuous", target_fields: ["assay"], identity_fields: ["sample_id"],
+      group_fields: ["batch"], ordered_samples: false,
+    };
+    const labels = ["s1", "s2", "s3", "s4", "s5"];
+    const info = {
+      label: "Wine", n_samples: 5, n_features: 2,
+      y_axis: { labels, include_mask: [true, false, true, true, true],
+        sample_table: { sample_id: labels, assay: [3, 99, 5, 7, 101], batch: ["a", "excluded", "b", "b", "curated-out"] } },
+      metadata: { source_collection: {
+        schema_version: "spectrasherpa-source-collection/1", file_count: 1, manifest_digest: digest,
+        files: [{ file_name: "raw/wine.csv", size_bytes: 2048, sha256: digest, prepared_data_sha256: "f".repeat(64) }],
+      } },
+      analysis_readiness: { profile, decisions: [], counts: { compatible: 1 } },
+    };
+    vi.mocked(api.get).mockResolvedValue({ data: { metadata: { analysis_selection: {
+      schema_version: "spectra-sherpa-analysis-selection/1", selected_target: "assay",
+      target_type: "continuous", group_column: "batch", source_digest: digest,
+      updated_at: "2026-09-09T12:00:00Z",
+    } } } });
+    const grouped = { ...info.analysis_readiness, counts: { compatible: 2 } };
+    vi.mocked(api.post).mockResolvedValue({ data: grouped });
+    mocks.dataStore.fileInfoLoading = false;
+    mocks.dataStore.fileInfo = info;
+    mocks.dataStore.inspectExperimentRawFiles.mockImplementation(async () => mocks.dataStore.fileInfo);
+    try {
+      // Run both real setup functions, omitting only the unrelated panel markup.
+      const wrapper = mountDataContent({ ...realPanel, render: () => null });
+      await flushPromises();
+      const vm = wrapper.vm as unknown as DataContentVm;
+      vm.sampleInclusion = { rows: labels.map(sampleId => ({ sampleId, included: sampleId !== "s5", editable: true })), loading: false };
+      await flushPromises();
+      await vm.goToWorkflow();
+      await flushPromises();
+      expect(api.post).toHaveBeenCalledWith("/workflow-templates/compatibility-preview", {
+        analysis_profile: profile, group_column: "batch", n_samples: 3,
+        sample_table: { sample_id: ["s1", "s3", "s4"], assay: [3, 5, 7], batch: ["a", "b", "b"] },
+      });
+      const receipt = latestWorkflowReceipt();
+      expect(receipt.target_authority.column).toBe("assay");
+      expect(receipt.group).toBe("batch");
+      expect(receipt.analysis_readiness).toEqual(grouped);
+      expect(mocks.routerPush).toHaveBeenCalled();
+      wrapper.unmount();
+    } finally {
+      mocks.dataStore = original;
+    }
+  });
   it("blocks a failed or pending response save at the action and the handoff", async () => {
     const wrapper = mountDataContent();
     await flushPromises();

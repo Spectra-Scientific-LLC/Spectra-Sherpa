@@ -192,6 +192,9 @@ export const useProjectStore = defineStore("project", () => {
   watch(currentProjectId, () => {
     if (!committingSelection) projectRead.invalidate();
   }, { flush: "sync" });
+  function ownsSelection(id: number): boolean {
+    return currentProjectId.value === id && (requestedProjectId === null || requestedProjectId === id);
+  }
   function commitSelection(project: ProjectDetail | null): void {
     committingSelection = true;
     try {
@@ -845,6 +848,7 @@ export const useProjectStore = defineStore("project", () => {
     fetchProjects,
     fetchArchivedProjects,
     fetchProject,
+    ownsSelection,
     createProject,
     updateProject,
     archiveProject,

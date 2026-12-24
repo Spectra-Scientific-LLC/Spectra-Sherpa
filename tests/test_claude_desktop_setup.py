@@ -363,3 +363,36 @@ async def test_scope_changes_preserve_coding_even_if_attribute_inventory_is_part
         policy = AttributePolicy.from_stored(grant.attribute_policy)
         assert Disclosure(policy).value("supplier", "ExampleCorp") != "ExampleCorp"
     assert policy.kind("wafer_id") == "open"
+
+
+async def test_catalog_and_missing_inventory_cannot_extend_open_exceptions(
+    endpoint, protected, settings, test_session  # noqa: F811
+):
+    from spectra_sherpa.app.services.inspection_disclosure import AttributePolicy
+
+    client, project = endpoint
+    url = f"/projects/{project}/claude-desktop"
+    first = {"attributes": {"wafer_id": "open", "supplier": "coded"}}
+    for change in (first, {"access": "catalog", "ttl_seconds": 604800}, {}):
+        response = await client.post(url, json={**BODY, **change}, headers=CONTROL)
+        assert response.status_code == 201, response.text
+        (grant,) = await _active(test_session, InspectionGrant)
+        policy = AttributePolicy.from_stored(grant.attribute_policy)
+        assert policy.kind("supplier") == "coded"
+        assert policy.kind("wafer_id") == ("open" if change == first else "coded")
+
+
+async def test_stale_attribute_review_cannot_replace_newer_grant(
+    endpoint, protected, settings, test_session  # noqa: F811
+):
+    client, project = endpoint
+    url = f"/projects/{project}/claude-desktop"
+    assert (await client.post(url, json=BODY, headers=CONTROL)).status_code == 201
+    inventory = await client.get(f"/projects/{project}/inspection-attributes", headers=CONTROL)
+    reviewed = {**CONTROL, "X-Spectra-Grant": inventory.headers["x-spectra-grant"]}
+    assert (await client.post(url, json=BODY, headers=reviewed)).status_code == 201
+    (before,) = await _active(test_session, InspectionGrant)
+    stale = await client.post(url, json=BODY, headers=reviewed)
+    assert stale.status_code == 409
+    (after,) = await _active(test_session, InspectionGrant)
+    assert before.id == after.id

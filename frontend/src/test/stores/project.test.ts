@@ -265,6 +265,17 @@ describe("Project Store", () => {
   });
 
   describe("createProject", () => {
+    it("yields to pending navigation before the new project detail arrives", async () => {
+      const store = useProjectStore();
+      store.currentProjectId = 2;
+      expect(store.ownsSelection(2)).toBe(true);
+      vi.mocked(api.get).mockResolvedValueOnce({ data: { ...mockProject, id: 3 } });
+      const navigating = store.fetchProject(3);
+      expect(store.ownsSelection(2)).toBe(false);
+      await navigating;
+      expect(store.ownsSelection(3)).toBe(true);
+    });
+
     it("creates and refreshes list", async () => {
       const created = { ...mockProject, id: 2, name: "New" };
       vi.mocked(api.post).mockResolvedValueOnce({ data: created });
