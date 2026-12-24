@@ -1,89 +1,6 @@
 {
   "components": {
     "schemas": {
-      "AIForkRequest": {
-        "properties": {
-          "dag_spec": {
-            "$ref": "#/components/schemas/WorkflowDagSpec"
-          },
-          "expected_parent_definition_hash": {
-            "anyOf": [
-              {
-                "pattern": "^[0-9a-f]{64}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected Parent Definition Hash"
-          },
-          "expected_source_bindings": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected Source Bindings"
-          },
-          "new_conversation_id": {
-            "title": "New Conversation Id",
-            "type": "string"
-          },
-          "sheet_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sheet Name"
-          },
-          "suggested_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Suggested Name"
-          }
-        },
-        "required": [
-          "dag_spec",
-          "new_conversation_id"
-        ],
-        "title": "AIForkRequest",
-        "type": "object"
-      },
-      "AIForkResponse": {
-        "properties": {
-          "new_channel_id": {
-            "title": "New Channel Id",
-            "type": "integer"
-          },
-          "new_workflow_id": {
-            "title": "New Workflow Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "new_workflow_id",
-          "new_channel_id"
-        ],
-        "title": "AIForkResponse",
-        "type": "object"
-      },
       "APIKeyCreate": {
         "properties": {
           "key": {
@@ -1591,7 +1508,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1628,7 +1544,6 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1636,7 +1551,6 @@
             "anyOf": [
               {
                 "contentMediaType": "application/octet-stream",
-                "format": "binary",
                 "type": "string"
               },
               {
@@ -1683,7 +1597,6 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1691,7 +1604,6 @@
             "anyOf": [
               {
                 "contentMediaType": "application/octet-stream",
-                "format": "binary",
                 "type": "string"
               },
               {
@@ -1710,7 +1622,6 @@
               {
                 "items": {
                   "contentMediaType": "application/octet-stream",
-                  "format": "binary",
                   "type": "string"
                 },
                 "type": "array"
@@ -1733,7 +1644,6 @@
           "file": {
             "items": {
               "contentMediaType": "application/octet-stream",
-              "format": "binary",
               "type": "string"
             },
             "title": "File",
@@ -1772,7 +1682,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1787,7 +1696,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1802,7 +1710,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1817,7 +1724,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1832,7 +1738,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -1847,13 +1752,11 @@
         "properties": {
           "fixture": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "Fixture",
             "type": "string"
           },
           "package": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "Package",
             "type": "string"
           },
@@ -1863,7 +1766,6 @@
           },
           "publisher_keys": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "Publisher Keys",
             "type": "string"
           }
@@ -1882,7 +1784,6 @@
           "files": {
             "items": {
               "contentMediaType": "application/octet-stream",
-              "format": "binary",
               "type": "string"
             },
             "title": "Files",
@@ -1910,7 +1811,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1947,7 +1847,6 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -1989,7 +1888,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -9704,24 +9602,6 @@
         "title": "PopulationSummary",
         "type": "object"
       },
-      "Position": {
-        "properties": {
-          "x": {
-            "title": "X",
-            "type": "number"
-          },
-          "y": {
-            "title": "Y",
-            "type": "number"
-          }
-        },
-        "required": [
-          "x",
-          "y"
-        ],
-        "title": "Position",
-        "type": "object"
-      },
       "ProjectAttributes": {
         "properties": {
           "attributes": {
@@ -15496,91 +15376,6 @@
           "name"
         ],
         "title": "WorkflowCreate",
-        "type": "object"
-      },
-      "WorkflowDagSpec": {
-        "properties": {
-          "edges": {
-            "items": {
-              "$ref": "#/components/schemas/WorkflowDagSpecEdge"
-            },
-            "title": "Edges",
-            "type": "array"
-          },
-          "nodes": {
-            "items": {
-              "$ref": "#/components/schemas/WorkflowDagSpecNode"
-            },
-            "title": "Nodes",
-            "type": "array"
-          }
-        },
-        "required": [
-          "nodes",
-          "edges"
-        ],
-        "title": "WorkflowDagSpec",
-        "type": "object"
-      },
-      "WorkflowDagSpecEdge": {
-        "properties": {
-          "from_output": {
-            "default": "default",
-            "title": "From Output",
-            "type": "string"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          },
-          "target": {
-            "title": "Target",
-            "type": "string"
-          },
-          "to_input": {
-            "default": "default",
-            "title": "To Input",
-            "type": "string"
-          }
-        },
-        "required": [
-          "source",
-          "target"
-        ],
-        "title": "WorkflowDagSpecEdge",
-        "type": "object"
-      },
-      "WorkflowDagSpecNode": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "parameters": {
-            "additionalProperties": true,
-            "title": "Parameters",
-            "type": "object"
-          },
-          "position": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Position"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": {
-            "title": "Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "type"
-        ],
-        "title": "WorkflowDagSpecNode",
         "type": "object"
       },
       "WorkflowDataSelectionApply": {
@@ -33425,66 +33220,6 @@
           }
         ],
         "summary": "Create Or Get Workflow Advisor Channel",
-        "tags": [
-          "workflows"
-        ]
-      }
-    },
-    "/api/v1/workflows/{workflow_id}/ai-fork": {
-      "post": {
-        "operationId": "ai_fork_workflow_api_v1_workflows__workflow_id__ai_fork_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "workflow_id",
-            "required": true,
-            "schema": {
-              "title": "Workflow Id",
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AIForkRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AIForkResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          },
-          {
-            "UserAPIKeyHeader": []
-          }
-        ],
-        "summary": "Ai Fork Workflow",
         "tags": [
           "workflows"
         ]
