@@ -4259,23 +4259,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/workflows/{workflow_id}/ai-fork": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ai Fork Workflow */
-        post: operations["ai_fork_workflow_api_v1_workflows__workflow_id__ai_fork_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/workflows/{workflow_id}/canonical-provenance": {
         parameters: {
             query?: never;
@@ -4815,29 +4798,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AIForkRequest */
-        AIForkRequest: {
-            dag_spec: components["schemas"]["WorkflowDagSpec"];
-            /** Expected Parent Definition Hash */
-            expected_parent_definition_hash?: string | null;
-            /** Expected Source Bindings */
-            expected_source_bindings?: {
-                [key: string]: string;
-            } | null;
-            /** New Conversation Id */
-            new_conversation_id: string;
-            /** Sheet Name */
-            sheet_name?: string | null;
-            /** Suggested Name */
-            suggested_name?: string | null;
-        };
-        /** AIForkResponse */
-        AIForkResponse: {
-            /** New Channel Id */
-            new_channel_id: number;
-            /** New Workflow Id */
-            new_workflow_id: number;
-        };
         /** APIKeyCreate */
         APIKeyCreate: {
             /** Key */
@@ -5376,10 +5336,7 @@ export interface components {
         };
         /** Body_attach_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_put */
         Body_attach_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_put: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_import_canonical_project_archive_api_v1_projects_canonical_import_post */
@@ -5388,10 +5345,7 @@ export interface components {
             commercial_subscription_id?: number | null;
             /** Commercial Workspace Id */
             commercial_workspace_id?: number | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Publisher Trust Anchors */
             publisher_trust_anchors?: string | null;
@@ -5407,10 +5361,7 @@ export interface components {
             commercial_subscription_id?: number | null;
             /** Commercial Workspace Id */
             commercial_workspace_id?: number | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Publisher Trust Anchors */
             publisher_trust_anchors?: string | null;
@@ -5433,62 +5384,38 @@ export interface components {
         };
         /** Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post */
         Body_inspect_archived_result_output_api_v1_projects_objects_inspect_output_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post */
         Body_inspect_archived_results_api_v1_projects_objects_inspect_results_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post */
         Body_inspect_archived_workflow_api_v1_projects_objects_inspect_workflow_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post */
         Body_inspect_sherpa_object_api_v1_projects_objects_inspect_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_preview_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_preview_post */
         Body_preview_collection_definition_endpoint_api_v1_experiments__experiment_id__collection_definition_preview_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post */
         Body_reproduce_imported_campaign_api_v1_projects__project_id__reproduce_campaign_post: {
-            /**
-             * Fixture
-             * Format: binary
-             */
+            /** Fixture */
             fixture: string;
-            /**
-             * Package
-             * Format: binary
-             */
+            /** Package */
             package: string;
             /** Projection Id */
             projection_id: string;
-            /**
-             * Publisher Keys
-             * Format: binary
-             */
+            /** Publisher Keys */
             publisher_keys: string;
         };
         /** Body_stage_upload_batch_api_v1_builder_upload_stage_batch_post */
@@ -5500,10 +5427,7 @@ export interface components {
         };
         /** Body_stage_upload_file_api_v1_builder_upload_stage_post */
         Body_stage_upload_file_api_v1_builder_upload_stage_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Project Id */
             project_id?: number | null;
@@ -5512,10 +5436,7 @@ export interface components {
         Body_upload_experiment_file_api_v1_experiments__experiment_id__files_post: {
             /** Data Role */
             data_role?: string | null;
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
             /** Stage */
             stage: string;
@@ -5526,10 +5447,7 @@ export interface components {
         };
         /** Body_validate_sherpa_object_api_v1_projects_objects_validate_post */
         Body_validate_sherpa_object_api_v1_projects_objects_validate_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** BranchRequest */
@@ -8172,13 +8090,6 @@ export interface components {
              */
             verification?: "verified" | "partial" | "unknown";
         };
-        /** Position */
-        Position: {
-            /** X */
-            x: number;
-            /** Y */
-            y: number;
-        };
         /** ProjectAttributes */
         ProjectAttributes: {
             /** Attributes */
@@ -10378,42 +10289,6 @@ export interface components {
              * @description Spectral technique (e.g. FTIR, Raman, NMR, UV-Vis, NIR)
              */
             technique?: string | null;
-        };
-        /** WorkflowDagSpec */
-        WorkflowDagSpec: {
-            /** Edges */
-            edges: components["schemas"]["WorkflowDagSpecEdge"][];
-            /** Nodes */
-            nodes: components["schemas"]["WorkflowDagSpecNode"][];
-        };
-        /** WorkflowDagSpecEdge */
-        WorkflowDagSpecEdge: {
-            /**
-             * From Output
-             * @default default
-             */
-            from_output?: string;
-            /** Source */
-            source: string;
-            /** Target */
-            target: string;
-            /**
-             * To Input
-             * @default default
-             */
-            to_input?: string;
-        };
-        /** WorkflowDagSpecNode */
-        WorkflowDagSpecNode: {
-            /** Id */
-            id: string;
-            /** Parameters */
-            parameters?: {
-                [key: string]: unknown;
-            };
-            position?: components["schemas"]["Position"] | null;
-            /** Type */
-            type: string;
         };
         /** WorkflowDataSelectionApply */
         WorkflowDataSelectionApply: {
@@ -20171,41 +20046,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdvisorChannelOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    ai_fork_workflow_api_v1_workflows__workflow_id__ai_fork_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AIForkRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AIForkResponse"];
                 };
             };
             /** @description Validation Error */
