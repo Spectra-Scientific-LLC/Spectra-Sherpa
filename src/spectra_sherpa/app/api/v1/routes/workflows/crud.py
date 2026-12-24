@@ -1422,7 +1422,6 @@ async def delete_workflow(
         await session.commit()
 
 
-
 async def prepare_workflow_variant(
     parent_wf: Workflow,
     dag_spec: WorkflowDagSpec,
