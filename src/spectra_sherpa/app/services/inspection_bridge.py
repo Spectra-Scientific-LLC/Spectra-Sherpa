@@ -69,7 +69,7 @@ from spectra_sherpa.app.services.inspection_worksheets import (
     read_worksheets,
 )
 from spectra_sherpa.app.services.tools.builtin.runs import RunDetailArguments, RunListArguments
-from spectra_sherpa.mcp.response_contract import legacy_response
+from spectra_sherpa.mcp.response_contract import legacy_response, previous_response
 
 MAX_RESPONSE_BYTES = 64 * 1024
 MAX_CATALOG_NODES = 4096
@@ -223,6 +223,7 @@ class InspectionBridge:
         arguments: dict[str, Any],
         routed: bool = False,
         legacy_schema: bool = False,
+        previous_schema: bool = False,
     ) -> dict[str, Any]:
         async with sessions() as session:
             identity = await authenticate_inspection_client(
@@ -276,7 +277,12 @@ class InspectionBridge:
             except Exception as exc:
                 raise InspectionRefused("inspection_failed") from exc
             try:
-                response = disclosure.release(legacy_response(operation, result) if legacy_schema else result)
+                wire = result
+                if legacy_schema:
+                    wire = legacy_response(operation, result)
+                elif previous_schema:
+                    wire = previous_response(operation, result)
+                response = disclosure.release(wire)
                 encoded = json.dumps(response, allow_nan=False, ensure_ascii=False).encode()
             except (KeyError, AttributeError, TypeError, ValueError, UnicodeError) as exc:
                 raise InspectionRefused("invalid_response") from exc

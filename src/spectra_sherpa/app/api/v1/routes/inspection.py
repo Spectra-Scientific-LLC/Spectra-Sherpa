@@ -41,7 +41,7 @@ from spectra_sherpa.app.services.inspection_grants import (
     renew_inspection_credential,
     revoke_inspection_credential,
 )
-from spectra_sherpa.mcp.response_contract import CURRENT_SCHEMA, SCHEMA_HEADER, previous_response
+from spectra_sherpa.mcp.response_contract import CURRENT_SCHEMA, SCHEMA_HEADER
 
 
 class BoundedInspectionRoute(APIRoute):
@@ -336,18 +336,20 @@ async def _dispatch(request, sessions, credentials, client_id, body, project_id)
                     client_id=client_id,
                     operation=body.operation,
                     arguments=body.arguments,
+                    previous_schema=schema == "2",
                 )
-                return previous_response(body.operation, result) if schema == "2" else result
+                return result
             result = await bridge.call(
                 sessions,
                 legacy_schema=schema is None,
+                previous_schema=schema == "2",
                 token=credentials.credentials,
                 client_id=client_id,
                 project_id=project_id,
                 operation=body.operation,
                 arguments=body.arguments,
             )
-            return previous_response(body.operation, result) if schema == "2" else result
+            return result
     except InspectionAccessDenied as exc:
         if not getattr(exc, "recorded", False):
             await bridge.record_denied(

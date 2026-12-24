@@ -133,7 +133,7 @@ def retained_claims(run, definition, evidence, records, metrics, reproduction):
 
     if run.status != "completed":
         return []
-    if reproduction and reproduction.status != "Unverified":
+    if reproduction and (reproduction.status != "Unverified" or reproduction.reason == "outside_published_tolerance"):
         expected = reproduction.expected
         return [
             Claim(
