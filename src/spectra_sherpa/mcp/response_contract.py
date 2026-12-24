@@ -8,6 +8,8 @@ CURRENT_SCHEMA = "3"
 
 def previous_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
     """Keep v2 clients with closed output schemas usable through a Workbench upgrade."""
+    if operation == "list_runs":
+        return {k: v for k, v in result.items() if k not in {"unverified_target_run_ids", "history_limit_reached"}}
     if operation == "get_template":
         return {k: v for k, v in result.items() if k != "catalog_publication"}
     if operation == "get_run_settings":

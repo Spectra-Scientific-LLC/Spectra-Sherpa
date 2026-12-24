@@ -258,10 +258,21 @@ async def test_unreadable_model_evidence_keeps_navigation_available(run_facts):
 
 async def test_bound_target_search_pages_and_unknowns(run_facts, test_session):
     _, _, runs, _ = run_facts
-    runs[0].params_snapshot = {
-        "load": {"target_authority": {"schema_version": "spectrasherpa-target-authority/1", "column": "Moisture"}}
+    authority = {
+        "schema_version": "spectrasherpa-target-authority/1",
+        "column": "Moisture",
+        "target_type": "continuous",
+        "source_digest": "a" * 64,
     }
-    runs[1].params_snapshot = {"load": {"target_authority": {"column": "Moisture"}}}
+    runs[0].params_snapshot = {
+        "load": {"target_authority": authority},
+        "unexecuted": {"target_authority": {**authority, "column": "Protein"}},
+    }
+    runs[1].params_snapshot = {
+        "load": {"target_authority": {"schema_version": authority["schema_version"], "column": "Moisture"}}
+    }
+    for run in runs:
+        run.evidence_completeness = {"qualification": "qualified", "outputs": {"load": {"default": {"state": "exact"}}}}
     runs[2].params_snapshot = {"large": "x" * 65537}
     await test_session.commit()
     query = {"target": "Moisture", "run_kind": "training", "limit": 2}
@@ -270,5 +281,14 @@ async def test_bound_target_search_pages_and_unknowns(run_facts, test_session):
     second = await call(run_facts, "list_runs", {**query, "offset": 2})
     assert [item["id"] for item in second["runs"]] == [runs[0].id]
     assert second["next_offset"] is None
+    assert not (await call(run_facts, "list_runs", {"target": "Protein"}))["runs"]
     for filters in ({"run_kind": "other"}, {"workflow_version_id": 999}, {"workflow_id": 999}):
         assert not (await call(run_facts, "list_runs", filters))["runs"]
+
+
+async def test_history_limit_does_not_issue_an_invalid_cursor(run_facts, monkeypatch):
+    from spectra_sherpa.app.services.tools.builtin import runs
+
+    monkeypatch.setattr(runs, "MAX_HISTORY_OFFSET", 1)
+    page = await call(run_facts, "list_runs", {"limit": 2})
+    assert page["next_offset"] is None and page["history_limit_reached"]

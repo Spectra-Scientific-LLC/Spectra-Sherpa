@@ -15,6 +15,8 @@ from spectra_sherpa.app.services.run_navigation import navigation_columns, run_n
 from spectra_sherpa.app.services.tools.registry import ToolRegistry
 from spectra_sherpa.app.services.tools.schemas import ToolCategory, ToolDefinition
 
+MAX_TARGET_FIELD_CHARS = 65536
+MAX_HISTORY_OFFSET = 4096
 MAX_NAVIGATION_FIELD_CHARS = 2048
 # One Run may name several hundred models. A page of Runs keeps the smaller bound.
 MAX_PRODUCED_IDS_CHARS = 16 * 1024
@@ -31,7 +33,7 @@ class RunListArguments(BaseModel):
         max_length=256,
         description="Exact response column. Follow next_offset even on empty pages. Unknown bindings listed.",
     )
-    offset: int = Field(default=0, ge=0, le=4096)
+    offset: int = Field(default=0, ge=0, le=MAX_HISTORY_OFFSET)
     limit: int = Field(default=10, ge=1, le=25)
 
 
@@ -56,27 +58,38 @@ class RunNavigationPage(BaseModel):
     next_offset: int | None
     unverified_target_run_ids: list[int] | None = None
 
+    history_limit_reached: bool = False
 
-def _bound_targets(raw):
+
+def _bound_targets(raw, inventory):
+    """Match only validated bindings on branches with an actual retained output.
+
+    A partial execution still snapshots the other nodes' parameters.
+    """
+    from spectra_sherpa.app.schemas.run_evidence import RunEvidence
     from spectra_sherpa.app.services.inspection_disclosure import current
+    from spectra_sherpa.core.target_authority import admit_target_authority
 
-    if not raw or len(raw) > 65536:
+    if not raw or not inventory or max(len(raw), len(inventory)) > MAX_TARGET_FIELD_CHARS:
         return set()
     try:
         snapshot = json.loads(raw)
+        evidence = RunEvidence.model_validate_json(inventory)
+        if not isinstance(snapshot, dict) or evidence.qualification != "qualified":
+            return set()
+        targets = set()
+        for node_id, ports in evidence.outputs.items():
+            node = snapshot.get(node_id)
+            if not isinstance(node, dict) or node.get("target_authority") is None:
+                continue
+            if not any(output.state == "exact" for output in ports.values()):
+                continue
+            binding = admit_target_authority(node["target_authority"], optional=False)
+            if binding is not None:
+                targets.add(current().value("response_column", binding.column))
+        return targets - {None}
     except (ValueError, RecursionError):
         return set()
-    if not isinstance(snapshot, dict):
-        return set()
-    return {
-        current().value("response_column", binding["column"])
-        for node in snapshot.values()
-        if isinstance(node, dict)
-        and isinstance(binding := node.get("target_authority"), dict)
-        and binding.get("schema_version") == "spectrasherpa-target-authority/1"
-        and isinstance(binding.get("column"), str)
-        and binding["column"].strip()
-    } - {None}
 
 
 async def _read_navigation(session, user, project_id, *, run_id=None, offset=0, limit=1, filters=None):
@@ -99,7 +112,11 @@ async def _read_navigation(session, user, project_id, *, run_id=None, offset=0, 
         for name, column in columns.items()
     ]
     if filters and filters.target:
-        projections.append(func.substr(cast(ExecutionRun.params_snapshot, String), 1, 65537).label("_bindings"))
+        for name, column in (
+            ("_bindings", ExecutionRun.params_snapshot),
+            ("_inventory", ExecutionRun.evidence_completeness),
+        ):
+            projections.append(func.substr(cast(column, String), 1, MAX_TARGET_FIELD_CHARS + 1).label(name))
     query = select(
         *projections, func.substr(workflow_name_query(), 1, MAX_NAVIGATION_FIELD_CHARS + 1).label("workflow_name")
     ).where(
@@ -118,6 +135,7 @@ async def _read_navigation(session, user, project_id, *, run_id=None, offset=0, 
     for row in rows:
         values = dict(row)
         bindings = values.pop("_bindings", None)
+        inventory = values.pop("_inventory", None)
         for name, value in values.items():
             if isinstance(value, str) and len(value) > bound(name):
                 raise ValueError("Run navigation field exceeds inspection limit")
@@ -125,7 +143,7 @@ async def _read_navigation(session, user, project_id, *, run_id=None, offset=0, 
                 values[name] = json.loads(value)
         workflow_name = values.pop("workflow_name")
         item = run_navigation(SimpleNamespace(**values), workflow_name)
-        result.append((item, bindings) if filters and filters.target else item)
+        result.append((item, bindings, inventory) if filters and filters.target else item)
     return result
 
 
@@ -155,19 +173,23 @@ async def list_runs(
     if args.target:
         unknown = []
         matches = []
-        for item, raw in page:
-            targets = _bound_targets(raw)
+        for item, raw, inventory in page:
+            targets = _bound_targets(raw, inventory)
             if not targets:
                 unknown.append(item.id)
             elif args.target in targets:
                 matches.append(item)
         coverage["unverified_target_run_ids"] = unknown
         page = matches
+    next_offset = args.offset + args.limit if len(rows) > args.limit else None
+    if next_offset is not None and next_offset > MAX_HISTORY_OFFSET:
+        next_offset = None
+        coverage["history_limit_reached"] = True
     return RunNavigationPage(
         runs=page,
         **coverage,
-        next_offset=args.offset + args.limit if len(rows) > args.limit else None,
-    ).model_dump(mode="json", exclude=set() if args.target else {"unverified_target_run_ids"})
+        next_offset=next_offset,
+    ).model_dump(mode="json", exclude={"unverified_target_run_ids", "history_limit_reached"} - coverage.keys())
 
 
 async def get_run(run_id: int, *, session: Any = None, user: Any = None, project_id: int | None = None):
