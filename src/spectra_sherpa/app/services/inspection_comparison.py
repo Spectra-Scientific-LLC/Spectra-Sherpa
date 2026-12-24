@@ -76,7 +76,7 @@ class ComparedRun(ClosedModel):
 
 
 class ComparisonSection(ClosedModel):
-    reason_code: ComparisonReasonCode
+    reason_code: ComparisonReasonCode | None = None  # Older retained projections have no typed reason.
     role: EvaluationRole
     state: Literal["comparable", "descriptive_only", "reevaluation_needed", "unavailable"]
     metric_values: dict[str, dict[Literal["left", "right"], Number]]
