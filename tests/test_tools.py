@@ -767,7 +767,6 @@ class TestGlobalRegistry:
             assert d.category == ToolCategory.workflow
 
 
-
 # ===========================================================================
 # 6. Scope filtering tests
 # ===========================================================================
