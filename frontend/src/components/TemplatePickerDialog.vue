@@ -1094,7 +1094,7 @@ const onUse = async (tpl: TemplateOut, launchMode: "current" | "example") => {
 </script>
 
 <style scoped>
-.tp-block-label { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.tp-block-label { display: flex; align-items: center; gap: .75rem; margin-top: 6px; }
 .tp-block-label input { min-width: 8rem; padding: 4px 6px; border: 1px solid var(--ss-border-strong); border-radius: 4px; }
 .tp-row-unavailable { padding: 8px 0; }
 .tp-unavailable-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; width: 100%; min-width: 0; }

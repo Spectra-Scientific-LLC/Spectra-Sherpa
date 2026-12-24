@@ -31,9 +31,11 @@
               </td>
               <td data-label="Expires"><time :datetime="connection.expires_at">{{ localTime(connection.expires_at) }}</time></td>
               <td class="row-actions">
-                <Button v-if="setupEnabled" label="Renew" :aria-label="'Renew access for ' + projectLabel(item)"
+                <Button
+                  v-if="setupEnabled" label="Renew" :aria-label="'Renew access for ' + projectLabel(item)"
                   class="p-button-outlined p-button-sm" :disabled="busy" @click="renew(item.id, connection.client_id)" />
-                <Button label="Revoke" :aria-label="'Revoke ' + projectLabel(item)"
+                <Button
+                  label="Revoke" :aria-label="'Revoke ' + projectLabel(item)"
                   class="p-button-text p-button-danger p-button-sm" :disabled="busy" @click="revoke(item.id, connection.client_id)" />
               </td>
             </tr>
@@ -61,7 +63,8 @@
         <ul><li v-for="{ item, connection } in otherActive" :key="connection.client_id">
           {{ projectLabel(item) }} · {{ connectionLabel(connection) }} · {{ accessSummary(connection) }}
           · Expires {{ localTime(connection.expires_at) }}
-          <Button label="Revoke" :aria-label="`Revoke ${projectLabel(item)} · ${connectionLabel(connection)}`"
+          <Button
+            label="Revoke" :aria-label="`Revoke ${projectLabel(item)} · ${connectionLabel(connection)}`"
             class="p-button-text p-button-danger p-button-sm" :disabled="busy" @click="revoke(item.id, connection.client_id)" />
         </li></ul>
       </details>

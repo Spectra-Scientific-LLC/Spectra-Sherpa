@@ -1563,7 +1563,7 @@
       :style="{ width: '420px' }"
     >
       <div class="dialog-form">
-        <div class="field">
+        <div class="ss-dialog-field">
           <label for="edit-exp-name">Name <span class="required">*</span></label>
           <InputText
             id="edit-exp-name"
@@ -9050,6 +9050,7 @@ function formatDate(dateStr: string): string {
   gap: 6px;
 }
 
+.dialog-form label,
 .field label {
   font-weight: 500;
   font-size: 0.9rem;
