@@ -54,6 +54,22 @@ describe("Project Store", () => {
     });
   });
 
+  it("reads starter counts without selecting it or replacing a pending navigation", async () => {
+    const store = useProjectStore();
+    store.currentProjectId = 2;
+    let finish!: () => void;
+    vi.mocked(api.get).mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ data: { ...mockProject, experiments: [], workflows: [] } });
+    })).mockResolvedValueOnce({ data: { id: 99 } });
+    const navigating = store.fetchProject(1);
+    expect(await store.readProject(99)).toEqual({ id: 99 });
+    expect(store.currentProjectId).toBe(2);
+    expect(store.currentProject).toBeNull();
+    finish();
+    await navigating;
+    expect(store.currentProjectId).toBe(1);
+  });
+
   it("initializes with empty state", () => {
     const store = useProjectStore();
     expect(store.projects).toEqual([]);

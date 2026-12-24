@@ -312,9 +312,15 @@ export const useProjectStore = defineStore("project", () => {
     return promise;
   }
 
+  // Read the server's counts as supplied, without selecting the project.
+  async function readProject(id: number, signal?: AbortSignal) {
+    const { data } = await api.get<components["schemas"]["ProjectDetail"]>(`/projects/${id}`, { signal });
+    return data;
+  }
+
   async function loadProject(id: number, request: ScopedRequestTicket): Promise<ProjectDetail | null> {
     try {
-      const { data: wire } = await api.get<components["schemas"]["ProjectDetail"]>(`/projects/${id}`, { signal: request.signal });
+      const wire = await readProject(id, request.signal);
       if (!request.isCurrent()) return null;
       const data = projectDetail(wire);
       // Commit selection only after admission succeeds. A 404 must not destroy
@@ -847,6 +853,7 @@ export const useProjectStore = defineStore("project", () => {
     // CRUD
     fetchProjects,
     fetchArchivedProjects,
+    readProject,
     fetchProject,
     ownsSelection,
     createProject,

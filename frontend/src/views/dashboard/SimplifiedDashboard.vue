@@ -728,7 +728,7 @@ async function startTemplateProject(template: WorkflowTemplate): Promise<void> {
 // A failed workbook read does not mean the server failed to create the study.
 async function archiveEmptyStarter(id: number): Promise<boolean> {
   try {
-    const { data } = await api.get<ProjectSummary>(`/projects/${id}`);
+    const data = await projectStore.readProject(id);
     if (data.id !== id || [data.workflow_count, data.experiment_count, data.script_count,
       data.model_count, data.children_count, data.version_count].some(count => count !== 0)) return false;
     return await projectStore.archiveProject(id);
