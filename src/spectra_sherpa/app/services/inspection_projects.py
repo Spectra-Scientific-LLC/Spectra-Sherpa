@@ -82,7 +82,7 @@ async def _page(session, token, client_id, args):
     return page.model_dump(mode="json"), identities
 
 
-async def paired_call(bridge, sessions, *, token, client_id, operation, arguments):
+async def paired_call(bridge, sessions, *, token, client_id, operation, arguments, previous_schema=False):
     """No selection state. Resolve a live credential for catalog access only."""
     from spectra_sherpa.app.services.inspection_bridge import InspectionRefused
 
@@ -103,6 +103,7 @@ async def paired_call(bridge, sessions, *, token, client_id, operation, argument
             operation=operation,
             arguments=arguments,
             routed=True,
+            previous_schema=previous_schema,
         )
 
     async with sessions() as session:
@@ -112,7 +113,13 @@ async def paired_call(bridge, sessions, *, token, client_id, operation, argument
         identity = await _admit(session, token, client_id, anchor)
     if operation in METHODS:
         return await bridge.call(
-            sessions, token=token, client_id=client_id, project_id=anchor, operation=operation, arguments=arguments
+            sessions,
+            token=token,
+            client_id=client_id,
+            project_id=anchor,
+            operation=operation,
+            arguments=arguments,
+            previous_schema=previous_schema,
         )
     try:
         return await _discover(bridge, sessions, token, client_id, arguments, anchor, identity)

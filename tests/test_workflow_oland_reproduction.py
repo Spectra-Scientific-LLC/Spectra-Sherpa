@@ -244,6 +244,13 @@ def test_saved_report_and_inspection_agree(case, tmp_path, monkeypatch):
     assert saved["status"] == inspected.status == ("Partly reproduced" if case == "legacy" else "Unverified")
     assert saved["reason"] == inspected.reason
     assert saved["components"] == [row.model_dump() for row in inspected.components]
+    if case == "miss":
+        from spectra_sherpa.app.services.inspection_claims import retained_claims
+
+        claims = retained_claims(SimpleNamespace(status="completed"), None, None, [], [], inspected)
+        assert len(claims) == 10
+        assert [c.agreement for c in claims] == [row.within_tolerance for row in inspected.components]
+        assert not all(c.agreement for c in claims)
     if case in {"legacy", "miss"}:
         assert saved["components"] == report["components"]
         assert saved["reason"] == report["reason"]
