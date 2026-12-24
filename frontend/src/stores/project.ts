@@ -446,10 +446,6 @@ export const useProjectStore = defineStore("project", () => {
     await fetchProject(id);
   }
 
-  async function loadProjectContext(id: number): Promise<ProjectDetail | null> {
-    return fetchProject(id);
-  }
-
   async function ensureProjectForBrowserTab(owner: SelectionOwner = {}): Promise<ProjectDetail | null> {
     if (owner.signal?.aborted) return null;
     const request = captureMutationScope();
@@ -862,7 +858,6 @@ export const useProjectStore = defineStore("project", () => {
     restoreProject,
     deleteProject,
     selectProject,
-    loadProjectContext,
     ensureProjectForBrowserTab,
     getLastActiveProjectId,
 
