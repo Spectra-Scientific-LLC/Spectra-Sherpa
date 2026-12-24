@@ -254,3 +254,21 @@ async def test_unreadable_model_evidence_keeps_navigation_available(run_facts):
     detail = await call(run_facts, "get_run", {"run_id": runs[0].id})
     assert detail["id"] == runs[0].id and detail["models"] == [] and detail["evidence_identity"] is None
     assert "could not be read" in detail["model_notes"][0]
+
+
+async def test_bound_target_search_pages_and_unknowns(run_facts, test_session):
+    _, _, runs, _ = run_facts
+    runs[0].params_snapshot = {
+        "load": {"target_authority": {"schema_version": "spectrasherpa-target-authority/1", "column": "Moisture"}}
+    }
+    runs[1].params_snapshot = {"load": {"target_authority": {"column": "Moisture"}}}
+    runs[2].params_snapshot = {"large": "x" * 65537}
+    await test_session.commit()
+    query = {"target": "Moisture", "run_kind": "training", "limit": 2}
+    first = await call(run_facts, "list_runs", query)
+    assert first == {"runs": [], "next_offset": 2, "unverified_target_run_ids": [runs[2].id, runs[1].id]}
+    second = await call(run_facts, "list_runs", {**query, "offset": 2})
+    assert [item["id"] for item in second["runs"]] == [runs[0].id]
+    assert second["next_offset"] is None
+    for filters in ({"run_kind": "other"}, {"workflow_version_id": 999}, {"workflow_id": 999}):
+        assert not (await call(run_facts, "list_runs", filters))["runs"]

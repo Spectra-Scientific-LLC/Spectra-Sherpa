@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import JSON, String, cast, func, select
 
 from spectra_sherpa.app.models.execution_run import ExecutionRun
-from spectra_sherpa.app.schemas.execution_runs import RunListItem
+from spectra_sherpa.app.schemas.execution_runs import RunKind, RunListItem
 from spectra_sherpa.app.services.run_navigation import navigation_columns, run_navigation, workflow_name_query
 from spectra_sherpa.app.services.tools.registry import ToolRegistry
 from spectra_sherpa.app.services.tools.schemas import ToolCategory, ToolDefinition
@@ -22,6 +22,15 @@ MAX_PRODUCED_IDS_CHARS = 16 * 1024
 
 class RunListArguments(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    workflow_id: int | None = Field(default=None, gt=0)
+    workflow_version_id: int | None = Field(default=None, gt=0)
+    run_kind: RunKind | None = None
+    target: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=256,
+        description="Exact response column. Follow next_offset even on empty pages. Unknown bindings listed.",
+    )
     offset: int = Field(default=0, ge=0, le=4096)
     limit: int = Field(default=10, ge=1, le=25)
 
@@ -45,9 +54,32 @@ class RunNavigationPage(BaseModel):
 
     runs: list[RunListItem]
     next_offset: int | None
+    unverified_target_run_ids: list[int] | None = None
 
 
-async def _read_navigation(session, user, project_id, *, run_id=None, offset=0, limit=1):
+def _bound_targets(raw):
+    from spectra_sherpa.app.services.inspection_disclosure import current
+
+    if not raw or len(raw) > 65536:
+        return set()
+    try:
+        snapshot = json.loads(raw)
+    except (ValueError, RecursionError):
+        return set()
+    if not isinstance(snapshot, dict):
+        return set()
+    return {
+        current().value("response_column", binding["column"])
+        for node in snapshot.values()
+        if isinstance(node, dict)
+        and isinstance(binding := node.get("target_authority"), dict)
+        and binding.get("schema_version") == "spectrasherpa-target-authority/1"
+        and isinstance(binding.get("column"), str)
+        and binding["column"].strip()
+    } - {None}
+
+
+async def _read_navigation(session, user, project_id, *, run_id=None, offset=0, limit=1, filters=None):
     if session is None or user is None or type(project_id) is not int or project_id < 1:
         raise ValueError("Run inspection requires trusted owner/project context")
     # Select no scientific blobs. Bound text/JSON at the database boundary,
@@ -66,6 +98,8 @@ async def _read_navigation(session, user, project_id, *, run_id=None, offset=0, 
         )
         for name, column in columns.items()
     ]
+    if filters and filters.target:
+        projections.append(func.substr(cast(ExecutionRun.params_snapshot, String), 1, 65537).label("_bindings"))
     query = select(
         *projections, func.substr(workflow_name_query(), 1, MAX_NAVIGATION_FIELD_CHARS + 1).label("workflow_name")
     ).where(
@@ -74,30 +108,66 @@ async def _read_navigation(session, user, project_id, *, run_id=None, offset=0, 
     )
     if run_id is not None:
         query = query.where(ExecutionRun.id == run_id)
+    if filters:
+        for key in ("workflow_id", "workflow_version_id", "run_kind"):
+            if (expected := getattr(filters, key)) is not None:
+                query = query.where(getattr(ExecutionRun, key) == expected)
     query = query.order_by(ExecutionRun.executed_at.desc(), ExecutionRun.id.desc()).offset(offset).limit(limit)
     rows = (await session.execute(query)).mappings().all()
     result = []
     for row in rows:
         values = dict(row)
+        bindings = values.pop("_bindings", None)
         for name, value in values.items():
             if isinstance(value, str) and len(value) > bound(name):
                 raise ValueError("Run navigation field exceeds inspection limit")
             if name in columns and isinstance(columns[name].type, JSON) and value is not None:
                 values[name] = json.loads(value)
         workflow_name = values.pop("workflow_name")
-        result.append(run_navigation(SimpleNamespace(**values), workflow_name))
+        item = run_navigation(SimpleNamespace(**values), workflow_name)
+        result.append((item, bindings) if filters and filters.target else item)
     return result
 
 
 async def list_runs(
-    offset: int = 0, limit: int = 10, *, session: Any = None, user: Any = None, project_id: int | None = None
+    offset: int = 0,
+    limit: int = 10,
+    *,
+    workflow_id=None,
+    workflow_version_id=None,
+    run_kind=None,
+    target=None,
+    session: Any = None,
+    user: Any = None,
+    project_id: int | None = None,
 ):
-    args = RunListArguments(offset=offset, limit=limit)
-    rows = await _read_navigation(session, user, project_id, offset=args.offset, limit=args.limit + 1)
+    args = RunListArguments(
+        offset=offset,
+        limit=limit,
+        workflow_id=workflow_id,
+        workflow_version_id=workflow_version_id,
+        run_kind=run_kind,
+        target=target,
+    )
+    rows = await _read_navigation(session, user, project_id, offset=args.offset, limit=args.limit + 1, filters=args)
+    page = rows[: args.limit]
+    coverage = {}
+    if args.target:
+        unknown = []
+        matches = []
+        for item, raw in page:
+            targets = _bound_targets(raw)
+            if not targets:
+                unknown.append(item.id)
+            elif args.target in targets:
+                matches.append(item)
+        coverage["unverified_target_run_ids"] = unknown
+        page = matches
     return RunNavigationPage(
-        runs=rows[: args.limit],
+        runs=page,
+        **coverage,
         next_offset=args.offset + args.limit if len(rows) > args.limit else None,
-    ).model_dump(mode="json")
+    ).model_dump(mode="json", exclude=set() if args.target else {"unverified_target_run_ids"})
 
 
 async def get_run(run_id: int, *, session: Any = None, user: Any = None, project_id: int | None = None):

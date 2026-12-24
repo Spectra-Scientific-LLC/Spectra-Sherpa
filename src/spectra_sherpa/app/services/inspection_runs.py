@@ -42,7 +42,15 @@ async def _navigation(session, user, project_id, arguments):
     context = dict(session=session, user=user, project_id=project_id)
     if isinstance(arguments, RunArguments):
         return await get_run(arguments.run_id, **context)
-    return await list_runs(arguments.offset, arguments.limit, **context)
+    return await list_runs(
+        arguments.offset,
+        arguments.limit,
+        workflow_id=arguments.workflow_id,
+        workflow_version_id=arguments.workflow_version_id,
+        run_kind=arguments.run_kind,
+        target=arguments.target,
+        **context,
+    )
 
 
 async def read_run_facts(sessions, identity, arguments):
