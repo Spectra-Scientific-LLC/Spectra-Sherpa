@@ -822,17 +822,21 @@ watch(
 }
 .review-controls {
   display: flex;
-  gap: 0.7rem;
+  gap: .75rem 1.5rem;
   flex-wrap: wrap;
   align-items: center;
 }
-.review-reason {
-  display: flex;
-  gap: 0.7rem;
+label:has(> select, > input[type="search"]), .review-reason {
+  display: inline-flex;
+  max-width: 100%;
+  gap: .75rem;
   align-items: center;
 }
-.review-reason input {
-  flex: 1;
+.review-reason { display: flex; }
+.review-reason input, label > select, label > input[type="search"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
 }
 button,
 input,

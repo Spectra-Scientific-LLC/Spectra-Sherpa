@@ -152,13 +152,15 @@ type="button" class="project-open"
       class="new-analysis-dialog"
     >
       <div class="new-analysis">
-        <label for="new-analysis-project-name">Project name</label>
-        <InputText id="new-analysis-project-name" v-model="newProjectName" maxlength="200" placeholder="Optional" />
-        <div v-if="!publicationView" class="analysis-dataset-filter">
+        <div class="ss-dialog-field">
+          <label for="new-analysis-project-name">Project name</label>
+          <InputText id="new-analysis-project-name" v-model="newProjectName" maxlength="200" placeholder="Optional" />
+        </div>
+        <div v-if="!publicationView" class="analysis-dataset-filter ss-dialog-field">
           <label for="analysis-dataset">Dataset</label>
           <Dropdown
             :disabled="isStartingAnalysis"
-            id="analysis-dataset"
+            inputId="analysis-dataset"
             v-model="selectedDatasetId"
             :options="analysisDatasetOptions"
             option-label="label"
@@ -1213,8 +1215,6 @@ function absoluteTimestamp(dateStr: string): string {
 }
 
 .analysis-dataset-filter {
-  display: grid;
-  gap: 0.4rem;
   padding: 0.9rem 1rem;
   border: 1px solid var(--surface-border);
   border-radius: 10px;

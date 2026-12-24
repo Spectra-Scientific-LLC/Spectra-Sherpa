@@ -191,3 +191,27 @@ test("Run filters keep each label beside its control at both widths", async ({ p
     await expect(trainingRun).toBeVisible({ visible: name === "All" });
   }
 });
+
+test("New Analysis keeps project and dataset controls beside their labels on reopen", async ({ page }) => {
+  await page.goto("/dashboard");
+  const dialog = page.getByRole("dialog", { name: "New Analysis" });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.getByRole("button", { name: "New Analysis", exact: true }).click();
+    const projectName = dialog.getByRole("textbox", { name: "Project name", exact: true });
+    await expect(projectName).toHaveValue("");
+    await projectName.fill("Iris calibration with independent validation");
+    for (const id of ["new-analysis-project-name", "analysis-dataset"]) {
+      const label = dialog.locator(`label[for="${id}"]`);
+      const control = dialog.locator(`label[for="${id}"] + *`);
+      await expect(control).toBeVisible();
+      await expect.poll(async () => {
+        const a = await label.boundingBox();
+        const b = await control.boundingBox();
+        return a && b ? Math.round(b.x - a.x - a.width) : null;
+      }).toBe(12);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  }
+});

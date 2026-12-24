@@ -4,11 +4,11 @@
     :header="isEditMode ? 'Edit Project' : 'New Project'"
     :modal="true"
     :closable="true"
-    :style="{ width: '520px' }"
+    :style="{ width: 'min(32.5rem, 95vw)' }"
     @hide="onHide"
   >
     <div class="project-form">
-      <div class="field">
+      <div class="ss-dialog-field">
         <label for="project-name">Project Name <span class="required">*</span></label>
         <InputText
           id="project-name"
@@ -21,7 +21,7 @@
         </small>
       </div>
 
-      <div v-if="needsWorkspace" class="field">
+      <div v-if="needsWorkspace" class="ss-dialog-field">
         <label for="project-workspace">Workspace</label>
         <Dropdown
 inputId="project-workspace" v-model="selectedWorkspace"
@@ -43,7 +43,7 @@ inputId="project-workspace" v-model="selectedWorkspace"
       </div>
 
       <div class="field-row">
-        <div class="field">
+        <div class="ss-dialog-field">
           <label for="project-technique">Technique</label>
           <Dropdown
             inputId="project-technique"
@@ -53,7 +53,7 @@ inputId="project-workspace" v-model="selectedWorkspace"
             :showClear="true"
           />
         </div>
-        <div class="field">
+        <div class="ss-dialog-field">
           <label for="project-sample-type">Sample Type</label>
           <InputText
             id="project-sample-type"
@@ -265,11 +265,11 @@ const onHide = () => {
 }
 
 .field-row {
-  display: flex;
-  gap: 16px;
+  display: grid;
+  gap: 1rem;
 }
 
-.field label {
+.project-form label {
   font-weight: 500;
   font-size: 0.9rem;
   color: var(--ss-action-text);
@@ -307,6 +307,7 @@ const onHide = () => {
 .dialog-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: .75rem;
 }
 </style>
