@@ -653,17 +653,3 @@ class WorkflowDagSpecEdge(BaseModel):
 class WorkflowDagSpec(BaseModel):
     nodes: list[WorkflowDagSpecNode]
     edges: list[WorkflowDagSpecEdge]
-
-
-class AIForkRequest(BaseModel):
-    expected_source_bindings: dict[str, str] | None = None
-    expected_parent_definition_hash: str | None = Field(None, pattern=r"^[0-9a-f]{64}$")
-    dag_spec: WorkflowDagSpec
-    new_conversation_id: str
-    suggested_name: str | None = None
-    sheet_name: str | None = None
-
-
-class AIForkResponse(BaseModel):
-    new_workflow_id: int
-    new_channel_id: int

@@ -957,35 +957,6 @@ async def _validate_workflow_tool(
 
 
 @register_tool(
-    "propose_workflow",
-    "Propose a new workflow. This is intercepted by the orchestrator.",
-    category=ToolCategory.workflow,
-    parameters={
-        "type": "object",
-        "properties": {
-            "dag_spec": {"type": "object"},
-            "suggested_name": {"type": "string"},
-            "human_explanation": {"type": "string"},
-        },
-        "required": ["dag_spec", "suggested_name", "human_explanation"],
-    },
-)
-async def propose_workflow(
-    dag_spec: dict[str, Any],
-    suggested_name: str,
-    human_explanation: str,
-) -> dict[str, Any]:
-    # The actual write goes through the POST /workflows/{parent}/ai-fork endpoint
-    # called by the orchestrator.
-    return {
-        "status": "intercepted",
-        "dag_spec": dag_spec,
-        "suggested_name": suggested_name,
-        "human_explanation": human_explanation,
-    }
-
-
-@register_tool(
     "list_workflows",
     "List the user's saved workflows with ID, name, and node count.",
     category=ToolCategory.workflow,

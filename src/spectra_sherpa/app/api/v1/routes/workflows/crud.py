@@ -24,7 +24,6 @@ from spectra_sherpa.app.contracts.scientific_access import (
     scientific_project_ids,
 )
 from spectra_sherpa.app.lib.workflow_purpose import ANALYSIS_WORKFLOW, MANAGED_CANDIDATE_AUTHORITY
-from spectra_sherpa.app.models.advisor_channel import AdvisorChannel
 from spectra_sherpa.app.models.project import live_project_filter
 from spectra_sherpa.app.models.project_data_source import ProjectDataSource, WorkflowDataSource
 from spectra_sherpa.app.models.user import User
@@ -34,10 +33,9 @@ from spectra_sherpa.app.models.workflow_node import WorkflowNode
 from spectra_sherpa.app.models.workflow_version import WorkflowVersion
 from spectra_sherpa.app.schemas.projects import AdvisorChannelOut
 from spectra_sherpa.app.schemas.workflows import (
-    AIForkRequest,
-    AIForkResponse,
     ReorderSheetsRequest,
     WorkflowCreate,
+    WorkflowDagSpec,
     WorkflowDagSpecEdge,
     WorkflowDagSpecNode,
     WorkflowDataSourcesUpdate,
@@ -1424,140 +1422,32 @@ async def delete_workflow(
         await session.commit()
 
 
-@router.post("/{workflow_id}/ai-fork", response_model=AIForkResponse)
-async def ai_fork_workflow(
-    workflow_id: int,
-    payload: AIForkRequest,
-    session: AsyncSession = Depends(get_session),
-    current_user: User = Depends(get_current_user),
-):
-    return await persist_ai_fork(workflow_id, payload, session, current_user)
 
-
-async def persist_ai_fork(
-    workflow_id: int,
-    payload: AIForkRequest,
+async def prepare_workflow_variant(
+    parent_wf: Workflow,
+    dag_spec: WorkflowDagSpec,
     session: AsyncSession,
     current_user: User,
-    *,
-    server_request: dict[str, Any] | None = None,
-    commit: bool = True,
+    expected_source_bindings: dict[str, str] | None,
+    parent_definition: dict[str, Any],
 ):
-    """
-    Agentic Workflow Generation endpoint.
-    Forks an existing workflow, creates a new one with the proposed DAG,
-    and binds it to a pre-created conversation_id.
-    """
-    from spectra_sherpa.app.contracts.ai_provider_registry import get_sherpa_advisor
-    from spectra_sherpa.app.contracts.saved_workflow_access import require_saved_workflow_operation
-
-    payload = payload.model_copy(deep=True)
-    user_id = current_user.id
-    provider = get_sherpa_advisor()
-    has_workflow_generation = getattr(provider, "has_feature", lambda _feature: False)("workflow_generation_run")
-    if not provider.is_available or not has_workflow_generation:
-        raise HTTPException(status_code=403, detail="SherpaAdvisor is not available.")
-
-    # 1. Fetch parent workflow
-    query = (
-        select(Workflow)
-        .options(
-            selectinload(Workflow.nodes),
-            selectinload(Workflow.edges),
-            selectinload(Workflow.data_source_links),
-        )
-        .where(Workflow.id == workflow_id, Workflow.user_id == user_id)
-        .execution_options(populate_existing=True)
-    )
-    result = await session.execute(query)
-    parent_wf = result.scalar_one_or_none()
-    if not parent_wf:
-        raise HTTPException(status_code=404, detail="Parent workflow not found")
-    _require_mutable_analysis_workflow(parent_wf)
-    await require_scientific_access(
-        session, user_id, parent_wf.project_id, "write", resource_owner_id=parent_wf.user_id
-    )
-
-    if server_request is not None and server_request.get("project_id") != parent_wf.project_id:
-        raise HTTPException(status_code=409, detail="Proposal project authority does not match parent")
-    initial_project_id = parent_wf.project_id
-    parent_wf = (await session.execute(query.with_for_update())).scalar_one()
-    if parent_wf.project_id != initial_project_id:
-        raise HTTPException(status_code=409, detail="Parent project changed during proposal admission")
-    await require_saved_workflow_operation(session, user_id, parent_wf, "copy")
-
+    """Validate a source-bound variant of a locked, authorized parent without saving it."""
     from spectra_sherpa.app.services.dag.proposal_contract import (
         admit_ordinary_definition,
-        build_proposal_receipt,
-        content_digest,
-        definition_digest,
-        read_proposal_receipt,
-        saved_definition,
     )
 
-    parent_packs = require_stored_pack_binding(
-        [{"node_id": node.node_id, "node_type": node.node_type} for node in parent_wf.nodes],
-        parent_wf.pack_binding,
-    )
-    await authorize_project_packs(session, user_id, parent_wf.project_id, parent_packs.required)
-    parent_definition = saved_definition(parent_wf.nodes, parent_wf.edges)
-    parent_digest = definition_digest(parent_definition)
-    if payload.expected_parent_definition_hash is not None and parent_digest != payload.expected_parent_definition_hash:
-        raise HTTPException(status_code=409, detail="Parent workflow changed during proposal generation")
-    request_digest = content_digest(
-        {
-            "parent_workflow_id": workflow_id,
-            "request": payload.model_dump(mode="json"),
-            "server_request": server_request,
-        }
-    )
-    existing_channel = (
-        await session.execute(
-            select(AdvisorChannel).where(AdvisorChannel.conversation_id == payload.new_conversation_id)
-        )
-    ).scalar_one_or_none()
-    if existing_channel is not None:
-        child = await session.get(Workflow, existing_channel.workflow_id) if existing_channel.workflow_id else None
-        if child is None or child.user_id != user_id:
-            raise HTTPException(status_code=404, detail="Proposal not found")
-        if (
-            child.created_from_workflow_id != workflow_id
-            or not child.proposal_receipt
-            or child.proposal_receipt.get("request_digest") != request_digest
-        ):
-            raise HTTPException(status_code=409, detail="Proposal request identity was reused with different content")
-        try:
-            retained = read_proposal_receipt(child.proposal_receipt)
-        except ValueError as exc:
-            raise HTTPException(status_code=409, detail="Proposal receipt is unavailable") from exc
-        child = (
-            await session.execute(
-                select(Workflow)
-                .where(Workflow.id == child.id)
-                .options(selectinload(Workflow.nodes), selectinload(Workflow.edges))
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one()
-        if definition_digest(saved_definition(child.nodes, child.edges)) != definition_digest(
-            retained.admitted_definitions[0]
-        ):
-            raise HTTPException(status_code=409, detail="Proposed workflow changed after admission")
-        child_packs = require_stored_pack_binding(
-            [{"node_id": node.node_id, "node_type": node.node_type} for node in child.nodes],
-            child.pack_binding,
-        )
-        if child.pack_binding != retained.admitted_definitions[0].get("pack_binding"):
-            raise HTTPException(status_code=409, detail="Proposed workflow changed after admission")
-        await authorize_project_packs(session, user_id, child.project_id, child_packs.required)
-        return AIForkResponse(new_workflow_id=child.id, new_channel_id=existing_channel.id)
-
+    user_id = current_user.id
+    workflow_id = parent_wf.id
     if not parent_wf.project_id:
-        raise HTTPException(status_code=400, detail="Cannot fork a workflow that doesn't belong to a project")
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot fork a workflow that doesn't belong to a project",
+        )
 
     if not parent_wf.data_source_links and parent_wf.primary_data_source_id is None:
         raise HTTPException(
             status_code=400,
-            detail="Cannot generate an AI fork for a workflow without data sources",
+            detail="Cannot prepare a variant for a workflow without data sources",
         )
 
     # Omitted non-scalar settings never enter the model context. Preserve
@@ -1567,19 +1457,22 @@ async def persist_ai_fork(
     from spectra_sherpa.app.services.dag.node_base import node_registry
 
     parent_nodes = {node.node_id: node for node in parent_wf.nodes}
-    for node in payload.dag_spec.nodes:
+    for node in dag_spec.nodes:
         prior_node = parent_nodes.get(node.id)
         if prior_node is not None and prior_node.node_type == node.type:
             metadata = node_registry.get_metadata(node.type)
             if metadata.input_ports:
-                node.parameters = {**deepcopy(prior_node.parameters or {}), **node.parameters}
+                node.parameters = {
+                    **deepcopy(prior_node.parameters or {}),
+                    **node.parameters,
+                }
 
     validation = await validate_dag_spec_for_parent(
-        payload.dag_spec,
+        dag_spec,
         workflow_id,
         session,
         current_user,
-        expected_source_bindings=payload.expected_source_bindings,
+        expected_source_bindings=expected_source_bindings,
         lock_parent=True,
     )
     if not validation["valid"]:
@@ -1592,10 +1485,15 @@ async def persist_ai_fork(
         )
 
     definition = {
-        "nodes": [{"node_id": n.id, "node_type": n.type, "parameters": n.parameters} for n in payload.dag_spec.nodes],
+        "nodes": [{"node_id": n.id, "node_type": n.type, "parameters": n.parameters} for n in dag_spec.nodes],
         "edges": [
-            {"from_node_id": e.source, "to_node_id": e.target, "from_output": e.from_output, "to_input": e.to_input}
-            for e in payload.dag_spec.edges
+            {
+                "from_node_id": e.source,
+                "to_node_id": e.target,
+                "from_output": e.from_output,
+                "to_input": e.to_input,
+            }
+            for e in dag_spec.edges
         ],
     }
     captured_binding = await _authorize_prospective_pack_binding(
@@ -1608,9 +1506,8 @@ async def persist_ai_fork(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     by_id = {n["node_id"]: n for n in definition["nodes"]}
-    for node in payload.dag_spec.nodes:
+    for node in dag_spec.nodes:
         node.parameters = by_id[node.id]["parameters"]
-    from spectra_sherpa.app.services.tools.builtin.workflow import source_binding_snapshot
 
     prior = {n["node_id"]: n for n in parent_definition["nodes"]}
     changes = [
@@ -1623,76 +1520,40 @@ async def persist_ai_fork(
         for n in definition["nodes"]
         if prior.get(n["node_id"]) != n
     ] + [
-        {"node_id": node_id, "change": "removed", "before": prior[node_id], "after": None}
+        {
+            "node_id": node_id,
+            "change": "removed",
+            "before": prior[node_id],
+            "after": None,
+        }
         for node_id in prior
         if node_id not in by_id
     ]
     if parent_definition["edges"] != definition["edges"]:
         changes.append(
-            {"change": "connections_changed", "before": parent_definition["edges"], "after": definition["edges"]}
+            {
+                "change": "connections_changed",
+                "before": parent_definition["edges"],
+                "after": definition["edges"],
+            }
         )
-    context = server_request or {}
-    receipt = build_proposal_receipt(
-        kind="ordinary_workflow",
-        actor_user_id=user_id,
-        request_id=payload.new_conversation_id,
-        request_digest=request_digest,
-        parent_identity={
-            "workflow_id": workflow_id,
-            "project_id": parent_wf.project_id,
-            "definition_digest": parent_digest,
-        },
-        source_bindings=source_binding_snapshot(parent_wf.nodes),
-        admitted_definitions=[definition],
-        operation_contracts=contracts,
-        population_receipts=populations,
-        changes=changes,
-        effective_parameters={
-            n["node_id"]: node_registry.create_node(n["node_type"], n["node_id"], n["parameters"]).parameters
-            for n in definition["nodes"]
-        },
-        disclosure_manifest=context.get("disclosure_manifest", []),
-        requests_execution=bool(context.get("requests_execution", False)),
-        qualifications=["Graph admitted; data-dependent runtime validation remains required."],
-    )
 
-    # 2. Get order for new sheet
-    max_order_query = select(func.max(Workflow.sheet_order)).where(
-        Workflow.project_id == parent_wf.project_id, Workflow.user_id == user_id
-    )
-    max_order_result = await session.execute(max_order_query)
-    max_order = max_order_result.scalar()
-    next_order = 0 if max_order is None else max_order + 1
+    return definition, populations, contracts, changes, captured_binding
 
-    # 3. Create workflow
-    from spectra_sherpa.app.core.constants import AI_PURPLE
 
-    sheet_name = payload.suggested_name or payload.sheet_name or f"AI alt of {parent_wf.name}"
-    new_wf = Workflow(
-        user_id=user_id,
-        project_id=parent_wf.project_id,
-        pack_binding=captured_binding,
-        name=sheet_name,
-        status="draft",
-        purpose=ANALYSIS_WORKFLOW,
-        color_source="ai",
-        tab_color=AI_PURPLE,
-        created_from_workflow_id=parent_wf.id,
-        integrity_hash=definition_digest(definition),
-        proposal_receipt=receipt,
-        fold_validation_plan=parent_wf.fold_validation_plan,
-        data_origin=parent_wf.data_origin,
-        sheet_order=next_order,
-    )
-    session.add(new_wf)
-    await session.flush()
-
+async def persist_variant_nodes(
+    new_wf: Workflow,
+    parent_wf: Workflow,
+    dag_spec: WorkflowDagSpec,
+    session: AsyncSession,
+) -> None:
+    """Copy the admitted steps and preserve the parent's primary source."""
     generated_positions = None
-    if not _dag_spec_positions_are_usable(payload.dag_spec.nodes):
-        generated_positions = _layout_dag_spec_nodes(payload.dag_spec.nodes, payload.dag_spec.edges)
+    if not _dag_spec_positions_are_usable(dag_spec.nodes):
+        generated_positions = _layout_dag_spec_nodes(dag_spec.nodes, dag_spec.edges)
 
     new_nodes: list[WorkflowNode] = []
-    for n in payload.dag_spec.nodes:
+    for n in dag_spec.nodes:
         if generated_positions is not None:
             position_x, position_y = generated_positions[n.id]
         elif n.position is not None:
@@ -1711,7 +1572,7 @@ async def persist_ai_fork(
         new_nodes.append(new_node)
         session.add(new_node)
 
-    for e in payload.dag_spec.edges:
+    for e in dag_spec.edges:
         session.add(
             WorkflowEdge(
                 workflow_id=new_wf.id,
@@ -1731,24 +1592,3 @@ async def persist_ai_fork(
         )
         for link in links_result.scalars():
             link.role = "primary" if link.data_source_id == parent_wf.primary_data_source_id else "secondary"
-
-    # 4. Create advisor channel
-    channel = AdvisorChannel(
-        project_id=parent_wf.project_id,
-        workflow_id=new_wf.id,
-        channel_type="sheet",
-        title=sheet_name,
-        color=AI_PURPLE,
-        conversation_id=payload.new_conversation_id,
-    )
-    session.add(channel)
-
-    if commit:
-        await session.commit()
-    else:
-        await session.flush()
-
-    return AIForkResponse(
-        new_workflow_id=new_wf.id,
-        new_channel_id=channel.id,
-    )

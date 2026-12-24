@@ -152,22 +152,3 @@ def read_proposal_receipt(value: Any) -> ProposalReceipt:
     if content_digest(receipt.model_dump(mode="json", exclude={"receipt_digest"})) != receipt.receipt_digest:
         raise ValueError("Retained proposal receipt changed")
     return receipt
-
-
-def admit_managed_definitions(graphs: Any) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, Any]]:
-    """The managed adapter retains its stricter fold/capability graph admission."""
-    from .validation_graph import ValidationGraph, validation_graph_from_dict
-
-    definitions, contracts, effective = [], {}, {}
-    for index, graph in enumerate(graphs):
-        if not isinstance(graph, ValidationGraph):
-            raise ValueError("Managed proposal requires canonical validation graphs")
-        admitted = validation_graph_from_dict(graph.as_dict())
-        definitions.append(admitted.as_dict())
-        effective[str(index)] = {}
-        for node in admitted.nodes:
-            contracts[node.operation_id] = node.contract.digest
-            effective[str(index)][node.node_id] = dict(node.parameters)
-    if not definitions:
-        raise ValueError("Managed proposal contains no admitted candidate")
-    return definitions, contracts, effective
