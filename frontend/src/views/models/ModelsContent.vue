@@ -448,7 +448,7 @@
       :style="{ width: '450px' }"
     >
       <div class="save-form">
-        <div class="form-field">
+        <div class="ss-dialog-field">
           <label for="run-name">Run Name</label>
           <InputText
             id="run-name"
@@ -2348,7 +2348,7 @@ function safeFilename(value: string): string {
   gap: 0.25rem;
 }
 
-.form-field label {
+.save-form label {
   color: var(--text-color-secondary);
   font-size: 0.82rem;
   font-weight: 500;
