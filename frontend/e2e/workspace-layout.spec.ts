@@ -167,10 +167,22 @@ test("Run filters keep each label beside its control at both widths", async ({ p
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(role).toBeVisible();
-    const label = await role.locator("label").boundingBox();
-    const dropdown = await role.locator(".p-dropdown").boundingBox();
-    expect(dropdown!.x - label!.x - label!.width).toBeCloseTo(12, 0);
-    expect(Math.abs(dropdown!.y + dropdown!.height / 2 - label!.y - label!.height / 2)).toBeLessThan(2);
+    // Measure the same frame after the responsive sidebar has settled.
+    await expect(async () => {
+      const { gap, misalignment, clipped } = await role.evaluate(el => {
+        const label = el.querySelector("label")!.getBoundingClientRect();
+        const dropdown = el.querySelector(".p-dropdown")!.getBoundingClientRect();
+        const value = el.querySelector(".p-dropdown-label")!;
+        return {
+          gap: dropdown.left - label.right,
+          misalignment: Math.abs(dropdown.y + dropdown.height / 2 - label.y - label.height / 2),
+          clipped: value.scrollWidth > value.clientWidth + 1,
+        };
+      });
+      expect(gap).toBeCloseTo(12, 0);
+      expect(misalignment).toBeLessThan(2);
+      expect(clipped).toBe(false);
+    }).toPass({ timeout: 3000 });
     await role.locator(".p-dropdown").click();
     const name = width === 1440 ? "Data" : "All";
     await page.getByRole("option", { name, exact: true }).click();

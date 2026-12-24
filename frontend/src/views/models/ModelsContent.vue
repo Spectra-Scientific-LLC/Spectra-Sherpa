@@ -2263,6 +2263,7 @@ function safeFilename(value: string): string {
 
 .run-history-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 1rem;

@@ -55,6 +55,12 @@ a {
   gap: 16px;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .app-shell > .sidebar {
+    transition: none;
+  }
+}
+
 .sidebar.collapsed {
   padding: 20px 12px;
   align-items: center;
