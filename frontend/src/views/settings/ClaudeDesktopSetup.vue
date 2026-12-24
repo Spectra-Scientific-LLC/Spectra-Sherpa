@@ -1,8 +1,8 @@
 <template>
   <section v-if="status" class="panel" aria-labelledby="claude-desktop-title">
     <header class="panel-head">
-      <h3 id="claude-desktop-title">Claude Desktop</h3>
-      <Tag :severity="state.severity" :value="state.label" />
+      <h3 id="claude-desktop-title">Spectra Sherpa Local</h3>
+      <Tag v-if="target != null || state.severity === 'warning'" :severity="state.severity" :value="state.label" />
     </header>
     <template v-if="status.state === 'blocked'">
       <p role="status">{{ PROBLEMS[status.problem ?? 'unreadable'] }}</p>
@@ -20,16 +20,13 @@
       <label>Project
         <select v-model="target" aria-label="Project for Claude" :disabled="busy">
           <option :value="null" disabled>Choose a project</option>
-          <option v-for="item in directory" :key="item.id" :value="item.id">{{ item.name }} · Project {{ item.id }}</option>
+          <option v-for="item in directory" :key="item.id" :value="item.id">{{ item.name }}{{ directory.some(p => p.id !== item.id && p.name === item.name) ? ` · ${item.id}` : '' }}</option>
         </select>
       </label>
       <template v-if="target != null">
-        <p v-if="verifiedAt" role="status">Claude last read {{ projectName }} at {{ new Date(verifiedAt).toLocaleString() }}.</p>
-        <ol v-else-if="grant" role="status">
-          <li>Quit Claude Desktop completely and open it again. Keep Spectra Sherpa open.</li>
-          <li>Ask Claude: “Use Spectra Sherpa Local MCP to list the runs in {{ projectName }}.”</li>
-        </ol>
-        <p v-else>Let Claude read <strong>{{ projectName }}</strong>. Claude cannot run, change or delete anything.</p>
+        <p v-if="grant && showTip" role="status">Keep Sherpa open. If you just set up Local, quit and reopen Claude Desktop.
+            In a new chat, ask “Use Spectra Sherpa Local to {{ firstRequest }}.”</p>
+        <p v-else-if="!grant">Let Claude read <strong>{{ projectName }}</strong>. Claude cannot run, change or delete anything.</p>
         <details :open="!grant || undefined">
           <summary>{{ grant ? 'Change access' : 'Choose what Claude can read' }}</summary>
           <fieldset :disabled="busy">
@@ -61,7 +58,7 @@
               type="button" :disabled="busy || !access" @click="connect" />
           </footer>
         </details>
-        <p class="muted">Claude lists this as <strong>Spectra-Sherpa-Local-MCP</strong>. Demo and Pro connectors are separate remote servers.</p>
+        <p class="muted">In Claude Desktop, choose <strong>Spectra-Sherpa-Local-MCP</strong> for this computer. <strong>Spectra Sherpa Cloud</strong> uses the online service.</p>
       </template>
     </template>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -94,9 +91,10 @@ const props = defineProps<{
   projectId: number | null; adapterInstalled: boolean; command: string;
   options: { value: Access; label: string; detail: string }[]; directory: Projects; headers: Record<string, string>;
 }>();
-const emit = defineEmits<{ (event: 'changed'): void }>();
+const emit = defineEmits<{ (event: 'changed'): void; (event: 'pairing', id: string | null): void }>();
 
 const status = ref<Status | null>(null);
+watch(status, value => emit('pairing', value?.state === 'configured' ? value.pairing_id ?? null : null));
 const target = ref<number | null>(props.projectId);
 const projectName = computed(() => props.directory.find(item => item.id === target.value)?.name ?? `Project ${target.value}`);
 const access = ref<Access | null>(null);
@@ -111,20 +109,19 @@ const now = ref(Date.now());
 let generation = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
 
-const grant = computed(() => status.value?.state === 'configured'
+const grant = computed(() => status.value?.state === 'configured' && status.value.pairing_id
   ? props.directory.find(item => item.id === target.value)?.connections.find(c =>
     c.pairing_id === status.value?.pairing_id && !c.revoked_at && Date.parse(c.expires_at) > now.value) : undefined);
 // A request made before the latest setup does not prove that this setup works.
-const verifiedAt = computed(() => grant.value?.last_success && Date.parse(grant.value.last_success) >= connectedAt.value
-  ? grant.value.last_success : null);
+const showTip = computed(() => !grant.value?.last_success || Date.parse(grant.value.last_success) < connectedAt.value);
+const firstRequest = computed(() => grant.value?.project_summaries ? 'list my projects' : 'list available analysis methods');
 
 const installCommand = computed(() =>
   `${/^[\w@%+=:,./-]+$/.test(props.command) ? props.command : `"${props.command.replace(/(["\\$`])/g, '\\$1')}"`} -m pip install "spectra-sherpa[mcp]"`);
 const state = computed(() => {
   if (status.value?.state === 'blocked') return { label: 'Needs attention', severity: 'warning' };
   if (!props.adapterInstalled) return { label: 'Adapter missing', severity: 'warning' };
-  if (verifiedAt.value) return { label: 'Connected', severity: 'success' };
-  return grant.value ? { label: 'Restart Claude', severity: 'warning' } : { label: 'Not connected', severity: 'info' };
+  return grant.value ? { label: 'Access granted', severity: 'success' } : { label: 'No access', severity: 'info' };
 });
 
 async function check() {
@@ -163,7 +160,7 @@ async function connect() {
     if (response?.status === 409 && detail && detail in PROBLEMS) status.value = { state: 'blocked', problem: detail as Problem };
     else error.value = response?.status === 503
       ? "This computer's protected password storage is unavailable. Unlock it and try again. No access was given."
-      : 'Could not confirm the connection. Check Connected apps before trying again.';
+      : 'Could not confirm the connection. Check Project access before trying again.';
   } finally { if (mine === generation) busy.value = false; }
 }
 
@@ -186,21 +183,23 @@ onMounted(() => {
   // Claude's first request arrives from outside this page, and Claude may rewrite its settings.
   timer = setInterval(() => {
     now.value = Date.now();
-    if (grant.value && !verifiedAt.value && !busy.value && document.visibilityState === 'visible') { emit('changed'); void check(); }
+    if (grant.value && showTip.value && !busy.value && document.visibilityState === 'visible') { emit('changed'); void check(); }
   }, 5000);
 });
 onUnmounted(() => { generation++; clearInterval(timer); });
 </script>
 
 <style scoped>
-.panel { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; padding: 1.25rem; min-width: 0; }
-.panel-head { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; }
+.panel { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: .75rem; margin: 0; background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; padding: 1.25rem; min-width: 0; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .panel-head h3 { margin: 0; }
 .panel-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
 .panel label { display: flex; gap: .5rem; align-items: center; }
 .panel select { min-width: 0; max-width: 100%; }
 .panel fieldset { display: grid; gap: .5rem; border: 0; padding: 0; margin: .75rem 0; }
 .panel fieldset label { align-items: baseline; }
+.panel > * { margin-block: 0; }
+.panel > label + details { margin-top: .25rem; }
 .panel summary { cursor: pointer; font-weight: 600; }
 .panel ol { padding-left: 1.25rem; }
 .panel pre { margin: 0; padding: .75rem; overflow-x: auto; background: var(--surface-ground); border-radius: 6px; }

@@ -1,61 +1,75 @@
 <template>
   <section class="inspection-settings">
     <ClaudeDesktopSetup
-      v-if="setupEnabled && setup" :project-id="project.currentProjectId ?? null"
+      v-if="setupEnabled && setup" :key="String(auth.user?.id) + ':' + auth.sessionRevision" :project-id="project.currentProjectId ?? null"
       :adapter-installed="setup.adapter_installed" :command="setup.command" :options="accessOptions" :directory="directory" :headers="headers"
-      @changed="refresh" />
-    <section class="panel" aria-labelledby="connected-apps-title">
+      @changed="refresh" @pairing="localPairing = $event" />
+    <section class="panel" aria-labelledby="project-access-title">
       <header class="panel-head">
-        <h3 id="connected-apps-title">Connected apps</h3>
+        <h3 id="project-access-title">Project access</h3>
         <Tag :severity="activeCount ? 'success' : 'info'" :value="activeCount ? `${activeCount} active` : 'None'" />
         <span class="panel-tools">
           <Button label="Refresh" icon="pi pi-refresh" class="p-button-text p-button-sm" :disabled="busy" @click="refresh()" />
         </span>
       </header>
       <p v-if="portChanged" role="alert">The previous port {{ setup?.previous_port }} was unavailable. The desktop adapter discovers the new address automatically.</p>
-      <p v-if="!shownGrants.length" class="muted">No app can read your projects.</p>
-      <div v-else class="table-scroll"><table class="grants">
-        <thead><tr><th>App and project</th><th>Can read</th><th>State</th><th>Expires</th><th>Actions</th></tr></thead>
-        <tbody><tr v-for="{ item, connection } in shownGrants" :key="connection.client_id">
-          <td><strong>{{ connectionLabel(connection) }}</strong><span class="muted">{{ item.name }} · Project {{ item.id }}</span></td>
-          <td>{{ accessSummary(connection) }}</td>
-          <td><Tag :severity="severity(connection)" :value="status(connection)" /><span class="muted">Last read {{ localTime(connection.last_success) }}</span></td>
-          <td>{{ localTime(connection.expires_at) }}</td>
-          <td class="row-actions"><template v-if="!connection.revoked_at">
-            <Button
-              v-if="setupEnabled" label="Renew" :aria-label="'Renew access for ' + actionTarget(connection)"
-              class="p-button-outlined p-button-sm" :disabled="busy" @click="renew(item.id, connection.client_id)" />
-            <Button
-              label="Revoke" :aria-label="'Revoke ' + actionTarget(connection)"
-              class="p-button-outlined p-button-danger p-button-sm" :disabled="busy" @click="revoke(item.id, connection.client_id)" />
-          </template></td>
-        </tr></tbody>
-      </table></div>
+      <p v-if="!shownGrants.length" class="muted">{{ setupEnabled ? 'No projects shared with this connection.' : 'External access disabled.' }}</p>
+      <div v-else class="table-scroll">
+        <table class="grants" aria-labelledby="project-access-title">
+          <thead><tr>
+            <th scope="col">Project</th><th scope="col">Access</th><th scope="col">Can read</th>
+            <th scope="col">Last successful request</th><th scope="col">Expires</th><th scope="col">Actions</th>
+          </tr></thead>
+          <tbody>
+            <tr v-for="{ item, connection } in shownGrants" :key="connection.client_id">
+              <th scope="row"><strong>{{ projectLabel(item) }}</strong></th>
+              <td data-label="Access"><Tag :severity="severity(connection)" :value="status(connection)" /></td>
+              <td data-label="Can read">{{ accessSummary(connection) }}</td>
+              <td data-label="Last successful request">
+                <time v-if="connection.last_success" :datetime="connection.last_success">{{ localTime(connection.last_success) }}</time>
+                <span v-else class="muted">None yet</span>
+              </td>
+              <td data-label="Expires"><time :datetime="connection.expires_at">{{ localTime(connection.expires_at) }}</time></td>
+              <td class="row-actions">
+                <Button v-if="setupEnabled" label="Renew" :aria-label="'Renew access for ' + projectLabel(item)"
+                  class="p-button-outlined p-button-sm" :disabled="busy" @click="renew(item.id, connection.client_id)" />
+                <Button label="Revoke" :aria-label="'Revoke ' + projectLabel(item)"
+                  class="p-button-text p-button-danger p-button-sm" :disabled="busy" @click="revoke(item.id, connection.client_id)" />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <footer class="panel-foot">
-        <label v-if="setupEnabled && openGrants.length">Renew access for
+        <label v-if="setupEnabled && shownGrants.length">Renew access for
           <select v-model="renewSeconds" :disabled="busy"><option :value="3600">1 hour</option>
             <option :value="86400">1 day</option><option :value="604800">7 days</option></select>
         </label>
-        <Button
-          v-if="endedCount" :label="showEnded ? 'Hide ended' : `Show ${endedCount} ended`" :aria-expanded="showEnded"
-          class="p-button-text p-button-sm" @click="showEnded = !showEnded" />
-        <span v-for="pair in pairings" :key="pair.pairing_id" class="pair">
+        <span v-if="currentPair" class="pair">
           <Button
-            v-if="confirmDisconnect !== pair.pairing_id" :disabled="busy"
-            :aria-label="'Disconnect ' + pair.assistant + ' · ' + shortId(pair.pairing_id)"
-            :label="pairings.length > 1 ? `Disconnect ${pair.assistant} · ${shortId(pair.pairing_id)}` : `Disconnect ${pair.assistant}`"
-            class="p-button-outlined p-button-danger p-button-sm" @click="confirmDisconnect = pair.pairing_id" />
+            v-if="confirmDisconnect !== currentPair.pairing_id" :disabled="busy"
+            label="Disconnect Local" class="p-button-outlined p-button-danger p-button-sm"
+            @click="confirmDisconnect = currentPair.pairing_id" />
           <template v-else>
-            <Button label="Disconnect from all projects" :disabled="busy" class="p-button-danger p-button-sm" @click="disconnect(pair)" />
+            <Button label="Disconnect from all projects" :disabled="busy" class="p-button-danger p-button-sm" @click="disconnect(currentPair)" />
             <Button label="Cancel" :disabled="busy" class="p-button-text p-button-sm" @click="confirmDisconnect = ''" />
           </template>
         </span>
       </footer>
+      <details v-if="otherActive.length">
+        <summary>Other unexpired connections ({{ otherActive.length }})</summary>
+        <ul><li v-for="{ item, connection } in otherActive" :key="connection.client_id">
+          {{ projectLabel(item) }} · {{ connectionLabel(connection) }} · {{ accessSummary(connection) }}
+          · Expires {{ localTime(connection.expires_at) }}
+          <Button label="Revoke" :aria-label="`Revoke ${projectLabel(item)} · ${connectionLabel(connection)}`"
+            class="p-button-text p-button-danger p-button-sm" :disabled="busy" @click="revoke(item.id, connection.client_id)" />
+        </li></ul>
+      </details>
       <details v-if="setup" :open="portChanged">
         <summary>Technical details</summary>
         <p>Local address <code>{{ setup.workbench_url }}</code></p>
-        <ul v-if="shownGrants.length"><li v-for="{ connection } in shownGrants" :key="connection.client_id">
-          {{ connectionLabel(connection) }}: client <code>{{ connection.client_id }}</code></li></ul>
+        <ul v-if="grants.length"><li v-for="{ item, connection } in grants" :key="connection.client_id">
+          {{ item.name }} · {{ connectionLabel(connection) }}: client <code>{{ connection.client_id }}</code></li></ul>
         <p v-if="setup.started_at">After an upgrade, quit the app and open it again once.</p>
         <p v-else>Sherpa runs in a browser here, so apps use the address above.</p>
       </details>
@@ -96,6 +110,8 @@ const props = withDefaults(defineProps<{ setupEnabled?: boolean }>(), { setupEna
 type Pairing = components['schemas']['PairingInfo'];
 const pairings = ref<Pairing[]>([]);
 const confirmDisconnect = ref('');
+const localPairing = ref<string | null>(null);
+const currentPair = computed(() => pairings.value.find(p => p.pairing_id === localPairing.value));
 
 const auth = useAuthStore();
 const directory = ref<components['schemas']['ProjectConnections'][]>([]);
@@ -123,37 +139,32 @@ const shortId = (id: string) => identities.value.abbreviated(id);
 function connectionLabel(c: Pick<ConnectionInfo, 'client_id' | 'client_label'>) {
   return identities.value.labels.get(c.client_id) ?? `${c.client_label} · ${shortId(c.client_id)}`;
 }
-function actionTarget(c: components['schemas']['ProjectConnection']) {
-  return `${connectionLabel(c)} · Project ${c.project_id}`;
-}
 const portChanged = computed(() => !!setup.value?.previous_port && String(setup.value.previous_port) !== new URL(setup.value.workbench_url).port);
-const localTime = (value: string | null) => value ? new Date(value).toLocaleString() : 'never';
-function status(c: components['schemas']['ProjectConnection']) {
-  if (c.revoked_at) return 'Revoked';
-  if (Date.parse(c.expires_at) <= Date.now()) return 'Expired';
-  if (!props.setupEnabled) return 'External access disabled';
-  if (!setup.value?.adapter_installed) return 'Adapter unavailable';
-  // A browser Workbench records no start time, so it cannot tell sessions apart.
-  if (c.last_success && !setup.value.started_at) return 'Verified';
-  return c.last_success && setup.value.started_at && Date.parse(c.last_success) >= Date.parse(setup.value.started_at) ? 'Verified this session' : 'Awaiting verification';
-}
+const localTime = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 type Grant = components['schemas']['ProjectConnection'];
-const severity = (c: Grant) => ({ Verified: 'success', 'Verified this session': 'success', 'Awaiting verification': 'info',
-  Revoked: 'info', Expired: 'warning' } as Record<string, string>)[status(c)] ?? 'warning';
-const showEnded = ref(false);
+type Project = components['schemas']['ProjectConnections'];
+const now = ref(Date.now());
+function projectLabel(item: Project) {
+  return directory.value.some(p => p.name === item.name && p.id !== item.id) ? `${item.name} · ${item.id}` : item.name;
+}
+function status(c: Grant) {
+  if (Date.parse(c.expires_at) <= now.value) return 'Expired';
+  return 'Granted';
+}
+const severity = (c: Grant) => status(c) === 'Granted' ? 'success' : 'warning';
 const grants = computed(() => directory.value.flatMap(item => item.connections.map(connection => ({ item, connection }))));
-const isActive = (c: Grant) => !c.revoked_at && Date.parse(c.expires_at) > Date.now();
-const openGrants = computed(() => grants.value.filter(({ connection }) => !connection.revoked_at));
-const activeCount = computed(() => grants.value.filter(({ connection }) => isActive(connection)).length);
-// Expired access can still be renewed, so only revoked rows are put away.
-const endedCount = computed(() => grants.value.length - openGrants.value.length);
-const shownGrants = computed(() => showEnded.value ? grants.value : openGrants.value);
+const isLocal = (c: Grant) => props.setupEnabled && !!localPairing.value && c.pairing_id === localPairing.value;
+const shownGrants = computed(() => grants.value.filter(({ connection: c }) => isLocal(c) && !c.revoked_at));
+const otherActive = computed(() => grants.value.filter(({ connection: c }) =>
+  !isLocal(c) && !c.revoked_at && Date.parse(c.expires_at) > now.value));
+const activeCount = computed(() => shownGrants.value.filter(({ connection }) => status(connection) === 'Granted').length);
 const setup = ref<components['schemas']['InspectionSetup'] | null>(null);
 const renewSeconds = ref(86400);
 const busy = ref(false);
 const error = ref('');
 const message = ref('');
 const headers = { 'X-Spectra-Workbench': 'inspection' };
+watch(() => props.setupEnabled, enabled => { if (!enabled) localPairing.value = null; });
 const identity = () => [auth.user?.id, auth.sessionRevision, project.currentProjectId, props.setupEnabled];
 const scope = useScopedRequest(identity, () => {
   directory.value = []; pairings.value = []; confirmDisconnect.value = '';
@@ -176,6 +187,7 @@ async function loadSetup() {
 }
 
 async function refresh() {
+  now.value = Date.now();
   const ticket = scope.capture();
   try {
     const { data } = await api.get<components['schemas']['ProjectConnections'][]>('/inspection-projects', { headers });
@@ -199,7 +211,7 @@ async function disconnect(pair: Pairing) {
       'Access revoked for all projects. Sherpa could not confirm removal of the inactive credential from protected storage.')
       + (data.settings_removed === false ? ' Claude Desktop still lists Sherpa in its settings. That entry no longer gives access.' : '');
   } catch {
-    if (ticket.isCurrent()) error.value = 'Could not confirm disconnection. Check Connected apps.';
+    if (ticket.isCurrent()) error.value = 'Could not confirm disconnection. Check Project access.';
   } finally { if (ticket.isCurrent()) busy.value = false; }
 }
 
@@ -211,7 +223,7 @@ async function renew(projectId: number, clientId: string) {
     const { data } = await api.post<ConnectionInfo>(`/projects/${projectId}/inspection-clients/${clientId}/renew`,
       { ttl_seconds: renewSeconds.value }, { headers });
     if (ticket.isCurrent()) {
-      message.value = `${connectionLabel(data)} access renewed until ${localTime(data.expires_at)}.`;
+      message.value = `${directory.value.find(p => p.id === projectId)?.name ?? `Project ${projectId}`} access renewed until ${localTime(data.expires_at)}.`;
       await refresh();
     }
   } catch {
@@ -241,9 +253,10 @@ watch(identity, () => { void refresh(); }, { immediate: true });
 </script>
 
 <style scoped>
-.inspection-settings { display: grid; gap: 1rem; }
+.inspection-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.inspection-settings > * { margin-block: 0; }
 .panel { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; padding: 1.25rem; min-width: 0; }
-.panel-head { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: .75rem; }
 .panel-head h3 { margin: 0; }
 .panel-tools { margin-left: auto; }
 .panel-foot { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
@@ -251,17 +264,29 @@ watch(identity, () => { void refresh(); }, { immediate: true });
 .panel-foot .pair { margin-left: auto; }
 .panel > details { margin-top: 1rem; }
 .muted { color: var(--text-color-secondary); font-size: .875rem; }
-.table-scroll { overflow-x: auto; }
-.grants { border-collapse: collapse; width: 100%; }
-.grants th, .grants td { text-align: left; vertical-align: top; padding: .6rem .75rem .6rem 0; border-bottom: 1px solid var(--surface-border); }
-.grants td > .muted { display: block; margin-top: .25rem; }
+.table-scroll { overflow-x: auto; container-type: inline-size; }
+.grants { border-collapse: collapse; width: 100%; font-size: .9rem; }
+.grants th, .grants td { text-align: left; padding: .65rem .5rem; border-bottom: 1px solid var(--surface-border); }
+.grants thead th { background: var(--surface-ground); color: var(--text-color-secondary); font-size: .825rem; }
+.grants tbody th { font-weight: 400; overflow-wrap: anywhere; min-width: 7rem; }
+.grants tbody tr:hover { background: var(--surface-hover); }
+.grants .muted { display: block; }
+.grants time { font-variant-numeric: tabular-nums; }
 .row-actions { white-space: nowrap; }
-.row-actions button + button { margin-left: .5rem; }
+.row-actions button + button { margin-left: .25rem; }
+@container (max-width: 52rem) {
+  .grants, .grants tbody, .grants tr { display: block; }
+  .grants thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .grants tr { padding: .5rem 0; border-top: 1px solid var(--surface-border); }
+  .grants td, .grants tbody th { display: block; border: 0; padding: .35rem 0; }
+  .grants td[data-label] { display: grid; grid-template-columns: 43% 1fr; gap: .5rem; justify-items: start; }
+  .grants td[data-label]::before { content: attr(data-label); color: var(--text-color-secondary); }
+}
 summary { cursor: pointer; font-weight: 600; }
 .pair { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 select, input { min-width: 0; max-width: 100%; }
 label { display: flex; gap: 0.5rem; align-items: center; }
-li { margin: 0.25rem 0; }
+li { margin: 0.25rem 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   label:has(select) { flex-direction: column; align-items: stretch; }
   button { max-width: 100%; }

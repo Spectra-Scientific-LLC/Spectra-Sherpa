@@ -9,11 +9,12 @@
 ## Connect in one step
 
 1. Select the project in Spectra Sherpa and open **Settings → Integrations**.
-2. Under **Claude Desktop**, choose what Claude can read and when access ends.
+2. Under **Spectra Sherpa Local**, choose what Claude can read and when access ends.
 3. Select **Agree and connect Claude Desktop**.
 4. Quit Claude Desktop completely and open it again. Keep Spectra Sherpa open.
-5. Ask: “Use Spectra Sherpa Local MCP to list the runs in my project.” The page shows **Connected** after Claude
-   reads the project.
+5. In a new chat ask “Use Spectra Sherpa Local to list my projects.” For methods-only access, ask for available analysis methods instead.
+
+**Project access** shows **Granted** as soon as you authorize a project. **Last successful request** shows when Sherpa last answered a request under that grant, including project discovery. **None yet** means no successful request has been recorded. Restarting Sherpa does not reset access or erase the timestamp.
 
 | Choice | Claude can read |
 |---|---|
@@ -72,23 +73,19 @@ differs from its plan. Claude cannot create or change a portfolio itself.
 
 ## Which server answered?
 
-Three Spectra Sherpa servers can appear in Claude. They look alike, so check the
-name beside the answer.
-
-| Server | Where it runs | What it reads |
+| Source | Where it runs | What it reads |
 |---|---|---|
-| **Spectra Sherpa Local MCP** | This computer | The projects you connected in Settings |
-| **Spectra Sherpa Demo MCP** | Remote | Published examples only |
-| **Spectra Sherpa Pro MCP** | Remote | The project you approved on a Pro site |
+| **Spectra Sherpa Local** | This computer | Projects you authorize in Sherpa |
+| **Spectra Sherpa Cloud** | Online | Published studies or authorized Demo or Pro resources |
 
-Demo and Pro are added in Claude's own connector settings and follow your Claude
-account to other computers. Stopping access in Sherpa on this computer does not
-disconnect them. Turn off a connector in Claude when you do not want its answers.
+Claude Desktop may show the local settings key `Spectra-Sherpa-Local-MCP`.
+Remote connectors can have a custom name. If both are enabled, specify Local or Cloud
+in your request and check the tool source. Revoking Local access does not disconnect Cloud.
 
 ## Stop access
 
-Under **Connected apps**, select **Revoke** to stop one project, or
-**Disconnect** to stop all projects and remove the entry from Claude's settings.
+Under **Project access**, select **Revoke** to stop one project, or
+**Disconnect Local** to stop all projects and remove the entry from Claude's settings.
 Access stops at once, including while Claude is open. It also stops when it
 expires.
 
@@ -110,7 +107,7 @@ Claude can rewrite its own settings.
 
 ## See what Claude read
 
-Open **Activity** on the same page. It lists every request with its time, project,
+Open **Communications log** on the same page. It lists every request with its time, project,
 operation and outcome, including requests from before the last restart. **This
 session** and **Earlier sessions** separate them. A request that Sherpa refused
 stays in the list with the reason: `revoked`, `expired` or

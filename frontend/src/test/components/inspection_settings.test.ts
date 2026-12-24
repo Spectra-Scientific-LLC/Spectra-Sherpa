@@ -28,10 +28,10 @@ describe('Local AI connection setup and history', () => {
   it('shows independent collapsed sections and keeps log access when setup is disabled', async () => {
     const wrapper = mountSettings();
     const panels = () => wrapper.findAll('.panel-head h3, .inspection-settings > details > summary').map(s => s.text());
-    expect(panels()).toEqual(['Connected apps', 'Activity']);
+    expect(panels()).toEqual(['Project access', 'Communications log']);
     expect(wrapper.findAll('section > details[open]')).toHaveLength(0);
     await wrapper.setProps({ setupEnabled: false });
-    expect(panels()).toEqual(['Connected apps', 'Activity']);
+    expect(panels()).toEqual(['Project access', 'Communications log']);
     wrapper.unmount();
   });
   it('shows projects without grants and queries the database for a selected period and operation', async () => {
@@ -40,7 +40,7 @@ describe('Local AI connection setup and history', () => {
         ? [{ id: 2, name: 'Corn M5', connections: [] }] : [] }));
     const wrapper = mountSettings();
     await flushPromises();
-    expect(wrapper.text()).toContain('No app can read your projects');
+    expect(wrapper.text()).toContain('No projects shared with this connection');
     expect(wrapper.text()).toContain('previous port 5678 was unavailable');
     const log = wrapper.get('details.log');
     await log.get('select').setValue('2');
@@ -54,22 +54,32 @@ describe('Local AI connection setup and history', () => {
     expect(log.text()).toContain('No recorded requests match');
     wrapper.unmount();
   });
-  it('separates state from actions and puts ended access away', async () => {
-    const ended = { ...connection, client_id: 'old', revoked_at: '2026-01-01T00:00:00Z' };
-    mocks.get.mockImplementation((url: string) => Promise.resolve({ data: url === '/inspection-setup' ? setup :
-      url === '/inspection-projects' ? [{ id: 1, name: 'Corn', connections: [{ ...connection, expires_at: '2099-01-01T00:00:00Z' }, ended] }, { id: 2, name: 'Empty', connections: [] }] : [] }));
+  it('separates access from requests before and after restart, expiry and revocation', async () => {
+    const grant = { ...connection, pairing_id: 'local', expires_at: '2099-01-01T00:00:00Z',
+      last_success: null as string | null, revoked_at: null as string | null };
+    mocks.get.mockImplementation(async (url: string) => ({ data: url === '/inspection-setup'
+      ? { ...setup, started_at: '2026-12-19T12:00:00Z' }
+      : url === '/claude-desktop' ? { state: 'configured', pairing_id: 'local' }
+      : url === '/inspection-projects' ? [{ id: 1, name: 'Corn', connections: [{ ...grant }] }] : [] }));
     const wrapper = mountSettings();
     await flushPromises();
-    const rows = () => wrapper.findAll('.grants tbody tr');
-    expect(rows()).toHaveLength(1);
-    expect(rows()[0].findAll('td').slice(0, 4).every(cell => !cell.find('button').exists())).toBe(true);
-    expect(rows()[0].get('.row-actions').findAll('button').map(b => b.text())).toEqual(['Renew', 'Revoke']);
-    expect(wrapper.get('.panel-head').text()).toContain('1 active');
-    expect(wrapper.get('.grants').text()).not.toContain('Empty');
-    await wrapper.findAll('button').find(b => b.text() === 'Show 1 ended')!.trigger('click');
-    expect(rows()).toHaveLength(2);
-    expect(rows()[1].text()).toContain('Revoked');
-    expect(rows()[1].find('button').exists()).toBe(false);
+    const refresh = async () => { await wrapper.get('.panel-tools button').trigger('click'); await flushPromises(); };
+    const row = () => wrapper.get('.grants tbody tr');
+    expect(row().get('strong').text()).toBe('Corn');
+    expect(row().text()).toContain('Granted');
+    expect(row().text()).toContain('None yet');
+    expect(row().text()).not.toMatch(/Claude|Awaiting|Verified/);
+    expect(row().get('.row-actions').findAll('button').map(b => b.text())).toEqual(['Renew', 'Revoke']);
+    grant.last_success = '2026-12-18T10:00:00Z';
+    await refresh();
+    expect(row().get('time').attributes('datetime')).toBe(grant.last_success);
+    expect(row().text()).toContain('Granted');
+    grant.expires_at = '2020-01-01T00:00:00Z';
+    await refresh();
+    expect(row().text()).toContain('Expired');
+    grant.revoked_at = '2020-01-02T00:00:00Z';
+    await refresh();
+    expect(wrapper.find('.grants').exists()).toBe(false);
     wrapper.unmount();
   });
   it('shows requests from before this start of Sherpa and marks where it began', async () => {
@@ -97,7 +107,7 @@ describe('Local AI connection setup and history', () => {
   });
   it('asks before disconnecting and reports what remains', async () => {
     const pair = { assistant: 'Claude', pairing_id: '12345678-1111-4444-8888-123456789abc' };
-    mocks.get.mockImplementation((url: string) => Promise.resolve({ data: url === '/inspection-setup' ? setup : url === '/inspection-pairings' ? [pair] : [] }));
+    mocks.get.mockImplementation((url: string) => Promise.resolve({ data: url === '/inspection-setup' ? setup : url === '/inspection-pairings' ? [pair] : url === '/claude-desktop' ? { state: 'configured', pairing_id: pair.pairing_id } : [] }));
     mocks.delete.mockResolvedValue({ data: { credential_removed: false } });
     const wrapper = mountSettings();
     await flushPromises();
@@ -111,15 +121,16 @@ describe('Local AI connection setup and history', () => {
   });
   it('renews the selected grant for the chosen period with one click', async () => {
     mocks.get.mockImplementation((url: string) => Promise.resolve({ data: url === '/inspection-setup' ? setup :
-      url === '/inspection-projects' ? [{ id: 1, name: 'Corn', connections: [connection] }] : [] }));
+      url === '/claude-desktop' ? { state: 'configured', pairing_id: 'local' } :
+      url === '/inspection-projects' ? [{ id: 1, name: 'Corn', connections: [{ ...connection, pairing_id: 'local' }] }] : [] }));
     const wrapper = mountSettings();
     await flushPromises();
     await wrapper.findAll('label').find(l => l.text().startsWith('Renew access for'))!.get('select').setValue('604800');
-    await wrapper.get('button[aria-label="Renew access for Claude · Project 1"]').trigger('click');
+    await wrapper.get('button[aria-label="Renew access for Corn"]').trigger('click');
     await flushPromises();
     expect(mocks.post).toHaveBeenCalledWith('/projects/1/inspection-clients/client-a/renew',
       { ttl_seconds: 604800 }, expect.anything());
-    expect(wrapper.text()).toContain('Claude access renewed');
+    expect(wrapper.text()).toContain('Corn access renewed');
     wrapper.unmount();
   });
 });
@@ -135,6 +146,7 @@ describe('Managed project grants', () => {
       { id: 2, name: 'Second', connections: [second] }];
     mocks.get.mockImplementation(async (url: string) => {
       if (url === '/inspection-setup') return { data: setup };
+      if (url === '/claude-desktop') return { data: { state: 'configured', pairing_id: other.pairing_id } };
       if (url === '/inspection-pairings') return { data: [pair, other] };
       if (url === '/inspection-projects') return { data: projects };
       if (url === '/inspection-log') return { data: [{ ...right, id: 3, project_name: 'First', operation: 'list_models' }] };
@@ -153,12 +165,12 @@ describe('Managed project grants', () => {
     expect(mocks.get).toHaveBeenCalledWith('/inspection-log', expect.objectContaining({
       params: expect.objectContaining({ client_id: right.client_id }),
     }));
-    expect(log.get('tbody').text()).toContain('Claude · 87654321');
-    expect(wrapper.get('.grants').findAll('strong').map(el => el.text())).toEqual(['Claude · 12345678', 'Claude · 87654321', 'Claude · 87654321']);
-    await wrapper.get('button[aria-label="Renew access for Claude · 87654321 · Project 2"]').trigger('click');
+    expect(log.get('tbody').text()).toContain('First');
+    expect(wrapper.get('.grants').findAll('strong').map(el => el.text())).toEqual(['First', 'Second']);
+    await wrapper.get('button[aria-label="Renew access for Second"]').trigger('click');
     await flushPromises();
     expect(mocks.post).toHaveBeenCalledWith('/projects/2/inspection-clients/client-c/renew', expect.anything(), expect.anything());
-    await wrapper.get('button[aria-label="Revoke Claude · 87654321 · Project 1"]').trigger('click');
+    await wrapper.get('button[aria-label="Revoke First"]').trigger('click');
     await flushPromises();
     expect(mocks.delete).toHaveBeenCalledTimes(1);
     expect(mocks.delete).toHaveBeenCalledWith('/projects/1/inspection-clients/client-b', expect.anything());
@@ -175,14 +187,19 @@ describe('Managed project grants', () => {
     ];
     mocks.get.mockImplementation(async (url: string) => {
       if (url === '/inspection-setup') return { data: setup };
+      if (url === "/claude-desktop") return { data: { state: "not_configured" } };
       if (url === '/inspection-pairings') return { data: [pair, other] };
-      return { data: [{ id: 1, name: 'First', connections: grants }] };
+      return { data: [{ id: 1, name: 'First', connections: grants.map(g => ({ ...g, expires_at: '2099-01-01T00:00:00Z' })) }] };
     });
     const wrapper = mountSettings();
     await flushPromises();
-    expect(wrapper.get('.grants').findAll('strong').map(el => el.text())).toEqual([
-      'Claude · ' + pair.pairing_id, 'Claude · ' + other.pairing_id, 'Shared · aaaaaaaa', 'Shared · bbbbbbbb',
-    ]);
+    expect(wrapper.find('.grants').exists()).toBe(false);
+    const others = wrapper.get('details:has(ul)');
+    expect(others.findAll('button')).toHaveLength(4);
+    expect(others.text()).not.toContain('Renew');
+    for (const label of [pair.pairing_id, other.pairing_id, 'Shared · aaaaaaaa', 'Shared · bbbbbbbb']) {
+      expect(others.text()).toContain(label);
+    }
     wrapper.unmount();
   });
 });

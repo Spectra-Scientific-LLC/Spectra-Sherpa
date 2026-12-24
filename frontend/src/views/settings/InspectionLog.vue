@@ -1,6 +1,6 @@
 <template>
   <details class="log" @toggle="opened">
-    <summary>Activity</summary>
+    <summary>Communications log</summary>
     <details class="filters"><summary>Filters</summary>
     <form @submit.prevent="load(false)">
       <label>Project <select v-model="projectId" @change="clientId = ''"><option value="">All projects</option>
@@ -29,7 +29,7 @@
     <p v-else-if="!rows.length && !error">No recorded requests match these filters.</p>
     <div v-if="rows.length" class="results"><table><thead><tr><th v-for="key in visible" :key="key">{{ fields[key] }}</th></tr></thead>
       <tbody><template v-for="(row, index) in rows" :key="row.id"><tr v-if="session(row) && session(row) !== session(rows[index - 1])"><th :colspan="visible.length" scope="rowgroup">{{ session(row) }}</th></tr>
-        <tr><td v-for="key in visible" :key="key">{{ key === 'created_at' ? new Date(row.created_at).toLocaleString() : key === 'client_label' ? connectionLabel(row) : row[key] }}</td></tr></template></tbody></table></div>
+        <tr><td v-for="key in visible" :key="key" :data-label="fields[key]">{{ key === 'created_at' ? new Date(row.created_at).toLocaleString() : key === 'client_label' ? connectionLabel(row) : row[key] }}</td></tr></template></tbody></table></div>
     <Button v-if="more" label="Load older requests" class="p-button-outlined" :disabled="loading" @click="load(true)" />
   </details>
 </template>
@@ -51,7 +51,7 @@ const props = defineProps<{
 const fields = { created_at: 'Time', project_name: 'Project', client_label: 'Connection', operation: 'Operation',
   outcome: 'Outcome', response_bytes: 'Response bytes', project_id: 'Project ID', client_id: 'Client ID', id: 'Request ID' };
 type Column = keyof typeof fields;
-const columns = ref<Column[]>(['created_at', 'project_name', 'client_label', 'operation', 'outcome']);
+const columns = ref<Column[]>(['created_at', 'project_name', 'operation', 'outcome']);
 // The log covers every start of Sherpa. Say which requests came before the latest one.
 function session(row?: Row): string {
   if (!row || !props.startedAt) return '';
@@ -108,7 +108,15 @@ summary { cursor: pointer; font-weight: 600; }
 form, .filters details > label { display: inline-flex; align-items: end; flex-wrap: wrap; gap: .75rem; margin: .75rem .5rem .75rem 0; }
 form, form label, select { min-width: 0; max-width: 100%; }
 form label { display: grid; gap: .25rem; }
-.results { overflow: auto; margin-top: .75rem; }
+.results { container-type: inline-size; overflow: auto; margin-top: .75rem; }
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--surface-border); }
+thead th { background: var(--surface-ground); color: var(--text-color-secondary); font-size: .825rem; }
+@container (max-width: 38rem) {
+  table, tbody, tr, th { display: block; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  td { display: grid; grid-template-columns: 36% 1fr; gap: .5rem; overflow-wrap: anywhere; border: 0; padding: .35rem 0; }
+  td::before { content: attr(data-label); color: var(--text-color-secondary); }
+  tr { border-bottom: 1px solid var(--surface-border); }
+}
 </style>

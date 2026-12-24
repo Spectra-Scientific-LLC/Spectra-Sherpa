@@ -45,12 +45,15 @@ describe('Claude Desktop setup', () => {
 
     // A success from before this setup is not proof that it works.
     await wrapper.setProps({ directory: [grant({ last_success: new Date(Date.now() - 60_000).toISOString() })] });
-    expect(wrapper.text()).toContain('Quit Claude Desktop completely');
-    expect(wrapper.text()).toContain('Restart Claude');
+    expect(wrapper.text()).toContain('quit and reopen Claude Desktop');
+    expect(wrapper.text()).toContain('Use Spectra Sherpa Local to list my projects');
+    expect(wrapper.text()).toContain('Access granted');
+    expect(wrapper.text()).not.toContain('Restart Claude');
     vi.advanceTimersByTime(5000);
     expect(wrapper.emitted('changed')).toHaveLength(2);
     await wrapper.setProps({ directory: [grant({ last_success: new Date(Date.now() + 1000).toISOString() })] });
-    expect(wrapper.text()).toContain('Connected');
+    expect(wrapper.text()).toContain('Access granted');
+    expect(wrapper.text()).not.toContain('quit and reopen');
     wrapper.unmount();
   });
 
@@ -104,6 +107,15 @@ describe('Claude Desktop setup', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Nothing was shared or changed');
     expect(wrapper.emitted('changed')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('suggests methods without requesting projects or runs for catalog-only grants', async () => {
+    mocks.get.mockResolvedValue({ data: { state: 'configured', pairing_id: 'pair' } });
+    const wrapper = open({ directory: [grant({ project_summaries: false, retained_results: false })] });
+    await flushPromises();
+    expect(wrapper.text()).toContain('Use Spectra Sherpa Local to list available analysis methods');
+    expect(wrapper.text()).not.toContain('list my projects');
     wrapper.unmount();
   });
 

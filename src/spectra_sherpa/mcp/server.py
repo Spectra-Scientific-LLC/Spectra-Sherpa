@@ -7,8 +7,7 @@ import json
 
 from spectra_sherpa.mcp.bridge_client import BridgeUnavailable, Connection, DesktopRestarting, inspect
 
-# The hosted servers are "Spectra Sherpa Demo MCP" and "Spectra Sherpa Pro MCP".
-SERVER_TITLE = "Spectra Sherpa Local MCP"
+SERVER_TITLE = "Spectra Sherpa Local"
 
 
 def _navigation(*, managed: bool) -> str:
@@ -20,8 +19,8 @@ def _navigation(*, managed: bool) -> str:
     )
     return (
         f"This is {SERVER_TITLE}. It reads projects in Spectra Sherpa on this computer. "
-        "Name it as the source of an answer. Demo MCP and Pro MCP are separate remote servers and cannot see these "
-        "projects, so never answer for this server with their results. "
+        "Name it as the source of an answer. Spectra Sherpa Cloud cannot see these local "
+        "projects, so never answer for this server with Cloud results. "
         "If this server refuses or is unavailable, say so. "
         f"It is read-only. {scope} "
         "Use list_datasets, describe_dataset, list_portfolios and get_portfolio for what was measured and how data "
