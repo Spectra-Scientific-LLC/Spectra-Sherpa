@@ -203,3 +203,24 @@ describe('Managed project grants', () => {
     wrapper.unmount();
   });
 });
+
+it('does not restore a stale project row when an earlier access refresh returns last', async () => {
+  let finish!: (result: unknown) => void;
+  const pending = new Promise(resolve => { finish = resolve; });
+  let reads = 0;
+  mocks.get.mockImplementation(async (url: string) => {
+    if (url === '/inspection-setup') return { data: setup };
+    if (url === '/claude-desktop') return { data: { state: 'configured', pairing_id: 'local' } };
+    if (url === '/inspection-projects' && ++reads === 1) return pending;
+    return { data: [] };
+  });
+  const wrapper = mountSettings();
+  await flushPromises();
+  await wrapper.get('.panel-tools button').trigger('click');
+  await flushPromises();
+  finish({data: [{id: 1, name: 'Old', connections: [{...connection, pairing_id: 'local'}]}]});
+  await flushPromises();
+  expect(reads).toBe(2);
+  expect(wrapper.find('.grants').exists()).toBe(false);
+  wrapper.unmount();
+});

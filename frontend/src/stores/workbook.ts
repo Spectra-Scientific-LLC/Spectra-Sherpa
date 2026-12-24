@@ -425,6 +425,7 @@ export const useWorkbookStore = defineStore("workbook", () => {
     workflowName: string,
     options: {
       launchMode?: TemplateLaunchMode;
+      onInstantiated?: () => void;
       dataBindings?: Record<string, TemplateDataBinding>;
       exampleBindings?: Record<string, TemplateExampleBinding>;
       validationGoal?: "unseen_specimens" | "known_specimen_cross_block";
@@ -483,13 +484,20 @@ export const useWorkbookStore = defineStore("workbook", () => {
         ),
       },
     );
+    options.onInstantiated?.();
     const primaryWorkflowId = response.data.id;
     if (!request.isCurrent()) return toSheet(response.data);
 
     // A canonical starter template may atomically create more than one
     // persisted sheet. Refresh from the project authority instead of assuming
     // the single response row is the complete template result.
-    await refreshSheets();
+    try {
+      await refreshSheets();
+    } catch (error) {
+      // Retry only the read. Replaying instantiate would duplicate the workflow.
+      if (!request.isCurrent() || !options.onInstantiated) throw error;
+      await refreshSheets();
+    }
     if (!request.isCurrent()) return toSheet(response.data);
     const primaryIndex = sheets.value.findIndex((item) => item.workflowId === primaryWorkflowId);
     if (primaryIndex < 0) {

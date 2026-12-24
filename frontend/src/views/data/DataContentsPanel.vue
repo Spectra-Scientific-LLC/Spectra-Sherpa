@@ -2175,6 +2175,29 @@ watch(
   { immediate: true },
 );
 
+// Both entry points must evaluate the same included rows and grouping.
+function readinessRequest(
+  previewProfile: NonNullable<DatasetAnalysisReadiness["profile"]>, target: string, group: string,
+) {
+  const table = sampleTableState.value;
+  const population = readinessPopulationRowIndexes.value;
+  const previewTable = table.kind === "valid" && population != null
+    ? Object.fromEntries(
+        [...new Set([...previewProfile.identity_fields, group, target])]
+          .filter(field => field in table.values)
+          .map(field => [field, population.map(index => table.values[field][index])]),
+      )
+    : null;
+  return {
+    analysis_profile: previewProfile,
+    sample_table: previewTable,
+    n_samples: population?.length ?? null,
+    group_column: group || null,
+  };
+}
+
+defineExpose({ readinessRequest });
+
 watch(
   [
     analysisTarget,
@@ -2215,21 +2238,7 @@ watch(
             target_fields: [],
           }
         : base.profile);
-    const table = sampleTableState.value;
-    const population = readinessPopulationRowIndexes.value;
-    const previewTable = table.kind === "valid" && population != null
-      ? Object.fromEntries(
-          [...new Set([...base.profile.identity_fields, analysisGroup.value, analysisTarget.value])]
-            .filter(field => field in table.values)
-            .map(field => [field, population.map(index => table.values[field][index])]),
-        )
-      : null;
-    const previewRequest = {
-      analysis_profile: previewProfile,
-      sample_table: previewTable,
-      n_samples: population?.length ?? null,
-      group_column: analysisGroup.value || null,
-    };
+    const previewRequest = readinessRequest(previewProfile, analysisTarget.value, analysisGroup.value);
     await readinessPreview.load(dataStore.fileInfo, previewRequest);
   },
   { immediate: true },

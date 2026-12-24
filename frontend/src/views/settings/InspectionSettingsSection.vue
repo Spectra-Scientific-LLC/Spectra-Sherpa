@@ -186,16 +186,19 @@ async function loadSetup() {
   }
 }
 
+let refreshId = 0;
 async function refresh() {
+  const id = ++refreshId;
   now.value = Date.now();
   const ticket = scope.capture();
   try {
     const { data } = await api.get<components['schemas']['ProjectConnections'][]>('/inspection-projects', { headers });
-    if (ticket.isCurrent()) directory.value = data;
+    if (!ticket.isCurrent() || id !== refreshId) return;
+    directory.value = data;
     const result = await api.get<Pairing[]>('/inspection-pairings', { headers });
-    if (ticket.isCurrent()) pairings.value = result.data;
+    if (ticket.isCurrent() && id === refreshId) pairings.value = result.data;
   } catch {
-    if (ticket.isCurrent()) error.value = 'Could not load connections.';
+    if (ticket.isCurrent() && id === refreshId) error.value = 'Could not load connections.';
   }
 }
 async function disconnect(pair: Pairing) {

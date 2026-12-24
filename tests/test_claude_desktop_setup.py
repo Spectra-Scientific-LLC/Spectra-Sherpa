@@ -347,3 +347,19 @@ async def test_attribute_choices_are_stored_and_codes_match_what_claude_sees(
     assert (
         await client.post(f"/projects/{project}/inspection-codes", json={"attribute": "x", "values": ["a"]})
     ).status_code == 403
+
+
+async def test_scope_changes_preserve_coding_even_if_attribute_inventory_is_partial(
+    endpoint, protected, settings, test_session  # noqa: F811
+):
+    from spectra_sherpa.app.services.inspection_disclosure import AttributePolicy, Disclosure
+
+    client, project = endpoint
+    url = f"/projects/{project}/claude-desktop"
+    for change in ({"attributes": {"supplier": "coded"}}, {"access": "catalog"}, {"attributes": {"wafer_id": "open"}}):
+        response = await client.post(url, json={**BODY, **change}, headers=CONTROL)
+        assert response.status_code == 201, response.text
+        (grant,) = await _active(test_session, InspectionGrant)
+        policy = AttributePolicy.from_stored(grant.attribute_policy)
+        assert Disclosure(policy).value("supplier", "ExampleCorp") != "ExampleCorp"
+    assert policy.kind("wafer_id") == "open"

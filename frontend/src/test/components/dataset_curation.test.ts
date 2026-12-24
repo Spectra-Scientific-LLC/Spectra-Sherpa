@@ -414,3 +414,28 @@ describe("assistant codes", () => {
     expect(wrapper.findAll("tbody tr").map((row) => row.text())).toEqual([expect.stringContaining("SMP-B")]);
   });
 });
+
+it.each([false, true])("batches UTF-8 IDs without combining different grants (rotation %s)", async (rotate) => {
+  const { createPinia, setActivePinia } = await import("pinia");
+  setActivePinia(createPinia());
+  const { useProjectStore } = await import("@/stores/project");
+  useProjectStore().currentProjectId = 3;
+  const fixture = context();
+  fixture.rows = Array.from({length: 180}, (_, i) => ({
+    ...fixture.rows[0], sample_id: '測定"'.repeat(10) + i,
+  }));
+  const sizes: number[] = [];
+  mocks.post.mockImplementation(async (url: string, body: { values: string[] }) => {
+    if (url.endsWith("curation-context")) return { data: fixture };
+    sizes.push(new TextEncoder().encode(JSON.stringify(body)).length);
+    return {data: {kind: "coded", codes: Object.fromEntries(body.values.map(id =>
+      [id, (rotate ? sizes.length : 1) + id]))}};
+  });
+  const wrapper = mount(DatasetCurationPanel, { props: { source, autoLoad: true } });
+  await flushPromises();
+  expect(sizes.length).toBeGreaterThan(1);
+  expect(Math.max(...sizes)).toBeLessThanOrEqual(8192);
+  const state = wrapper.emitted("inclusionChanged")?.at(-1)?.[0] as { rows: { assistantCode?: string }[] };
+  expect(state.rows.filter(row => row.assistantCode)).toHaveLength(rotate ? 0 : 180);
+  wrapper.unmount();
+});

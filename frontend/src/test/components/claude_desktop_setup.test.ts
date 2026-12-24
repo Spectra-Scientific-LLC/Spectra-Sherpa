@@ -25,7 +25,7 @@ const button = (wrapper: ReturnType<typeof open>, text: string) => wrapper.findA
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-  mocks.get.mockReset().mockResolvedValue({ data: { state: 'not_configured' } });
+  mocks.get.mockReset().mockImplementation(async (url: string) => ({ data: url.endsWith('/inspection-attributes') ? { attributes: [] } : { state: 'not_configured' } }));
   mocks.post.mockReset().mockResolvedValue({ data: { state: 'configured', pairing_id: 'pair' } });
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -93,7 +93,7 @@ describe('Claude Desktop setup', () => {
     await flushPromises();
     expect(mocks.post).toHaveBeenCalledWith('/projects/1/claude-desktop', {
       access: 'results', ttl_seconds: 86400, confirm_external_provider: true,
-      attributes: { chamber_name: 'open', cultivar: 'coded', wafer_id: 'open' },
+      attributes: { wafer_id: 'open' },
     }, expect.anything());
     wrapper.unmount();
   });
@@ -165,4 +165,39 @@ describe('Claude Desktop setup', () => {
     expect(wrapper.emitted('changed')).toBeUndefined();
     wrapper.unmount();
   });
+});
+
+it('waits for a verified policy and retries without silently resetting choices', async () => {
+  let reject!: (error: Error) => void;
+  mocks.get.mockResolvedValueOnce({ data: { state: 'configured', pairing_id: 'pair' } })
+    .mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
+  const w = open({ directory: [grant()] });
+  await flushPromises();
+  await w.get('input[value=results]').setValue(true);
+  const update = () => button(w, 'Agree and update');
+  expect(update().attributes('disabled')).toBeDefined();
+  reject(new Error('Offline'));
+  await flushPromises();
+  expect(update().attributes('disabled')).toBeDefined();
+  expect(mocks.post).not.toHaveBeenCalled();
+  mocks.get.mockResolvedValueOnce({ data: { attributes: [{ name: 'supplier', default: 'open', current: 'coded' }] } });
+  await button(w, 'Check again').trigger('click');
+  await flushPromises();
+  expect((w.get('input[type=checkbox]').element as HTMLInputElement).checked).toBe(true);
+  await update().trigger('click');
+  expect(mocks.post.mock.calls[0][1].attributes).toBeUndefined();
+  w.unmount();
+});
+
+it('sends only explicit overrides for a wide dataset', async () => {
+  mocks.get.mockResolvedValueOnce({ data: { state: 'not_configured' } })
+    .mockResolvedValueOnce({ data: { attributes: Array.from({ length: 257 }, (_, i) =>
+      ({ name: 'column' + i, default: 'open' })) } });
+  const w = open();
+  await flushPromises();
+  await w.get('input[value=results]').setValue(true);
+  await w.get('input[aria-label="Send column256 only as codes"]').setValue(true);
+  await button(w, 'Agree and connect').trigger('click');
+  expect(mocks.post.mock.calls[0][1].attributes).toEqual({ column256: 'coded' });
+  w.unmount();
 });

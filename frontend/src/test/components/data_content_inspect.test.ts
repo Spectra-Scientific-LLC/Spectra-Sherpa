@@ -253,6 +253,12 @@ vi.mock("@/views/data/DataContentsPanel.vue", () => ({
       analysisSelectionStatus: { type: String, default: "loading" },
     },
     emits: ["analysisChoice", "analysisSelectionCommit"],
+    methods: {
+      readinessRequest(profile: unknown, target: string, group: string) {
+        return { analysis_profile: profile, group_column: group || null,
+          n_samples: 2, sample_table: { [target]: [3, 5], batch: ["a", "b"] } };
+      },
+    },
     template:
       "<div><slot name='source-collection' /><slot name='sample-curation' /><slot name='portfolio-definitions' /></div>",
   }),
@@ -763,7 +769,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     mocks.dataStore.fetchDataMatrix.mockResolvedValue(null);
     mocks.dataStore.fileInfoError = null;
     mocks.disabledCapabilities.clear();
-    vi.mocked(api.get).mockReset();
+    vi.mocked(api.get).mockReset().mockResolvedValue({ data: { metadata: {} } });
     vi.mocked(api.post).mockReset();
   });
 
@@ -2776,6 +2782,28 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     wrapper.unmount();
   });
 
+  it("blocks a failed or pending response save at the action and the handoff", async () => {
+    const wrapper = mountDataContent();
+    await flushPromises();
+    let fail!: (error: Error) => void;
+    vi.mocked(api.put).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    const panel = wrapper.getComponent({ name: "DataContentsPanel" });
+    panel.vm.$emit("analysisSelectionCommit", {
+      target: "assay", targetType: "continuous", sourceDigest: "b".repeat(64),
+      group: "batch", targetUnits: null, readiness: { decisions: [] },
+    });
+    for (const status of ["saving", "error"]) {
+      await flushPromises();
+      expect(panel.props("analysisSelectionStatus")).toBe(status);
+      expect(wrapper.get('button[title="Inspecting the active dataset before choosing an analysis starter."]').attributes("disabled")).toBeDefined();
+      await (wrapper.vm as unknown as DataContentVm).goToWorkflow();
+      expect(storedWorkflowReceiptCount()).toBe(0);
+      expect(mocks.routerPush).not.toHaveBeenCalled();
+      if (status === "saving") fail(new Error("Offline"));
+    }
+    wrapper.unmount();
+  });
+
   it.each(["resolved", "rejected", "selection-changed"])(
     "waits for the exact selected target readiness before handoff (%s)",
     async (outcome) => {
@@ -2798,7 +2826,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
         targetType: "continuous",
         targetUnits: null,
         sourceDigest: "b".repeat(64),
-        group: "",
+        group: "batch",
         readiness: null,
       };
       panel.vm.$emit("analysisChoice", choice);
@@ -2818,6 +2846,7 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       expect(mocks.routerPush).not.toHaveBeenCalled();
       expect(api.post).toHaveBeenCalledWith("/workflow-templates/compatibility-preview", {
         analysis_profile: { ...profile, target_fields: ["assay"] },
+        group_column: "batch", n_samples: 2, sample_table: { assay: [3, 5], batch: ["a", "b"] },
       });
       const readiness = {
         profile: { ...profile, target_fields: ["assay"] },
@@ -3416,6 +3445,17 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     await flushPromises();
     expect(mocks.dataStore.selectExperiment).toHaveBeenCalledWith(12);
     expect(mocks.dataStore.selectExperiment).not.toHaveBeenCalledWith(11);
+  });
+
+  it("finds Öland and Kögler without requiring an accented keyboard", async () => {
+    const item = { source: "builtin", name: "field", label: "Öland", provider: "Kögler" };
+    mocks.dataStore.referenceCatalog.builtin = [item];
+    const wrapper = mountDataContent();
+    await flushPromises();
+    const vm = wrapper.vm as unknown as { referenceSearch: string; matchingReferenceDatasets: unknown[] };
+    vm.referenceSearch = "oland kogler";
+    expect(vm.matchingReferenceDatasets).toContainEqual(item);
+    wrapper.unmount();
   });
 
   it("selects one reference at a time and previews the checked dataset", async () => {

@@ -285,17 +285,40 @@ watch(
     cleanup(() => { active = false; });
     assistantCodes.value = new Map();
     if (!current || projectId == null || !current.rows.length) return;
-    const ids = current.rows.slice(0, 5000).map((row) => row.sample_id);
+    // BoundedInspectionRoute applies a byte limit before the 5,000-value schema limit.
+    // Include a common ID so a grant rotation cannot mix two coding keys in one table.
+    const encoder = new TextEncoder();
+    const attribute = "sample_id";
+    const overhead = encoder.encode(JSON.stringify({ attribute, values: [] })).length;
+    const codes = new Map<string, string>();
+    const anchor = current.rows[0].sample_id;
     try {
-      const { data } = await api.post<{ kind: string; codes: Record<string, string | null> }>(
-        `/projects/${projectId}/inspection-codes`,
-        { attribute: "sample_id", values: ids },
-        { headers: { "X-Spectra-Workbench": "inspection" } },
-      );
-      if (!active || context.value !== current || data?.kind !== "coded") return;
-      assistantCodes.value = new Map(
-        Object.entries(data.codes).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
-      );
+      let offset = 0;
+      while (offset < current.rows.length) {
+        const values: string[] = [];
+        let size = overhead;
+        const start = offset;
+        for (let i = start ? start - 1 : 0; i < current.rows.length && values.length < 5000; i++) {
+          const id = i < start ? anchor : current.rows[i].sample_id;
+          size += encoder.encode(JSON.stringify(id)).length + (values.length ? 1 : 0);
+          if (size > 8192) break;
+          values.push(id);
+          if (i >= start) offset++;
+        }
+        if (offset === start) return;
+        const { data } = await api.post<{ kind: string; codes: Record<string, string | null> }>(
+          `/projects/${projectId}/inspection-codes`,
+          { attribute, values },
+          { headers: { "X-Spectra-Workbench": "inspection" } },
+        );
+        if (!active || context.value !== current || data?.kind !== "coded") return;
+        for (const id of values) {
+          const code = data.codes[id];
+          if (typeof code !== "string" || (codes.has(id) && codes.get(id) !== code)) return;
+          codes.set(id, code);
+        }
+      }
+      assistantCodes.value = codes;
     } catch {
       // No assistant connection for this project: there are no codes to show.
     }

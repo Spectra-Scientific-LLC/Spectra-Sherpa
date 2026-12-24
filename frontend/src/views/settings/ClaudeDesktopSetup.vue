@@ -44,6 +44,8 @@
               <span>{{ item.name }}</span>
             </label>
           </fieldset>
+          <Button v-if="attributeError && access && access !== 'catalog'" label="Check again"
+            icon="pi pi-refresh" type="button" :disabled="busy" @click="loadAttributes(target)" />
           <p class="muted">Claude sends what it reads to Anthropic to answer you. Raw spectra and file contents never leave this computer. Sample, lot, wafer and target names leave only as codes unless you untick them.</p>
           <footer class="panel-foot">
             <label>Access ends after
@@ -55,7 +57,7 @@
             </label>
             <Button
               :label="grant ? 'Agree and update access' : 'Agree and connect Claude Desktop'" icon="pi pi-link"
-              type="button" :disabled="busy || !access" @click="connect" />
+              type="button" :disabled="busy || !canSubmit" @click="connect" />
           </footer>
         </details>
         <p class="muted">In Claude Desktop, choose <strong>Spectra-Sherpa-Local-MCP</strong> for this computer. <strong>Spectra Sherpa Cloud</strong> uses the online service.</p>
@@ -102,6 +104,16 @@ const ttl = ref(86400);
 type Attribute = { name: string; default: 'open' | 'coded'; current?: 'open' | 'coded' | null };
 const attributes = ref<Attribute[]>([]);
 const coded = ref<Record<string, boolean>>({});
+const attributesReady = ref(false);
+const attributeError = ref(false);
+let attributeRequest = 0;
+// Submit only deliberate changes. Defaults (including future grouping) stay dynamic.
+const changes = computed(() => Object.fromEntries(attributes.value.flatMap(item => {
+  const kind = coded.value[item.name] ? 'coded' : 'open';
+  return kind === (item.current ?? item.default) ? [] : [[item.name, kind] as const];
+})));
+const canSubmit = computed(() => access.value === 'catalog' ||
+  (!!access.value && attributesReady.value && Object.keys(changes.value).length <= 256));
 const busy = ref(false);
 const error = ref('');
 const connectedAt = ref(0);
@@ -136,15 +148,12 @@ async function check() {
 }
 
 async function connect() {
-  if (busy.value || !access.value || target.value == null) return;
+  if (!canSubmit.value || busy.value || !access.value || target.value == null) return;
   const projectId = target.value;
   const mine = ++generation;
-  const choices = Object.fromEntries(
-    attributes.value.map(item => [item.name, coded.value[item.name] ? 'coded' : 'open'] as const),
-  );
   const body: components['schemas']['ConnectClaudeDesktop'] = {
     access: access.value, ttl_seconds: ttl.value, confirm_external_provider: true,
-    ...(access.value !== 'catalog' && attributes.value.length ? { attributes: choices } : {}),
+    ...(access.value !== 'catalog' && Object.keys(changes.value).length ? { attributes: changes.value } : {}),
   };
   busy.value = true; error.value = '';
   try {
@@ -153,6 +162,7 @@ async function connect() {
     if (mine !== generation) return;
     status.value = data; connectedAt.value = started; access.value = null;
     emit('changed');
+    void loadAttributes(projectId);
   } catch (err) {
     if (mine !== generation) return;
     const response = (err as { response?: { status: number; data?: { detail?: string } } }).response;
@@ -165,18 +175,24 @@ async function connect() {
 }
 
 async function loadAttributes(projectId: number | null) {
+  const mine = ++attributeRequest;
+  attributesReady.value = false; attributeError.value = false;
   attributes.value = []; coded.value = {};
   if (projectId == null) return;
   try {
     const { data } = await api.get<{ attributes: Attribute[] }>(`/projects/${projectId}/inspection-attributes`, { headers: props.headers });
-    if (target.value !== projectId) return;
-    attributes.value = data?.attributes ?? [];
+    if (mine !== attributeRequest || target.value !== projectId) return;
+    if (!Array.isArray(data?.attributes)) { attributeError.value = true; return; }
+    attributes.value = data.attributes;
     coded.value = Object.fromEntries(attributes.value.map(item => [item.name, (item.current ?? item.default) === 'coded']));
-  } catch { /* The defaults apply: identity names and groups stay coded. */ }
+    attributesReady.value = true;
+  } catch {
+    if (mine === attributeRequest) attributeError.value = true;
+  }
 }
 
 watch(() => props.projectId, value => { target.value = value; });
-watch(target, value => { generation++; access.value = null; busy.value = false; connectedAt.value = 0; error.value = ''; void check(); void loadAttributes(value); });
+watch(target, value => { generation++; access.value = null; busy.value = false; connectedAt.value = 0; error.value = ''; void check(); void loadAttributes(value); }, { flush: 'sync' });
 onMounted(() => {
   void check();
   void loadAttributes(target.value);

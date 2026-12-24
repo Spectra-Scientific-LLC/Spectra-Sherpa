@@ -305,7 +305,10 @@ const heldOutBlock = ref("");
 
 const projectAvailable = computed(() => workbookStore.projectId !== null);
 const { provenance, matches: matchesProvenance, counts: provenanceCounts } = useTemplateProvenanceFilter();
-const provenanceTotals = computed(() => provenanceCounts(templates.value));
+const eligibleTemplates = computed(() => templates.value.filter(tpl =>
+  !hasCurrentData.value || tpl.template_data?.study_source_required !== true,
+));
+const provenanceTotals = computed(() => provenanceCounts(eligibleTemplates.value));
 
 // "Pretty" category labels — keys match the slugs in the YAML catalog
 // (calibration, classification, curve_resolution, etc.).  Anything not
@@ -328,8 +331,8 @@ const labelFor = (category: string): string =>
 const groupedTemplates = computed(() => {
   const groups = new Map<string, TemplateOut[]>();
   const unavailable: TemplateOut[] = [];
-  for (const tpl of templates.value) {
-    if (!matchesProvenance(tpl) || (hasCurrentData.value && tpl.template_data?.study_source_required === true)) continue;
+  for (const tpl of eligibleTemplates.value) {
+    if (!matchesProvenance(tpl)) continue;
     if (compactUnavailable(tpl)) {
       unavailable.push(tpl);
       continue;

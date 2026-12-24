@@ -101,6 +101,10 @@ test("nothing is sent to a workflow while no dataset is previewed @smoke", async
 test("Starter and catalog datasets keep distinct names and sources after reload", async ({ page, request }) => {
   const button = (name: string) => page.getByRole("button", { name, exact: true }).first();
   test.setTimeout(210_000);
+  const codeStatuses: number[] = [];
+  page.on("response", response => {
+    if (response.url().endsWith("/inspection-codes")) codeStatuses.push(response.status());
+  });
   const walnut = "Walnut moisture";
   const anton = "Bioprocess analytes · Anton Paar 532 nm";
   const checkbox = (name: string) => page.getByRole("checkbox", { name: "Preview " + name, exact: true }).first();
@@ -173,6 +177,9 @@ test("Starter and catalog datasets keep distinct names and sources after reload"
   const evidence = await (await request.get(`/api/v1/runs/${run.run_id}/evidence?project_id=${project}`)).json();
   const population = evidence.population_summary.sources.find((source: { node_id: string }) => source.node_id === "data_1");
   expect(population).toMatchObject({ availability: "available", source_count: 136, active_count: 136, excluded_count: 0 });
+  // A fresh profile has no grant (404). Large ID lists must still fit the transport.
+  expect(codeStatuses.length).toBeGreaterThan(0);
+  expect(codeStatuses.filter(status => ![200, 404].includes(status))).toEqual([]);
   expect(population.source_digest).toMatch(/^[a-f0-9]{64}$/);
 });
 

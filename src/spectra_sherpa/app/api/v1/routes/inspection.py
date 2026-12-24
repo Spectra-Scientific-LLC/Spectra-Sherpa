@@ -540,7 +540,7 @@ class ConnectClaudeDesktop(BaseModel):
     access: Literal["catalog", "summaries", "results"]
     ttl_seconds: int = Field(ge=1, le=MAX_TTL_SECONDS)
     confirm_external_provider: Literal[True]
-    # Open or coded, per attribute. Missing attributes keep their default type.
+    # Changes to the current pairing. Untouched overrides survive a scope change.
     attributes: AttributeChoices = Field(default_factory=dict, max_length=256)
 
 
@@ -892,6 +892,7 @@ async def connect_claude_desktop(
     """
     from spectra_sherpa._paths import get_default_data_dir
     from spectra_sherpa.app.core.desktop_policy import is_desktop
+    from spectra_sherpa.app.services.inspection_disclosure import MAX_OVERRIDES, AttributePolicy
     from spectra_sherpa.mcp import claude_desktop
     from spectra_sherpa.mcp import managed_connection as vault
 
@@ -899,6 +900,7 @@ async def connect_claude_desktop(
     await require_project(project_id, user.id, session, operation="read")
     if importlib.util.find_spec("mcp") is None:
         raise HTTPException(503, "Install the local MCP adapter")
+    choices = dict(body.attributes)
     owner = await _claude_owner(session, user)
     created = None
     try:
@@ -909,7 +911,18 @@ async def connect_claude_desktop(
         profile = get_default_data_dir() if is_desktop() else None
         origin = _listener_origin(request)
         pair = await _active_claude_pairing(session, user, named)
+        prior = None
         if pair is not None:
+            # A partial file inventory or a scope-only update cannot undo coding.
+            link = await session.get(InspectionProjectLink, (pair.id, project_id), populate_existing=True)
+            prior = await session.get(InspectionGrant, link.grant_id, populate_existing=True) if link else None
+            if prior is not None and prior.revoked_at is None:
+                policy = AttributePolicy.from_stored(prior.attribute_policy)
+                live = _utc(prior.expires_at) > datetime.now(timezone.utc)
+                retained = {k: v for k, v in policy.overrides.items() if live or v == "coded"}
+                choices = {**retained, **choices}
+                if len(choices) > MAX_OVERRIDES:
+                    raise HTTPException(422, "Attribute choices must be a bounded mapping")
             try:
                 saved = await asyncio.to_thread(vault.load, pair.id)
                 usable = hashlib.sha256(saved.credential.encode()).hexdigest() == pair.token_digest
@@ -930,18 +943,15 @@ async def connect_claude_desktop(
             await asyncio.to_thread(vault.store, pairing_id, created.token, origin, profile)
         else:
             pairing_id = pair.id
-            link = await session.get(InspectionProjectLink, (pairing_id, project_id), populate_existing=True)
-            previous = await session.get(InspectionGrant, link.grant_id) if link is not None else None
-            if previous is not None and previous.revoked_at is None:
-                # Repeating setup replaces this project's access with the new choice.
-                await revoke_inspection_credential(session, user, previous.id)
+            if prior is not None and prior.revoked_at is None:
+                await revoke_inspection_credential(session, user, prior.id)
         await grant_inspection_project(
             session,
             user,
             pairing_id,
             project_id,
             ttl_seconds=body.ttl_seconds,
-            attribute_choices=body.attributes,
+            attribute_choices=choices,
             **_access_options(body.access),
         )
         issued = replace(owner, pairings=owner.pairings | {pairing_id})

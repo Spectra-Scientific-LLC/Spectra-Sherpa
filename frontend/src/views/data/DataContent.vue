@@ -1441,6 +1441,7 @@
           </div>
           <ContextualActions v-if="datasetActionContext" :context="datasetActionContext" />
           <DataContentsPanel
+            ref="contentsPanel"
             show-overview
             :focus-evidence="route.query.focus === 'samples' || route.query.focus === 'metadata' ? route.query.focus : undefined"
             :focus-target="route.query.focus === 'target'"
@@ -2309,11 +2310,15 @@ const previewMismatch = computed(() => {
   return (plottedExperimentIds.value.length > 0 && !plottedExperimentIds.value.includes(active)) ||
     (plotDatasetSources.value.length > 0 && !plotDatasetSources.value.some(source => source.experimentId === active));
 });
+const contentsPanel = ref<InstanceType<typeof DataContentsPanel> | null>(null);
+const selectionPending = computed(() =>
+  dataStore.activeExperimentId != null && !["idle", "saved"].includes(analysisSelectionStatus.value),
+);
 const workflowHandoffBusy = computed(
   () =>
     activeTab.value === TAB_MY_DATASET &&
     dataStore.activeExperimentId != null &&
-    (previewMismatch.value || plotDatasetsLoading.value || dataStore.fileInfoLoading || analysisChoice.value.readiness === null),
+    (selectionPending.value || previewMismatch.value || plotDatasetsLoading.value || dataStore.fileInfoLoading || analysisChoice.value.readiness === null),
 );
 const workflowHandoffTitle = computed(() =>
   workflowHandoffBusy.value
@@ -4502,7 +4507,7 @@ const referenceModality = ref("");
 const referenceTargets = ref("");
 
 function referenceKeywords(text: string): string[] {
-  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
 function datasetModalities(dataset: ReferenceDatasetOption): string[] {
@@ -5774,6 +5779,7 @@ async function applyWorkflowDataSelection(): Promise<void> {
 }
 
 async function onAnalysisSelectionCommit(choice: AnalysisChoice): Promise<void> {
+  workflowHandoffRequests.invalidate();
   analysisChoice.value = choice;
   requestedAnalysisSelection.value = { target: choice.target, group: choice.group };
   if (workflowSelectionContextRequested.value) {
@@ -5836,7 +5842,7 @@ function workflowSelectionForExperiment(experimentId: number): PlotFileSelection
 }
 
 async function goToWorkflow(addNode?: string) {
-  if (previewMismatch.value || plotDatasetsLoading.value) return;
+  if (selectionPending.value || previewMismatch.value || plotDatasetsLoading.value) return;
   if (projectStore.currentProjectId == null) {
     toast.add({ severity: "warn", summary: "Select a project", detail: "Choose a project before opening this dataset in Workflow. Your current selection has not been changed.", life: 6000 });
     return;
@@ -5892,24 +5898,23 @@ async function goToWorkflow(addNode?: string) {
           target_type: choice.target ? choice.targetType : null,
           target_fields: choice.target ? [choice.target] : [],
         };
-        // Reinspection starts the panel's asynchronous compatibility preview.
-        // Share that read and await it before snapshotting the workflow receipt.
+        const requestForSelection = () => contentsPanel.value?.readinessRequest(
+          profile, choice.target, choice.group,
+        );
+        const payload = requestForSelection();
+        if (!payload) return;
+        const key = JSON.stringify(payload);
         handoffReadiness = await retainedInspection(
           inspected,
-          `readiness:${JSON.stringify(profile)}`,
-          async () =>
-            (
-              await api.post<DatasetAnalysisReadiness>(
-                "/workflow-templates/compatibility-preview",
-                {
-                  analysis_profile: profile,
-                },
-              )
-            ).data,
+          `readiness:${key}`,
+          async () => (await api.post<DatasetAnalysisReadiness>(
+            "/workflow-templates/compatibility-preview", payload,
+          )).data,
         );
         await nextTick();
         if (!ticket.isCurrent()) return;
         if (
+          key !== JSON.stringify(requestForSelection()) ||
           dataStore.activeExperimentId !== experimentId ||
           dataStore.fileInfo !== inspected ||
           plotFileSelections.value[experimentId] !== selection ||
@@ -5948,7 +5953,7 @@ async function goToWorkflow(addNode?: string) {
     return;
   }
   if (
-    dataStore.activeExperimentId !== experimentId || previewMismatch.value || plotDatasetsLoading.value ||
+    selectionPending.value || dataStore.activeExperimentId !== experimentId || previewMismatch.value || plotDatasetsLoading.value ||
     (experimentId != null && plotFileSelections.value[experimentId] !== selection)
   ) return;
   const workflowIds = workflowExperimentIds();
