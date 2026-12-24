@@ -91,7 +91,7 @@ onMounted(load);
 }
 .field {
   display: grid;
-  gap: 0.35rem;
+  gap: .5rem;
 }
 .eyebrow {
   color: var(--text-color-secondary);

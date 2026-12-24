@@ -74,6 +74,11 @@ defineExpose({ focusPrimary: () => {
 </script>
 
 <style scoped>
+/* These workspaces place their first control directly after the header. */
+:where(.simplified-dashboard, .report-content, .data-content, .models-content) > .workspace-page-header {
+  margin-block-end: 1rem;
+}
+
 .workspace-page-header {
   display: flex;
   align-items: flex-start;

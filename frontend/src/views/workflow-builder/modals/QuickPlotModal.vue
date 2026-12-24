@@ -960,19 +960,16 @@ async function downloadPlot() {
   flex-wrap: wrap;
 }
 
-.control-group {
+/* Color and symbol are sibling roots rendered by SampleMetadataStyleControls. */
+.plot-controls > :deep(.control-group) {
   display: flex;
   align-items: center;
-  gap: 6px;
-}
-
-.control-group label {
-  font-size: 0.85rem;
-  color: var(--ss-panel-muted);
-  white-space: nowrap;
+  gap: .5rem .75rem;
 }
 
 .plot-controls :deep(.control-group > label) {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
   color: var(--ss-panel-secondary);
 }
 
@@ -980,13 +977,15 @@ async function downloadPlot() {
   min-width: 180px;
 }
 
-.embedded-plot .control-group {
+.embedded-plot .plot-controls > :deep(.control-group) {
   flex-wrap: wrap;
   min-width: 0;
   max-width: 100%;
 }
 
-.embedded-plot .control-group :deep(.p-dropdown) {
+.embedded-plot .plot-controls :deep(.metadata-dropdown) { width: 9rem; }
+
+.embedded-plot .plot-controls :deep(.control-group .p-dropdown) {
   min-width: min(9rem, 100%);
   max-width: 100%;
 }
@@ -1113,7 +1112,7 @@ async function downloadPlot() {
     gap: 8px;
   }
 
-  .quick-plot-modal:not(.embedded-plot) .plot-controls > .control-group {
+  .quick-plot-modal:not(.embedded-plot) .plot-controls > :deep(.control-group) {
     min-width: 0;
     margin: 0;
     flex-direction: column;

@@ -2272,7 +2272,7 @@ function safeFilename(value: string): string {
 .run-kind-filter {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: .5rem;
 }
 
 .run-kind-filter label,

@@ -1938,10 +1938,11 @@ function formatCandidateStatus(value?: string): string {
   gap: 14px;
   margin-bottom: 10px;
 }
-.control-group {
+.control-group,
+.plot-controls > :deep(.control-group) {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: .5rem;
 }
 .control-group label {
   font-size: 0.75rem;

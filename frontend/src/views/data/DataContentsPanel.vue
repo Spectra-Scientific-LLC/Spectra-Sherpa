@@ -281,6 +281,7 @@
             </div>
           </section>
           <DatasetAnalysisReadinessCard
+            class="dataset-readiness-card"
             v-if="displayedAnalysisReadiness"
             :readiness="displayedAnalysisReadiness"
             :binding="dataStore.fileInfo?.analysis_binding ?? undefined"
@@ -3050,6 +3051,7 @@ const DataStorySection = defineComponent({
 </script>
 
 <style>
+.dataset-step .dataset-readiness-card { margin-block-start: .75rem; }
 .target-correlations-table { max-width: 100%; overflow-x: auto; }
 .target-correlations-table table { border-collapse: collapse; width: 100%; }
 .target-correlations-table :is(th, td) { padding: .4rem .6rem; border-bottom: 1px solid var(--surface-border); text-align: left; }

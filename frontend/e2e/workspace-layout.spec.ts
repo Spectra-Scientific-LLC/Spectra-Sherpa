@@ -116,3 +116,19 @@ test("Dashboard, Data and Runs preserve workspace flow", async ({ page }) => {
   await expect(runs.locator('.qualification-note')).toContainText('ranking requires matching evaluation evidence');
   expect(errors).toEqual([]);
 });
+
+test("Projects keeps header spacing above search on desktop and narrow screens", async ({ page }) => {
+  await page.goto("/dashboard");
+  const header = page.locator(".simplified-dashboard .workspace-page-header");
+  const search = page.locator(".simplified-dashboard").getByPlaceholder("Search", { exact: true });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(header).toBeVisible();
+    await expect(search).toBeVisible();
+    await expect.poll(async () => {
+      const top = await header.boundingBox();
+      const field = await search.boundingBox();
+      return field && top ? field.y - top.y - top.height : 0;
+    }).toBeGreaterThanOrEqual(12);
+  }
+});

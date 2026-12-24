@@ -337,7 +337,7 @@ v-else-if="nodeOutput && selectedDefinition && (!validationRows.length || select
       </template>
       <details class="run-name-editor">
         <summary>Rename run</summary>
-        <label class="sr-only" for="retained-run-name">Run name</label>
+        <label for="retained-run-name">Run name</label>
         <input
           id="retained-run-name"
           v-model="runNameDraft"
@@ -1362,9 +1362,11 @@ onBeforeUnmount(() => { runRequests.dispose(); nodeRequests.dispose(); populatio
 .run-provenance[open] > summary { margin-bottom: .75rem; }
 .run-detail > .run-name-editor { margin-top: 1rem; }
 .run-name-editor { margin-block: .5rem; }
+.run-name-editor[open] summary { margin-block-end: .75rem; }
+.run-name-editor label { display: block; margin-block-end: .375rem; }
 .run-name-editor summary { cursor: pointer; color: var(--text-color-secondary); }
 .run-detail__identity { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; overflow-wrap: anywhere; }
-.run-detail__name { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 4px; color: var(--text-color); font: inherit; font-size: 1.125rem; font-weight: 600; max-width: min(100%, 30rem); padding: .3rem .45rem; }
+.run-detail__name { display: block; width: 100%; background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 4px; color: var(--text-color); font: inherit; font-size: 1.125rem; font-weight: 600; max-width: min(100%, 30rem); padding: .3rem .45rem; }
 .run-detail__name:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 .run-detail__identity > span:last-child { color: var(--text-color-secondary); }
 .run-detail__actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }

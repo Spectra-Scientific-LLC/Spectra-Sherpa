@@ -2,8 +2,10 @@
   <section aria-label="Local AI exchanges">
     <h2>Local AI exchanges</h2>
     <p>Last 20 requests · session only <MethodHelp topic="localChat" label="Exchange history" context="History clears when the backend exits. Secrets are redacted, but scientific content may remain." /></p>
-    <Button label="Refresh exchanges" @click="refresh" />
-    <Button label="Clear exchanges" :disabled="!exchanges.length" @click="clear" />
+    <div class="exchange-actions">
+      <Button label="Refresh exchanges" @click="refresh" />
+      <Button label="Clear exchanges" :disabled="!exchanges.length" @click="clear" />
+    </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!exchanges.length">No exchanges recorded in this session.</p>
     <details v-for="entry in exchanges" :key="entry.id" class="exchange">
@@ -60,6 +62,7 @@ onMounted(refresh);
 </script>
 
 <style scoped>
+.exchange-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 .exchange { margin-block: 1rem; padding: 0.75rem; border: 1px solid var(--surface-border); }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

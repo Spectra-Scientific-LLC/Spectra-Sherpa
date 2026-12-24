@@ -194,7 +194,7 @@ onUnmounted(() => { generation++; clearInterval(timer); });
 .panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .panel-head h3 { margin: 0; }
 .panel-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
-.panel label { display: flex; gap: .5rem; align-items: center; }
+.panel label { display: flex; gap: .5rem .75rem; align-items: center; }
 .panel select { min-width: 0; max-width: 100%; }
 .panel fieldset { display: grid; gap: .5rem; border: 0; padding: 0; margin: .75rem 0; }
 .panel fieldset label { align-items: baseline; }
