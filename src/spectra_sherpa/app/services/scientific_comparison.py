@@ -19,6 +19,7 @@ from spectra_sherpa.app.contracts.comparison_evidence import EvaluationEvidence,
 from spectra_sherpa.app.schemas.execution_runs import EvaluationSelection
 from spectra_sherpa.app.schemas.scientific_comparison import (
     ComparisonEvidenceItem,
+    ComparisonReasonCode,
     EvidenceComparisonResponse,
     EvidenceOutputSelection,
     EvidenceReference,
@@ -292,6 +293,7 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
         for role in ROLES:
             lhs, rhs = validated[left][role], validated[right][role]
             ls, rs = rendered[left].sections[role], rendered[right].sections[role]
+            code: ComparisonReasonCode = "incomplete_evidence"
             metric_values = {}
             if ls.state == "unavailable" or rs.state == "unavailable":
                 state, reason = "unavailable", ls.reason if ls.state == "unavailable" else rs.reason
@@ -338,6 +340,7 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                                 ),
                             )
                         else:
+                            code = "different_cv_protocol"
                             state, reason = "reevaluation_needed", "Aggregate training CV partition receipts differ."
             elif (
                 lhs.feature_receipt != rhs.feature_receipt
@@ -350,7 +353,16 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                     "reevaluation_needed",
                     "Exact evaluation population, response, units or sample alignment differ.",
                 )
+                if lhs.units != rhs.units:
+                    code = "different_units" if lhs.units and rhs.units else "missing_units"
+                elif lhs.response_identity != rhs.response_identity:
+                    code = "different_response"
+                elif lhs.feature_receipt != rhs.feature_receipt:
+                    code = "different_inputs"
+                else:
+                    code = "different_population_or_alignment"
             elif role == "training_cv" and lhs.split_plan != rhs.split_plan:
+                code = "different_cv_folds"
                 state, reason = (
                     "reevaluation_needed",
                     "Training CV folds differ; use a common protocol for paired comparison.",
@@ -375,6 +387,7 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
             )
             comparisons.append(
                 ScientificSectionComparison(
+                    reason_code="matched" if state == "comparable" else code,
                     role=role,
                     state=state,
                     reason=reason,

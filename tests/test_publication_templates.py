@@ -161,6 +161,36 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
     )
     run = await request("POST", f"workflows/{workflow['id']}/execute", json={})
     assert run["status"] == "completed", run.get("error")
+    if template_data["slug"] in {"pub-munawar-2020-soil-nitrogen", "anton-532-publisher-fold-pls"}:
+        from types import SimpleNamespace
+
+        from spectra_sherpa.app.models.execution_run import ExecutionRun
+        from spectra_sherpa.app.services.inspection_science import _metrics, _snapshot
+        from spectra_sherpa.app.services.inspection_templates import GetTemplateArguments, get_template
+
+        async with async_sessionmaker(test_session.bind)() as reopened:
+            detail = await get_template(reopened, GetTemplateArguments(slug=template_data["slug"]))
+            stored = await reopened.get(ExecutionRun, run["run_id"])
+            obj, digest = await _snapshot(
+                reopened, SimpleNamespace(actor_id=stored.user_id, project_id=stored.project_id), stored.id
+            )
+            facts = _metrics(obj, digest)
+            claims = facts["publication_claims"]
+            assert claims and all(c["doi"] == detail["catalog_publication"]["doi"] for c in claims)
+            assert all(c["criterion"] == "printed_precision" for c in claims)
+            if template_data["slug"].startswith("pub-munawar"):
+                assert {c["metric"]: c["agreement"] for c in claims} == {
+                    "Calibration RMSEC": True,
+                    "Calibration R²": False,
+                }
+            else:
+                assert {c["target"]: c["agreement"] for c in claims} == {
+                    "glucose": True,
+                    "Na_acetate": False,
+                    "Mg_SO4": True,
+                }
+            obj.integrity_hash = "0" * 64
+            assert not _metrics(obj, digest)["publication_claims"]
     expected = EXPECTED_HEADLINES.get(template_data["slug"])
     if expected is not None:
         node_id, field, target, tolerance = expected

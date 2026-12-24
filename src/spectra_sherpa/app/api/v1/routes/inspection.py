@@ -41,7 +41,7 @@ from spectra_sherpa.app.services.inspection_grants import (
     renew_inspection_credential,
     revoke_inspection_credential,
 )
-from spectra_sherpa.mcp.response_contract import CURRENT_SCHEMA, SCHEMA_HEADER
+from spectra_sherpa.mcp.response_contract import CURRENT_SCHEMA, SCHEMA_HEADER, previous_response
 
 
 class BoundedInspectionRoute(APIRoute):
@@ -323,10 +323,13 @@ async def _dispatch(request, sessions, credentials, client_id, body, project_id)
         bridge = request.app.state.inspection_bridge = InspectionBridge()
     try:
         async with asyncio.timeout(20):
+            schema = request.headers.get(SCHEMA_HEADER)
+            if schema not in (None, "2", CURRENT_SCHEMA):
+                raise InspectionRefused("invalid_arguments")
             if project_id is None:
                 from spectra_sherpa.app.services.inspection_projects import paired_call
 
-                return await paired_call(
+                result = await paired_call(
                     bridge,
                     sessions,
                     token=credentials.credentials,
@@ -334,10 +337,8 @@ async def _dispatch(request, sessions, credentials, client_id, body, project_id)
                     operation=body.operation,
                     arguments=body.arguments,
                 )
-            schema = request.headers.get(SCHEMA_HEADER)
-            if schema is not None and schema != CURRENT_SCHEMA:
-                raise InspectionRefused("invalid_arguments")
-            return await bridge.call(
+                return previous_response(body.operation, result) if schema == "2" else result
+            result = await bridge.call(
                 sessions,
                 legacy_schema=schema is None,
                 token=credentials.credentials,
@@ -346,6 +347,7 @@ async def _dispatch(request, sessions, credentials, client_id, body, project_id)
                 operation=body.operation,
                 arguments=body.arguments,
             )
+            return previous_response(body.operation, result) if schema == "2" else result
     except InspectionAccessDenied as exc:
         if not getattr(exc, "recorded", False):
             await bridge.record_denied(

@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from spectra_sherpa.app.schemas.scientific_comparison import EvaluationRole
+from spectra_sherpa.app.schemas.scientific_comparison import ComparisonReasonCode, EvaluationRole
 from spectra_sherpa.app.services.inspection_navigation import ArtifactUid
 from spectra_sherpa.app.services.inspection_science import (
     MAX_FILE_READ_BYTES,
@@ -76,6 +76,7 @@ class ComparedRun(ClosedModel):
 
 
 class ComparisonSection(ClosedModel):
+    reason_code: ComparisonReasonCode
     role: EvaluationRole
     state: Literal["comparable", "descriptive_only", "reevaluation_needed", "unavailable"]
     metric_values: dict[str, dict[Literal["left", "right"], Number]]
@@ -90,12 +91,16 @@ class ModelRanking(ClosedModel):
     reason: Text
 
 
+class ExplainedChange(SettingDifference):
+    activity: Literal["effective", "inactive", "uncertain"] = "uncertain"
+
+
 class ComparisonSummary(ClosedModel):
     runs: list[ComparedRun] = Field(min_length=2, max_length=2)
     sections: list[ComparisonSection] = Field(max_length=4)
     # Visible recorded settings that differ (left = first run), matched by step id;
     # null if incomplete with no visible changes. See limitations.
-    setting_differences: list[SettingDifference] | None = None
+    setting_differences: list[ExplainedChange] | None = None
     # Set only when comparing two models of one run.
     model_ranking: ModelRanking | None = None
     limitations: list[str]
@@ -145,6 +150,7 @@ def _compared(snapshot, item, model=None):
 def _paired(comparison):
     return [
         ComparisonSection(
+            reason_code=section.reason_code,
             role=section.role,
             state=section.state,
             metric_values={
@@ -239,6 +245,7 @@ def _model_comparison(snapshot, model_ids):
         if section.state == "comparable" and not all((unit or "").strip() for unit in units):
             # Two unrecorded units are equal as data but prove nothing.
             section.state = "descriptive_only"
+            section.reason_code = "missing_units"
     return ComparisonSummary(
         runs=compared,
         sections=sections,
@@ -296,7 +303,25 @@ async def _setting_differences(sessions, identity, run_ids):
         ]
     except ValueError:
         return None, "Settings comparison is incomplete because a run's settings could not be read."
-    return compare_recorded_settings(left, right)
+    return explain_changes(left, right, compare_recorded_settings(left, right))
+
+
+def explain_changes(left, right, comparison):
+    changes, note = comparison
+    indexes = [{s["node_id"]: s for s in run["steps"]} for run in (left, right)]
+    for change in changes or []:
+        name = change["setting"]
+        steps = [index.get(change["node_id"]) for index in indexes]
+        if (
+            name
+            and all(step and step.get("settings_source") == "effective" for step in steps)
+            and steps[0]["node_type"] == steps[1]["node_type"]
+        ):
+            if all(name in step.get("inactive_settings", {}) for step in steps):
+                change["activity"] = "inactive"
+            elif all(name in step["settings"] for step in steps):
+                change["activity"] = "effective"
+    return changes, note
 
 
 async def read_comparison(sessions, identity, arguments):

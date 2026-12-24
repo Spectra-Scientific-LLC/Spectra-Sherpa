@@ -75,6 +75,7 @@ async def test_mismatched_evidence_requires_reevaluation(compared_runs, changed)
         await session.commit()
     result = await call(compared_runs, "compare_runs", {"run_ids": [run.id for run in runs[:2]]})
     cv = next(section for section in result["sections"] if section["role"] == "training_cv")
+    assert cv["reason_code"] == ("different_cv_folds" if changed == "folds" else "different_inputs")
     assert cv["state"] == "reevaluation_needed" and cv["metric_values"] == {}
 
 
@@ -150,3 +151,31 @@ async def test_incomplete_settings_cannot_establish_equality(compared_runs, monk
     assert any("incomplete" in note for note in result["limitations"])
     assert "/private/" not in json.dumps(result)
     assert any(row["state"] == "comparable" for row in result["sections"])
+
+
+def test_effective_inactive_and_uncertain_settings_and_v2():
+    from spectra_sherpa.app.services.inspection_comparison import explain_changes
+    from spectra_sherpa.app.services.inspection_settings import compare_recorded_settings
+    from spectra_sherpa.mcp.response_contract import previous_response
+
+    def step(scale, n):
+        return {
+            "steps": [
+                {
+                    "node_id": "fit",
+                    "node_type": "model.fitted_pls",
+                    "settings_source": "effective",
+                    "settings": {"scale": scale},
+                    "inactive_settings": {"n_components": {"value": n}},
+                }
+            ]
+        }
+
+    a, b = step(False, 4), step(True, 6)
+    changes, _ = explain_changes(a, b, compare_recorded_settings(a, b))
+    assert {row["setting"]: row["activity"] for row in changes} == {"scale": "effective", "n_components": "inactive"}
+    wire = previous_response("compare_runs", {"sections": [{"reason_code": "matched"}], "setting_differences": changes})
+    assert wire["sections"] == [{}] and all("activity" not in row for row in wire["setting_differences"])
+    b["steps"][0]["settings_source"] = "saved"
+    changes, _ = explain_changes(a, b, compare_recorded_settings(a, b))
+    assert all(row.get("activity", "uncertain") == "uncertain" for row in changes)

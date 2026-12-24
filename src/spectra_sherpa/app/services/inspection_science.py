@@ -14,6 +14,7 @@ from sqlalchemy import JSON, String, cast, func, select
 from spectra_sherpa.app.models.data_egress import DataType
 from spectra_sherpa.app.models.execution_run import ExecutionRun
 from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+from spectra_sherpa.app.services.inspection_claims import Claim, retained_claims
 from spectra_sherpa.app.services.inspection_evidence import (
     MAX_LISTED_OUTPUTS,
     ClassificationFact,
@@ -99,6 +100,7 @@ class UnattributedResult(ClosedModel):
 
 
 class MetricSummary(ClosedModel):
+    publication_claims: list[Claim] = Field(default_factory=list, max_length=12)
     run_prior_use: PriorUse = Field(default_factory=PriorUse)
     selection_identity: str | None = None
     model_population: ModelPopulation | None = None
@@ -263,6 +265,11 @@ def _metrics(run, digest, steps=None):
             evidence_identity=digest,
             availability="available" if available else "unavailable",
             reason=None if available else "No supported qualified statistics were retained.",
+            publication_claims=(
+                retained_claims(run, definition, evidence, records, study_metrics, reproduction)
+                if steps is None
+                else []
+            ),
             reproduction=reproduction,
             study_metrics=study_metrics,
             study_read_gaps=summary["study_read_gaps"],
@@ -558,6 +565,7 @@ def register_scientific_catalog(registry):
             MetricSummary,
             get_results,
             "Read retained model statistics, reproduction comparisons and per-source inclusion counts. "
+            "publication_claims are run-level only. Empty means no verified comparison, never a match. "
             "Includes CV error and Q², pooled out-of-fold R², normalized RMSEP and PCA comparisons. "
             "RPD uses reference sample SD divided by RMSE. "
             "Pass model_id from get_run for one fitted model. unattributed_results lists what it leaves out. "

@@ -3,11 +3,33 @@
 from typing import Any
 
 SCHEMA_HEADER = "X-Sherpa-Inspection-Schema"
-CURRENT_SCHEMA = "2"
+CURRENT_SCHEMA = "3"
+
+
+def previous_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
+    """Keep v2 clients with closed output schemas usable through a Workbench upgrade."""
+    if operation == "get_template":
+        return {k: v for k, v in result.items() if k != "catalog_publication"}
+    if operation == "get_run_settings":
+        return {k: v for k, v in result.items() if k != "selection_identity"}
+    if operation == "get_results":
+        return {
+            k: v
+            for k, v in result.items()
+            if k not in {"selection_identity", "model_population", "run_prior_use", "publication_claims"}
+        }
+    if operation == "compare_runs":
+        projected = dict(result)
+        for key, field in (("sections", "reason_code"), ("setting_differences", "activity")):
+            if result.get(key):
+                projected[key] = [{k: v for k, v in row.items() if k != field} for row in result[key]]
+        return projected
+    return result
 
 
 def legacy_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
     """Project a copy only. Authorization still examines every original reference."""
+    result = previous_response(operation, result)
     if operation == "get_run_settings":
         return {
             k: v for k, v in result.items() if k not in {"variant_parent_run_id", "partitions", "selection_identity"}
@@ -28,6 +50,7 @@ def legacy_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
         "selection_identity",
         "model_population",
         "run_prior_use",
+        "publication_claims",
         "study_metrics",
         "study_read_gaps",
         "fruit_comparison",
