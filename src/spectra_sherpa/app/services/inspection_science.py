@@ -22,6 +22,7 @@ from spectra_sherpa.app.services.inspection_evidence import (
     classification_facts,
     retained_context,
 )
+from spectra_sherpa.app.services.inspection_lineage import ModelPopulation, PriorUse, prior_use, selection_identity
 from spectra_sherpa.app.services.inspection_navigation import ArtifactUid
 from spectra_sherpa.app.services.inspection_readers import authorize_policy
 from spectra_sherpa.app.services.inspection_reproduction import RetainedReproduction, retained_reproduction
@@ -98,6 +99,9 @@ class UnattributedResult(ClosedModel):
 
 
 class MetricSummary(ClosedModel):
+    run_prior_use: PriorUse = Field(default_factory=PriorUse)
+    selection_identity: str | None = None
+    model_population: ModelPopulation | None = None
     run_id: int
     evidence_identity: str
     availability: Literal["available", "unavailable"]
@@ -253,6 +257,8 @@ def _metrics(run, digest, steps=None):
         study_metrics = summary["study_metrics"]
         available = bool(records or classification or reproduction or study_metrics)
         return MetricSummary(
+            run_prior_use=prior_use(getattr(run, "source_metadata", None)),
+            selection_identity=selection_identity(run.id, run.params_snapshot, run.evidence_completeness),
             run_id=run.id,
             evidence_identity=digest,
             availability="available" if available else "unavailable",
@@ -293,6 +299,9 @@ def _model_metrics(run, digest, model_id):
 
     with run_models(run) as found:
         model = found.require(model_id)
+        from spectra_sherpa.app.services.inspection_lineage import model_population
+
+        population = model_population(found.graph, model, found.exact)
     summary = _metrics(run, digest, {model.node_id, *(s.node_id for s in model.preparation), *_steps(model)})
     own = {model.node_id} | {row.node_id for row in model.evaluations}
     claimed = _applied_evaluators(found.graph, found.types, model.node_id) - own
@@ -322,6 +331,7 @@ def _model_metrics(run, digest, model_id):
         summary["reproduction"] = None
     available = any(summary[key] for key in ("regression_results", "classification_results", "study_metrics"))
     summary.update(
+        model_population=population.model_dump(mode="json") if population else None,
         model=reference(model).model_dump(mode="json"),
         unattributed_results=[dict(row) for row in dict.fromkeys(left_out)],
         availability="available" if available else "unavailable",
@@ -551,7 +561,10 @@ def register_scientific_catalog(registry):
             "Includes CV error and Q², pooled out-of-fold R², normalized RMSEP and PCA comparisons. "
             "RPD uses reference sample SD divided by RMSE. "
             "Pass model_id from get_run for one fitted model. unattributed_results lists what it leaves out. "
-            "Join retained_context.source_populations to get_run_settings by node_id. Counts precede branch filters. "
+            "Run prior use covers recorded project history only. For model_id, model_population traces "
+            "predictor inputs backwards from the fit. Rows are port counts, not proof of training membership. A "
+            "missing mask is unknown. Match selection_identity before joining settings. Join "
+            "retained_context.source_populations to get_run_settings by node_id. Counts precede branch filters. "
             "Each population source_digest binds the loaded data and source selection before workflow exclusions. "
             "Use get_run_settings for the target source identity. "
             "Exclusions can overlap. Flags alone do not establish outlier rejection. No raw rows or refit.",

@@ -381,3 +381,43 @@ async def test_attribution_does_not_depend_on_workflow_order(two_models):
     for model in (await case.call("get_run", run_id=case.run))["models"]:
         key = model["node_id"].removesuffix("_fit")
         assert [e["node_id"] for e in model["evaluations"]] == [f"{key}_fit", f"{key}_score"]
+
+
+async def test_branch_trace_survives_session_reload(two_models):
+    case = await two_models()
+    run = await case.call("get_run", run_id=case.run)
+    settings = await case.call("get_run_settings", run_id=case.run)
+    for model in run["models"]:
+        facts = await case.call("get_results", run_id=case.run, model_id=model["model_id"])
+        assert facts["selection_identity"] == settings["selection_identity"]
+        trace = facts["model_population"]
+        assert trace["fit_node"] == model["node_id"]
+        assert trace["inputs"][0]["rows"] == 102
+        assert trace["inputs"][1]["port"] == "X_train"
+        assert trace["inputs"][-1]["rows"] == 136
+        assert "sample_id" not in str(trace)
+
+
+def test_flagged_is_not_excluded_and_missing_is_unknown():
+    from spectra_sherpa.app.services.inspection_lineage import _counts
+
+    value = {"n_samples": 3, "y_axis": {"include_mask": [True, False, True]}, "outlier_indices": [0, 1]}
+    assert _counts(value) == (3, 2)
+    value["y_axis"] = {}
+    assert _counts(value) == (3, None)
+    value["y_axis"] = {"include_mask": [True]}
+    assert _counts(value) == (None, None)
+
+
+def test_prior_use_is_run_scoped_and_never_passes_through_identifiers():
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.services.heldout_history import assess
+    from spectra_sherpa.app.services.inspection_lineage import prior_use
+
+    key = ("specimen", "specimen_id", "sensitive")
+    row = assess({key}, set(), [SimpleNamespace(domain=key[0], field=key[1], digest=key[2], role="development")])
+    assert prior_use({"held_out_history": row}).status == "recycled"
+    assert "sensitive" not in str(prior_use({"held_out_history": row}))
+    assert prior_use({"held_out_history": {**row, "held_out_specimens": 0}}).status == "unknown"
+    assert prior_use({}).status == "unknown"

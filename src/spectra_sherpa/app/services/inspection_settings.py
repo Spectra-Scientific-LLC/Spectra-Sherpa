@@ -74,6 +74,7 @@ class SettingDifference(ClosedModel):
 
 
 class RunSettings(ClosedModel):
+    selection_identity: str | None = None
     run_id: int
     workflow_id: int | None
     steps: list[Step]
@@ -461,7 +462,10 @@ def _project(run_id: int, row: dict[str, Any]) -> dict[str, Any]:
     if len(nodes) > MAX_WORKFLOW_NODES:
         raise ValueError("Run has more steps than the inspection limit")
     steps = project_steps(nodes, edges, effective, limitations)
+    from spectra_sherpa.app.services.inspection_lineage import selection_identity
+
     return RunSettings(
+        selection_identity=selection_identity(run_id, row["params_snapshot"], row["evidence_completeness"]),
         run_id=run_id,
         workflow_id=row["workflow_id"],
         steps=steps,

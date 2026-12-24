@@ -9,7 +9,9 @@ CURRENT_SCHEMA = "2"
 def legacy_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
     """Project a copy only. Authorization still examines every original reference."""
     if operation == "get_run_settings":
-        return {k: v for k, v in result.items() if k not in {"variant_parent_run_id", "partitions"}}
+        return {
+            k: v for k, v in result.items() if k not in {"variant_parent_run_id", "partitions", "selection_identity"}
+        }
     if operation == "get_run":
         added = {"evidence_identity", "model_count", "models", "model_notes"}
         return {k: v for k, v in result.items() if k not in added}
@@ -22,7 +24,16 @@ def legacy_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
         return projected
     if operation != "get_results":
         return result
-    added = {"study_metrics", "study_read_gaps", "fruit_comparison", "model", "unattributed_results"}
+    added = {
+        "selection_identity",
+        "model_population",
+        "run_prior_use",
+        "study_metrics",
+        "study_read_gaps",
+        "fruit_comparison",
+        "model",
+        "unattributed_results",
+    }
     projected = {k: v for k, v in result.items() if k not in added}
     projected["regression_results"] = [
         {k: v for k, v in row.items() if k != "prediction_rpd"} for row in result["regression_results"]
