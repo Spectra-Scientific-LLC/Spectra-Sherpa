@@ -2,18 +2,16 @@ import { test, expect } from "@playwright/test";
 
 // Run against an isolated local-mode backend serving the built frontend.
 // Retained-run fixtures test navigation/layout without executing or changing user science.
-test("Dashboard, Data and Runs preserve workspace flow", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  const errors: string[] = [];
-  page.on("pageerror", error => errors.push(error.message));
-  const project = { id: 1, name: "Corn calibration", description: "Layout validation", metadata: {},
-    experiments: [], workflows: [], models: [], scripts: [], children: [], advisor_channels: [], data_sources: [],
-    experiment_count: 0, workflow_count: 1, model_count: 0, script_count: 0, children_count: 0,
-    updated_at: new Date(Date.now() - 86_400_000).toISOString(), created_at: "2026-09-01T12:00:00Z" };
-  const run = { id: 42, project_id: 1, workflow_id: 7, name: "Corn PLS calibration", status: "completed",
-    run_kind: "training", executed_at: "2026-10-02T12:00:00Z", labels: [], results_summary: {}, node_statuses: {},
-    params_snapshot: {}, diagnostics: {}, produced_artifact_uids: [], attempted_artifact_uids: [], succeeded_artifact_uids: [] };
-  const secondRun = { ...run, id: 43, name: "Corn PLS repeat" };
+const project = { id: 1, name: "Corn calibration", description: "Layout validation", metadata: {},
+  experiments: [], workflows: [], models: [], scripts: [], children: [], advisor_channels: [], data_sources: [],
+  experiment_count: 0, workflow_count: 1, model_count: 0, script_count: 0, children_count: 0,
+  updated_at: new Date(Date.now() - 86_400_000).toISOString(), created_at: "2026-09-01T12:00:00Z" };
+const run = { id: 42, project_id: 1, workflow_id: 7, name: "Corn PLS calibration", status: "completed",
+  run_kind: "training", executed_at: "2026-10-02T12:00:00Z", labels: [], results_summary: {}, node_statuses: {},
+  params_snapshot: {}, diagnostics: {}, produced_artifact_uids: [], attempted_artifact_uids: [], succeeded_artifact_uids: [] };
+const secondRun = { ...run, id: 43, name: "Corn PLS repeat" };
+
+test.beforeEach(async ({ page }) => {
   await page.route("**/api/v1/**", async route => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace("/api/v1", "");
@@ -43,60 +41,70 @@ test("Dashboard, Data and Runs preserve workspace flow", async ({ page }) => {
     if (data !== undefined) return route.fulfill({ json: data });
     return route.continue();
   });
+});
 
+test("Dashboard, Data and Runs preserve workspace flow", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
   await page.goto("/dashboard");
   const dashboard = page.locator(".simplified-dashboard");
-  await expect(dashboard.getByRole("tab")).toHaveText(["Starter", "My Project", "Archive", "Storage"]);
+  const sidebar = page.getByRole("navigation", { name: "Workspace navigation" });
+  const sections = (workspace: string) => sidebar.getByRole("list", { name: workspace + " sections" });
+  const section = (workspace: string, name: string) =>
+    sections(workspace).getByRole("button", { name, exact: true });
+  const archive = section("Dashboard", "Archive");
+  await expect(sections("Dashboard").getByRole("button")).toHaveText(["Starter", "My Project", "Archive"]);
   await expect(dashboard.getByRole("heading", { level: 1 })).toHaveText("Projects");
-  const actions = dashboard.locator(".workspace-header .responsive-header-actions__full");
+  const actions = dashboard.locator(".workspace-header");
   await expect(actions.getByRole("button", { name: "New Analysis", exact: true })).toBeVisible();
   await expect(dashboard.locator(".workspace-context")).toHaveCount(0);
-  await dashboard.getByRole("tab", { name: "Archive", exact: true }).click();
+  await archive.click();
   await expect(page).toHaveURL(/#archive$/);
   await expect(dashboard.getByText("Archived calibration", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(dashboard.getByRole("tab", { name: "Archive", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(archive).toHaveAttribute("aria-current", "true");
 
   await page.goto("/data?project=1");
-  const datasetTab = page.getByRole("tab", { name: "My Dataset", exact: true });
-  await expect(datasetTab).toBeVisible();
-  const lastTab = await datasetTab.boundingBox();
-  const nav = await page.locator(".data-content .p-tabview-nav").first().boundingBox();
-  expect(Math.abs(lastTab!.x + lastTab!.width - nav!.x - nav!.width)).toBeLessThan(2);
+  const dataset = section("Data", "My Dataset");
+  await expect(dataset).toBeVisible();
+  await expect(dataset).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { name: "My Dataset", exact: true })).toBeVisible();
 
   await page.goto("/runs?project=1&tab=run_history");
   const runs = page.locator(".models-content");
-  await expect(runs.getByRole("tab")).toHaveText(["History", "Inspect", "Compare", "Artifacts", "Batch"]);
-  await runs.getByText(run.name, { exact: true }).click();
+  const history = section("Runs", "History");
+  const inspect = section("Runs", "Inspect");
+  const runLink = runs.getByRole("button", { name: `${run.name} · Run #${run.id}`, exact: true });
+  const title = runs.getByRole("heading", { name: run.name, level: 1 });
+  const menu = runs.getByRole("button", { name: "Actions", exact: true });
+  await expect(sections("Runs").getByRole("button")).toHaveText(["History", "Inspect", "Compare", "Models", "Batch"]);
+  await expect(history).toHaveAttribute("aria-current", "true");
+  await runLink.click();
   await expect(page).toHaveURL(/\/runs\/42\?/);
-  await expect(runs.getByRole("tab", { name: "Inspect", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(runs.locator(".run-detail__identity")).toContainText(run.name);
-  await expect(runs.getByRole("heading", { name: "Runs", exact: true })).toBeVisible();
-  await expect(runs.getByRole("heading", { name: "Inspect", exact: true })).toBeVisible();
-  const runActions = runs.getByRole("group", { name: "Run actions" });
-  const boxes = await runActions.locator(":scope > button").evaluateAll(nodes => nodes.map(node => {
-    const { x, y, width } = node.getBoundingClientRect(); return { x, y, width };
-  }));
-  expect(boxes.length).toBeGreaterThanOrEqual(4);
-  for (let i = 1; i < boxes.length; i++) {
-    expect(Math.abs(boxes[i].y - boxes[0].y)).toBeLessThan(2);
-    expect(boxes[i].x).toBeGreaterThan(boxes[i - 1].x + boxes[i - 1].width);
-  }
-  await expect(runs.locator(".summary > :last-child")).toHaveAttribute("aria-label", "Incomplete durable evidence");
+  await expect(inspect).toHaveAttribute("aria-current", "true");
+  await expect(title).toBeVisible();
+  await menu.click();
+  await expect(page.getByRole("menuitem", { name: "History" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Workflow" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Export" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(runs.getByRole("region", { name: "Incomplete durable evidence" })).toContainText("Scores not retained");
   await page.screenshot({ path: test.info().outputPath("inspect-desktop.png"), fullPage: true });
-  await runs.getByRole("tab", { name: "History", exact: true }).click();
+  await history.click();
   await expect(page).toHaveURL(/\/runs\?/);
-  await expect(runs.getByText(run.name, { exact: true })).toBeVisible();
-  await runs.getByRole("tab", { name: "Inspect", exact: true }).click();
-  await expect(runs.locator(".run-detail__identity")).toContainText(run.name);
+  await expect(runLink).toBeVisible();
+  await inspect.click();
+  await expect(title).toBeVisible();
   await page.reload();
-  await expect(runs.getByRole("tab", { name: "Inspect", exact: true })).toHaveAttribute("aria-selected", "true");
-  await runs.getByRole("button", { name: "Back to Runs", exact: true }).click();
-  await expect(runs.getByRole("tab", { name: "History", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(inspect).toHaveAttribute("aria-current", "true");
+  await menu.click();
+  await page.getByRole("menuitem", { name: "History" }).click();
+  await expect(history).toHaveAttribute("aria-current", "true");
   await page.goBack();
-  await expect(runs.getByRole("tab", { name: "Inspect", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(inspect).toHaveAttribute("aria-current", "true");
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(runs.locator(".run-detail__identity")).toBeVisible();
+  await expect(title).toBeVisible();
   const overflow = await runs.locator(".run-detail").evaluate(node => {
     const right = node.getBoundingClientRect().right;
     return [...node.querySelectorAll('*')].filter(child => child.getBoundingClientRect().right > right + 1)
@@ -105,15 +113,21 @@ test("Dashboard, Data and Runs preserve workspace flow", async ({ page }) => {
   expect(overflow).toEqual([]);
   await runs.locator('.run-detail').screenshot({ path: test.info().outputPath("inspect-mobile.png") });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await runs.getByRole("tab", { name: "History", exact: true }).click();
+  await history.click();
   await runs.getByRole('row').filter({ hasText: run.name }).getByRole('checkbox').check();
   await runs.getByRole('row').filter({ hasText: secondRun.name }).getByRole('checkbox').check();
   await page.locator('.workspace-page-header').getByRole('button', { name: 'Compare 2 runs', exact: true }).click();
-  await expect(runs.getByRole('tab', { name: 'Compare', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await expect(runs.locator('.comparison-matrix')).toBeVisible();
+  await expect(section("Runs", "Compare")).toHaveAttribute('aria-current', 'true');
+  const comparison = runs.getByRole("table").filter({
+    has: page.getByRole("columnheader", { name: "Measure", exact: true }),
+  });
+  await expect(comparison).toBeVisible();
+  for (const record of [run, secondRun]) {
+    await expect(comparison.getByRole("columnheader", { name: record.name })).toBeVisible();
+  }
   await expect(runs.getByText('Result pairing', { exact: true })).toHaveCount(0);
   await expect(runs.locator('.result-correspondence')).toHaveCount(0);
-  await expect(runs.locator('.qualification-note')).toContainText('ranking requires matching evaluation evidence');
+  await expect(runs.getByRole("status").filter({ hasText: "Differences are arithmetic only" })).toContainText('ranking requires matching evaluation evidence');
   expect(errors).toEqual([]);
 });
 
