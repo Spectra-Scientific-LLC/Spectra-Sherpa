@@ -2812,6 +2812,10 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       updated_at: "2026-09-09T12:00:00Z",
     } } } });
     const grouped = { ...info.analysis_readiness, counts: { compatible: 2 } };
+    const expected = {
+      analysis_profile: profile, group_column: "batch", n_samples: 3,
+      sample_table: { sample_id: ["s1", "s3", "s4"], assay: [3, 5, 7], batch: ["a", "b", "b"] },
+    };
     vi.mocked(api.post).mockResolvedValue({ data: grouped });
     mocks.dataStore.fileInfoLoading = false;
     mocks.dataStore.fileInfo = info;
@@ -2823,12 +2827,14 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
       const vm = wrapper.vm as unknown as DataContentVm;
       vm.sampleInclusion = { rows: labels.map(sampleId => ({ sampleId, included: sampleId !== "s5", editable: true })), loading: false };
       await flushPromises();
+      expect(api.post).toHaveBeenCalledWith("/workflow-templates/compatibility-preview", expected);
+      vi.mocked(api.post).mockClear();
       await vm.goToWorkflow();
       await flushPromises();
-      expect(api.post).toHaveBeenCalledWith("/workflow-templates/compatibility-preview", {
-        analysis_profile: profile, group_column: "batch", n_samples: 3,
-        sample_table: { sample_id: ["s1", "s3", "s4"], assay: [3, 5, 7], batch: ["a", "b", "b"] },
-      });
+      // The panel may satisfy the handoff from cache. Every additional read must agree.
+      for (const [url, payload] of vi.mocked(api.post).mock.calls) {
+        if (url === "/workflow-templates/compatibility-preview") expect(payload).toEqual(expected);
+      }
       const receipt = latestWorkflowReceipt();
       expect(receipt.target_authority.column).toBe("assay");
       expect(receipt.group).toBe("batch");

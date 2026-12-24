@@ -90,7 +90,16 @@ async def test_connect_switch_retry_and_disconnect(
     assert (await client.get("/claude-desktop", headers=CONTROL)).json()["state"] == "not_configured"
 
     stale = vault.load(pairing, other.id)
-    await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    inventory = await client.get(f"/projects/{project}/inspection-attributes", headers=CONTROL)
+    assert inventory.headers["x-spectra-grant"] != "none"
+    repaired = await client.post(
+        f"/projects/{project}/claude-desktop",
+        json=BODY,
+        headers={**CONTROL, "X-Spectra-Grant": inventory.headers["x-spectra-grant"]},
+    )
+    assert repaired.status_code == 201 and _named(settings) == repaired.json()["pairing_id"]
+    refreshed = await client.get(f"/projects/{project}/inspection-attributes", headers=CONTROL)
+    assert refreshed.headers["x-spectra-grant"] != inventory.headers["x-spectra-grant"]
     gone = await client.delete(f"/inspection-pairings/{pairing}", headers=CONTROL)
     assert gone.json() == {"credential_removed": True, "settings_removed": True}
     refused = await client.post(
@@ -389,6 +398,7 @@ async def test_stale_attribute_review_cannot_replace_newer_grant(
     url = f"/projects/{project}/claude-desktop"
     assert (await client.post(url, json=BODY, headers=CONTROL)).status_code == 201
     inventory = await client.get(f"/projects/{project}/inspection-attributes", headers=CONTROL)
+    assert "x-spectra-grant" in inventory.headers["access-control-expose-headers"].lower()
     reviewed = {**CONTROL, "X-Spectra-Grant": inventory.headers["x-spectra-grant"]}
     assert (await client.post(url, json=BODY, headers=reviewed)).status_code == 201
     (before,) = await _active(test_session, InspectionGrant)
@@ -396,3 +406,70 @@ async def test_stale_attribute_review_cannot_replace_newer_grant(
     assert stale.status_code == 409
     (after,) = await _active(test_session, InspectionGrant)
     assert before.id == after.id
+
+
+async def test_desktop_updates_do_not_read_or_revoke_a_separate_claude_pairing(
+    endpoint, protected, settings, test_session  # noqa: F811
+):
+    client, project = endpoint
+    url = f"/projects/{project}"
+    desktop = await client.post(f"{url}/claude-desktop", json=BODY, headers=CONTROL)
+    assert desktop.status_code == 201
+    (original,) = await _active(test_session, InspectionGrant)
+    other = await client.post(
+        f"{url}/inspection-pairings",
+        json={**BODY, "assistant": "Claude", "attributes": {"wafer_id": "open"}},
+        headers=CONTROL,
+    )
+    assert other.status_code == 201
+    pairing = other.json()["pairing_id"]
+    for repair in (False, True):
+        if repair:
+            settings.write_text(json.dumps(USER), encoding="utf-8")
+        inventory = await client.get(f"{url}/inspection-attributes", headers=CONTROL)
+        assert inventory.headers["x-spectra-grant"] == original.id
+        updated = await client.post(
+            f"{url}/claude-desktop",
+            json={**BODY, "access": "catalog"},
+            headers={**CONTROL, "X-Spectra-Grant": original.id},
+        )
+        assert updated.status_code == 201
+        assert (await _read(client, pairing, project)).status_code == 200
+        active = await _active(test_session, InspectionGrant)
+        assert len(active) == 2
+        (original,) = [grant for grant in active if not grant.retained_results]
+
+
+async def test_repair_keeps_sibling_coding_until_its_own_reconnect(
+    endpoint, protected, settings, test_session, test_user  # noqa: F811
+):
+    client, project = endpoint
+    sibling = Project(name="Sibling", user_id=test_user.id)
+    test_session.add(sibling)
+    await test_session.commit()
+    url = f"/projects/{project}/claude-desktop"
+    other = f"/projects/{sibling.id}"
+    first = await client.post(url, json=BODY, headers=CONTROL)
+    old_pair = first.json()["pairing_id"]
+    granted = await client.post(
+        f"{other}/claude-desktop", json={**BODY, "attributes": {"supplier": "coded"}}, headers=CONTROL
+    )
+    assert granted.json()["pairing_id"] == old_pair
+    inventory = await client.get(f"{other}/inspection-attributes", headers=CONTROL)
+    reviewed = inventory.headers["x-spectra-grant"]
+    assert reviewed != "none"
+    settings.write_text(json.dumps(USER), encoding="utf-8")
+    repaired = await client.post(url, json=BODY, headers=CONTROL)
+    new_pair = repaired.json()["pairing_id"]
+    assert new_pair != old_pair
+    assert (await _read(client, new_pair, sibling.id)).status_code in (401, 403)
+    inventory = await client.get(f"{other}/inspection-attributes", headers=CONTROL)
+    assert inventory.headers["x-spectra-grant"] == reviewed
+    renewed = await client.post(f"{other}/claude-desktop", json=BODY, headers={**CONTROL, "X-Spectra-Grant": reviewed})
+    assert renewed.json()["pairing_id"] == new_pair
+    assert (await _read(client, old_pair, sibling.id)).status_code in (401, 403)
+    assert (await _read(client, new_pair, sibling.id)).status_code == 200
+    codes = await client.post(
+        f"{other}/inspection-codes", json={"attribute": "supplier", "values": ["X"]}, headers=CONTROL
+    )
+    assert codes.json()["kind"] == "coded"

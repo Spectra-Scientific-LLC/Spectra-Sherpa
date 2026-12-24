@@ -25,7 +25,7 @@ const button = (wrapper: ReturnType<typeof open>, text: string) => wrapper.findA
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-  mocks.get.mockReset().mockImplementation(async (url: string) => ({ data: url.endsWith('/inspection-attributes') ? { attributes: [] } : { state: 'not_configured' } }));
+  mocks.get.mockReset().mockImplementation(async (url: string) => ({ headers: { 'x-spectra-grant': 'none' }, data: url.endsWith('/inspection-attributes') ? { attributes: [] } : { state: 'not_configured' } }));
   mocks.post.mockReset().mockResolvedValue({ data: { state: 'configured', pairing_id: 'pair' } });
 });
 afterEach(() => { vi.useRealTimers(); });
@@ -76,7 +76,7 @@ describe('Claude Desktop setup', () => {
 
   it('sends identity names as codes by default and keeps each tick', async () => {
     mocks.get.mockImplementation(async (url: string) => url.endsWith('/inspection-attributes')
-      ? { data: { attributes: [
+      ? { headers: { 'x-spectra-grant': 'none' }, data: { attributes: [
         { name: 'chamber_name', default: 'open', current: null },
         { name: 'cultivar', default: 'coded', current: null },
         { name: 'wafer_id', default: 'coded', current: null },
@@ -180,7 +180,7 @@ it('waits for a verified policy and retries without silently resetting choices',
   await flushPromises();
   expect(update().attributes('disabled')).toBeDefined();
   expect(mocks.post).not.toHaveBeenCalled();
-  mocks.get.mockResolvedValueOnce({ data: { attributes: [{ name: 'supplier', default: 'open', current: 'coded' }] } });
+  mocks.get.mockResolvedValueOnce({ headers: { 'x-spectra-grant': 'g' }, data: { attributes: [{ name: 'supplier', default: 'open', current: 'coded' }] } });
   await button(w, 'Check again').trigger('click');
   await flushPromises();
   expect((w.get('input[type=checkbox]').element as HTMLInputElement).checked).toBe(true);
@@ -191,7 +191,7 @@ it('waits for a verified policy and retries without silently resetting choices',
 
 it('sends only explicit overrides for a wide dataset', async () => {
   mocks.get.mockResolvedValueOnce({ data: { state: 'not_configured' } })
-    .mockResolvedValueOnce({ data: { attributes: Array.from({ length: 257 }, (_, i) =>
+    .mockResolvedValueOnce({ headers: { 'x-spectra-grant': 'none' }, data: { attributes: Array.from({ length: 257 }, (_, i) =>
       ({ name: 'column' + i, default: 'open' })) } });
   const w = open();
   await flushPromises();
@@ -218,5 +218,16 @@ it('refreshes stale choices on a conflicting grant and never retries a consent a
   expect(mocks.post.mock.calls[0][2].headers['X-Spectra-Grant']).toBe('g');
   expect(button(w, 'Agree and update').attributes('disabled')).toBeDefined();
   expect(mocks.get.mock.calls.filter(([url]) => url.endsWith('/inspection-attributes'))).toHaveLength(2);
+  w.unmount();
+});
+
+it('refuses data access if the browser cannot read the reviewed grant header', async () => {
+  mocks.get.mockResolvedValueOnce({ data: { state: 'configured', pairing_id: 'pair' } })
+    .mockResolvedValueOnce({ data: { attributes: [{ name: 'supplier', default: 'open', current: 'coded' }] } });
+  const w = open({ directory: [grant()] });
+  await flushPromises();
+  await w.get('input[value=results]').setValue(true);
+  expect(button(w, 'Agree and update').attributes('disabled')).toBeDefined();
+  expect(mocks.post).not.toHaveBeenCalled();
   w.unmount();
 });

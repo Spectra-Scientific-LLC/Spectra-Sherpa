@@ -190,8 +190,12 @@ async function loadAttributes(projectId: number | null) {
   try {
     const { data, headers } = await api.get<{ attributes: Attribute[] }>(`/projects/${projectId}/inspection-attributes`, { headers: props.headers });
     if (mine !== attributeRequest || target.value !== projectId) return;
-    if (!Array.isArray(data?.attributes)) { attributeError.value = true; return; }
-    reviewedGrant = headers?.['x-spectra-grant'] ?? 'none';
+    const grantId = headers?.['x-spectra-grant'];
+    if (!Array.isArray(data?.attributes) || typeof grantId !== 'string' || !grantId) {
+      attributeError.value = true;
+      return;
+    }
+    reviewedGrant = grantId;
     attributes.value = data.attributes;
     coded.value = Object.fromEntries(attributes.value.map(item => [item.name, (item.current ?? item.default) === 'coded']));
     attributesReady.value = true;

@@ -187,6 +187,11 @@ def _existing(config: dict[str, Any]) -> tuple[bool, Any]:
     return SERVER_NAME in servers, servers.get(SERVER_NAME)
 
 
+def recorded_pairings(owner: Owner) -> set[str]:
+    """Only pairings this installation wrote and the signed-in user owns."""
+    return set(owner.pairings.intersection(_recorded(owner.record)))
+
+
 def configured_pairings(owner: Owner) -> set[str]:
     """Pairings that Claude's files name right now. Claude can rewrite them, so always read again."""
     found = set()

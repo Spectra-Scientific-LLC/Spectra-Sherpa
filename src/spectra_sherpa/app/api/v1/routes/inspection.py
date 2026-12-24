@@ -737,20 +737,41 @@ async def _active_claude_pairing(session: AsyncSession, user: User, named: set[s
     )
 
 
-async def _project_claude_grant(session: AsyncSession, user: User, project_id: int) -> InspectionGrant | None:
-    """This project's live Claude grant, through the user's unrevoked Claude pairing."""
+async def _project_claude_grant(
+    session: AsyncSession, user: User, project_id: int, *, named: set[str] | None = None
+) -> InspectionGrant | None:
+    """Only a Desktop-owned pairing can supply or supersede the Desktop policy."""
+    from spectra_sherpa.mcp import claude_desktop
+
+    owner = await _claude_owner(session, user)
+    if not owner.pairings:
+        return None
+    if named is None:
+        try:
+            named = await asyncio.to_thread(claude_desktop.configured_pairings, owner)
+        except claude_desktop.ClaudeConfigError:
+            return None
+    # Repair a dropped entry only from this installation's record. The
+    # generic pairing API also accepts "Claude" as a display label.
+    desktop = named | await asyncio.to_thread(claude_desktop.recorded_pairings, owner)
+    if not desktop:
+        return None
     return await session.scalar(
         select(InspectionGrant)
         .join(InspectionProjectLink, InspectionProjectLink.grant_id == InspectionGrant.id)
         .join(InspectionPairing, InspectionPairing.id == InspectionProjectLink.pairing_id)
         .where(
             InspectionProjectLink.project_id == project_id,
+            InspectionPairing.id.in_(desktop),
             InspectionPairing.user_id == user.id,
             InspectionPairing.client_label == "Claude",
             InspectionPairing.revoked_at.is_(None),
             InspectionGrant.revoked_at.is_(None),
             InspectionGrant.expires_at > datetime.now(timezone.utc),
         )
+        .order_by(InspectionPairing.id.in_(named).desc(), InspectionGrant.created_at.desc(), InspectionGrant.id.desc())
+        .limit(1)
+        .execution_options(populate_existing=True)
     )
 
 
@@ -817,6 +838,7 @@ async def project_inspection_attributes(
     connected, stored, grant_id = await _project_policy(session, user, project_id)
     if is_local():
         response.headers["X-Spectra-Grant"] = grant_id or "none"
+        response.headers["Access-Control-Expose-Headers"] = "X-Spectra-Grant"
         response.headers["Cache-Control"] = "no-store"
     policy = AttributePolicy.from_stored(stored) if connected else None
     grouping = await project_grouping(session, project_id, user.id)
@@ -915,26 +937,27 @@ async def connect_claude_desktop(
         profile = get_default_data_dir() if is_desktop() else None
         origin = _listener_origin(request)
         pair = await _active_claude_pairing(session, user, named)
+        # Use the same grant as the inventory even if Claude rewrote its settings.
+        # Validate before changing protected storage or retiring any access.
+        current = await _project_claude_grant(session, user, project_id, named=named)
+        reviewed = request.headers.get("X-Spectra-Grant")
+        if reviewed is not None and reviewed != (current.id if current else "none"):
+            raise HTTPException(409, "Grant changed")
         prior = None
         if pair is not None:
-            # A partial file inventory or a scope-only update cannot undo coding.
             link = await session.get(InspectionProjectLink, (pair.id, project_id), populate_existing=True)
             prior = await session.get(InspectionGrant, link.grant_id, populate_existing=True) if link else None
-        # A grant is replaced on every policy change. Refuse a stale Workbench
-        # form before revoking credentials or touching protected storage.
-        reviewed = request.headers.get("X-Spectra-Grant")
-        live = prior is not None and prior.revoked_at is None and _utc(prior.expires_at) > datetime.now(timezone.utc)
-        if reviewed is not None and reviewed != (prior.id if prior is not None and live else "none"):
-            raise HTTPException(409, "Grant changed")
+        # Retain restrictions also on repair and renewal. An open exception
+        # requires explicit resubmission from the visible inventory.
+        for grant in (current, prior):
+            if grant is not None and grant.revoked_at is None:
+                policy = AttributePolicy.from_stored(grant.attribute_policy)
+                for key, value in policy.overrides.items():
+                    if value == "coded":
+                        choices.setdefault(key, value)
+        if len(choices) > MAX_OVERRIDES:
+            raise HTTPException(422, "Attribute choices must be a bounded mapping")
         if pair is not None:
-            if prior is not None and prior.revoked_at is None:
-                policy = AttributePolicy.from_stored(prior.attribute_policy)
-                # Retain restrictions across scope changes. An open exception
-                # requires explicit resubmission from the visible inventory.
-                retained = {k: v for k, v in policy.overrides.items() if v == "coded"}
-                choices = {**retained, **choices}
-                if len(choices) > MAX_OVERRIDES:
-                    raise HTTPException(422, "Attribute choices must be a bounded mapping")
             try:
                 saved = await asyncio.to_thread(vault.load, pair.id)
                 usable = hashlib.sha256(saved.credential.encode()).hexdigest() == pair.token_digest
@@ -957,6 +980,9 @@ async def connect_claude_desktop(
             pairing_id = pair.id
             if prior is not None and prior.revoked_at is None:
                 await revoke_inspection_credential(session, user, prior.id)
+        if current is not None and current is not prior:
+            # Retire only the superseded project grant, leaving sibling projects intact.
+            await revoke_inspection_credential(session, user, current.id)
         await grant_inspection_project(
             session,
             user,
