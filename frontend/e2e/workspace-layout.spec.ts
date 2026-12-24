@@ -90,7 +90,20 @@ test("Dashboard, Data and Runs preserve workspace flow", async ({ page }) => {
   await expect(page.getByRole("menuitem", { name: "Export" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(runs.getByRole("region", { name: "Incomplete durable evidence" })).toContainText("Scores not retained");
+  const rename = runs.getByText("Rename run", { exact: true });
+  const expectNameRow = async () => {
+    await rename.click();
+    const label = runs.getByText("Run name", { exact: true });
+    const input = runs.getByRole("textbox", { name: "Run name", exact: true });
+    await expect(input).toBeVisible();
+    const a = await label.boundingBox();
+    const b = await input.boundingBox();
+    expect(b!.x - a!.x - a!.width).toBeGreaterThanOrEqual(8);
+    expect(Math.abs(a!.y + a!.height / 2 - b!.y - b!.height / 2)).toBeLessThan(2);
+  };
+  await expectNameRow();
   await page.screenshot({ path: test.info().outputPath("inspect-desktop.png"), fullPage: true });
+  await rename.click();
   await history.click();
   await expect(page).toHaveURL(/\/runs\?/);
   await expect(runLink).toBeVisible();
@@ -105,6 +118,7 @@ test("Dashboard, Data and Runs preserve workspace flow", async ({ page }) => {
   await expect(inspect).toHaveAttribute("aria-current", "true");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(title).toBeVisible();
+  await expectNameRow();
   const overflow = await runs.locator(".run-detail").evaluate(node => {
     const right = node.getBoundingClientRect().right;
     return [...node.querySelectorAll('*')].filter(child => child.getBoundingClientRect().right > right + 1)

@@ -337,17 +337,19 @@ v-else-if="nodeOutput && selectedDefinition && (!validationRows.length || select
       </template>
       <details class="run-name-editor">
         <summary>Rename run</summary>
-        <label for="retained-run-name">Run name</label>
-        <input
-          id="retained-run-name"
-          v-model="runNameDraft"
-          class="run-detail__name"
-          aria-label="Run name"
-          maxlength="255"
-          :disabled="runNameSaving"
-          @blur="saveRunName"
-          @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-        />
+        <div class="run-name-row">
+          <label for="retained-run-name">Run name</label>
+          <input
+            id="retained-run-name"
+            v-model="runNameDraft"
+            class="run-detail__name"
+            aria-label="Run name"
+            maxlength="255"
+            :disabled="runNameSaving"
+            @blur="saveRunName"
+            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+          />
+        </div>
         <p v-if="runNameError" role="alert">{{ runNameError }}</p>
       </details>
     </template>
@@ -1363,10 +1365,11 @@ onBeforeUnmount(() => { runRequests.dispose(); nodeRequests.dispose(); populatio
 .run-detail > .run-name-editor { margin-top: 1rem; }
 .run-name-editor { margin-block: .5rem; }
 .run-name-editor[open] summary { margin-block-end: .75rem; }
-.run-name-editor label { display: block; margin-block-end: .375rem; }
+.run-name-row { display: flex; align-items: center; gap: .75rem; }
+.run-name-row label { flex: none; }
 .run-name-editor summary { cursor: pointer; color: var(--text-color-secondary); }
 .run-detail__identity { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; overflow-wrap: anywhere; }
-.run-detail__name { display: block; width: 100%; background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 4px; color: var(--text-color); font: inherit; font-size: 1.125rem; font-weight: 600; max-width: min(100%, 30rem); padding: .3rem .45rem; }
+.run-detail__name { flex: 1; min-width: 0; background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 4px; color: var(--text-color); font: inherit; font-size: 1.125rem; font-weight: 600; max-width: min(100%, 30rem); padding: .3rem .45rem; }
 .run-detail__name:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 .run-detail__identity > span:last-child { color: var(--text-color-secondary); }
 .run-detail__actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
