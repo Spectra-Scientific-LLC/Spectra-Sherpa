@@ -1,3 +1,12 @@
+import { blobFromResponseData, downloadBlob } from "./download";
+
+export async function exportDesktopPdf(html: string, filename: string): Promise<void> {
+  const render = window.spectraDesktop?.renderReportPdf;
+  if (!render) throw new Error("Desktop PDF renderer unavailable");
+  const pdf = await render(html);
+  downloadBlob(blobFromResponseData(pdf, "application/pdf"), filename);
+}
+
 /**
  * Open a self-contained report HTML document in a print window.
  *

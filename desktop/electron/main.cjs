@@ -7,7 +7,7 @@ const { randomUUID } = require('node:crypto');
 const { Backend } = require('./backend.cjs');
 const { installSessionBoundary, protectWindow } = require('./security.cjs');
 const { Lifecycle, readActivity, stopOwnedBackend, prepareWindowClose } = require('./lifecycle.cjs');
-const { installFolderPicker, configureDownloads, saveDiagnostics } = require('./native-actions.cjs');
+const { installFolderPicker, installReportPdf, configureDownloads, saveDiagnostics } = require('./native-actions.cjs');
 const { loadCredentialKey } = require('./credential.cjs');
 const { claimProfile, eraseProfile } = require('./profile-erase.cjs');
 
@@ -181,6 +181,7 @@ if (!app.requestSingleInstanceLock()) {
       erase: async () => { keptAfterErase = await eraseProfile(fs, profileDirectory()); },
       quit: () => { quitting = true; if (tray) tray.destroy(); app.quit(); },
     });
+    installReportPdf(ipcMain, BrowserWindow, session, () => window, () => backend?.endpoint);
     installFolderPicker(ipcMain, dialog, () => window, () => backend?.endpoint);
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: 'Application', submenu: [

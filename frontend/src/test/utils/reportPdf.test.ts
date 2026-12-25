@@ -1,8 +1,10 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 
-import { openReportPdfExport } from "@/utils/reportPdf";
+import * as downloads from "@/utils/download";
+import { exportDesktopPdf, openReportPdfExport } from "@/utils/reportPdf";
 
 afterEach(() => {
+  delete window.spectraDesktop;
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -42,5 +44,32 @@ describe("openReportPdfExport", () => {
     vi.spyOn(window, "open").mockReturnValue(null);
 
     expect(openReportPdfExport("<html></html>", "blocked.pdf")).toBe(false);
+  });
+});
+
+describe("desktop PDF export", () => {
+  it("sends the exact report to the native renderer and uses the file download path", async () => {
+    const html = "<html>RMSEP 1.05</html>";
+    const renderReportPdf = vi.fn().mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
+    window.spectraDesktop = { chooseWatchFolder: vi.fn(), renderReportPdf };
+    const open = vi.spyOn(window, "open");
+    const download = vi.spyOn(downloads, "downloadBlob").mockImplementation(() => {});
+    await exportDesktopPdf(html, "run.pdf");
+    expect(renderReportPdf).toHaveBeenCalledWith(html);
+    expect(download).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "application/pdf", size: 4 }),
+      "run.pdf",
+    );
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("never falls back to a popup or partial download on renderer failure", async () => {
+    const renderReportPdf = vi.fn().mockRejectedValue(new Error("failed"));
+    window.spectraDesktop = { chooseWatchFolder: vi.fn(), renderReportPdf };
+    const open = vi.spyOn(window, "open");
+    const download = vi.spyOn(downloads, "downloadBlob");
+    await expect(exportDesktopPdf("<html/>", "run.pdf")).rejects.toThrow("failed");
+    expect(download).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
   });
 });

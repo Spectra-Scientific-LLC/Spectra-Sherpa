@@ -12,6 +12,7 @@ declare const __SHERPA_FRONTEND_VERSION__: string;
 interface Window {
   /** Available only inside the isolated native desktop renderer. */
   spectraDesktop?: {
+    renderReportPdf?(html: string): Promise<Uint8Array>;
     chooseWatchFolder(): Promise<string | null>;
   };
 }

@@ -265,7 +265,7 @@ import {
   type ReportEdge,
 } from "@/utils/reportGenerator";
 import { generateMarkdownReport } from "@/utils/reportMarkdownGenerator";
-import { openReportPdfExport } from "@/utils/reportPdf";
+import { exportDesktopPdf, openReportPdfExport } from "@/utils/reportPdf";
 import { downloadBlob, downloadText, downloadJson } from "@/utils/download";
 import api from "@/api/client";
 import type { components } from "@/types/api/v1";
@@ -528,13 +528,22 @@ const exportMenuItems = computed(() => [
   {
     label: "PDF",
     icon: "pi pi-file-pdf",
-    command: () => {
+    command: async () => {
       const html = previewHtml.value;
       if (!html) {
         toast.add({ severity: "warn", summary: "Generate a report first", detail: "Select the saved runs and generate the report before exporting PDF.", life: 5000 });
         return;
       }
-      const opened = openReportPdfExport(html, getExportFilename("pdf"));
+      const filename = getExportFilename("pdf");
+      if (window.spectraDesktop) {
+        try {
+          await exportDesktopPdf(html, filename);
+        } catch {
+          toast.add({ severity: "error", summary: "Export failed", life: 5000 });
+        }
+        return;
+      }
+      const opened = openReportPdfExport(html, filename);
       if (opened) {
         toast.add({
           severity: "success",

@@ -4,6 +4,9 @@ Open **Report** and select a saved run. Use the run number to distinguish
 analyses that have the same name. Generating a report uses the saved result
 without fitting the model again.
 
+For a PDF, choose **Export → PDF**. In the desktop app, choose where to save the file.
+In a browser, select **Save as PDF** in the print dialog.
+
 ## Read a result
 
 - **Published PCA** — In **Published PCA variance shares**, compare each observed
