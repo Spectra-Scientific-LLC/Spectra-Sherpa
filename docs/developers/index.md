@@ -1,55 +1,51 @@
 # Audit and extend Sherpa
 
-A useful review starts with a scientific claim that could be wrong. Follow the
-claim from the input through the calculation to the value a user or assistant
-sees. The paths below are relative to the public repository. In a development
-checkout, use the same revision for the code, data and tests.
+Give your coding agent one behavior to explain before asking it to edit code.
+You decide what would count as a correct result. The agent traces where Sherpa
+makes that decision and finds a test that could prove your interpretation wrong.
 
-## Why does Öland say partial when every number matches?
+- **Inspect an existing result.** Follow the Öland example below for a saved
+  claim, or the PLS example for a model fitted during validation.
+- **Extend Sherpa.** Start with [custom nodes](custom-nodes.md) for a local
+  function. For a shared operation, [compare existing nodes and design a
+  test before implementation](adding-a-node.md).
 
-The workflow reproduces the PCA in a wider study. Its ten successful checks
-cannot establish that the species-distribution analysis was reproduced.
-This distinction must survive a saved run, a report export and a question
-from an AI client.
+## Trace a saved claim with a coding agent
 
-### What did the authors report?
+Why does Öland say **Partly reproduced** when all ten PCA values match?
+Try this prompt from the public repository root.
 
-The source, 104 plots, 317 bands, printed precision and claim scope are fixed before running.
+> Work read-only at the current revision. Read AGENTS.md and docs/AUTHORITIES.md.
+> Trace the Öland PCA status from the published claim through execution and
+> storage to report export and AI inspection. For each step cite the file and
+> symbol, the field it reads or writes, and who calls it. Identify where the
+> status is decided and where it is checked again. Predict what both readers
+> return if a saved source digest changes. Point to a test for that prediction.
+> Separate observations from inferences and flag any missing link.
 
-Inspect `src/spectra_sherpa/data/release_reference_datasets/expected-results.json` and `data/templates/oland-grassland-pca.yaml` under the same package.
+### Check the trace yourself
 
-### Did the run actually use those inputs?
+Paths beginning with `app/` and `data/` are under `src/spectra_sherpa/`.
 
-A changed selection or preprocessing breaks the comparison even if the output looks similar.
-
-Inspect `app/services/reproduction_evidence.py` in `src/spectra_sherpa`, especially `oland_graph_issue`, `oland_population_issue` and `capture_oland_comparison`.
-
-### What was saved?
-
-The report travels with the run. Editing the live sheet cannot update that historical comparison.
-
-Inspect `app/api/v1/routes/workflows/_helpers.py` and the saved output `__workflow__/reproduction`.
-
-### Can a stale result reach the reader?
-
-Both paths check the stored evidence against the claim. Neither substitutes the starter's expected result for missing observations.
-
-Inspect `app/services/inspection_reproduction.py` in `read_checked_comparison`, called by `retained_reproduction` and the report reader in `app/api/v1/routes/workflow_export.py`.
-
-### Who decides the wording?
-
-Display rounding and the human-readable label preserve the stored decision. Never recompute pass or fail from rounded text.
-
-Inspect `frontend/src/utils/reportReproduction.ts` and `scientificReportSummary.ts`.
-
-### How to audit a proposed change
-
-Ask the agent to identify the first point
-where the observed and expected values diverge. Check a matching run and a run
-with one additional sample source. The latter must lose the claim. In
-`tests/test_workflow_oland_reproduction.py`, the independent calculation
-diagonalizes the sample Gram matrix. That check catches errors that copying
-the production function into the test would miss.
+1. **What was promised?** Compare `data/release_reference_datasets/expected-results.json`
+   with `data/templates/oland-grassland-pca.yaml`. The workflow covers PCA on
+   104 plots and 317 bands. Matching those values cannot establish that the
+   study's species-distribution analysis was reproduced.
+2. **Who decides?** In `app/services/reproduction_evidence.py`,
+   `capture_oland_comparison` checks the graph and population before comparing
+   explained variance. Follow `capped_reproduction_status` to see how the
+   declared scope limits even a perfect match.
+3. **What survives a save?** Find the call in `app/api/v1/routes/workflows/_helpers.py`.
+   Follow the output `__workflow__/reproduction` into `read_checked_comparison`
+   in `app/services/inspection_reproduction.py`. Check its caller
+   `retained_reproduction` there and `_saved_report_reproduction` in
+   `app/api/v1/routes/workflow_export.py`.
+4. **Can you disprove the explanation?** Open `test_saved_report_and_inspection_agree`
+   in `tests/test_workflow_oland_reproduction.py`. The legacy case reads an
+   overbroad saved label as **Partly reproduced** without rewriting the record.
+   The altered source case yields **Unverified** and no component rows in
+   either reader. A rounding change in `frontend/src/utils/reportReproduction.ts`
+   cannot fix a disagreement between these readers.
 
 ## Why can the PLS settings say three while the fitted model uses five?
 
@@ -57,15 +53,22 @@ A manual count can be saved while automatic selection is active. The stock
 `data/templates/pls_calibration.yaml` selects by the one-standard-error rule.
 Three is the stored manual value. The fitted count depends on the training data.
 
-1. Trace `component_fit_mode` into `app/services/dag/nodes/modeling/fitted_pls_node.py`.
-   Compare the selected count with the final refit and retained curve.
-2. Inspect `app/services/dag/fold_graph_executor.py`. Repeated scans from one
-   specimen must stay together. An outer test row must never select the count.
-3. Check `app/services/inspection_science.py` and the saved diagnostics.
-   An assistant must distinguish the requested settings from the actual fit.
-4. Require a manual-fit control, a grouped automatic fit and a refusal with
-   held-out responses. A silent fallback to three would make the reported
-   validation describe a different procedure.
+Here the question is which rows influenced the fit. Ask the agent to trace
+one fold all the way to its fitted state.
+
+> Follow component_fit_mode through app/services/dag/nodes/modeling/fitted_pls_node.py
+> and app/services/dag/fold_graph_executor.py. Show the training and held-out
+> specimen identities for one outer fold in a test fixture. Where can a response
+> enter component selection? Compare the manual setting, curve, final refit and
+> saved diagnostics in app/services/inspection_science.py. Cite tests for a
+> manual fit, grouped selection and refusal of held-out responses. Make no edits.
+
+Check `test_one_se_refits_exact_selected_count_and_reuses_its_curve` in
+`tests/test_pls_automatic_selection.py`. Its independent choice must differ
+from three, so a silent fallback fails. In
+`test_real_fold_executor_keeps_specimens_disjoint_inside_selection`, verify
+that only the first 45 of 60 rows enter selection and that each specimen
+stays together. The right count alone cannot rule out leakage.
 
 ## Verify an agent's patch
 
@@ -94,6 +97,24 @@ A change to how a number is displayed should leave the saved number intact.
 | Understand how the system fits together | [System overview](../architecture/index.md) | [Module map](../architecture/module-map.md), [Workflow execution](../architecture/workflows.md) |
 | Find which file is the authority for a fact | [Where truth lives](../AUTHORITIES.md) | [Repository governance](repository-governance.md), [Generated contracts](generated-contracts.md) |
 | Build, sign or accept a desktop release | [Testing and release hygiene](testing-release.md) | [Windows and macOS signing](native-desktop-release.md), [Ubuntu desktop release](ubuntu-desktop-release.md) |
+
+## Audit a published performance claim
+
+> Trace the olive oil accuracy from Figure 3 to the held-out decisions. Show me
+> where each oil's two scans are excluded from both fitted steps. Explain why
+> the worksheet alone cannot certify this result. Report evidence before editing.
+
+Use the [olive oil study](../workflow-templates/studies/tapp.md) and download
+the [original archive](https://csr.quadram.ac.uk/example-datasets-for-download/).
+From the repository root run the independent check.
+
+```bash
+PYTHONPATH=src python scripts/verify_tapp.py /path/to/FTIRSpectraOliveOils.zip
+```
+
+Check the input identity, both refits in each of 60 folds, the 120 decisions
+and the two factor curves. An unchanged aggregate count could hide a different
+set of mistakes. Ask for the first differing oil and the fitted sample IDs.
 
 ## Custom node or first-party node?
 

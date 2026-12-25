@@ -33,7 +33,7 @@ editor. Historical Python/notebook replay is not provided by this report.
 
 ### Repeated and grouped validation
 
-The v0.6.0 nested evaluator can use explicit specimen groups at both the outer
+The nested evaluator can use explicit specimen groups at both the outer
 evaluation and inner tuning levels. Select grouping deliberately: attached
 groups are not consumed by default, and a grouped design never silently falls
 back to row-wise folds. The report retains the group source, complete fold
@@ -67,7 +67,7 @@ decisions as separate parts of the dossier.
 
 Validation estimates whether a model generalizes beyond the samples used to fit it.
 
-!!! note "Junior-user note"
+!!! note "Before interpreting a score"
     Start by asking **which samples are being evaluated** and **which samples
     were used to fit the model**. Then check the target units, split or fold
     design, preprocessing scope and denominator. A high-looking score is not
@@ -75,7 +75,7 @@ Validation estimates whether a model generalizes beyond the samples used to fit 
 
 ## Regression Metrics
 
-Current regression evaluation reports RMSE, MAE, positive prediction bias,
+Current regression evaluation reports RMSE, MAE, signed prediction bias,
 R2, SEP, slope, intercept, and RER. SEP removes the mean residual bias before
 estimating the residual standard deviation. Slope and intercept describe the
 ordinary least-squares line of predicted values on observed values. RER is the
@@ -83,6 +83,11 @@ observed reference range divided by SEP and is undefined when SEP is zero or
 cannot be estimated. Multi-response PLS2 results retain one metric set per
 named response; Sherpa does not blend quantities with different units into a
 single score.
+
+For example, if three held-out predictions exceed their references by 1, 2
+and 3 mg/L, the bias is +2 mg/L. SEP is 1 mg/L after removing that shift,
+while RMSEP is about 2.16 mg/L. A low SEP can hide a systematic error.
+Investigate the shift before using the model on a new batch.
 
 ## Classification Metrics
 
@@ -234,7 +239,7 @@ does not by itself create prediction intervals.
 
 ### Penalized baseline before automatic component CV
 
-With fixed saved parameters, `baseline.penalized_ls` (ALS, arPLS or airPLS)
+With fixed saved parameters, **Baseline (Penalized LS)** (ALS, arPLS or airPLS)
 corrects each spectrum independently. Its last finite iterate remains
 sample-local even if the iteration limit is reached; the recorded warning and
 nonconverged count must still be reviewed. Automatic component selection may
@@ -242,11 +247,3 @@ reuse this correction before its training-only folds. This is not a claim that
 population-fitted preprocessing was refitted inside those folds, nor permission
 to tune baseline parameters on held-out results. Unknown operations, non-raw
 sources and unverified/test partitions remain refused.
-
-The eligibility correction changes the exact source-bound PCA, PLS, PLS-DA and
-PLS-DA permutation consumer identities. `first_party_pls` advances from version9
-to10 with an exact new digest. The prior profile is captured by
-`core/contract_predecessors_baseline_cv.json`; historical reconstruction preserves
-its original contracts and remains read-only. Reviewed direct application rows
-preserve existing fitted-state readers without changing serializers, granting
-historical execution, rebinding receipts or inferring transitive compatibility.

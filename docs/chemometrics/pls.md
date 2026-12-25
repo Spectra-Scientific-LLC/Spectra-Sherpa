@@ -20,10 +20,67 @@ Partial Least Squares regression models the relationship between spectra and qua
 
 ## Choosing Settings
 
-- **Number of components (latent variables)**: too few can underfit; too many can fit noise. Compare counts using cross-validation appropriate to the sampling design, keeping related specimens together when groups exist. A minimum-error or explicitly chosen simpler-model rule is a selection decision, not proof of performance on new samples. Do not select from training-fit error alone.
-- **PLS1 vs PLS2**: PLS1 fits one response; PLS2 fits several jointly. Prefer PLS2 when responses share spectral structure and you want one model; expect slightly different coefficients than separate PLS1 fits. Multi-response results keep one complete metric set per named response — errors in different units are never blended.
-- **Scaling**: the canonical node offers a `scale` option (autoscaling). For spectra, prefer explicit preprocessing (SNV, MSC, derivatives) and leave autoscaling off unless you have a reason; autoscaling amplifies noise-dominated channels.
-- **Solver**: Sherpa's native PLS uses de Jong's SIMPLS algorithm for both PLS1 and PLS2, so Workbench, SDK, exports, and managed runs share one numerical authority.
+Open **PLS Regression Calibration** in Analysis Starter and bind the spectra
+and numeric response. For repeat scans, bind a specimen group and choose a
+group-aware split such as Random before running. Kennard–Stone works on
+individual observations and refuses grouped input.
+
+### Choose latent variables
+
+In the PLS Inspector, check **Choose latent variables**. A new calibration
+starter and a PLS node added separately can start in different modes.
+
+| Mode | What to set | What happens when you run |
+| --- | --- | --- |
+| **Automatic · one-standard-error** | Set **Maximum LV in component curve** and **Component curve CV folds** for a single response. | Training folds determine the count. Sherpa refits on all training samples and saves that count. |
+| **Manual** | Enter **Latent Variables** for a fixed method or a joint multi-response fit. | Sherpa fits that count. **Component choice basis** records your rationale. Changing the rationale alone leaves the count unchanged. |
+
+Open **PLS Component Selection**. For example, suppose a concentration model
+gives these development results in mg/L.
+
+| Latent variables | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| Mean fold RMSE | 1.20 | 0.84 | 0.66 | 0.62 | 0.64 |
+
+If the standard error at the minimum is 0.06 mg/L, the cutoff is
+0.62 + 0.06 = 0.68 mg/L. **Three** is the smallest count at or below the
+cutoff. The rule uses the mean of the individual fold errors. Pooling all
+out-of-fold predictions into a single RMSECV can give a different number.
+
+If automatic selection stops, check the number of independent groups against
+the requested folds and inspect upstream preprocessing. For example, use
+**Autoscale** inside PLS when you need fold-specific scaling. A scaler fitted
+once on all development rows has already seen every validation fold.
+
+### Decide which responses to fit together
+
+PLS1 fits one response. PLS2 uses a shared set of latent variables for several
+responses. Both use SIMPLS. If moisture levels off at three variables but
+protein still improves at five, compare the errors against each property's
+tolerance. Choose a shared count manually or fit separate models. Keep errors
+in their own units.
+
+Start with **Autoscale** off for spectra measured in the same units. Compare
+scaling on the same folds when weak bands may carry information. Inspect
+whether noisy low-intensity regions gain excessive weight.
+
+## When to compare with principal component regression
+
+PCR compresses the spectra by their own variance, then regresses the target
+on the retained PC scores. PLS uses the response when finding directions.
+A weak concentration band can predict well even if a strong scattering trend
+explains most spectral variance. A 95% cumulative variance cutoff can miss that band.
+
+For method development, use the same specimens and folds for both methods.
+For each candidate PC count, fit centering, scaling, PCA and regression inside
+each training fold. Project the omitted spectra using that fold’s transformation.
+Compare prediction errors and bias across folds. Prefer a stable small count
+when extra PCs improve only one fold. Keep the test set outside this choice.
+
+For a paper replay, keep the specified count even if another count looks better.
+In the [fruit water study](../workflow-templates/studies/kusumiyati.md), five PCs
+reproduce the provider’s settings. Compare the pooled prediction error with a
+commodity-only baseline before inferring sensitivity to moisture within a fruit type.
 
 ## Outputs to Inspect
 
@@ -46,7 +103,18 @@ also because the test samples cover a different range, batch, instrument
 condition or reference-value precision. Compare errors for the population each
 one describes, and keep that population with the metric.*
 
-**VIP scores** rank variables by their contribution to the model; the common rule of thumb treats VIP > 1 as influential. Use VIP to prune or understand a model, not as a band assignment — a high-VIP region can be influential because it corrects an artifact, not because the analyte absorbs there.
+### Read departures from the ideal line
+
+| Pattern in validation predictions | Check next |
+| --- | --- |
+| Predictions run high across the range | Check the signed bias, reference method and any instrument change. A small SEP can coexist with a large offset. |
+| Low values run high and high values run low | Check the slope and representation of both ends in training. Inspect fold errors before adding latent variables. |
+| One batch forms a separate band | Compare batch spectra and reference measurements. Assess a whole-batch holdout if future batches are the intended use. |
+
+**VIP scores** highlight influential variables. VIP above 1 is a common
+screening rule. A region may correct scatter or track an interferent. If you
+use VIP to remove wavelengths, repeat selection inside each training fold and
+compare with the full-spectrum model on the same validation specimens.
 
 **Regression coefficients** should be interpreted alongside preprocessing, correlated bands, and known interferents. Their signs are not direct band assignments. Unstable, high-frequency coefficients can indicate sensitivity to noise; compare them across defensible validation fits.
 
