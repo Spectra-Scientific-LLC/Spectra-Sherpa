@@ -111,3 +111,15 @@ Dependabot's named `ignore.update-types` rules exclude these engines from
 routine version updates, not security updates. Do not replace them with
 `ignore.versions`, disable alerts, suppress audits or weaken runtime admission.
 See the [Dependabot options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference).
+
+## Developer terminology
+
+| Term | Meaning |
+| --- | --- |
+| **Authority** | The source that decides a fact. For example, the node registry defines a node's parameters. |
+| **Canonical** | The shared representation or calculation used across supported paths, such as a PCA node used by the Workbench and SDK. |
+| **Closed contract** | A versioned record that refuses unknown fields. For example, a model record rejects an undeclared serializer. |
+
+In user-facing text, use **workflow** for the graph, **workflow sheet** for its canvas,
+**model** for the fitted model and **Model ID** for its identifier. Reserve
+**artifact** for the serialized record in a schema or file format.
