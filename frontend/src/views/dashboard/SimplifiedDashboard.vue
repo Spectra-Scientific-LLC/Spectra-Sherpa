@@ -672,7 +672,11 @@ async function createAnalysisStarter(template?: WorkflowTemplate, goalStart?: An
 
     if (!projectStore.ownsSelection(project.id)) return;
     const selected = await projectStore.fetchProject(project.id);
-    if (selected?.id !== project.id || !projectStore.ownsSelection(project.id)) return;
+    if (!projectStore.ownsSelection(project.id)) return;
+    if (selected?.id !== project.id) {
+      templateGalleryVisible.value = false;
+      throw new Error(projectStore.error || "Could not start the analysis.");
+    }
 
     templateGalleryVisible.value = false;
     toast.add({
@@ -774,7 +778,11 @@ async function startPublicationTemplate(template: WorkflowTemplate): Promise<voi
     if (!projectStore.ownsSelection(project.id)) return;
     createdProjectId = project.id;
     const selected = await projectStore.fetchProject(project.id);
-    if (selected?.id !== project.id || !projectStore.ownsSelection(project.id)) return;
+    if (!projectStore.ownsSelection(project.id)) return;
+    if (selected?.id !== project.id) {
+      templateGalleryVisible.value = false;
+      throw new Error(projectStore.error || "Could not start the analysis.");
+    }
     const workbookStore = useWorkbookStore();
     await workbookStore.loadSheets(project.id);
     if (!projectStore.ownsSelection(project.id)) return;

@@ -507,3 +507,52 @@ async def test_grant_change_during_vault_read_wins(
     assert changed and stale.status_code == 409
     remaining = await _active(test_session, InspectionGrant)
     assert [grant.retained_results for grant in remaining] == ([] if action == "revoke" else [False])
+
+
+@pytest.mark.parametrize("reopen", [False, True])
+async def test_expired_grant_previews_only_carried_restrictions(
+    endpoint, protected, settings, test_session, test_user, monkeypatch, reopen  # noqa: F811
+):
+    from datetime import datetime, timedelta, timezone
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from spectra_sherpa.app.models.experiment import Experiment
+    from spectra_sherpa.app.models.experiment_file import ExperimentFile
+    from spectra_sherpa.app.services.inspection_disclosure import AttributePolicy
+
+    client, project = endpoint
+    url = f"/projects/{project}"
+    body = {**BODY, "attributes": {"supplier": "coded", "wafer_id": "open"}}
+    assert (await client.post(f"{url}/claude-desktop", json=body, headers=CONTROL)).status_code == 201
+    (previous,) = await _active(test_session, InspectionGrant)
+    previous.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    experiment = Experiment(user_id=test_user.id, project_id=project, name="Materials", metadata_path="test")
+    experiment.files = [ExperimentFile(file_path="sample.csv", stage="raw")]
+    test_session.add(experiment)
+    await test_session.commit()
+    axis = SimpleNamespace(sample_table={"supplier": ["x"], "wafer_id": ["y"]})
+    monkeypatch.setattr(
+        "spectra_sherpa.app.services.model_application.load_project_dataset",
+        AsyncMock(return_value=SimpleNamespace(dataset=SimpleNamespace(sample_axis=axis))),
+    )
+    inventory = await client.get(f"{url}/inspection-attributes", headers=CONTROL)
+    assert inventory.headers["x-spectra-grant"] == "none"
+    assert inventory.json()["attributes"] == [
+        {"name": "supplier", "default": "open", "current": "coded"},
+        {"name": "wafer_id", "default": "coded", "current": None},
+    ]
+    codes = await client.post(
+        f"{url}/inspection-codes", json={"attribute": "supplier", "values": ["x"]}, headers=CONTROL
+    )
+    assert codes.status_code == 404
+    renewed = await client.post(
+        f"{url}/claude-desktop",
+        json={**BODY, "attributes": {"supplier": "open"} if reopen else {}},
+        headers={**CONTROL, "X-Spectra-Grant": "none"},
+    )
+    assert renewed.status_code == 201
+    (grant,) = await _active(test_session, InspectionGrant)
+    policy = AttributePolicy.from_stored(grant.attribute_policy)
+    assert policy.kind("supplier") == ("open" if reopen else "coded")
+    assert policy.kind("wafer_id") == "coded"
