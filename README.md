@@ -7,65 +7,68 @@
 [![CI](https://github.com/Spectra-Scientific-LLC/Spectra-Sherpa/actions/workflows/ci.yml/badge.svg)](https://github.com/Spectra-Scientific-LLC/Spectra-Sherpa/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-spectrascientific.ai-blue)](https://docs.spectrascientific.ai)
 
-SpectraSherpa is an open-source workbench for building spectroscopic and
-chemometric models. Inspect spectra and feature tables, assemble analysis
-workflows, review validation results, and apply saved models to new data.
-The browser interface and Python SDK use the same scientific operations.
+**Spectra Sherpa** is an open-source workbench for spectroscopy and chemometrics.
+Start with a published study or your own measurements. Inspect the spectra,
+build a model visually, and trace a prediction back to the samples, preprocessing
+and settings that produced it.
 
-**Local OSS** runs on your computer with your own data. Optional AI assistance
-uses your chosen provider and API key. The
-**[hosted Demo](https://demo.spectrascientific.ai)** runs in your browser with
-reference datasets and AI access provided by Spectra Scientific—no installation
-or API key required.
+[Use the Workbench](#use-the-workbench) · [Glossary](docs/concepts/glossary.md) · [Develop with Python](#develop-with-python)
 
-BYOK means **bring your own key**; you pay your chosen provider’s usage charges.
-A configured local model is also supported. Hosted optimization campaigns are
-separate from OSS.
+## Use the Workbench
 
-## Why SpectraSherpa
+- **On your computer** — [Choose a desktop installer](docs/support/local_install.md)
+  for Windows, Apple Silicon Mac or Ubuntu. Local analysis needs no cloud
+  account or AI service.
+- **In your browser** — [Try the hosted Demo](https://demo.spectrascientific.ai)
+  with reference data. [See Demo limits](https://docs.spectrascientific.ai/cloud/demo-access/).
 
-Fitting a model is only part of the work. A lab also needs to know which spectra
-were used, why observations were excluded, where preprocessing was fitted, and
-whether a reported error describes calibration or genuinely held-out samples.
-Moving between spreadsheets, notebooks, and instrument software can break that
-record before a model ever reaches another analyst or instrument.
+This guide describes [v0.7.9](docs/releases/0.7.9.md). Check the version on
+the [download page](https://github.com/Spectra-Scientific-LLC/Spectra-Sherpa/releases)
+to see which features are available in your installer.
 
-Pasting spectra or metrics into an AI chat does not preserve data custody: the
-connection between the source, transformations, and conclusions. A convincing
-explanation can omit sample identity, introduce leakage, or describe a different
-analysis from the one actually run.
+## Try a published study
 
-SpectraSherpa keeps source context, workflow versions, sample selections, and
-retained results together so you can inspect how a model was built and check
-whether it can be applied. Its approach to a trustworthy AI co-scientist is to
-ground assistance in that recorded context while scientific code performs the
-calculations. You review the suggestions and evidence. Reproduction still
-requires the original inputs and a compatible runtime.
+[Follow the desktop walkthrough](docs/onboarding/index.md) from installation to a saved result.
+If Sherpa is already open, start here.
 
-## Getting started
+1. In **Dashboard → My Project**, choose **New Analysis → Partially reproduced**.
+2. Select **Start** on **Öland Grassland PCA**, then **Run** in **Workflow**.
+3. Open **Report** for that run. The first two components explain about
+   65.5% and 23.5% of the spectral variation. The study also examined species
+   distributions, which this workflow leaves untested.
 
-**Try the [Demo](https://demo.spectrascientific.ai)** to explore the workflow
-with reference data. See [Demo access and limits](https://docs.spectrascientific.ai/cloud/demo-access/).
+[Find an analysis for your application](docs/workflows/index.md) ·
+[Compare other studies with their papers](docs/workflow-templates/publications.md)
 
-**Use local OSS for your own data.** With Python 3.11.5+ or 3.12, install the latest
-published package and open the Workbench:
+## Find data for your analysis
 
-```bash
-python -m pip install spectra-sherpa
-spectra-sherpa
-```
+In **Example Datasets**, search by keyword or filter by technique and target
+availability. The v0.7.9 reference pack contains **72 entries across 83 CSV files**
+covering Raman, NIR, VIS–SWIR reflectance and FTIR. One study can contribute
+several entries, such as spectra collected on different instruments.
 
-Open `http://localhost:8000`; no hosted account is required. This repository
-contains **v0.7.9** source; check [PyPI](https://pypi.org/project/spectra-sherpa/)
-for availability and the [changelog](CHANGELOG.md) before updating
-an existing installation. See [local setup](docs/onboarding/local-30-minutes.md)
-for source installation and provider configuration.
+- [Dataset index and licenses](NOTICE.md#example-and-reference-datasets) lists
+  the prepared datasets and additional samples, including Lavender FTIR.
+- [Author credits and preparation notes](src/spectra_sherpa/data/release_reference_datasets/ATTRIBUTION.md)
+  and [study citations](src/spectra_sherpa/data/release_reference_datasets/CITATIONS.md)
+  identify the original sources. [RamanBench](https://github.com/ml-lab-htw/RamanBench)
+  helped us find Raman studies.
+- For provider downloads such as Eigenvector Corn, Diesel and NIR Shootout,
+  [obtain the files from the provider](docs/workflows/datasets-and-providers.md).
+  These files are separate from the bundled pack.
 
-Optional extras: `scp` adds EFA, MCR-ALS, and SIMPLISMA; `hitran` and `nist` add
-reference-data integrations. [Setup and data-provider guidance](docs/workflows/datasets-and-providers.md)
-covers credentials and access. Obtain Eigenvector research datasets directly
-from their provider before importing them. Local network access is disabled by
-default; enabling an external AI provider sends permitted context to that provider.
+## Ask about a saved result
+
+For the Öland study, ask *“How much of the variation do the first two
+components explain?”* For a calibration, ask *“Which samples were held out?”* The project keeps the
+scientific record when you switch assistants.
+
+- **Claude Desktop** — In **Settings → Integrations**, choose a project,
+  access level and expiry. [Connect Claude Desktop](docs/onboarding/connect-claude.md)
+  and restart Claude. Local Model Context Protocol (MCP) access is read-only. You edit and run the workflow in the Workbench.
+- **In-app chat** — Configure a supported local model or bring your own
+  provider key. External providers receive permitted context and may charge
+  for usage. [Explore AI assistance](docs/onboarding/scientific-assistance.md).
 
 ## Chemometric toolkit
 
@@ -82,20 +85,34 @@ A **Project** holds datasets, workflows, saved runs, models, and reports.
 Sample labels are distinct from observation identities, and calibration,
 cross-validation, and held-out evaluation have different meanings.
 
-The included **Python SDK** lets you compose and run typed workflows in code
-using the same operations as the GUI. Supported workflows can be exported to
-Python or notebooks. Start with [Python workflows](docs/onboarding/python-canonical-workflows.md);
-consult the [Node Library](docs/nodes/index.md) and
-[capability boundaries](docs/introduction/capabilities.md) for supported methods.
+[Import your first dataset](docs/onboarding/import-first-dataset.md) ·
+[Build a calibration](docs/onboarding/first-calibration.md) ·
+[Inspect saved runs](docs/workflows/projects-datasets-runs.md) ·
+[Export a report](docs/workflows/reports-exports.md) ·
+[Full user guide](docs/workflows/index.md)
 
-## Documentation
+## Develop with Python
 
-Full docs at **[docs.spectrascientific.ai](https://docs.spectrascientific.ai)**.
+The [Python SDK](docs/onboarding/python-canonical-workflows.md) and the Workbench
+use the same scientific operations. Use the SDK to script repeated analyses
+or continue a supported workflow in a notebook.
 
-- **Get started:** [Demo, Pro and local OSS](docs/introduction/cloud-vs-local.md) · [Local onboarding](docs/onboarding/local-30-minutes.md) · [Import Your First Dataset](docs/onboarding/import-first-dataset.md)
-- **Workflows:** [Data Import](docs/workflows/data-import.md) · [Projects, Datasets, and Runs](docs/workflows/projects-datasets-runs.md) · [Reports and Exports](docs/workflows/reports-exports.md)
-- **Reference:** [Supported File Types](docs/introduction/file-types.md) · [Node Library](docs/nodes/index.md) · [Templates](docs/workflow-templates/index.md)
-- **Develop:** [Architecture](docs/architecture/index.md) · [Contributing](docs/developers/contributing.md) · [Developer Setup](docs/developers/setup.md)
+Follow the [Python installation guide](docs/onboarding/local-30-minutes.md)
+to build this revision from source or install a reviewed wheel.
+For the latest [published package](https://pypi.org/project/spectra-sherpa/),
+which may predate this branch, run the following in a supported virtual environment.
+
+```bash
+python -m pip install spectra-sherpa
+spectra-sherpa
+```
+
+Open `http://localhost:8000`. Optional extras include `scp` for EFA, MCR-ALS
+and SIMPLISMA, and `hitran` and `nist` for reference-data integrations.
+Local MCP clients connect over stdio.
+
+[Developer setup](docs/developers/setup.md) · [Architecture](docs/architecture/index.md) ·
+[Custom nodes](docs/developers/custom-nodes.md) · [Developer guides](docs/developers/index.md)
 
 ## Contributing and acknowledgements
 

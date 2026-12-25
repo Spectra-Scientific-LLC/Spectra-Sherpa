@@ -19,16 +19,34 @@ SIMCA (Soft Independent Modeling by Class Analogy) models whether a sample is co
 
 ## Core Diagnostics
 
-SIMCA decisions usually combine:
+Open the acceptance plot. Each point shows a sample relative to its nearest
+class model. Check the full set of accepted classes when models overlap.
+A class accepts a sample only when **both** normalized distances are at most 1.
 
-- **score-space distance**, often Hotelling T² — how far inside the class model's plane the sample sits
-- **residual distance**, often Q residual or DModX-style distance — how poorly the class model reconstructs the sample
-- **class-specific critical limits** derived from the calibration members at a chosen confidence level
+| Example T² / limit | Q / limit | Decision for this class |
+| --- | --- | --- |
+| 0.80 | 0.65 | Accepted. Both distances fall within the limits. |
+| 1.30 | 0.65 | Rejected. Check whether the class includes the expected range of grades or lots. |
+| 0.80 | 1.30 | Rejected. Inspect the spectrum for unexpected bands, contamination or a measurement fault. |
 
 ## Choosing Settings
 
-- **Components**: the current node uses one requested PC count for every class model. It does not choose separate class-specific counts by cross-validation. Compare candidate settings using an explicit validation design; each class needs enough independent calibration members.
-- **Confidence level**: 95% is the conventional starting point. Tighter limits catch more deviants and reject more good samples — pick the level from the cost of each error in your process, not from default settings.
+1. Assemble representative reference lots and a separate challenge set of
+   plausible substitutes. Keep repeated scans of each lot together if you
+   need to assess new lots.
+2. Compare **Number of Components per Class** of 1, 2 and 3 where sample sizes
+   permit. One requested count applies to every class. Check each class
+   separately for genuine members rejected and substitutes accepted.
+3. Start with **Confidence Level** 0.95. Raising it usually widens the limits.
+   This can recover genuine members while admitting more substitutes. The
+   level alone cannot predict the fraction of future lots accepted.
+4. Record **Critical-Limits Method**. The default `ddmoments` estimates limits
+   from the calibration distances. Use `classical` when reproducing a method
+   that used classical limits. Reassess both errors if you change methods.
+
+Freeze the settings before testing on fresh lots. For example, if a wider
+limit recovers two genuine lots but admits a substitute previously rejected,
+check the permitted false-acceptance rate before adopting it.
 
 ## Interpretation
 

@@ -38,9 +38,24 @@ noise or an artifact; check it against the spectra before drawing a conclusion.*
 
 ## Choosing the Number of Components
 
-- Read the scree plot: keep components up to the elbow, and check the cumulative explained variance.
-- Inspect the last component you plan to keep: if its loadings look like noise, you have gone too far.
-- Extra components can emphasize noise and change apparent outliers. Record the component count and its rationale; downstream class limits and diagnostics depend on that choice.
+Start with **PCA Exploration & Outlier Diagnostics**. Fit a few components
+and compare the change in explained variance with the spectra that drive it.
+
+1. Locate the bend in the scree plot. Inspect the loading on each side of it.
+2. Compare samples at opposite ends of those score axes. Look for corresponding
+   bands in their spectra and check whether the pattern repeats across batches.
+3. Rerun with the count you can justify. Recheck T² and Q because changing
+   the retained space changes both diagnostics.
+
+For example, PC1 and PC2 might explain 96% of variation through scatter, while
+PC3 captures a weak band that varies consistently across a dilution series.
+Keep three components to investigate that band. A variance target of
+`0.95` could miss it.
+
+Enter an integer to fix the count, or a fraction such as `0.95` to retain
+enough components to reach that fraction of variance. The `mle` option
+requires at least as many samples as variables. For a table of 60 spectra
+with 1,200 channels, use an integer or a variance target.
 
 ## Scaling
 
@@ -48,7 +63,11 @@ Native PCA mean-centers by default and uses a deterministic full-SVD fit. Mean-c
 
 ## Practical Interpretation
 
-Scores show sample relationships. Loadings explain which spectral regions drive those relationships. A good PCA review looks at both, not only the score plot.
+| T² versus Q | How to investigate |
+| --- | --- |
+| High T², ordinary Q | The model captures the unusual spectrum. Check for a valid extreme in composition or path length. |
+| Ordinary T², high Q | Look for a band absent from the fitted patterns, a spike or a shifted axis. Compare a repeat scan. |
+| Both high | Check the source file, instrument and sample identity before deciding whether the sample belongs in the study. |
 
 In Quick Plot or Detailed View, use **Color by** and **Symbol by** to switch
 among available sample-table fields such as specimen, block, operator, batch,

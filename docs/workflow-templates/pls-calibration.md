@@ -35,6 +35,14 @@ flowchart LR
 5. Use VIP scores, regression coefficients, and residual patterns to decide whether the model is chemically plausible.
 6. Save a model artifact only after validation design, preprocessing, and target alignment are defensible.
 
+## Inspect the fitted count
+
+The stock single-response starter uses automatic one-standard-error selection.
+Open the component curve and compare the selected count with the minimum.
+The stored manual count only takes effect in manual mode.
+[Work through the selection calculation](../chemometrics/pls.md) or compare
+with a [fixed three-factor moisture calibration](studies/peng.md).
+
 ## What It Does
 
 - loads a spectra-plus-target dataset

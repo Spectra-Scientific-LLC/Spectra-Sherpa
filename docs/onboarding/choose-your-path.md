@@ -1,44 +1,20 @@
 # Choose your path
 
-!!! abstract "Summary"
-    Pick a surface: the local Workbench, Python or Jupyter, or the desktop
-    application. All of them run the same scientific nodes, so your results do
-    not depend on which one you choose.
+!!! abstract "Choose where to work"
+    Start in the browser to try a study. Install the desktop app to analyze local files.
 
-The local Workbench and Python SDK use the same canonical scientific nodes.
-Choose a surface, not a different implementation of the calculation.
+## Use the Workbench
 
-| Surface | Use it for | Start here |
-| --- | --- | --- |
-| Local Workbench | Interactive data inspection, workflows, saved results and reports | [Install and first run](local-30-minutes.md) |
-| Python or Jupyter | Scripted workflows, reproducible notebooks and supported exports | [Python and notebooks](python-canonical-workflows.md) |
-| Desktop application | The local Workbench in a native window, when matching installers are published | [Check installer availability](../support/local_install.md) |
-| An AI client reading your project | Let Claude inspect runs and diagnostics without changing anything | [Connect Claude](connect-claude.md) |
+| Goal | Start here |
+| --- | --- |
+| Explore examples without installing anything | [Hosted Demo](https://demo.spectrascientific.ai) |
+| Work with instrument files on my computer | [Desktop app](../support/local_install.md) |
+| Check a result against a paper | [Published studies](../workflow-templates/publications.md) |
+| Build a model from my measurements | [Your first calibration](first-calibration.md) |
+| Ask Claude about a saved analysis | [Connect Claude Desktop](connect-claude.md) |
 
-These guides describe v0.7.9. Check PyPI for package availability and use an
-exact reviewed source revision for source testing. A source tag, PyPI wheel
-and desktop installer are different artifacts.
+## Develop with Python
 
-## Which one should I pick?
-
-- **You want to look at your data and try methods quickly:** the Workbench.
-  Begin with [Start from a goal](starter.md).
-- **You will repeat the same analysis many times, or need it in a pipeline:**
-  Python. Build it once in the Workbench, then export it, or write it directly
-  with the SDK.
-- **You cannot install Python, or want a desktop window:** the desktop app,
-  if your version has a published installer.
-- **You are comparing several surfaces:** results agree because the nodes are
-  the same, provided the dataset, settings and validation design are the same.
-
-## Optional capabilities
-
-Choose SCP, HITRAN, NIST and MCP dependencies up front in the local installation
-guide. Offline scientific calculation does not require an AI key or account.
-Optional network acquisition and chat have their own configuration and terms.
-[Command line and environment](../reference/cli.md#optional-extras) lists every
-extra.
-
-Managed Demo/Pro are separate hosted offerings. Their Advisor, Optimize,
-accounts and usage policies are not installed by the OSS package.
-See [Local OSS and hosted boundaries](../introduction/cloud-vs-local.md).
+Use the [Python installation guide](local-30-minutes.md) for a source checkout
+or package install. Continue with [Python and notebooks](python-canonical-workflows.md)
+to automate an analysis or [developer guides](../developers/index.md) to extend Sherpa.

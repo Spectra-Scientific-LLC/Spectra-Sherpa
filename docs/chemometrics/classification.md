@@ -1,34 +1,52 @@
 # Classification
 
-!!! abstract "Summary"
-    Classification methods (KNN, PLS-DA, SIMCA) and how to choose between them based on the question you are asking — including the difference between "which class?" and "does this sample belong at all?"
-
-SpectraSherpa includes several classification workflows. Choose by the shape of your question, not by habit:
+Choose the decision you need before fitting a classifier.
 
 | Question | Method |
 | --- | --- |
-| Which of several known classes does this sample belong to? | PLS-DA or KNN |
-| Is this sample consistent with a reference class? | [SIMCA](simca.md) |
-| Quick, explainable baseline | KNN |
+| Which reference specimens resemble this one? | K-nearest neighbors (KNN) |
+| Which known class best matches this spectrum across many correlated channels? | Partial least squares discriminant analysis (PLS-DA) |
+| Can a linear boundary distinguish my classes using their shared within-class variation? | Linear discriminant analysis (LDA) |
+| Is this sample consistent with any reference class? | [SIMCA](simca.md) |
+
+Start with **KNN Classification** or **Classification (PLS-DA)** in Analysis
+Starter. Bind one class label per observation. Check that each class has
+independent specimens on both sides of the split. If all examples of one
+class came from the same batch, collect more batches before claiming the
+model distinguishes material from batch effects.
 
 ## KNN
 
-K-nearest neighbors classifies samples by distance in the selected feature space. It is easy to explain and useful as a baseline, but scaling and preprocessing matter — KNN compares distances, so an unscaled, unsmoothed spectrum lets baseline offset and noise dominate the neighborhood.
+Compare **Number of Neighbors (k)** of 3 and 5 on the same development folds.
+With **Weight Function** set to uniform, every neighbor has one vote. If only
+two training specimens represent a rare class in a binary problem with one
+spectrum per specimen, that class can never win a five-neighbor majority.
 
-**Choosing k:** small k (1–3) is sensitive to noise and single mislabeled references; larger k smooths but can erase small classes. For small spectral datasets, 3 or 5 is a reasonable start — confirm by grouped validation, not training accuracy.
+Check **Neighbor Distances** and **Neighbor Indices** in the fit for duplicate
+scans. Distance weighting gives nearby observations more influence, including
+duplicates. **Autoscale Features** gives low-variance channels more influence
+too. Compare the effect on noisy regions before keeping it.
 
 ## PLS-DA
 
-PLS-DA uses PLS2 latent variables to predict a 0/1 dummy response for each
-class, then assigns the class with the largest response. Inspect confusion
-matrices, class-response scores, and fold-local CV metrics. The response scores
-are not probabilities and should never be reported as calibrated confidence.
+PLS-DA predicts a response for each class using 0/1 reference columns. The
+largest response wins. Start with two latent variables and compare adjacent
+counts on the same development folds. Look for fewer errors in the classes
+that matter while checking the cost to other classes.
 
-Practical cautions:
+For example, responses of 0.52 and 0.49 assign the first class. Reporting
+52% confidence would be incorrect. Check T² and Q on application even for a
+clear winner. An unfamiliar spectrum can trigger a domain warning and still
+receive a label.
 
-- **Class balance matters.** With unequal class sizes the largest-response rule is biased toward the majority class. Check per-class sensitivity, not only overall accuracy.
-- **Rejection is manual.** Plain PLS-DA always picks a nearest class; if "none of the above" is a real answer for your application, use SIMCA instead.
-- Keep the number of latent variables small and validation grouped — PLS-DA overfits quietly when classes are few and components are many.
+## LDA
+
+Use **Train LDA Classifier** when a shared within-class covariance is plausible.
+Choose empirical **Class Priors** if the training proportions represent expected
+use. Equal priors give each class the same starting weight when sampling
+proportions reflect the study design. Compare sensitivity and false positives
+by class. Check the [classification nodes](../nodes/classification.md) for
+requirements when applying LDA to fitted scores.
 
 ## SIMCA Classification
 
@@ -36,7 +54,18 @@ SIMCA builds class models and accepts samples based on distance to each class mo
 
 ## Validation for Classifiers
 
-The same split-design rules as regression apply: replicates and specimens must not cross the train/test boundary. The local classification evaluator scores the labels and references supplied to it; it does not verify their training or split lineage. Report accuracy, per-class sensitivity and specificity, or a confusion matrix as validation only when the retained run establishes out-of-fold or held-out predictions. Training-fit class assignments are not validation evidence. See [Designing Validation](validation-design.md).
+Read the confusion matrix for held-out or out-of-fold predictions. Check which
+axis contains the reference classes. For each class, divide correct assignments
+by the number of actual members to get sensitivity.
+
+Suppose 95 of 100 specimens are grade A. Calling every specimen A gives 95%
+accuracy and **zero sensitivity for grade B**. If missing B is costly, specify
+a minimum B sensitivity before comparing settings and count the extra false
+alarms among A specimens.
+
+Verify which predictions entered the evaluator. It scores the labels supplied
+to it, including training predictions if connected. See
+[Designing validation](validation-design.md) for specimen grouping.
 
 ## What to Report
 

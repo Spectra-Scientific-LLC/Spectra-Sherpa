@@ -1,15 +1,26 @@
 # Adding a Scientific Node
 
-!!! abstract "Summary"
-    For contributors: how to add a new first-party workflow node — a reviewed scientific contract — from scaffold to qualification.
+Use a [custom node](custom-nodes.md) to run your own function locally. This
+example proposes a first-party moving-median smoother for shared workflows.
+Before generating code, decide whether the method needs a new operation.
 
-A first-party SpectraSherpa node is a reviewed scientific contract. To use your
-own method locally without contributing it, write a
-[custom node](custom-nodes.md) instead: custom nodes are author-owned and load
-only in your local Workbench. This guide uses a moving-median despiking operation as a small,
-real example. The operation replaces each ordinate with the median inside an
-odd-width window; its purpose, edge rule, and effect on metadata must be fixed
-before implementation.
+## Inspect the closest implementations
+
+Give your coding agent this prompt from the repository root.
+
+> Read AGENTS.md and docs/AUTHORITIES.md. Make no edits. Compare
+> preprocess.smooth and preprocess.cosmic_ray under
+> src/spectra_sherpa/app/services/dag/nodes/preprocessing/. Trace registration,
+> parameter validation, numerical dispatch, dataset construction and replay.
+> Cite symbols and tests. Which ordinates can each method change? Compare adding
+> a method to Smooth with adding preprocess.moving_median. Show the impact on
+> existing saved graphs, defaults and exported code. Flag unresolved decisions.
+
+Check `cosmic_ray_node.py` yourself. It replaces flagged outliers. A moving
+median can change every ordinate, including narrow real peaks. If a new option
+in `smooth_node.py` fits the same ports and lifecycle and preserves existing
+defaults, consider extending Smooth. The example below assumes you want a
+separately addressable operation with its own parameter contract.
 
 ## 1. State the scientific purpose
 
@@ -34,7 +45,7 @@ must describe what the node really returns.
 
 ## 3. Bound every parameter
 
-For `window_size`, require an odd integer with an explicit minimum and maximum.
+Use the scaffold’s `window` parameter, an odd integer from 3 to 51, default 5.
 Reject booleans, even values, windows longer than the feature axis, NaN, and
 unknown parameters. Do not silently repair `4` to `5`.
 
@@ -64,22 +75,43 @@ Declare the node metadata, explicit execution policy, citations, and stable
 execution contract. Workbench, SDK, saved graphs, Python export, and model
 reproduction must call the same implementation rather than parallel wrappers.
 
-Start from the maintained scaffold. Without arguments it asks questions; with
-`NAME` it runs without prompts, which suits coding agents:
+Check that the proposed name is unused. The scaffold writes the node, test
+and documentation files directly, so rerunning it can overwrite your edits.
+With `NAME` it runs without prompts.
 
 ```bash
 make node-scaffold NAME=MovingMedianNode CATEGORY=preprocessing
 ```
 
 It writes a node with typed ports, an explicit policy, a parameter validator,
-provenance and a bound execution contract, plus a test file with oracle,
-refusal and preservation tests. Every `TODO` marks a decision you must make.
+provenance and a bound execution contract, plus starter tests and a draft
+under `docs/dev/generated_nodes/`. Every `TODO` marks a decision you must make.
 The scaffold is a starting structure, not qualification. Review every generated
 port, parameter, policy, and refusal.
 
+### Give the agent a test that can fail
+
+The scaffold copies the input in both the operation and its example test.
+Those copies agree even if no smoothing occurs. Decide how to handle edges
+and supply an example that distinguishes the rule from other plausible ones.
+
+> For this example, repeat the nearest endpoint outside each row. Use the
+> original row for every window. Replace the placeholder expectation with a
+> hand-calculated test. With window=3, [9, 1, 8, 2, 7] must give [9, 8, 2, 7, 7].
+> Run the test before implementing the filter and show the numerical failure.
+> Then implement the operation in the scaffold's dispatch function. Test a
+> second row independently, reject window=4 and verify the input is unchanged.
+> Report the diff, test commands, outcomes and any paths you could not exercise.
+
+Check the first two medians by hand. The first window is `[9, 9, 1]` and the
+second is `[9, 1, 8]`. The middle window must still be `[1, 8, 2]`. Using
+the previous output in place would give 8 at the center instead of 2.
+
 ## 8. Register it in source
 
-Add the node to the built-in reviewed registry and its documentation family.
+Follow the imports in `preprocessing/__init__.py` alongside `smooth_node`.
+Verify the registry resolves `preprocess.moving_median` in a fresh process
+without the test importing your module first. Add it to its documentation family.
 First-party operations enter through source review, closed contracts, and
 tests. The application loads a user's own code only as a local
 [custom node](custom-nodes.md), never as a first-party operation.

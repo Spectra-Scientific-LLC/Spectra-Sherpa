@@ -22,17 +22,36 @@ MCR-ALS, EFA, and SIMPLISMA run through the optional SpectroChemPy runtime: inst
 
 ## Choosing Settings
 
-- **Number of components**: estimate rank first with PCA/EFA (scree, evolving structure), then confirm by residuals and lack of fit.
-- **Initialization**: the current MCR node initializes internally. EFA and SIMPLISMA can help investigate rank and mixture structure, but the MCR node does not expose an input for their initial estimates.
-- **Constraints**: the exposed settings include non-negativity for concentration profiles and spectra, plus spectrum normalization. Non-negativity is often appropriate for absorbance mixtures, but not for every preprocessed signal. Closure and unimodality are general MCR methods, not selectable constraints in this node. See the [generated node reference](../nodes/spectrochempy.md) for current controls.
+For a reaction series, keep spectra in acquisition order. Start with
+**MCR-ALS Curve Resolution**. Use PCA or evolving factor analysis (EFA) to
+estimate how many independent patterns are visible. The fit initializes
+internally. EFA and SIMPLISMA help investigate the data separately.
+
+| Setting | Decision |
+| --- | --- |
+| **Number of Components** | Compare adjacent counts around the estimated rank. Inspect the residual spectra at each count. |
+| **Non-negative Concentrations** | Keep enabled for physical abundances. Check whether the recovered profiles follow the expected reaction sequence. |
+| **Non-negative Spectra** | Appropriate for positive absorbance contributions. A derivative spectrum has signed lobes, so forcing positivity can distort the recovered shapes. |
+| **Spectra Normalization** | Euclidean norm gives each spectrum unit length. Maximum intensity sets its tallest peak to one. Either choice changes the scale of the profiles. |
 
 ## Outputs to Inspect
 
-- resolved spectra
-- concentration/profile estimates
-- lack of fit
-- R2 or explained reconstruction quality
-- iteration/convergence behavior
+Suppose a two-component fit leaves a reproducible band midway through the
+reaction. Compare three components using **Residuals**, **Pure Spectra** and
+**Concentrations**. A new profile that rises then falls as that band appears
+and disappears supports investigating an intermediate. If a fourth component
+only splits an existing band between two nearly identical spectra, a lower
+lack of fit alone gives little reason to keep it.
+
+If the fit reaches **Maximum Iterations**, repeat with a higher limit while
+holding **Convergence Tolerance** fixed. Compare the recovered shapes and
+profiles. A stable solution can still have the wrong chemical interpretation.
+
+With known mixtures, select **Validation Target** and **Validation MCR
+Component** explicitly. Both counts start at one. Match the recovered
+spectrum to the known species before comparing profiles. Component order
+can change between fits, and normalized profiles need a separate calibration
+to express concentration in physical units.
 
 ## Ambiguity
 

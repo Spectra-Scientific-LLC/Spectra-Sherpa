@@ -41,3 +41,19 @@
     font-size: 0.68rem;
   }
 }
+
+/* Keep the first two destinations distinct when the buttons wrap. */
+.md-typeset .ss-start-actions p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.md-typeset .ss-start-actions .md-button:not(.md-button--primary):not(:hover):not(:focus) {
+  color: var(--md-typeset-a-color);
+}
+@media (max-width: 40em) {
+  .md-typeset .ss-start-actions .md-button {
+    width: 100%;
+    text-align: center;
+  }
+}

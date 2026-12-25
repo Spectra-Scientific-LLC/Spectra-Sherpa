@@ -1,23 +1,18 @@
-# Reports and Exports
+# Reports and exports
 
-!!! abstract "Summary"
-    Turn a finished run into something shareable: reports, tables, figures, and export files, with what each contains and how claims are scoped. Also covers short summaries and display/export defaults.
+Open **Report** and select a saved run. Use the run number to distinguish
+analyses that have the same name. Generating a report uses the saved result
+without fitting the model again.
 
-Reports and exports are the bridge between an interactive workflow and a reusable scientific record.
+## Read a result
 
-The application follows one computation lifecycle: **Workflows** define and
-execute the complete computation; **Runs** preserve its records; **Optimize**
-searches for better computations; **Deploy** applies a fitted workflow to new
-data; **Report** presents what a saved run already produced. Report is not a
-second model-fitting or validation engine. Pages may perform basic descriptive
-arithmetic on complete retained populations, including means, ratios and sample
-standard deviations; they must not calculate these from truncated previews.
-
-!!! note "Junior-user note"
-    A report is strongest when it answers: what data entered, what operations
-    ran, what population was evaluated, what the metrics mean, and what remains
-    uncertain. Read the saved workflow and run identity before treating a
-    narrative paragraph as a conclusion.
+- **Published PCA** — In **Published PCA variance shares**, compare each observed
+  percentage with the printed value. The difference is in percentage points.
+  [Why can all ten rows pass in a partially reproduced study?](../onboarding/index.md#4-read-the-comparison)
+- **Calibration** — Check the target and units first. Separate the training fit,
+  cross-validation and held-out prediction before quoting an error.
+- **Classification** — Inspect errors for each class. An overall percentage can
+  hide a problem with a small class.
 
 ## Reports
 

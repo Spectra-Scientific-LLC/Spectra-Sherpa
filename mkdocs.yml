@@ -1,4 +1,4 @@
-site_name: SpectraSherpa Documentation
+site_name: Spectra Sherpa
 site_url: https://docs.spectrascientific.ai
 repo_url: https://github.com/Spectra-Scientific-LLC/Spectra-Sherpa
 repo_name: Spectra-Scientific-LLC/Spectra-Sherpa
@@ -8,15 +8,12 @@ nav:
   - Get started:
       - onboarding/index.md
       - Choose your path: onboarding/choose-your-path.md
-      - Install:
-          - Install and first run: onboarding/local-30-minutes.md
-          - Desktop app: support/local_install.md
+      - Desktop app: support/local_install.md
       - First analysis:
           - Start from a goal: onboarding/starter.md
           - Import your first dataset: onboarding/import-first-dataset.md
           - Build a workflow on the canvas: workflows/build-a-workflow.md
           - Your first calibration: onboarding/first-calibration.md
-      - Python and notebooks: onboarding/python-canonical-workflows.md
       - Upgrade:
           - Upgrade from 0.6 to 0.7: onboarding/upgrade-to-0.7.md
           - Migrate to 0.6: onboarding/migrate-to-0.6.md
@@ -64,7 +61,38 @@ nav:
       - Classification starters: workflow-templates/classification.md
       - MCR-ALS starter: workflow-templates/mcr-als.md
       - Peak ID and library comparison: workflow-templates/peaks-library.md
-      - Published studies re-run: workflow-templates/publications.md
+      - Study library:
+          - Find a study: workflow-templates/publications.md
+          - Explore spectra:
+              - Grassland reflectance: workflow-templates/studies/oland.md
+              - Beech leaf disease: workflow-templates/studies/beech.md
+              - Drosophila chemistry and species: workflow-templates/studies/aw.md
+              - Pharmaceutical peak positions: workflow-templates/studies/flanagan.md
+          - Predict composition:
+              - Walnut moisture: workflow-templates/studies/peng.md
+              - Fruit water content: workflow-templates/studies/kusumiyati.md
+              - Tobacco leaf pH: workflow-templates/studies/chen.md
+              - Coffee drying: workflow-templates/studies/coffee.md
+              - Cocoa bean moisture: workflow-templates/studies/agussabti.md
+              - Fibre in animal feed: workflow-templates/studies/samadi.md
+              - Soil nitrogen: workflow-templates/studies/munawar.md
+              - Soil organic matter: workflow-templates/studies/homemade.md
+              - Lead chromate in turmeric: workflow-templates/studies/erasmus.md
+              - Nitrate in water: workflow-templates/studies/nocera.md
+              - Heating of beetle wing covers: workflow-templates/studies/ospina.md
+          - Compare instruments, laboratories and batches:
+              - Glucose across Raman instruments: workflow-templates/studies/lange.md
+              - Yeast fermentation and ethanol: workflow-templates/studies/klaverdijk.md
+              - Adenine by SERS: workflow-templates/studies/fornasaro.md
+          - Identify materials and classes:
+              - Locust rearing phase: workflow-templates/studies/holman.md
+              - Organic compounds by Raman: workflow-templates/studies/li.md
+              - Fresh and thawed chicken: workflow-templates/studies/parastar.md
+              - Olive oil origin: workflow-templates/studies/tapp.md
+              - Individual nanoplastics: workflow-templates/studies/xie.md
+          - Studies without a starter:
+              - Sugar mixtures: workflow-templates/studies/sugar.md
+              - Bird plumage: workflow-templates/studies/plumage.md
   - Reference:
       - reference/index.md
       - Product:
@@ -111,6 +139,8 @@ nav:
       - SpectraSherpa 0.6.0: releases/0.6.0.md
   - Developers:
       - developers/index.md
+      - Python installation: onboarding/local-30-minutes.md
+      - Python and notebooks: onboarding/python-canonical-workflows.md
       - Start:
           - Developer setup: developers/setup.md
           - Contributing: developers/contributing.md

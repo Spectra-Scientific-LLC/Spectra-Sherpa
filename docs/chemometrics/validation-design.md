@@ -55,6 +55,37 @@ Rules of thumb:
 - **Refit at the end.** After selection, refit on all development data and
   confirm once on the untouched holdout.
 
+### Example with repeat scans
+
+Suppose you have 40 specimens with three scans each. To assess new specimens,
+bind the specimen ID as the validation group. Choose a grouped random split
+with 25% for testing. For a split holding out ten whole specimens, expect 30
+test scans and 90 development scans. Check the identities as well as these
+counts. A specimen represented by two training scans and one test scan would
+invalidate this design even if both counts matched.
+
+Keep the same grouping inside development folds. Report the number of
+specimens alongside the number of predictions. If routine use averages three
+scans before prediction, evaluate that same procedure.
+
+## Component selection
+
+For a single response, **Automatic · one-standard-error** in PLS chooses the
+smallest latent-variable count within one standard error of the lowest mean
+fold RMSE. It then refits on the training population. Scaling inside PLS is
+learned separately in each fold. Automatic mode stops if the folds or
+preprocessing cannot support selection. See the [worked PLS example](pls.md#choose-latent-variables).
+
+In **Manual** mode the saved latent-variable count controls the fit. To act on
+a curve suggestion, set the count and run again. Use Manual for multiple
+responses and inspect each response separately. For PCA, the component setting
+governs the fit and a reconstruction curve alone gives no test of response
+prediction.
+
+For either method, check the saved fold assignments, group identities and
+preprocessing before interpreting a curve. Reserve a separate holdout or
+outer validation folds to assess the entire selection procedure.
+
 ## What SpectraSherpa enforces
 
 - Random, stratified, and sequential splits consume the bound validation-group
@@ -112,20 +143,3 @@ the right ones — that judgment is still yours.
 - ASTM E1655, *Standard Practices for Infrared Multivariate Quantitative
   Analysis* — terminology and practice for RMSEP, bias, and validation in
   regulated environments.
-## Component selection
-
-The model's component parameter selects the fitted PC or LV count. A component
-curve, when eligible, compares candidate counts by cross-validation; it is not
-an independent test-set assessment. Keep held-out samples outside model and
-component selection.
-
-Execution uses bound group identities when available and otherwise eligible row
-folds. Repeated measurements from the same specimen belong in the same group.
-The preview cannot establish independent specimen identity. Check the retained
-run for exact fold membership, preprocessing eligibility, and any reason that
-validation was unavailable. A PCA model alone does not create a test partition.
-
-The saved component count remains a workflow parameter: curve suggestions do not
-refit the model automatically. Scaling and model fitting occur within each training
-fold for the canonical component-validation paths. Inspect retained diagnostics
-for the actual eligible design and any exclusions.
