@@ -473,3 +473,37 @@ async def test_repair_keeps_sibling_coding_until_its_own_reconnect(
         f"{other}/inspection-codes", json={"attribute": "supplier", "values": ["X"]}, headers=CONTROL
     )
     assert codes.json()["kind"] == "coded"
+
+
+@pytest.mark.parametrize("action", ["revoke", "replace"])
+async def test_grant_change_during_vault_read_wins(
+    endpoint, protected, settings, test_session, monkeypatch, action  # noqa: F811
+):
+    import asyncio
+
+    client, project = endpoint
+    url = f"/projects/{project}/claude-desktop"
+    assert (await client.post(url, json=BODY, headers=CONTROL)).status_code == 201
+    (original,) = await _active(test_session, InspectionGrant)
+    reviewed = {**CONTROL, "X-Spectra-Grant": original.id}
+    to_thread = asyncio.to_thread
+    changed = False
+
+    async def interleave(function, *args, **kwargs):
+        nonlocal changed
+        result = await to_thread(function, *args, **kwargs)
+        if not changed and function is vault.load:
+            changed = True
+            if action == "revoke":
+                response = await client.delete(f"/projects/{project}/inspection-clients/{original.id}", headers=CONTROL)
+                assert response.is_success
+            else:
+                response = await client.post(url, json={**BODY, "access": "catalog"}, headers=reviewed)
+                assert response.status_code == 201
+        return result
+
+    monkeypatch.setattr(asyncio, "to_thread", interleave)
+    stale = await client.post(url, json=BODY, headers=reviewed)
+    assert changed and stale.status_code == 409
+    remaining = await _active(test_session, InspectionGrant)
+    assert [grant.retained_results for grant in remaining] == ([] if action == "revoke" else [False])

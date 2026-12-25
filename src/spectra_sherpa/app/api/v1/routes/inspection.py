@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.routing import APIRoute
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from spectra_sherpa.app.api.deps import get_current_user, get_session, require_project
@@ -742,7 +742,7 @@ async def _active_claude_pairing(session: AsyncSession, user: User, named: set[s
 
 
 async def _project_claude_grant(
-    session: AsyncSession, user: User, project_id: int, *, named: set[str] | None = None
+    session: AsyncSession, user: User, project_id: int, *, named: set[str] | None = None, lock: bool = False
 ) -> InspectionGrant | None:
     """Only a Desktop-owned pairing can supply or supersede the Desktop policy."""
     from spectra_sherpa.mcp import claude_desktop
@@ -760,7 +760,7 @@ async def _project_claude_grant(
     desktop = named | await asyncio.to_thread(claude_desktop.recorded_pairings, owner)
     if not desktop:
         return None
-    return await session.scalar(
+    statement = (
         select(InspectionGrant)
         .join(InspectionProjectLink, InspectionProjectLink.grant_id == InspectionGrant.id)
         .join(InspectionPairing, InspectionPairing.id == InspectionProjectLink.pairing_id)
@@ -777,6 +777,7 @@ async def _project_claude_grant(
         .limit(1)
         .execution_options(populate_existing=True)
     )
+    return await session.scalar(statement.with_for_update() if lock else statement)
 
 
 MAX_ATTRIBUTE_FILES = 50
@@ -941,16 +942,39 @@ async def connect_claude_desktop(
         profile = get_default_data_dir() if is_desktop() else None
         origin = _listener_origin(request)
         pair = await _active_claude_pairing(session, user, named)
+        saved = None
+        if pair is not None:
+            try:
+                saved = await asyncio.to_thread(vault.load, pair.id)
+            except vault.WriteLocked:
+                raise
+            except vault.ProtectionUnavailable:
+                pass
+
+        # Serialize competing connects even when there is no grant yet. SQLite
+        # ignores FOR UPDATE, so take its writer lock without touching project age.
+        await session.execute(
+            update(Project)
+            .where(Project.id == project_id)
+            .values(updated_at=Project.updated_at)
+            .execution_options(synchronize_session=False)
+        )
+        if pair is not None and await _active_claude_pairing(session, user, named) is None:
+            raise HTTPException(409, "Grant changed")
         # Use the same grant as the inventory even if Claude rewrote its settings.
         # Validate before changing protected storage or retiring any access.
-        current = await _project_claude_grant(session, user, project_id, named=named)
+        current = await _project_claude_grant(session, user, project_id, named=named, lock=True)
         reviewed = request.headers.get("X-Spectra-Grant")
         if reviewed is not None and reviewed != (current.id if current else "none"):
             raise HTTPException(409, "Grant changed")
         prior = None
         if pair is not None:
             link = await session.get(InspectionProjectLink, (pair.id, project_id), populate_existing=True)
-            prior = await session.get(InspectionGrant, link.grant_id, populate_existing=True) if link else None
+            prior = (
+                await session.get(InspectionGrant, link.grant_id, populate_existing=True, with_for_update=True)
+                if link
+                else None
+            )
         # Retain restrictions also on repair and renewal. An open exception
         # requires explicit resubmission from the visible inventory.
         for grant in (current, prior):
@@ -962,17 +986,11 @@ async def connect_claude_desktop(
         if len(choices) > MAX_OVERRIDES:
             raise HTTPException(422, "Attribute choices must be a bounded mapping")
         if pair is not None:
-            try:
-                saved = await asyncio.to_thread(vault.load, pair.id)
-                usable = hashlib.sha256(saved.credential.encode()).hexdigest() == pair.token_digest
-                if usable and (saved.base_url, saved.desktop_profile) != (origin, profile):
+            if saved is not None and hashlib.sha256(saved.credential.encode()).hexdigest() == pair.token_digest:
+                if (saved.base_url, saved.desktop_profile) != (origin, profile):
                     # Workbench moved to another port or profile. Keep the same identity.
                     await asyncio.to_thread(vault.store, pair.id, saved.credential, origin, profile)
-            except vault.WriteLocked:
-                raise
-            except vault.ProtectionUnavailable:
-                usable = False
-            if not usable:
+            else:
                 # Its secret is gone, so no assistant can use it. Retire it with this change.
                 await disconnect_inspection_client(session, user, pair.id)
                 pair = None
