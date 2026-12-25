@@ -121,6 +121,7 @@ def validation_summary(
     *,
     include_row_level_plots: bool = False,
     population_definition_read: RetainedDefinitionRead | None = None,
+    collapse_repeated_calibration: bool = False,
 ) -> dict:
     """Build an exportable summary, preserving explicit gaps in retained evidence."""
     rows: list[dict[str, Any]] = []
@@ -282,9 +283,21 @@ def validation_summary(
     if not include_row_level_plots:
         add("Row-level figures", "Excluded by default; opt in to include reference, prediction and residual values.")
     try:
+        comparisons = {} if collapse_repeated_calibration else None
         details, figures, regression_results = _retained_validation_details(
-            run, definition, include_row_level_plots=include_row_level_plots, summary_rows=summary_rows
+            run,
+            definition,
+            include_row_level_plots=include_row_level_plots,
+            summary_rows=summary_rows,
+            comparisons=comparisons,
         )
+        if comparisons:
+            repeated = _repeated_calibration_evaluators(run, definition, comparisons)
+            regression_results = [
+                row
+                for row in regression_results
+                if not (row["source_port"] == "comparison" and row["node_id"] in repeated)
+            ]
         for label, detail in details:
             add(label, detail)
         for result in regression_results:
@@ -592,7 +605,107 @@ def _summary_context(summary_rows, label, value, *, short=None):
     return label, value
 
 
-def _retained_validation_details(run, definition, *, include_row_level_plots=False, summary_rows=None):
+def _index_calibration(comparisons, records, value):
+    """Retain a consistency check for one complete response, without retaining rows."""
+    if comparisons is None or len(records) != 1 or records[0]["role"] != "calibration":
+        return
+    record = records[0]
+    metadata, rows = value["metadata"], value.get("data", [])
+    if (
+        metadata.get("n_targets") != 1
+        or metadata.get("target_names") != [record["target"]]
+        or not len(rows) == metadata.get("n_samples") == record["metrics"]["n_samples"]
+        or "reference_mean" not in record
+        or not all(type(row.get("predicted")) in (int, float) and math.isfinite(row["predicted"]) for row in rows)
+    ):
+        return
+    pairs = [(row["reference"], row["predicted"]) for row in rows]
+    digest = hashlib.sha256(json.dumps(pairs).encode()).digest()
+    comparisons[record["node_id"], record["source_port"]] = record, metadata, digest
+
+
+def _repeated_calibration_evaluators(run, definition, comparisons):
+    """Prove a second view of one fit from retained wiring, never by matching scores."""
+    from spectra_sherpa.app.services.dag.nodes.regression_evaluator_node import _target_names
+    from spectra_sherpa.app.services.saved_model_overview import verified_run_definition
+
+    graph = verified_run_definition(definition, getattr(run, "integrity_hash", None))
+    if not graph:
+        return set()
+    nodes = {item["node_id"]: item for item in graph["nodes"] if isinstance(item["node_id"], str)}
+    if len(nodes) != len(graph["nodes"]) or "" in nodes:
+        return set()
+    inputs = {node: {} for node in nodes}
+    for edge in graph["edges"]:
+        source, target = edge["from_node_id"], edge["to_node_id"]
+        port = edge.get("to_input", "default")
+        if (
+            not isinstance(source, str)
+            or not isinstance(target, str)
+            or source not in nodes
+            or target not in nodes
+            or not isinstance(port, str)
+        ):
+            return set()
+        # Multiple feeds to one input cannot establish an exact operand.
+        operand = (source, edge.get("from_output", "default"))
+        inputs[target][port] = operand if port not in inputs[target] else None
+
+    repeated = set()
+    for node, item in nodes.items():
+        params = item.get("parameters", {})
+        if (
+            item["node_type"] != "diagnostics.regression_evaluator"
+            or not isinstance(params, dict)
+            or params.get("target_names") not in (None, [])
+        ):
+            continue
+        prediction, truth = inputs[node].get("default"), inputs[node].get("y_true")
+        if not prediction or prediction[1] != "default" or not truth or not isinstance(truth[1], str) or not truth[1]:
+            continue
+        fit = prediction[0]
+        if (
+            nodes[fit]["node_type"] != "model.fitted_pls"
+            or not inputs[fit].get("default")
+            or inputs[fit].get("y") != truth
+        ):
+            continue
+        original = comparisons.get((fit, "calibration_comparison"))
+        duplicate = comparisons.get((node, "comparison"))
+        if not original or not duplicate:
+            continue
+        fitted, fit_meta, fit_values = original
+        scored, metadata, values = duplicate
+        receipt = metadata.get("population_authority")
+        if (
+            isinstance(receipt, dict)
+            and receipt.get("schema_version") == "spectrasherpa-population-authority/1"
+            and receipt.get("qualification") == "graph_verified"
+            and receipt.get("role") == "calibration"
+            and isinstance(receipt.get("population"), list)
+            and len(receipt["population"]) == 2
+            and receipt["population"][0] == truth[0]
+            and receipt["population"][1] in ("source", "train")
+            and receipt.get("fitted_populations") == [receipt["population"]]
+            and scored["target"] == _target_names(1, None)[0]
+            and fitted["target"] != scored["target"]
+            and scored["unit_context"]["state"] == "missing"
+            and fitted["unit_context"]["state"] == "recorded"
+            and fitted["metrics"] == scored["metrics"]
+            and fit_values == values
+            and (
+                not fit_meta.get("sample_ids")
+                or not metadata.get("sample_ids")
+                or fit_meta["sample_ids"] == metadata["sample_ids"]
+            )
+        ):
+            repeated.add(node)
+    return repeated
+
+
+def _retained_validation_details(
+    run, definition, *, include_row_level_plots=False, summary_rows=None, comparisons=None
+):
     """Read exact retained outputs under one bounded budget; never current UI state."""
     evidence = RunEvidence.model_validate(run.evidence_completeness)
     if evidence.qualification != "qualified":
@@ -665,6 +778,7 @@ def _retained_validation_details(run, definition, *, include_row_level_plots=Fal
                                     "Exceeds 5000-row report limit; no partial list is presented.",
                                 )
                             )
+                _index_calibration(comparisons, records, value)
                 regression_results.extend(records)
             except (ValueError, TypeError, KeyError):
                 rows.append(

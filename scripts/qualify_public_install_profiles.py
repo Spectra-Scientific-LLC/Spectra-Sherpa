@@ -90,19 +90,15 @@ def _qualify_profile(*, bootstrap_python: Path, wheel: Path, profile: str, root:
                 "from spectra_sherpa.sdk.plot_spec import CanonicalPlotSpec",
                 "import spectra_sherpa.cli",
                 "import spectra_sherpa.app.main",
-                # The published wheel must satisfy the same managed runtime
-                # attestation the scientific core enforces at execution time.
-                # Import ranges that resolve a different numpy/scipy/
-                # scikit-learn make every canonical validation graph refuse to
-                # run, so prove the pins here rather than in the user's first
-                # PLS fit.
+                # Exercise local validation admission and retain actual versions.
+                # A public install does not certify a pinned managed worker.
                 "from spectra_sherpa.app.services.dag.managed_optimization_profile import (",
                 "    managed_optimization_profile,",
                 ")",
                 "_profile = managed_optimization_profile()",
                 "if not _profile.operation_ids:",
                 "    raise SystemExit('managed optimization profile registered no operations')",
-                "_attested = _profile.runtime_attestation()",
+                "_observed = _profile.execution_runtime()",
                 "import plotly.graph_objects as go",
                 "shown = []",
                 "go.Figure.show = lambda self, renderer=None: shown.append(renderer)",
@@ -137,7 +133,7 @@ def _qualify_profile(*, bootstrap_python: Path, wheel: Path, profile: str, root:
                 ),
                 "payload['runtime_attestation'] = {",
                 "    requirement.distribution: requirement.version",
-                "    for requirement in _attested.distributions",
+                "    for requirement in _observed",
                 "}",
                 "print(json.dumps(payload))",
             )

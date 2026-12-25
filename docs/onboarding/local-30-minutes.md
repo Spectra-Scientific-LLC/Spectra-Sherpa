@@ -6,7 +6,7 @@
     it at your own file.
 
 !!! tip "Quick install"
-    With Python 3.11.5 to 3.12, and the version you want already on PyPI:
+    With Python 3.11.5 to 3.14, and the version you want already on PyPI:
 
     ```bash
     python -m pip install spectra-sherpa
@@ -32,7 +32,7 @@ Use this path when you want SpectraSherpa running on your own machine. You will 
 Pip itself does not ask interactive feature questions. The supported
 `scripts/install_local.py` helper in the source checkout asks about **SpectroChemPy
 (EFA, MCR-ALS, SIMPLISMA)**, **HITRAN/HAPI2**, and **NIST** before starting pip.
-Each is optional and defaults to no. Run it with Python 3.11 or 3.12 in the
+Each is optional and defaults to no. Run it with Python 3.11.5 through 3.14 in the
 virtual environment where you will run SpectraSherpa.
 
 For an exact public source checkout, start at the Spectra-Sherpa repository

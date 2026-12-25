@@ -3,8 +3,8 @@
     :is="embedded ? 'section' : Dialog"
     v-model:visible="visible"
     :header="title"
-    :style="embedded ? { width: '100%', minWidth: '0' } : { width: '85vw', maxWidth: '1200px', maxHeight: 'calc(100vh - 24px)' }"
-    :contentStyle="embedded ? undefined : { overflow: 'auto', maxHeight: 'calc(100vh - 110px)' }"
+    :style="embedded ? { width: '100%', minWidth: '0' } : { width: 'calc(100vw - 24px)', maxWidth: '1200px', maxHeight: 'calc(100vh - 24px)' }"
+    :contentStyle="embedded ? undefined : { padding: 0, overflow: 'auto', maxHeight: 'calc(100vh - 110px)' }"
     modal
     :draggable="false"
     class="quick-plot-modal ss-panel-theme"
@@ -937,7 +937,6 @@ async function downloadPlot() {
 .excluded-observation { color: var(--ss-excluded); }
 .feature-paging { display: flex; align-items: center; gap: .5rem; margin: .5rem 0; color: var(--ss-panel-secondary); }
 .quick-plot-modal :deep(.p-dialog-content) {
-  padding: 0;
   background: var(--ss-panel-inset);
   overflow: auto;
 }
@@ -953,7 +952,7 @@ async function downloadPlot() {
   color: var(--ss-panel-secondary);
   display: flex;
   align-items: center;
-  gap: 10px 14px;
+  gap: 10px 1.5rem;
   padding: 10px 12px;
   background: var(--ss-panel);
   border-bottom: 1px solid var(--ss-panel-border);
@@ -1112,23 +1111,37 @@ async function downloadPlot() {
     gap: 8px;
   }
 
-  .quick-plot-modal:not(.embedded-plot) .plot-controls > :deep(.control-group) {
+  .quick-plot-modal:not(.embedded-plot) .plot-controls > :deep(.control-group:not(.view-toggle)) {
+    grid-column: 1 / -1;
     min-width: 0;
     margin: 0;
-    flex-direction: column;
-    align-items: stretch;
+  }
+
+  .quick-plot-modal:not(.embedded-plot) .plot-controls :deep(.control-group > label) {
+    flex: 0 0 30%;
   }
 
   .quick-plot-modal:not(.embedded-plot) .plot-controls :deep(.p-dropdown) {
-    width: 100%;
+    flex: 1;
     min-width: 0;
   }
 
+  .quick-plot-modal:not(.embedded-plot) .plot-controls :deep(.p-dropdown-label) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .quick-plot-modal:not(.embedded-plot) .plot-controls .view-toggle > button {
+    width: 100%;
+  }
+
   .quick-plot-modal:not(.embedded-plot) .stats-summary {
-    grid-column: 1 / -1;
-    flex-direction: row !important;
     flex-wrap: wrap;
     gap: 4px 12px;
+  }
+
+  .quick-plot-modal:not(.embedded-plot) .plotly-container {
+    padding-inline: 4px;
   }
 }
 

@@ -153,3 +153,59 @@ test("figure geometry waits for ancestor transitions without accepting short or 
   });
   await expect(expectUnclippedFigure(plot)).rejects.toThrow();
 });
+
+test("PCA Quick Plot keeps selections and the feature legend visible after resizing", async ({ page, request }) => {
+  // More than 80 variables exercises the long projected-correlation legend.
+  const axis = Array.from({ length: 1551 }, (_, i) => 4000 - i);
+  const rows = Array.from({ length: 15 }, (_, n) => [
+    `Observation-${n}`, ...axis.map(x => Math.sin(x / (50 + n)) + n * 0.01),
+  ]);
+  const dataset = await createDataset(request, "wide-spectrum", {
+    csv: [["sample", ...axis], ...rows].map(row => row.join(",")).join("\n"),
+  });
+  const workflow = await instantiate(request, dataset, "pca");
+  await runWorkflow(page, workflow, dataset.project);
+  await page.locator(".workflow-node").filter({ hasText: "Fit PCA Transform" }).first().click();
+  const openPlot = page.getByRole("button", { name: "Quick Plot", exact: true });
+  await openPlot.click();
+  const dialog = page.getByRole("dialog");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 945 });
+    await expectUnclippedFigure(dialog);
+    await expect(dialog.locator(".legendtext").filter({ hasText: "by projected correlation" })).toBeVisible();
+    await expect.poll(() => dialog.locator(".plotly-canvas").evaluate(el =>
+      Math.abs(el.querySelector(".main-svg")!.getBoundingClientRect().width - el.clientWidth),
+    )).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: test.info().outputPath(`quick-plot-${width}.png`) });
+    const geometry = await dialog.evaluate(el => {
+      const content = el.querySelector(".p-dialog-content")!;
+      const controls = [...el.querySelectorAll(".plot-controls .p-dropdown-label")];
+      const chart = el.querySelector(".plotly-canvas")!.getBoundingClientRect();
+      return {
+        overflow: content.scrollWidth - content.clientWidth,
+        clipped: controls.filter(c => c.scrollWidth > c.clientWidth + 1).map(c => c.textContent),
+        legends: [...el.querySelectorAll(".legendtext")].filter(label => {
+          const box = label.getBoundingClientRect();
+          return box.left < chart.left || box.right > chart.right;
+        }).map(label => label.textContent),
+        gaps: controls.map(c => {
+          const input = c.closest(".p-dropdown")!;
+          const label = input.parentElement!.querySelector("label")!;
+          return Math.round(input.getBoundingClientRect().left - label.getBoundingClientRect().right);
+        }),
+      };
+    });
+    expect(geometry).toEqual({ overflow: 0, clipped: [], legends: [], gaps: [12, 12, 12, 12, 12] });
+  }
+  await dialog.locator(".plot-type-dropdown").click();
+  await page.getByRole("option", { name: "PCA Score Map", exact: true }).click();
+  await dialog.getByRole("button", { name: "View Data", exact: true }).click();
+  await expect(dialog.locator("tbody tr").first()).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("quick-data-390.png") });
+  await dialog.getByRole("button", { name: "View Plot", exact: true }).click();
+  await expectUnclippedFigure(dialog);
+  await closeDialog(page);
+  await openPlot.click();
+  await expectUnclippedFigure(dialog);
+  await page.screenshot({ path: test.info().outputPath("quick-reopened-390.png") });
+});

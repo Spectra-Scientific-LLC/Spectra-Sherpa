@@ -1,0 +1,2 @@
+include sdk_build.py
+include tests/test_sdk.py

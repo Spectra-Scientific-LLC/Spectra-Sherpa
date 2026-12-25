@@ -18,7 +18,7 @@ SpectraSherpa uses the extra only for those three specialized algorithms.
 The current SpectraSherpa release pins exactly
 [SpectroChemPy 0.8.1](https://pypi.org/project/spectrochempy/0.8.1/).
 Cite the version installed in the environment that produced your results.
-SpectraSherpa supports Python `>=3.11,<3.13`. See the
+SpectraSherpa supports Python `>=3.11.5,<3.15`. See the
 [upstream project](https://www.spectrochempy.fr/) for its own release history;
 an upstream version is not automatically a qualified Sherpa dependency.
 

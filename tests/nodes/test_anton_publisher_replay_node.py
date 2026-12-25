@@ -88,3 +88,22 @@ def test_anton_method_help_distinguishes_replay_from_validation():
     text = (Path(__file__).resolve().parents[2] / "docs/nodes/selection-validation.md").read_text(encoding="utf-8")
     help_section = text.rsplit("## Anton 532 publisher-fold PLS (", 1)[1].split("\n## ", 1)[0]
     assert "0.42 versus 0.43" in help_section and "no independent test" in help_section
+
+
+def test_publisher_msc_keeps_spectral_precision_across_numpy_versions(monkeypatch):
+    from spectra_sherpa.app.lib import anton_publisher_replay as replay
+
+    signals = np.array([[0.5, 1.0, 2.0]], dtype=np.float32)
+    reference = np.ones(3, dtype=np.float32)
+    parameters = np.array([0.71, 1.12], dtype=np.float64)
+
+    def fixed_fit(objective, *args, **kwargs):
+        loss = objective(parameters)
+        expected = float(np.mean((signals[0] - (np.float32(0.71) + np.float32(1.12))) ** 2)) + 1e6
+        assert loss == expected
+        return SimpleNamespace(success=True, x=parameters, fun=loss)
+
+    monkeypatch.setattr(replay, "minimize", fixed_fit)
+    corrected = replay.publisher_msc(signals, reference)
+    assert corrected.dtype == signals.dtype
+    np.testing.assert_array_equal(corrected, (signals - np.float32(0.71)) / np.float32(1.12))

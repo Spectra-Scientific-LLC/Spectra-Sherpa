@@ -93,23 +93,25 @@ cross-validation, and held-out evaluation have different meanings.
 
 ## Develop with Python
 
-The [Python SDK](docs/onboarding/python-canonical-workflows.md) and the Workbench
-use the same scientific operations. Use the SDK to script repeated analyses
-or continue a supported workflow in a notebook.
+Choose the installation that fits your work. These commands refer to the
+0.7.9 packages once published. Check [release availability](docs/onboarding/local-30-minutes.md)
+before installing.
 
-Follow the [Python installation guide](docs/onboarding/local-30-minutes.md)
-to build this revision from source or install a reviewed wheel.
-For the latest [published package](https://pypi.org/project/spectra-sherpa/),
-which may predate this branch, run the following in a supported virtual environment.
+| Goal | Install |
+| --- | --- |
+| Build and inspect a workflow locally | `pip install spectra-sherpa` |
+| Let an external assistant read saved evidence over local MCP (stdio) | `pip install "spectra-sherpa[mcp]"` |
+| Use numerical methods in a notebook or another application | `pip install spectra-sherpa-sdk` |
 
-```bash
-python -m pip install spectra-sherpa
-spectra-sherpa
-```
+For either Workbench installation, run `spectra-sherpa` and open
+`http://localhost:8000`. Use the [workflow SDK](docs/onboarding/python-canonical-workflows.md)
+to script full workflows. The separate [numerical SDK](sdk/README.md) imports
+as `spectra_sherpa_sdk` and runs without the Workbench or a web server.
 
-Open `http://localhost:8000`. Optional extras include `scp` for EFA, MCR-ALS
-and SIMPLISMA, and `hitran` and `nist` for reference-data integrations.
-Local MCP clients connect over stdio.
+Python 3.11.5 through 3.14 is supported. For NumPy 1.26.4 use Python 3.11
+or 3.12. Newer interpreters require NumPy 2. Optional Workbench extras
+include `scp` for EFA, MCR-ALS and SIMPLISMA, and `hitran` and `nist`
+for reference data.
 
 [Developer setup](docs/developers/setup.md) · [Architecture](docs/architecture/index.md) ·
 [Custom nodes](docs/developers/custom-nodes.md) · [Developer guides](docs/developers/index.md)

@@ -152,6 +152,7 @@ def validation_graph_from_dict(
     payload: Mapping[str, object],
     *,
     require_live_runtime: bool = True,
+    require_pinned_runtime: bool = False,
 ) -> ValidationGraph:
     """Rebuild and independently re-admit a serialized canonical graph.
 
@@ -162,7 +163,9 @@ def validation_graph_from_dict(
     ``require_live_runtime=False`` for offline inspection: it still admits
     every closed contract, parameter projection, typed edge, topology, and
     recorded identity, but does not pretend an absent optional numerical
-    runtime is installed.  That offline mode is never an execution grant.
+    runtime is installed. That offline mode is never an execution grant.
+    Live re-admission of managed capsules and saved artifacts additionally
+    sets ``require_pinned_runtime`` to enforce exact worker versions.
     """
 
     if set(payload) != {"schema_version", "nodes", "edges", "graph_digest"}:
@@ -218,6 +221,11 @@ def validation_graph_from_dict(
         raise ValidationGraphError("validation graph wire contract digests do not match local authority")
     if graph.digest != graph_digest:
         raise ValidationGraphError("validation graph wire graph digest does not match the admitted candidate")
+    if require_pinned_runtime:
+        try:
+            managed_optimization_profile().runtime_attestation(tuple(node.operation_id for node in graph.nodes))
+        except ManagedOptimizationProfileError as exc:
+            raise ValidationRuntimeAttestationError(f"managed runtime attestation failed: {exc}") from exc
     return graph
 
 
@@ -339,15 +347,11 @@ def _admit_contract(node: WorkflowNode, *, require_live_runtime: bool = True) ->
         raise ValidationGraphError(f"{node.node_id} has an egress or side-effect policy and may not be scored")
     if contract.payload["operation_id"] != node.node_type:
         raise ValidationGraphError(f"{node.node_id} registered contract does not name its operation")
-    # A compatible optional-package range is enough for local OSS work,
-    # but not for this fixed managed scientific profile. Execution must
-    # attest the numerical runtime before considering its matching source
-    # closure. Offline package inspection deliberately verifies the
-    # immutable contract without claiming that an optional runtime is
-    # present; the caller must explicitly select that non-executable mode.
+    # Execution checks the installed runtime. Sealed managed artifacts
+    # additionally require the profile's exact runtime upon live admission.
     if require_live_runtime:
         try:
-            profile.runtime_attestation((node.node_type,))
+            profile.execution_runtime((node.node_type,))
         except ManagedOptimizationProfileError as exc:
             raise ValidationRuntimeAttestationError(
                 f"{node.node_id} managed runtime attestation failed: {exc}"

@@ -5,9 +5,14 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import json
+import os
+import sys
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 from typing import Callable
+
+from packaging.specifiers import SpecifierSet
+from packaging.version import InvalidVersion, Version
 
 from spectra_sherpa.app.services.dag.node_base import node_registry
 from spectra_sherpa.execution_contract_vocabulary import ManagedOptimizationEligibility, NodeExecutionContract
@@ -16,6 +21,14 @@ MANAGED_OPTIMIZATION_PLS_PROFILE_ID = "first_party_pls"
 MANAGED_OPTIMIZATION_PROFILE_VERSION = "10"
 MANAGED_OPTIMIZATION_RUNTIME_ATTESTATION_VERSION = "spectra-managed-optimization-runtime-attestation/2"
 MANAGED_OPTIMIZATION_PROFILE_SCHEMA_VERSION = "spectra-managed-optimization-profile/2"
+
+
+@lru_cache(maxsize=4)
+def _local_numpy_specs(python: tuple[int, int]) -> tuple[SpecifierSet, ...]:
+    """Match the published wheel floors and SciPy's NumPy ceiling."""
+    floor = "2.3.3" if python >= (3, 14) else "2.1" if python >= (3, 13) else "2.0"
+    modern = SpecifierSet(f">={floor},<2.7")
+    return (SpecifierSet("==1.26.4"), modern) if python < (3, 13) else (modern,)
 
 
 class ManagedOptimizationProfileError(ValueError):
@@ -168,39 +181,77 @@ class ManagedOptimizationProfile:
             for distribution, version in sorted(requirements.items())
         )
 
+    def execution_runtime(
+        self,
+        operation_ids: tuple[str, ...] | None = None,
+    ) -> tuple[ManagedOptimizationRuntimeRequirement, ...]:
+        """Check the installed execution runtime without issuing a managed attestation.
+
+        Only local workbench and SDK processes may use compatible NumPy 2
+        releases. Workers and imported managed artifacts retain exact pins.
+        """
+        selected_ids = tuple(sorted(self.operation_ids if operation_ids is None else operation_ids))
+        local = (
+            self.profile_id == MANAGED_OPTIMIZATION_PLS_PROFILE_ID
+            and self.profile_version == MANAGED_OPTIMIZATION_PROFILE_VERSION
+            and os.getenv("APP_MODE", "local").strip().lower() == "local"
+        )
+        return self._observed_versions(selected_ids, local=local)
+
+    def _observed_versions(
+        self,
+        selected_ids: tuple[str, ...],
+        *,
+        local: bool,
+        version_resolver: Callable[[str], str] | None = None,
+    ) -> tuple[ManagedOptimizationRuntimeRequirement, ...]:
+        resolver = (
+            version_resolver
+            if version_resolver is not None
+            else (lambda distribution: _installed_version(distribution, importlib.metadata.version))
+        )
+        observed: list[ManagedOptimizationRuntimeRequirement] = []
+        for requirement in self.runtime_requirements(selected_ids):
+            distribution = requirement.distribution
+            expected = requirement.version
+            supported = (
+                _local_numpy_specs(sys.version_info[:2])
+                if local and distribution == "numpy" and expected == "1.26.4"
+                else ()
+            )
+            constraint = f"{self.profile_id} requires {distribution}=={expected}"
+            if supported:
+                constraint = "local validation requires " + " or ".join(f"numpy{spec}" for spec in supported)
+            try:
+                actual = resolver(distribution)
+            except importlib.metadata.PackageNotFoundError as exc:
+                raise ManagedOptimizationProfileError(f"{constraint}; it is not installed") from exc
+            matches = actual == expected
+            if supported:
+                try:
+                    version = Version(actual)
+                    matches = any(spec.contains(version, prereleases=False) for spec in supported)
+                except InvalidVersion:
+                    matches = False
+            if not matches:
+                raise ManagedOptimizationProfileError(f"{constraint}; observed {actual}")
+            observed.append(ManagedOptimizationRuntimeRequirement(distribution, actual))
+        return tuple(observed)
+
     def runtime_attestation(
         self,
         operation_ids: tuple[str, ...] | None = None,
         *,
         version_resolver: Callable[[str], str] | None = None,
     ) -> ManagedOptimizationRuntimeAttestation:
-        resolver = (
-            version_resolver
-            if version_resolver is not None
-            else (lambda distribution: _installed_version(distribution, importlib.metadata.version))
-        )
         selected_ids = tuple(sorted(self.operation_ids if operation_ids is None else operation_ids))
-        observed: list[ManagedOptimizationRuntimeRequirement] = []
-        for requirement in self.runtime_requirements(selected_ids):
-            distribution = requirement.distribution
-            expected = requirement.version
-            try:
-                actual = resolver(distribution)
-            except importlib.metadata.PackageNotFoundError as exc:
-                raise ManagedOptimizationProfileError(
-                    f"{self.profile_id} requires {distribution}=={expected}; it is not installed"
-                ) from exc
-            if actual != expected:
-                raise ManagedOptimizationProfileError(
-                    f"{self.profile_id} requires {distribution}=={expected}; observed {actual}"
-                )
-            observed.append(ManagedOptimizationRuntimeRequirement(distribution, actual))
+        observed = self._observed_versions(selected_ids, local=False, version_resolver=version_resolver)
         return ManagedOptimizationRuntimeAttestation(
             profile_id=self.profile_id,
             profile_version=self.profile_version,
             profile_digest=self.digest,
             operation_ids=selected_ids,
-            distributions=tuple(observed),
+            distributions=observed,
         )
 
 

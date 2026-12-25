@@ -456,3 +456,97 @@ def test_a_report_retained_as_reproduced_reads_at_the_claims_level(monkeypatch, 
     assert result.status == "Partly reproduced"
     assert result.expected.status == "Partly reproduced"
     assert len(result.components) == 10
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "direct",
+        "different_truth",
+        "different_fit",
+        "multiple_inputs",
+        "explicit_labels",
+        "unverified",
+        "held_out_test",
+        "cross_validation",
+        "changed_rows",
+        "different_ids",
+        "conflicting_receipt",
+        "changed_graph",
+        "multiple_responses",
+    ],
+)
+async def test_only_a_proven_unnamed_repeat_of_the_same_calibration_is_collapsed(scientific_run, case):
+    from spectra_sherpa.app.services.dag.integrity import compute_workflow_hash
+    from spectra_sherpa.app.services.dag.regression_comparison import build_regression_comparison
+    from spectra_sherpa.app.services.run_validation_summary import validation_summary
+
+    facts, *_ = scientific_run
+    sessions, _, runs, user = facts
+    nodes = [
+        {"node_id": "source", "node_type": "data.file_load"},
+        {"node_id": "other", "node_type": "data.file_load"},
+        {"node_id": "fit", "node_type": "model.fitted_pls"},
+        {"node_id": "fit2", "node_type": "model.fitted_pls"},
+        {
+            "node_id": "eval",
+            "node_type": "diagnostics.regression_evaluator",
+            "parameters": {"target_names": ["Target 1"] if case == "explicit_labels" else []},
+        },
+    ]
+
+    def edge(src, dst, output, port):
+        return {"from_node_id": src, "to_node_id": dst, "from_output": output, "to_input": port}
+
+    edges = [
+        edge("source", "fit", "default", "default"),
+        edge("source", "fit", "target", "y"),
+        edge("fit2" if case == "different_fit" else "fit", "eval", "default", "default"),
+        edge("other" if case == "different_truth" else "source", "eval", "target", "y_true"),
+    ]
+    if case == "multiple_inputs":
+        edges.append(edge("other", "eval", "target", "y_true"))
+    digest = compute_workflow_hash(nodes, edges)
+    definition = {"nodes": nodes, "edges": edges, "integrity_hash": digest, "schema_version": 1}
+    ref, pred = [1, 2, 3, 4], [2, 2, 3, 5]
+    names = ["Glucose"]
+    if case == "multiple_responses":
+        ref, pred = [[n, n] for n in ref], [[n, n] for n in pred]
+        names.append("Other")
+    fit = build_regression_comparison(ref, pred, role="calibration", target_names=names)
+    fit["metadata"]["target_units"] = ["g/L"] * len(names)
+    role = case if case in {"held_out_test", "cross_validation"} else "calibration"
+    score = build_regression_comparison(ref, pred, role=role)
+    score["metadata"]["population_authority"] = {
+        "schema_version": "spectrasherpa-population-authority/1",
+        "qualification": "unverified_lineage" if case == "unverified" else "graph_verified",
+        "role": role,
+        "population": ["source", "source"],
+        "fitted_populations": [["source", "source"]],
+    }
+    if case == "different_ids":
+        fit["metadata"]["sample_ids"] = ["a", "b", "c", "d"]
+        score["metadata"]["sample_ids"] = ["b", "a", "c", "d"]
+    if case == "conflicting_receipt":
+        score["metadata"]["population_authority"]["fitted_populations"] = [["other", "source"]]
+    if case == "changed_rows":
+        score["data"][0]["predicted"] = 99.0
+    outputs = {
+        "eval": {"comparison": score},
+        "fit": {"calibration_comparison": fit},
+        "__workflow__": {"definition": definition},
+    }
+    async with sessions() as session:
+        run = await session.get(type(runs[0]), runs[0].id)
+        run.integrity_hash = "b" * 64 if case == "changed_graph" else digest
+        run.evidence_completeness = retention.retain_run_outputs(user.id, outputs, {})
+        await session.commit()
+        retained = await asyncio.to_thread(validation_summary, run, definition)
+    assert len(retained["regression_results"]) == 2 * len(names)
+    result = await call(facts, "get_results", {"run_id": runs[0].id})
+    records = result["regression_results"]
+    if case == "direct":
+        assert [(r["node_id"], r["target"], r["units"]) for r in records] == [("fit", "Glucose", "g/L")]
+        assert any(r["node_id"] == "eval" for r in result["retained_context"]["outputs"])
+    else:
+        assert len(records) == 2 * len(names)

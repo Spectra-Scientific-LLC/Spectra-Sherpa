@@ -16,7 +16,7 @@ export function projectLabel(project: { id: number; name: string }): string {
 export async function createDataset(
   request: APIRequestContext,
   name: string,
-  source?: { source: string; name: string },
+  source?: { source: string; name: string } | { csv: string },
   projectLabel: string = name,
 ) {
   const created = await request.post("/api/v1/projects", {
@@ -29,7 +29,8 @@ export async function createDataset(
   });
   expect(response.ok(), await response.text()).toBeTruthy();
   const experiment = await response.json();
-  const imported = source
+  const reference = source && "source" in source;
+  const imported = reference
     ? await request.post(`/api/v1/experiments/${experiment.id}/import-reference`, {
         data: { datasets: [source] },
       })
@@ -39,13 +40,13 @@ export async function createDataset(
           file: {
             name: `${name}.csv`,
             mimeType: "text/csv",
-            buffer: readFileSync(new URL(`./fixtures/${name}.csv`, import.meta.url)),
+            buffer: source ? Buffer.from(source.csv) : readFileSync(new URL(`./fixtures/${name}.csv`, import.meta.url)),
           },
         },
       });
   expect(imported.ok(), await imported.text()).toBeTruthy();
   const payload = await imported.json();
-  const files = source ? payload.files : [payload];
+  const files = reference ? payload.files : [payload];
   return { project, experiment, files };
 }
 

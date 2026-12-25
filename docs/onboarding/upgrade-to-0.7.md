@@ -2,7 +2,7 @@
 
 !!! abstract "Summary"
     For 0.6.x users: back up your data directory, install 0.7.9 into a fresh
-    Python 3.11.5–3.12 environment, open your projects and check a saved run.
+    Python 3.11.5–3.14 environment, open your projects and check a saved run.
     Then read the short list of behavior changes below.
 
 The 0.7 series adds a read-only MCP connection, custom nodes, a single
@@ -15,8 +15,8 @@ that changed, see
 
 ## 1. Check the requirements
 
-- **Python 3.11.5 through 3.12.x.** 0.7 raises the minimum from 3.11 to
-  3.11.5; Python 3.13 is not supported yet.
+- **Python 3.11.5 through 3.14.x.** 0.7 raises the minimum from 3.11 to
+  3.11.5. Python 3.13 and 3.14 need NumPy 2.
 - **Node.js 22**, only if you build the Workbench from a Git source checkout.
 - Desktop users: a desktop installer exists for a version only when its
   release lists one. See [Desktop app](../support/local_install.md).

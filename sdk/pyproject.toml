@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "sdk_build"
+backend-path = ["."]
+
+[project]
+name = "spectra-sherpa-sdk"
+version = "0.7.9"
+description = "SpectraSherpa numerical tools for spectroscopy and chemometrics"
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE", "NOTICE.md"]
+authors = [{ name = "Spectra Scientific LLC" }]
+requires-python = ">=3.11.5,<3.15"
+dependencies = [
+    "numpy>=1.26.4,<3",
+    "scipy>=1.13,<2",
+    "scikit-learn>=1.6,<2",
+]
+
+[project.urls]
+Repository = "https://github.com/Spectra-Scientific-LLC/Spectra-Sherpa"
+
+[tool.setuptools]
+packages = ["spectra_sherpa_sdk"]
