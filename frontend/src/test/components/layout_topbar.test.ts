@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   checkingStatus: { __v_isRef: true, value: false },
   toastAdd: vi.fn(),
   routerPush: vi.fn(),
+  routerReplace: vi.fn(),
+  routeLocation: { fullPath: "/", path: "/", query: {} },
   notifySystemEvent: vi.fn(),
   checkBackendStatus: vi.fn(),
   startHealthCheck: vi.fn(),
@@ -89,7 +91,8 @@ vi.mock("vue-router", async () => {
     }),
     useRouter: () => ({
       push: mocks.routerPush,
-      currentRoute: { value: { fullPath: "/" } },
+      replace: mocks.routerReplace,
+      currentRoute: { value: mocks.routeLocation },
     }),
   };
 });
@@ -616,6 +619,58 @@ describe("Topbar action hover labels", () => {
     expect(mocks.workflowStore.saveWorkflow.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.projectStore.selectProject.mock.invocationCallOrder[0],
     );
+  });
+
+  it.each(["resolve", "reject"])("ignores a superseded project save on %s", async (outcome) => {
+    mocks.workflowStore.workflowId = 144;
+    mocks.workflowStore.hasUnsavedChanges = true;
+    let finish!: () => void;
+    mocks.workflowStore.saveWorkflow.mockReturnValueOnce(
+      new Promise<void>((resolve, reject) => {
+        finish = outcome === "resolve" ? resolve : () => reject(new Error("late save failure"));
+      }),
+    );
+    const dropdown = mountTopbar(true).getComponent(DropdownStub);
+    mocks.toastAdd.mockClear();
+    dropdown.vm.$emit("update:modelValue", 2);
+    mocks.workflowStore.hasUnsavedChanges = false;
+    dropdown.vm.$emit("update:modelValue", 3);
+    finish();
+    await nextTick();
+    expect(mocks.projectStore.selectProject.mock.calls).toEqual([[3]]);
+    expect(mocks.toastAdd).not.toHaveBeenCalled();
+  });
+
+  it("clears the prior report link after admission even if the current option was reselected", async () => {
+    mocks.routeLocation = {
+      fullPath: "/report?project=1&run=8",
+      path: "/report",
+      query: { project: "1", run: "8" },
+    };
+    mocks.routerReplace.mockClear();
+    try {
+      let admit!: () => void;
+      mocks.projectStore.selectProject.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          admit = resolve;
+        }),
+      );
+      const dropdown = mountTopbar(true).getComponent(DropdownStub);
+      dropdown.vm.$emit("update:modelValue", 2);
+      dropdown.vm.$emit("update:modelValue", 1);
+      mocks.projectStore.currentProjectId = 2;
+      admit();
+      await nextTick();
+      expect(mocks.routerReplace).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: "/report",
+          query: expect.objectContaining({ project: "2" }),
+        }),
+      );
+      expect(mocks.routerReplace.mock.calls[0][0].query).not.toHaveProperty("run");
+    } finally {
+      mocks.routeLocation = { fullPath: "/", path: "/", query: {} };
+    }
   });
 
   it("keeps the current project when a dirty workflow cannot be saved", async () => {
