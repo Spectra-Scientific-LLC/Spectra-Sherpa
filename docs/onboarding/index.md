@@ -1,36 +1,84 @@
-# Get started
+# Your first result in Spectra Sherpa
 
-!!! abstract "Summary"
-    [Open the Demo](https://demo.spectrascientific.ai) to work with examples, or
-    [install the desktop app](../support/local_install.md) to work with your own data.
+Run a published analysis on your computer, then reopen the result. The example
+includes the data and workflow. You can finish it offline without an account,
+an AI assistant or a separate Python installation.
 
-[Glossary](../concepts/glossary.md) · [Choose where to work](choose-your-path.md)
+## 1. Open the desktop app
 
-## Run a study
+Already in Sherpa? [Go straight to the study](#2-open-the-grassland-study).
 
-1. Open **New Analysis** and select the Öland grassland reflectance study.
-2. Run the workflow and compare the variance explained by the first ten
-   principal components with the [published results](../workflow-templates/publications.md).
-3. Open **Runs** to inspect the saved analysis. You can return to the same
-   result after changing the workflow.
+Choose your computer on the [official downloads page](https://github.com/Spectra-Scientific-LLC/Spectra-Sherpa/releases).
+These steps describe v0.7.9. Check the release number before downloading.
 
-## Work with your measurements
+=== "Windows"
 
-1. [Import a dataset](import-first-dataset.md) and check the spectral axis, sample identities and targets.
-2. [Choose an analysis](starter.md) or [build a workflow](../workflows/build-a-workflow.md).
-3. [Build a calibration](first-calibration.md) and inspect the validation results.
-4. [Export a report](../workflows/reports-exports.md) with the settings and results.
+    On Windows x64, open the signed **.exe** and follow the installer.
+    Launch Spectra Sherpa from **Start**. If you installed from the Microsoft
+    Store, open the Store copy directly.
 
-## Before you rely on a result
+=== "Mac"
 
-- A template is a starting recipe, not a validated analytical method.
-- Calibration, cross-validation and held-out results describe different
-  populations. Read [Designing validation](../chemometrics/validation-design.md)
-  before you quote a metric.
-- AI assistance is optional and drafts interpretations; it does not compute
-  results. See [Scientific assistance](scientific-assistance.md).
+    On Apple Silicon, open the **.dmg** and drag the app to **Applications**.
+    Launch the copy in Applications. You can eject the disk image.
 
-## Upgrading?
+=== "Ubuntu"
 
-Coming from 0.6, read [Upgrade from 0.6 to 0.7](upgrade-to-0.7.md). Coming from
-an earlier version, start with [Migrate to 0.6](migrate-to-0.6.md).
+    On Ubuntu 22.04 x64, save the **.AppImage** in your home folder. In
+    **Properties → Permissions**, allow it to run as a program, then open it.
+    See the [Ubuntu steps](../support/local_install.md#ubuntu-2204) if it does not start.
+
+[Check a download or troubleshoot installation](../support/local_install.md)
+
+## 2. Open the grassland study
+
+1. In **Dashboard**, switch from **Starter** to **My Project**.
+2. Select **New Analysis** and then **Partially reproduced**.
+3. Find **Öland Grassland PCA** and select **Start**. The study brings its own data.
+
+**What you should see** — A workflow with two steps. One loads the
+reflectance data and the other fits ten principal components.
+
+??? question "I see a dataset picker instead"
+
+    Switch from **Generic** to **Partially reproduced**. A study supplies its
+    own data. A generic workflow uses data you select.
+
+## 3. Run the analysis
+
+In **Workflow**, select **Run**. Sherpa reads reflectance measurements from
+104 grassland plots at 317 spectral bands. Principal component analysis (PCA)
+summarizes how the spectra vary across plots.
+
+Open **Runs** and find the completed run. Its number identifies the result
+you will reopen later.
+
+## 4. Read the comparison
+
+Open **Report**. Select the Öland workflow and the completed run, keep
+**Short summary**, then select **Generate Report**. In **Preview**, find
+**Published PCA variance shares**.
+
+| Look at | Expected result |
+| --- | --- |
+| PC1 | About 65.5% of the variation |
+| PC2 | About 23.5% |
+| Result column | All ten components pass the paper's printed precision check |
+
+The first two components capture about 89% of the spectral variation.
+That tells you how much the two-dimensional view represents. The paper also
+studied species distributions. This workflow checks only the PCA, which is
+why the study is **Partially reproduced**.
+
+## 5. Reopen your work
+
+Close and reopen Sherpa. Open the same project under **Dashboard → My Project**,
+then select the same run number in **Runs**. The result is there without
+running the analysis again.
+
+## What do you want to do next?
+
+- [Try my own measurements](import-first-dataset.md)
+- [Find an analysis by application](../workflows/index.md)
+- [Ask Claude about this result](connect-claude.md) — grant results access and ask which part of the study was checked.
+- [Look up a term](../concepts/glossary.md)

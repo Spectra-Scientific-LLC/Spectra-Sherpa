@@ -28,15 +28,17 @@ to see which features are available in your installer.
 
 ## Try a published study
 
-1. Open **New Analysis** or **Analysis Starters** and choose the Öland grassland
-   reflectance study. Sherpa pairs the workflow with the study data.
-2. Run the principal component analysis (PCA) in the Workbench. Compare the
-   variance explained by each of the first ten components with the paper.
-3. Reopen the saved run in **Runs**. Inspect the steps and results, then
-   change the workflow and run it again to see what changes.
+[Follow the desktop walkthrough](docs/onboarding/index.md) from installation to a saved result.
+If Sherpa is already open, start here.
 
-[Published studies](docs/workflow-templates/publications.md) shows where the
-results agree, where they differ and which parts of each study were tested.
+1. In **Dashboard → My Project**, choose **New Analysis → Partially reproduced**.
+2. Select **Start** on **Öland Grassland PCA**, then **Run** in **Workflow**.
+3. Open **Report** for that run. The first two components explain about
+   65.5% and 23.5% of the spectral variation. The study also examined species
+   distributions, which this workflow leaves untested.
+
+[Find an analysis for your application](docs/workflows/index.md) ·
+[Compare other studies with their papers](docs/workflow-templates/publications.md)
 
 ## Find data for your analysis
 

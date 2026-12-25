@@ -3,7 +3,9 @@
 !!! abstract "Summary"
     Starters that re-run published chemometric studies on their bundled datasets, grouped by agreement, with the numbers side by side.
 
-Each publication starter runs on the study's own bundled dataset. Open it from **New Analysis** or **Analysis Starters**, choose the agreement category, and run it.
+For a first example, [check the Öland grassland study](../onboarding/index.md#2-open-the-grassland-study).
+For another paper, open **Dashboard → My Project → New Analysis**, choose its agreement
+category and select **Start**. Each publication starter uses the study's own data.
 
 ## How a study is classified
 
@@ -14,6 +16,13 @@ Each publication starter runs on the study's own bundled dataset. Open it from *
 A close result is still marked partial when its numbers differ from the paper. Sherpa shows both values so you can judge the difference.
 
 Unless explicitly marked as a separate study, numbers are what the starter produces on the bundled data. Ranges come from repeated random splits where the paper does not state its split. Automated tests run every publication starter on its bundled data. They pin the displayed headline numbers of the Klaverdijk, Kusumiyati, Fornasaro (cAu and sAu), Chen, Peng, Erasmus, Lange (Kaiser, tec5, Timegate and Anton 532) and Munawar starters. The Öland variance shares are checked by the existing Öland reproduction evidence. The Flanagan peak counts were matched by hand per spectrum against the paper's tables and are not regression-tested.
+
+## Öland grassland PCA
+
+The paper reports ten variance shares. The bundled workflow checks all ten
+on 104 plots and 317 spectral bands. Matching the PCA leaves the species
+distribution analysis untested. Find the starter under **Partially reproduced**.
+[Read the comparison](../onboarding/index.md#4-read-the-comparison).
 
 ## Reproduced
 

@@ -1,48 +1,35 @@
 # Import Your First Dataset
 
-!!! abstract "Summary"
-    How to bring your first file into the app, what makes a good first dataset (10–50 spectra), and how to check that axes, values, and metadata were read correctly before you trust them.
+Start with one file you recognize. Before fitting anything, check that
+Sherpa shows the same number of spectra, the same axis and the same sample
+names as your instrument software.
 
-Start with a small, representative FTIR, NIR, Raman, or UV-VIS dataset. Ten to fifty spectra are enough to verify file reading, axes, metadata, and plots before you import a full calibration set.
+## 1. Choose the file
 
-## Recommended First Files
+In a project, open **Data → Upload** and select **Load**. Choose a file.
+For a multi-result file, select the measurement you intend to analyze.
+For a CSV table, check whether each row is a spectrum or a point on a single curve.
 
-Use one of:
+## 2. Check the preview
 
-- `.csv` with one row per sample and spectral variables as columns, or one
-  explicitly confirmed unheaded coordinate/intensity spectrum
-- `.jdx` or `.dx` JCAMP-DX spectra
-- `.npy` or `.npz` arrays
-- `.mat` matrix data
-- One-dimensional Bruker OPUS, qualified Galactic SPC, qualified legacy Thermo OMNIC SPA/SPG/SRS, and qualified Renishaw WiRE WDF sources are accepted directly. If the file contains several results, choose the exact scientific result to bind. Thermo Paradigm/OMNICxi containers still require export to an admitted open format.
+| Check | Example | If it looks wrong |
+| --- | --- | --- |
+| Shape | 20 specimens scanned twice give 40 spectra. | If the count resembles the number of wavelengths, check the row and column orientation. |
+| Horizontal axis | A Raman spectrum uses Raman shift, often in cm⁻¹. | Check the coordinate column and units against the instrument. |
+| Sample identity | Two scans from one vial have different observation IDs but the same specimen ID. | Keep the shared specimen identifier for grouping during validation. |
 
-See [Supported File Types](../introduction/file-types.md) for the full matrix, optional-algorithm version notes, HITRAN/HAPI extra, and currently unsupported vendor containers.
+Add the data to **My Dataset**. Open the saved entry and inspect one
+recognizable spectrum. [Save a Data Portfolio](../workflows/data-import.md#build-a-portfolio-in-my-dataset)
+to reuse a particular selection.
 
-## Import Checklist
+## 3. Choose a first analysis
 
-1. Open **Data > Upload**.
-2. Select the file or files.
-3. Check **Files** for the exact names and extensions received by SpectraSherpa.
-4. For CSV, review the recommended interpretation. Persist the explicit
-   unheaded X/Y or decimal-comma profile when applicable.
-5. Check **Metadata** for inferred labels, units, and source information.
-6. Check **Data Matrix** for row count, column count, axis direction, and any
-   explicitly preserved missing values.
-7. Save the dataset to **My Dataset** if you want to reuse it in workflows.
+- **Spectra alone** — [Explore patterns with PCA](../chemometrics/pca.md).
+- **Lab measurements** — Match reference values by specimen ID, then [predict a property](../workflows/index.md#concentration-moisture-or-composition).
+- **Known classes** — Check the class labels, then [identify materials](../workflows/index.md#material-identity).
 
-## Calibration Data
+??? question "My file contains several results or uses a vendor format"
 
-For PLS or classification, make target values explicit. Prefer a CSV or metadata file with stable sample IDs rather than relying on row order alone.
-
-Before training, confirm:
-
-- samples line up with reference values
-- replicate spectra are either grouped intentionally or separated intentionally
-- units are recorded
-- target columns are named clearly
-
-## Common First Workflow
-
-Run a PCA template first. PCA quickly shows whether spectra cluster, whether preprocessing is needed, and whether any sample looks obviously misaligned or outlying.
-
-After PCA looks reasonable, move to the workflow that matches your scientific question: [PLS Calibration](../chemometrics/pls.md), [Classification](../chemometrics/classification.md), [SIMCA QC](../chemometrics/simca.md), or [Peak Finding and Library Comparison](../chemometrics/peaks-library.md). For a guided end-to-end pass — dataset, PCA, validated PLS, report — follow [Your First Calibration](first-calibration.md).
+    [Check your file type](../introduction/file-types.md) and the
+    [detailed import guide](../workflows/data-import.md#upload-your-own-files)
+    for supported variants, coordinate formats and export options.

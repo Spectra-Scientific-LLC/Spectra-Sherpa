@@ -1,77 +1,69 @@
-# Spectra Sherpa documentation
+# Spectra Sherpa
 
-!!! abstract "Start here"
-    [Use the Workbench](onboarding/index.md) to explore spectra and build a model without writing code.
-    [Develop with Python](developers/index.md) to automate an analysis or extend Sherpa.
+Explore spectra, predict a property or check a published study in a visual
+workbench on your own computer.
 
-## Use the Workbench
+<div class="ss-start-actions" markdown>
 
-[Install the desktop app](support/local_install.md) or [open the Demo](https://demo.spectrascientific.ai).
-Start with a [published study](workflow-templates/publications.md) to compare
-your results with the paper, or [import your own measurements](onboarding/import-first-dataset.md).
-Local analysis needs no cloud account or AI service.
+[Get your first result](onboarding/index.md){ .md-button .md-button--primary }
+[Find an application](workflows/index.md){ .md-button }
 
-<figure class="ss-hero-figure">
-  <img src="assets/workflow-canvas-hero.png" alt="Connected data, analysis, plot, and table nodes in the workflow canvas." />
-</figure>
+</div>
 
-## Common tasks
+## What would you like to do?
 
-| I want to… | Go to |
-| --- | --- |
-| Look up an unfamiliar term | [Glossary by topic](concepts/glossary.md) |
-| Install the local Workbench | [Desktop installation](support/local_install.md) |
-| Describe my goal and get a suggested analysis | [Start from a goal](onboarding/starter.md) |
-| Load spectra and reference values | [Import your first dataset](onboarding/import-first-dataset.md) |
-| Check whether my instrument file can be read | [Supported file types](introduction/file-types.md) |
-| Find the starter, nodes and metrics for a task | [Chemometrics quick reference](chemometrics/quick-reference.md) |
-| Explore structure and unusual samples | [PCA](chemometrics/pca.md) |
-| Build and validate a calibration | [Your first calibration](onboarding/first-calibration.md) |
-| Compare preprocessing or model settings fairly | [Compare calibration workflows](workflows/optimize-saved-result.md) |
-| Re-run a published chemometric study | [Published studies re-run](workflow-templates/publications.md) |
-| Let Claude read my project | [Connect Claude](onboarding/connect-claude.md) |
-| Share results | [Reports and exports](workflows/reports-exports.md) |
-| Upgrade an existing 0.6 installation | [Upgrade from 0.6 to 0.7](onboarding/upgrade-to-0.7.md) |
+<div class="grid cards" markdown>
 
-## What is included
+-   **Start with your own spectra**
 
-The local Workbench provides projects, datasets, visual workflows, saved runs,
-model application, tables, plots and reports. Scientific methods include
-preprocessing, PCA, PLS and PCR, classification, variable selection, calibration
-transfer, cross-validated calibration curves, per-group calibration and
-peak/library comparison. EFA, MCR-ALS and SIMPLISMA require the optional
-SpectroChemPy runtime.
+    ---
 
-Use [Current capabilities](introduction/capabilities.md) and
-[Supported file types](introduction/file-types.md) to check prerequisites.
-Optional reference acquisition, AI chat and the read-only MCP connection need
-explicit configuration. Managed Advisor and Optimize services are not included
-in OSS; see [Local OSS and hosted boundaries](introduction/cloud-vs-local.md).
+    Open a file and check that each spectrum belongs to the right sample.
 
-## Interpret and document the result
+    [Import measurements](onboarding/import-first-dataset.md) · [File types](introduction/file-types.md)
 
-Keep the evaluated population, units, preprocessing and validation design with
-every reported metric. A successful run does not establish predictive
-performance or laboratory qualification. See
-[Validation and model application](chemometrics/validation-application.md).
+-   **Build a model**
 
-Cite the methods and [upstream resources](attributions/index.md) used in your
-analysis.
+    ---
 
-## Develop with Python
+    Predict moisture from spectra or identify a material from its fingerprint.
 
-[Install Python dependencies and build from source](onboarding/local-30-minutes.md) ·
-[Script a workflow](onboarding/python-canonical-workflows.md) ·
-[Create a node](developers/custom-nodes.md) · [Developer guides](developers/index.md)
+    [Predict a property](workflows/index.md#concentration-moisture-or-composition) · [Identify a material](workflows/index.md#material-identity)
 
-## Version and availability
+-   **Check a result**
 
-These guides describe **SpectraSherpa v0.7.9**. A source version alone does not
-establish availability. Check [PyPI](https://pypi.org/project/spectra-sherpa/)
-for the published package and follow
-[Install and first run](onboarding/local-30-minutes.md) for the matching
-installation route. The 0.7.9 desktop build includes signed
-installers for Windows and Apple Silicon Macs, plus an unsigned Ubuntu 22.04
-AppImage with build provenance.
-[Desktop app](support/local_install.md) explains how to find, verify and
-install them.
+    ---
+
+    Compare a saved run with a paper or see whether a better fit holds up on new specimens.
+
+    [Published studies](workflow-templates/publications.md) · [Validation](chemometrics/validation-design.md)
+
+-   **Ask about your analysis**
+
+    ---
+
+    Let an assistant explain the steps or compare two saved runs.
+
+    [Connect Claude](onboarding/connect-claude.md) · [In-app chat](onboarding/scientific-assistance.md)
+
+</div>
+
+[Glossary](concepts/glossary.md) · [Metrics](chemometrics/quick-reference.md#metrics-at-a-glance) ·
+[Desktop downloads](support/local_install.md) · [Upgrade](onboarding/upgrade-to-0.7.md)
+
+## For developers
+
+[Audit a scientific result](developers/index.md) · [Python SDK](onboarding/python-canonical-workflows.md) ·
+[Extend Sherpa](developers/custom-nodes.md)
+
+??? info "Versions and package availability"
+
+    These guides describe **SpectraSherpa v0.7.9**. A source version alone does not
+    establish availability. Check [PyPI](https://pypi.org/project/spectra-sherpa/)
+    for the published package and follow
+    [Install and first run](onboarding/local-30-minutes.md) for the matching
+    installation route. The 0.7.9 desktop build includes signed
+    installers for Windows and Apple Silicon Macs, plus an unsigned Ubuntu 22.04
+    AppImage with build provenance.
+    [Desktop app](support/local_install.md) explains how to find, verify and
+    install them.
