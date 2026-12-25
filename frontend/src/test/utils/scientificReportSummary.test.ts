@@ -569,3 +569,29 @@ it.each(["status", "cap", "both"])("does not infer unavailable NMF %s from itera
     if (missing !== "cap") expect(output).not.toContain("max_iter_reached");
   }
 });
+
+it("uses the saved selection limitation once and preserves detailed and legacy fallbacks", () => {
+  const data = fixture();
+  const run = data.runs![0];
+  run.selection_provenance = {
+    state: "unavailable", reason: null, revisions: [], scientific_receipts: [],
+    executor_user_id: 1, workflow_version_id: null,
+  };
+  const limitation = "Not retained for this run; current selections were not substituted.";
+  const rows = [{ label: "Dataset, target and group selection", value: limitation }];
+  run.validation_summary = { schema_version: "spectrasherpa-readable-validation/1", run_id: 7, rows, summary_rows: rows };
+  for (const output of [generateProvenanceReport(data), generateMarkdownReport(data)]) {
+    expect(output).toContain(limitation);
+    expect(output).not.toContain("Saved data selection unavailable.");
+  }
+  data.reportMode = "detailed";
+  for (const output of [generateProvenanceReport(data), generateMarkdownReport(data)]) {
+    expect(output).toContain("Selection provenance is unavailable for this run.");
+  }
+  data.reportMode = "summary";
+  run.selection_provenance.reason = "Selection revision unavailable";
+  expect(scientificSummaryGroups(data)[0].notices).toContain(run.selection_provenance.reason);
+  run.selection_provenance.reason = null;
+  delete run.validation_summary;
+  expect(scientificSummaryGroups(data)[0].notices).toContain("Saved data selection unavailable.");
+});

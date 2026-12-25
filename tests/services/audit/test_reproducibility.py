@@ -7,6 +7,9 @@ snapshot is shaped per the v0.5 spec.
 
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
 import uuid
 
 import pytest
@@ -18,6 +21,7 @@ from spectra_sherpa.app.core.config import app_config
 from spectra_sherpa.app.db.base import Base
 from spectra_sherpa.app.models.audit_event import AuditEvent
 from spectra_sherpa.app.models.user import User
+from spectra_sherpa.app.services import run_environment
 from spectra_sherpa.app.services.audit import (
     REQUIRED_REPRODUCIBILITY_FIELDS,
     AuditContext,
@@ -63,6 +67,53 @@ def alice_context(monkeypatch):
     token = set_audit_context(ctx)
     yield ctx
     reset_audit_context(token)
+
+
+@pytest.fixture
+def revision_file(tmp_path, monkeypatch):
+    path = tmp_path / "source-revision"
+    monkeypatch.setattr(run_environment, "SOURCE_REVISION", path)
+    monkeypatch.delenv("GIT_COMMIT_SHA", raising=False)
+    _reset_environment_snapshot_for_tests()
+    yield path
+    _reset_environment_snapshot_for_tests()
+
+
+@pytest.mark.parametrize("desktop", [False, True])
+def test_installed_revision_precedes_environment_and_checkout(revision_file, monkeypatch, desktop):
+    revision = "a" * 40
+    if desktop:
+        monkeypatch.setattr(sys, "_MEIPASS", str(revision_file.parent), raising=False)
+        (revision_file.parent / "provenance.json").write_text(json.dumps({"build_commit": revision}))
+        revision_file.write_text("c" * 40)
+    else:
+        revision_file.write_text(revision + "\n")
+    monkeypatch.setenv("PATH", "")
+    assert get_environment_snapshot().git_commit_sha == revision
+    assert run_environment.build_run_environment_snapshot()["backend_build_commit"] == revision
+    _reset_environment_snapshot_for_tests()
+    monkeypatch.setenv("GIT_COMMIT_SHA", "b" * 40)
+    assert get_environment_snapshot().git_commit_sha == revision
+
+
+@pytest.mark.parametrize("revision", [None, "main", "0" * 40])
+def test_unversioned_package_without_git(revision_file, monkeypatch, revision):
+    if revision is not None:
+        revision_file.write_text(revision)
+    monkeypatch.setenv("PATH", "")
+    assert get_environment_snapshot().git_commit_sha is None
+
+
+def test_development_revision_fallbacks(revision_file, monkeypatch):
+    def git_head(command, **kwargs):
+        assert command == ["git", "rev-parse", "HEAD"]
+        return subprocess.CompletedProcess(command, 0, stdout="d" * 40 + "\n")
+
+    monkeypatch.setattr(subprocess, "run", git_head)
+    assert get_environment_snapshot().git_commit_sha == "d" * 40
+    _reset_environment_snapshot_for_tests()
+    monkeypatch.setenv("GIT_COMMIT_SHA", "e" * 40)
+    assert get_environment_snapshot().git_commit_sha == "e" * 40
 
 
 def test_environment_snapshot_shape():

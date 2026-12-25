@@ -86,6 +86,7 @@ def test_summary_and_report_share_retained_counts_and_exact_map_without_row_copy
         "source_excluded_count": 1,
         "workflow_excluded_count": 2,
     }
+    assert result["rows"][0]["value"] == summary.SCOPE
     assert source["source_digest"] == state["source_digest"]
     assert source["output_sha256"] == run.evidence_completeness["outputs"]["load"]["exclusions"]["sha256"]
     assert "duplicate" not in json.dumps(result) and "identity-" not in json.dumps(result)
@@ -128,7 +129,10 @@ def test_unavailable_never_means_zero_exclusions(damage):
         elif damage == "unsupported":
             state["schema_version"] = "unknown"
         run.evidence_completeness["outputs"]["load"]["exclusions"] = retention.retain_output(1, state).model_dump()
-    source = summary.retained_population_summary(run)["sources"][0]
+    result = summary.retained_population_summary(run)
+    assert "in Runs" not in json.dumps(result)
+    assert summary.SCOPE not in json.dumps(result)
+    source = result["sources"][0]
     assert source["availability"] == "unavailable"
     assert "active_count" not in source and "output_sha256" not in source
 
@@ -152,6 +156,7 @@ def test_saved_definition_finds_source_without_inventory_or_parameters():
     del run.evidence_completeness["outputs"]["load"]
     source = summary.retained_population_summary(run)["sources"][0]
     assert source["node_id"] == "load" and source["availability"] == "unavailable"
+    assert "zero exclusions cannot be assumed" in source["reason"]
 
 
 def test_exact_state_without_historical_params_still_has_its_own_authority():
@@ -186,6 +191,22 @@ def test_source_map_limit_and_unavailable_canonical_receipt():
     assert "First 32 sources shown" in json.dumps(result)
 
 
+def test_incomplete_inventory_preserves_verified_counts_without_claiming_full_coverage():
+    run, _, definition = saved_run()
+    run.params_snapshot["other"] = {"workflow_exclusions": None}
+    result = summary.retained_population_summary(run)
+    verified, absent = result["sources"]
+    assert verified["node_id"] == "load" and verified["active_count"] == 4
+    assert "4 active at Load Data" in verified["summary"]
+    assert absent["node_id"] == "other" and absent["availability"] == "unavailable"
+    report = validation_summary(run, definition)
+    for rows in (report["rows"], report["summary_rows"]):
+        values = [row["value"] for row in rows]
+        assert verified["summary"] in values and absent["reason"] in values
+        assert summary.SCOPE not in values
+        assert "Inspect it in Runs" not in str(values)
+
+
 def test_sources_are_separate_and_reads_are_bounded(monkeypatch):
     run, _, _ = saved_run()
     other, _, _ = saved_run("other")
@@ -194,9 +215,10 @@ def test_sources_are_separate_and_reads_are_bounded(monkeypatch):
     assert [source["node_id"] for source in result["sources"]] == ["load", "other"]
     monkeypatch.setattr(summary, "SUMMARY_BYTES", 1)
     monkeypatch.setattr(summary, "read_output", lambda *args: pytest.fail("budget must be checked before any read"))
-    assert all(
-        source["availability"] == "unavailable" for source in summary.retained_population_summary(run)["sources"]
-    )
+    limited = summary.retained_population_summary(run)
+    assert all(source["availability"] == "unavailable" for source in limited["sources"])
+    assert "in Runs" not in json.dumps(limited)
+    assert summary.SCOPE not in json.dumps(limited)
 
 
 @pytest.mark.asyncio

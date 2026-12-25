@@ -444,11 +444,8 @@ async def get_report_data(
                 "selection_provenance": {
                     "schema_version": 1,
                     "state": ("exact" if (r.source_metadata or {}).get("data_selection_revisions") else "unavailable"),
-                    "reason": (
-                        None
-                        if (r.source_metadata or {}).get("data_selection_revisions")
-                        else "This run predates sheet-specific data-selection revisions."
-                    ),
+                    # Missing revisions do not date a run. Fresh bundled examples can lack them too.
+                    "reason": None,
                     "revisions": (r.source_metadata or {}).get("data_selection_revisions", []),
                     "scientific_receipts": (r.source_metadata or {}).get("dataset_scientific_receipts", []),
                     "executor_user_id": r.user_id,
@@ -464,10 +461,8 @@ async def get_report_data(
                     (
                         "Saved run has incomplete durable evidence. Review the named node outputs and recovery actions."
                         if _run_evidence_gaps(r)
-                        else (
-                            "Saved summary, not the complete live session. "
-                            "No retained output gaps are declared for this run."
-                        )
+                        # A scoped run can omit source maps without declaring a retention gap.
+                        else "Saved summary, not the complete live session."
                     )
                     if definition is not None
                     else (
