@@ -192,7 +192,7 @@ v-for="line in (display === 'context' ? headline : [])" :key="line.target" class
           <tr>
             <th scope="row">R²</th>
             <td v-for="column in block.columns" :key="column.role" :title="r2Name(column.role)">
-              <span class="model-summary__name">{{ column.role === "cross_validation" ? "Q²" : "R²" }}</span> {{ formatScientificMetric('r2', column.r2) }}
+              <span class="model-summary__name">{{ column.role === "cross_validation" ? r2Name(column.role) : "R²" }}</span> {{ formatScientificMetric('r2', column.r2) }}
             </td>
           </tr>
           <tr><th scope="row">{{ unitLabel('Bias', block.columns) }}</th><td v-for="column in block.columns" :key="column.role" :title="scientificErrorMetricLabel('bias', column)">{{ formatScientificMetric('bias', column.bias) }}</td></tr>
@@ -358,7 +358,7 @@ const headline = computed(() => regressionTables.value.map((table) => {
       role: column.role,
       rmseName: rmseName(column.role),
       rmse: show(column.rmse),
-      r2Name: column.role === "cross_validation" ? "Q²" : r2Name(column.role),
+      r2Name: r2Name(column.role),
       r2: column.r2 == null ? null : formatScientificMetric("r2", column.r2),
       bias: column.role === "calibration" || column.bias == null ? null : formatScientificMetric("bias", column.bias),
     })),

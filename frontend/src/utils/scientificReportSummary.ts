@@ -1,3 +1,4 @@
+import { regressionErrorName, regressionLabels } from "@/utils/metricNames";
 import { reproductionColumns, reproductionContext, reproductionRows } from "./reportReproduction";
 import type { ReportData, RunReportEntry } from "./reportGenerator";
 import { reportGroups, reportRows, reportMarkdownText } from "./reportValues";
@@ -23,8 +24,8 @@ const labels: Record<string, string> = {
   class_name: "Class", class_label: "Class", support: "Class support",
   metric_scope: "Metric scope", evidence_scope: "Evidence scope", population_scope: "Population",
   evaluation_scope: "Evaluation scope", task_type: "Task", method: "Method",
-  r2: "R²", r2_train: "Calibration R²", r2_test: "Test R²", r2_cv: "CV R²", q2: "Q²",
-  rmse: "RMSE", rmsec: "RMSEC", rmsecv: "RMSECV", rmsep: "RMSEP",
+  r2: "R²", r2_train: "Calibration R²", r2_test: "Test R²",
+  rmse: "RMSE", ...regressionLabels,
   rmse_train: "Calibration RMSE", rmse_test: "Test RMSE", rmse_cv: "CV RMSE",
   mae: "MAE", bias: "Bias", sep: "SEP", rpd: "RPD", rer: "RER",
   slope: "Prediction slope", intercept: "Prediction intercept",
@@ -225,8 +226,8 @@ function runGroups(run: RunReportEntry): SummaryGroup[] {
   const number = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? shortValue(String(value)) : "—";
   for (const target of [...new Set(regression.map(result => result.target))]) {
     const results = regression.filter(result => result.target === target);
-    const errorNames: Record<string, string> = { calibration: "RMSEC", cross_validation: "RMSECV", held_out_test: "RMSEP" };
-    const errorLabels = [...new Set(results.map(result => errorNames[result.role] || "RMSE"))];
+    const errorLabels = [...new Set(results.map(result => regressionErrorName(result.role)))];
+    const showRpd = results.some(result => result.role === "held_out_test" && Number.isFinite(result.prediction_rpd));
     const errorHeading = errorLabels.length === 1 ? errorLabels[0] : "Error by population";
     const units = [...new Set(results.map(result => result.units))];
     const sharedUnits = units.length === 1 && results.every(result =>
@@ -240,13 +241,14 @@ function runGroups(run: RunReportEntry): SummaryGroup[] {
       title: `${run.name} — ${displayTarget}`,
       rows: [],
       table: {
-        headers: ["Population / source", ...(!sharedUnits ? ["Units"] : []), "n", "Reference range", "Reference mean", "Reference SD", "R²", errorHeading, "Bias", "SEP", "Slope", "Intercept"],
+        headers: ["Population / source", ...(!sharedUnits ? ["Units"] : []), "n", "Reference range", "Reference mean", "Reference SD", "R²", errorHeading, ...(showRpd ? ["RPD"] : []), "Bias", "SEP", "Slope", "Intercept"],
         rows: results.map(result => [
           `${roles[result.role] ?? "Unqualified population"} · ${result.node_id} / ${result.source_port}`,
           ...(!sharedUnits ? [result.units] : []), number(result.metrics.n_samples),
           `${number(result.reference_min)}–${number(result.reference_max)}`, number(result.reference_mean), number(result.reference_sd),
           number(result.metrics.r2),
-          `${scientificErrorMetricLabel("rmse", { target_units: result.units }, errorNames[result.role] || "RMSE")}: ${number(result.metrics.rmse)}`,
+          `${scientificErrorMetricLabel("rmse", { target_units: result.units }, regressionErrorName(result.role))}: ${number(result.metrics.rmse)}`,
+          ...(showRpd ? [result.role === "held_out_test" ? number(result.prediction_rpd) : "—"] : []),
           ...["bias", "sep", "slope", "intercept"].map(key => ["bias", "sep"].includes(key)
             ? `${scientificErrorMetricLabel(key, { target_units: result.units })}: ${number(result.metrics[key])}`
             : number(result.metrics[key])),
@@ -257,6 +259,7 @@ function runGroups(run: RunReportEntry): SummaryGroup[] {
           typeof result.reference_sd === "number" && result.reference_sd > 0 &&
           typeof result.metrics.r2 === "number" && Number.isFinite(result.metrics.r2) && result.metrics.r2 <= 0)
           .map(result => `Held-out R² = ${number(result.metrics.r2)}. This model did not improve on predicting the held-out reference mean for every observation.`),
+        ...(showRpd ? ["RPD uses the held-out reference sample SD divided by RMSEP."] : []),
         "A dash (—) denotes an unavailable or undefined value, not zero. Reference mean and sample SD describe the full retained population, not a preview. RMSE uses n observations; calibration RMSE is RMSEC, not degrees-of-freedom-adjusted SEC. SEP is bias-corrected residual SD (n−1).",
         "Bias = predicted − reference; slope/intercept fit predicted against reference. Units apply to range, SD, RMSE, bias, SEP and intercept; R² and slope are dimensionless.",
         "SEC and its effective degrees of freedom, reference-method precision/replicate weighting, bias significance, 95% agreement coverage and outlier/extrapolation qualification are not established by this table. It is not an ASTM E1655 compliance assessment.",

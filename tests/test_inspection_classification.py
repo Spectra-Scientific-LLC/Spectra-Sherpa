@@ -132,7 +132,7 @@ async def test_source_population_counts_match_authority_without_row_map(scientif
 
     facts, *_ = scientific_run
     sessions, _, runs, user = facts
-    saved, _, _ = saved_run(user_id=user.id)
+    saved, source, _ = saved_run(user_id=user.id)
     async with sessions() as session:
         run = await session.get(type(runs[0]), runs[0].id)
         evidence = json.loads(json.dumps(run.evidence_completeness))
@@ -147,6 +147,8 @@ async def test_source_population_counts_match_authority_without_row_map(scientif
         {
             "node_id": "load",
             "availability": "available",
+            "source_digest": source["source_digest"],
+            "provider_exclusions": None,
             "source_count": 6,
             "active_count": 4,
             "source_excluded_count": 1,
@@ -217,3 +219,36 @@ async def test_malformed_classification_metric_cannot_be_disclosed(scientific_ru
     )
     with pytest.raises(InspectionRefused, match="inspection_failed"):
         await call(facts, "get_results", {"run_id": facts[2][0].id})
+
+
+async def test_loaded_provider_partitions_are_not_outlier_rejections(scientific_run):  # noqa: F811
+    from spectra_sherpa.app.lib.axes import SampleAxis
+    from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
+    from spectra_sherpa.app.lib.workflow_population import source_population_outputs
+    from spectra_sherpa.app.services.dag.population_display import DISPLAY_KEY
+
+    facts, _, evidence = scientific_run
+    sessions, _, runs, user = facts
+    axis = SampleAxis(
+        count=4,
+        include_mask=[False, False, True, True],
+        sample_table={"source_partition": ["val", "quarantine", "train", "train"]},
+    )
+    source = source_population_outputs(SherpaDataset(np.ones((4, 3)), sample_axis=axis), node_id="load")
+    source[DISPLAY_KEY] = {"outputs": {"default": source.pop("__source_population")}}
+    saved = retention.retain_run_outputs(user.id, {"load": source}, {})
+    evidence["outputs"]["load"] = saved["outputs"]["load"]
+    async with sessions() as session:
+        run = await session.get(type(runs[0]), runs[0].id)
+        run.evidence_completeness = evidence
+        run.params_snapshot = {"load": {"experiment_id": 343, "file_ids": [1504]}}
+        await session.commit()
+    result = await call(facts, "get_results", {"run_id": runs[0].id})
+    population = next(s for s in result["retained_context"]["source_populations"] if s["node_id"] == "load")
+    assert population["provider_exclusions"] == {"val": 1, "quarantine": 1}
+    assert population["workflow_excluded_count"] == 0
+    assert population["active_count"] == 2
+    settings = await call(facts, "get_run_settings", {"run_id": runs[0].id})
+    step = next(s for s in settings["steps"] if s["node_id"] == "load")
+    assert step["settings"]["file_ids"] == [1504]
+    assert step["settings"]["experiment_id"] == 343

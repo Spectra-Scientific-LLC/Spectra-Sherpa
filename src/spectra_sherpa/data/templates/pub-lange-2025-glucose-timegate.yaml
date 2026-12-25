@@ -67,14 +67,15 @@ template_data:
     name: prepared-bioprocess-analytes-timegate
   publication:
     dataset_id: prepared-bioprocess-analytes-timegate
-    status: reproduced
+    status: partly_reproduced
     citation: Lange et al. (2025) Spectrochimica Acta A 334:125861
     doi: 10.1016/j.saa.2025.125861
     protocol: MSC (training-mean reference) then a Savitzky–Golay filter tuned per device, autoscaled PLS, 5-fold
       cross-validation (paper Table 2, PLS column). This template uses MSC refitted in every fold and SG smoothing
       (21, 2), the best of six filter settings, with 5 contiguous folds because this bundle carries no published
       fold_idx.
-    result: Cross-validated glucose R² is within 0.03 of the published PLS value for the Timegate PicoRaman.
+    result: Cross-validated glucose R² is 0.860 for the Timegate PicoRaman, below the published 0.88.
+    reason: 'Glucose R² rounds to 0.86 against 0.88 in the paper. The paper’s fold assignments are not in this bundle, so the folds differ. The filter setting is the best of six tried on the same data.'
     comparisons:
     - metric: Glucose R² (5-fold CV, PLS)
       paper: '0.88'

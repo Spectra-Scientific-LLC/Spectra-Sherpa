@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import tomllib
 from argparse import Namespace
@@ -93,7 +94,7 @@ def test_only_the_gated_job_can_reach_signing_secrets():
 def test_rehearsal_covers_apple_silicon_ubuntu_and_supported_pythons():
     jobs = _workflow()["jobs"]
     assert jobs["macos-installer"]["runs-on"] == "macos-26"
-    assert jobs["linux-installer"]["runs-on"] == "ubuntu-24.04"
+    assert jobs["linux-installer"]["runs-on"] == "ubuntu-22.04"
     assert jobs["macos-wheel-profiles"]["runs-on"] == "macos-26"
     constraint = tomllib.loads((PACKAGE / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["poetry"][
         "dependencies"
@@ -147,6 +148,12 @@ def test_desktop_entry_quotes_the_installed_path():
     entry = rehearsal.desktop_entry(PurePosixPath("/home/scientist/Applications/SpectraSherpa.AppImage"))
     assert 'Exec="/home/scientist/Applications/SpectraSherpa.AppImage" %U' in entry
     assert "--no-sandbox" not in entry
+
+
+@pytest.fixture(autouse=True)
+def _stand_in_adapter(request, monkeypatch):
+    if not request.node.name.startswith("test_installed_adapter_must"):
+        monkeypatch.setattr(rehearsal, "adapter_starts_alone", lambda executable: None)
 
 
 def _linux_options(tmp_path: Path) -> Namespace:
@@ -234,7 +241,7 @@ def test_profile_qualification_records_platform_and_releases_each_environment(tm
             site = Path(command[0]).parent.parent / "lib"
             (site / "module.py").write_text("x" * 10)
             payload = {
-                "distributions": ["spectra-sherpa", "mcp", "mcp-types"],
+                "distributions": ["spectra-sherpa", "keyring", "mcp", "mcp-types"],
                 "import_seconds": 1.0,
                 "renderer": {"distribution": "plotly", "version": "6.9.0"},
                 "site_packages": str(site),
@@ -249,7 +256,7 @@ def test_profile_qualification_records_platform_and_releases_each_environment(tm
         bootstrap_python=Path("python3"), wheel=tmp_path / "w.whl", profile="mcp", root=tmp_path
     )
     assert result["environment_bytes"] == 10
-    assert result["present_optional_distributions"] == ["mcp", "mcp-types"]
+    assert result["present_optional_distributions"] == ["keyring", "mcp", "mcp-types"]
     assert not (tmp_path / "mcp").exists(), "each profile environment is released after measurement"
     assert set(profiles._platform()) == {"machine", "release", "system"}
 
@@ -423,6 +430,10 @@ def _policy_host(tmp_path: Path, monkeypatch, *, existing: bytes | None):
     if existing is not None:
         policy.write_bytes(existing)
     monkeypatch.setattr(rehearsal, "APPARMOR_POLICY", policy)
+    # These cases describe a host that restricts user namespaces, such as Ubuntu 24.04.
+    restriction = tmp_path / "restricted"
+    restriction.write_text("1\n")
+    monkeypatch.setattr(rehearsal, "USERNS_RESTRICTION", restriction)
     calls: list[tuple[str, ...]] = []
 
     def fake_run(*command, **kwargs):
@@ -526,3 +537,101 @@ def test_every_macos_rehearsal_job_bundles_provenance_before_packaging():
         packaged = next(i for i, run in enumerate(runs) if "run package" in run)
         assert written < packaged, name
         assert steps[written].get("env", {}).get("BUILD_COMMIT") == "${{ github.sha }}", name
+
+
+@pytest.mark.parametrize("replace_installed", [False, True])
+def test_linux_rehearsal_refuses_modified_installer_or_installed_image(tmp_path, monkeypatch, replace_installed):
+    options = _linux_options(tmp_path)
+
+    def changed(executable, data_dir):
+        _fake_smoke(executable, data_dir)
+        (executable if replace_installed else options.appimage).write_bytes(b"replaced")
+
+    monkeypatch.setattr(rehearsal, "hardened_smoke", changed)
+    with pytest.raises(RuntimeError, match="changed during rehearsal"):
+        rehearsal.rehearse(options)
+    assert not (options.home / "Applications/SpectraSherpa.AppImage").exists()
+
+
+def test_unsigned_image_stays_in_the_rehearsal_lane():
+    steps = _workflow()["jobs"]["macos-installer"]["steps"]
+    images = [
+        s["with"]
+        for s in steps
+        if s.get("uses", "").startswith("actions/upload-artifact") and ".dmg" in s["with"]["path"]
+    ]
+    assert len(images) == 1
+    assert images[0]["name"] == "internal-unsigned-macos-arm64-dmg"
+    assert images[0]["path"] == "desktop/dist/SpectraSherpa-macos-arm64-unsigned.dmg"
+    assert images[0]["if-no-files-found"] == "error"
+
+
+def test_signed_dmg_cannot_change_between_verification_and_uninstall(tmp_path, monkeypatch):
+    options = _macos_signed_options(tmp_path)
+    monkeypatch.setattr(rehearsal, "verify_signed_dmg", lambda dmg: None)
+    monkeypatch.setattr(rehearsal, "install_from_dmg", _fake_install)
+    monkeypatch.setattr(rehearsal, "macos_identity", lambda app, version: {"version": version})
+    monkeypatch.setattr(rehearsal, "signed_identity", lambda app, team: {"team_identifier": team})
+
+    def changed(executable, data_dir):
+        _fake_macos_smoke(executable, data_dir)
+        options.dmg.write_bytes(b"changed image")
+
+    monkeypatch.setattr(rehearsal, "hardened_smoke", changed)
+    with pytest.raises(RuntimeError, match="Installer changed"):
+        rehearsal.rehearse(options)
+    assert not (options.home / "Applications/SpectraSherpa.app").exists()
+
+
+@pytest.mark.parametrize("setting", [None, "0\n"])
+def test_ubuntu_22_04_gets_no_sandbox_policy(tmp_path, monkeypatch, setting):
+    policy, calls = _policy_host(tmp_path, monkeypatch, existing=None)
+    restriction = tmp_path / "unrestricted"
+    if setting is not None:
+        restriction.write_text(setting)
+    monkeypatch.setattr(rehearsal, "USERNS_RESTRICTION", restriction)
+    monkeypatch.setattr(rehearsal, "hardened_smoke", _fake_smoke)
+    options = _linux_options(tmp_path)
+    options.install_sandbox_policy = True
+    receipt = rehearsal.rehearse(options)
+    assert receipt["userns_restricted"] is False and receipt["sandbox_policy_installed"] is False
+    assert not policy.exists() and not any(call[0] == "sudo" for call in calls)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The AppImage launcher needs a POSIX shell")
+@pytest.mark.parametrize(
+    "body,accepted",
+    [
+        ("echo 'Invalid inspection connection configuration' >&2; exit 1", True),
+        ("echo 'Invalid inspection connection configuration' >&2; echo noise; exit 1", False),
+        ("echo 'cannot open display' >&2; exit 1", False),
+        ("exit 0", False),
+    ],
+)
+def test_installed_adapter_must_refuse_cleanly_without_the_window(tmp_path, body, accepted):
+    image = tmp_path / "SpectraSherpa.AppImage"
+    image.write_text(f'#!/bin/sh\n[ "$1" = mcp ] || exit 9\n{body}\n')
+    image.chmod(0o755)
+    if accepted:
+        rehearsal.adapter_starts_alone(image)
+    else:
+        with pytest.raises(RuntimeError, match="did not start cleanly"):
+            rehearsal.adapter_starts_alone(image)
+
+
+def test_tested_appimage_is_kept_for_clean_desktop_acceptance():
+    """The retained file must be the one the rehearsal installed, kept only after it passed."""
+    steps = _workflow()["jobs"]["linux-installer"]["steps"]
+    kept = [
+        (i, s)
+        for i, s in enumerate(steps)
+        if s.get("uses", "").startswith("actions/upload-artifact") and ".AppImage" in s["with"]["path"]
+    ]
+    assert len(kept) == 1
+    index, step = kept[0]
+    assert step["with"]["name"] == "internal-unsigned-linux-x86_64-appimage"
+    assert step["with"]["if-no-files-found"] == "error"
+    assert "if" not in step
+    rehearsed = next(i for i, s in enumerate(steps) if "installer_rehearsal.py linux" in s.get("run", ""))
+    assert rehearsed < index
+    assert f"--appimage {step['with']['path']}" in steps[rehearsed]["run"]

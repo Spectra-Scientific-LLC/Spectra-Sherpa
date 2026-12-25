@@ -1858,6 +1858,7 @@ def saved_state_predecessor_is_compatible(
             *_v075_saved_state_compatibilities(),
             *_v076_native_response_saved_state_compatibilities(),
             *_v071_merge_saved_state_compatibilities(),
+            *_rpd_saved_state_compatibilities(),
         )
         if entry.predecessor_digest == predecessor
         and entry.consumer_digest == consumer
@@ -1999,6 +2000,10 @@ def stratified_quantile_previous_consumer(operation: str, consumer: str) -> str 
 
 def stateless_application_predecessor_is_compatible(operation: str, predecessor: object, consumer: str) -> bool:
     """Read an exact saved stateless transform for application only."""
+    prior = projection_application_predecessor(operation, consumer)
+    if prior is not None:
+        # Same predictions and outputs, plus projected scores: read everything its predecessor read.
+        return predecessor == prior or stateless_application_predecessor_is_compatible(operation, predecessor, prior)
     succeeded = stratified_quantile_previous_consumer(operation, consumer)
     if succeeded is not None:
         # The successor reads everything its exact predecessor read, plus that predecessor itself.
@@ -2006,6 +2011,12 @@ def stateless_application_predecessor_is_compatible(operation: str, predecessor:
             operation, predecessor, succeeded
         )
     binding = (operation, predecessor, consumer)
+    selection = _VARIABLE_SELECT_BINDING_READERS.get(operation)
+    if operation == "selection.variable_select" and selection is not None and consumer == selection[0]:
+        # Same selected variables and values; only the supervision receipt is new.
+        return predecessor == selection[1] or stateless_application_predecessor_is_compatible(
+            operation, predecessor, selection[1]
+        )
     holdout_reader = _SOURCE_HOLDOUT_CONSUMERS.get(operation)
     native_response = {tuple(entry) for entry in _v076_native_response_bindings()["stateless_application"]}
     if holdout_reader is not None and consumer == holdout_reader[0]:
@@ -2363,6 +2374,110 @@ _RESPONSE_IDENTITY_READERS = {
 }
 
 
+# v0.7.9 adds the versioned Virtual Fab target input. The version 1 reader and its output are
+# unchanged (tests/test_virtual_fab_targets.py), so earlier loads keep their exact identity.
+_VIRTUAL_FAB_TARGET_READERS = {
+    "data.collection_load": (
+        "cb90671996bb06d09d4cd3989e7b7a9ae4c64c28336a83f786cd893a0564505e",
+        "a5fdf52a073e320078ab416c4315a432acfb3fdf465e80f7b984f1c0d96042de",
+    ),
+    "data.file_load": (
+        "4b1707b3703cf38c306d0a6d35d9cc405023cf393b10fa9acbab1051efcc11e6",
+        "e59a032f60d284829d628b1ee991cf7a864ac3c99f2ed21390c1898002ebf53f",
+    ),
+    "data.load_group": (
+        "00c425c83a27acee5302eee9b420e9e530331cbe80b9a40f24dd4938c636cbfe",
+        "07352635bee550897f3bb31004fe0688b45f9bb34f3d492fdfaf771a5d0c994b",
+    ),
+}
+_PRE_VIRTUAL_FAB_TARGET_COMPONENT = "3ba1e9427479a1b430cdefc38568508acfb40d225552324604a9d9c1eb0608b7"
+
+
+@lru_cache(maxsize=1)
+def _v079_projection_bindings() -> dict:
+    """Six application contracts before PLS scores became an application output."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v079_projection.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "6e1d18a8d9a5740cfcda46f9bf6aa9b524c7100e09e674fff1629b921db44d94":
+        raise ValueError("v0.7.9 projection reader declarations differ")
+    return json.loads(raw)["readers"]
+
+
+def projection_application_predecessor(operation: str, consumer: str) -> str | None:
+    """The exact application contract this one succeeded when it added projected PLS scores."""
+    record = _v079_projection_bindings().get(operation)
+    if record is None or record["consumer_digest"] != consumer:
+        return None
+    return str(record["previous"]["digest"])
+
+
+def _projection_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    record = _v079_projection_bindings().get(current.payload["operation_id"])
+    if record is None or record["consumer_digest"] != current.digest:
+        return current
+    previous = NodeExecutionContract.from_dict(record["previous"]["payload"])
+    ignored = {"implementation_components", "implementation_digest", "semantic_outputs"}
+    if (
+        previous.digest != record["previous"]["digest"]
+        or {k: v for k, v in previous.payload.items() if k not in ignored}
+        != {k: v for k, v in current.payload.items() if k not in ignored}
+        # Projected scores are an added output: every earlier output keeps its declaration.
+        or any(port not in current.payload["semantic_outputs"] for port in previous.payload["semantic_outputs"])
+    ):
+        raise ValueError("v0.7.9 projection inspection predecessor mismatch")
+    return previous
+
+
+# v0.7.9: variable selection now re-derives the supervision receipt for its reduced X, as other
+# feature transforms do. The selected variables and every output value are unchanged.
+_VARIABLE_SELECT_BINDING_READERS = {
+    "model.load_apply": (
+        "81063797726114e4a5b65c92d15204924db7ff45bbc50b06e846ab1e00412f7b",
+        "71ce63198859477d3485008be6c228d82f51f5406846893869ce4af32fc96989",
+    ),
+    "selection.variable_select": (
+        "eec66e37c197c372c9e6eaf9ad014aefa99e5c9f24c323be83f3ef9a94535c1e",
+        "d59bb4d8dac5d77830c633a15d9da90aab42cd9f2377344269a4d80d14841f16",
+    ),
+}
+_PRE_VARIABLE_SELECT_BINDING_COMPONENT = "f80265f96aad2dd3beb1e7d6121db6636aaa508a2aaa5279d50535474c90b40c"
+
+
+def _variable_select_binding_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    pair = _VARIABLE_SELECT_BINDING_READERS.get(current.payload["operation_id"])
+    if pair is None or pair[0] != current.digest:
+        return current
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.app.services.dag.nodes.selection.variable_select_node":
+            component["digest"] = _PRE_VARIABLE_SELECT_BINDING_COMPONENT
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("variable selection binding inspection predecessor mismatch")
+    return previous
+
+
+def _virtual_fab_target_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    pair = _VIRTUAL_FAB_TARGET_READERS.get(current.payload["operation_id"])
+    if pair is None or pair[0] != current.digest:
+        return current
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.io.formats.virtual_fab":
+            component["digest"] = _PRE_VIRTUAL_FAB_TARGET_COMPONENT
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("Virtual Fab target inspection predecessor mismatch")
+    return previous
+
+
 def _response_identity_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     operation = current.payload["operation_id"]
     pair = _RESPONSE_IDENTITY_READERS.get(operation)
@@ -2404,8 +2519,113 @@ def _publisher_fold_csv_inspection_reader(current: NodeExecutionContract) -> Nod
     return previous
 
 
+# Held-out RPD adds a run statistic. Only the shared regression comparison
+# implementation changed. Pin each current reader and its published v0.7.8 identity.
+_RPD_READERS = {
+    "diagnostics.labeled_regression_evaluator": (
+        "5fb3155e8653307cd0bd233ff21990775e65f82649345d7e556918d2b43140f5",
+        "0923a28655702bcaa94e1a1ed08d39ee2a3834d572d75ac5244c7915f9559a35",
+    ),
+    "diagnostics.regression_evaluator": (
+        "a526994171d397bf1c261b4f5b0f0838485c87f72d43f72acd4ccd71be5e7e92",
+        "769f2b7129ae580721435b91c2df1fd11ee6e2400e8489d266643da74ae96684",
+    ),
+    "model.fitted_pls": (
+        "f7de0d7e212f649347e7f877442c88d18e6c62aa40c538b3d7642ba6ccdbd936",
+        "ea333ae100f8810d70fda58eb7311d02a9d974c48480519739d7a8b05ffc045b",
+    ),
+    "output.plot": (
+        "0501067966033ba47962779f5478427fd2a8bb7a492273dba0d00c63b84196ac",
+        "11fba9cd99089286b3afdc50ceeb9480631c1a14c02c7c7af26e446e5e5100a7",
+    ),
+    "selection.nested_cv": (
+        "ed879c6ac9763372b8cdcc81c49742101f77a47d3fabdf5445a64e3a9585dc5b",
+        "00f43bb552618fbf8cdcc49f7e12c33d28aa71b3f4206b558ef2ec0ea638245b",
+    ),
+}
+
+
+# The closed plot specification is shared by Plot and Contour. Only Plot
+# consumes response units. Neither change authorizes saved-state application.
+_RESPONSE_AXES_READERS = {
+    "output.plot": (
+        "868ffdae3098b4e43b04dbbfb0b3d0e83ba6231e9f76fc846e618ca390d0cea1",
+        _RPD_READERS["output.plot"][0],
+    ),
+    "output.contour": (
+        "0987ed51d7a21eaefe091cf92552abbb8635904abfaac20eaf369f872ee71360",
+        "c2c29525531a94c52eae4c6e88861de35ea7c085b3a12f67aab99f2e6b9b8854",
+    ),
+}
+
+
+def _response_axes_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    operation = current.payload["operation_id"]
+    pair = _RESPONSE_AXES_READERS.get(operation)
+    if pair is None or current.digest != pair[0]:
+        return current
+    if not isinstance(current, NodeExecutionContract):
+        raise ValueError("historical inspection requires a validated execution contract")
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    if operation == "output.plot":
+        payload["implementation_version"] = "2.2.0"
+        components[:] = [item for item in components if item["component_id"] != "spectra_sherpa.core.target_units"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.sdk.plot_spec":
+            component["digest"] = "49df5fd573b113df86a4f5812c3eef9afbbbec162172638a5d1b83cd1bf0d85f"
+        elif component["component_id"] == "spectra_sherpa.app.services.dag.nodes.output.plot_node":
+            component["digest"] = "a2ad8d2b43bbb774c1b82a8996e187a86f5238c0325348c3958dedf260dfe55a"
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("response axes inspection predecessor identity mismatch")
+    return previous
+
+
+def _rpd_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    # The newest layers are read first: each live node becomes its contract before v0.7.9.
+    current = _projection_inspection_reader(current)
+    current = _variable_select_binding_inspection_reader(current)
+    current = _virtual_fab_target_inspection_reader(current)
+    pair = _RPD_READERS.get(current.payload["operation_id"])
+    if pair is None or current.digest != pair[0]:
+        return current
+    if not isinstance(current, NodeExecutionContract):
+        raise ValueError("historical inspection requires a validated execution contract")
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.app.services.dag.regression_comparison":
+            component["digest"] = "b02d5c5abc18c43bfa9117bc9125ba18ad9b25c00996507cee7380ea2aa147c0"
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("held-out RPD inspection predecessor identity mismatch")
+    return previous
+
+
+def _rpd_saved_state_compatibilities() -> tuple[SavedStateCompatibility, ...]:
+    """Direct PLS application pairs only, from the frozen list and the published producer."""
+    operation = "model.fitted_pls"
+    serializer = "spectra.sherpa-simpls-regression-json/9"
+    consumer, published = _RPD_READERS[operation]
+    sources = [
+        entry.predecessor_digest
+        for entry in _v071_merge_saved_state_compatibilities()
+        if entry.operation_id == operation and entry.consumer_digest == published and entry.serializer == serializer
+    ]
+    return tuple(SavedStateCompatibility(operation, source, consumer, serializer) for source in [*sources, published])
+
+
 def previous_board_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     """Keep historical inspection on its exact preceding consumer identity."""
+    current = _response_axes_inspection_reader(current)
+    current = _rpd_inspection_reader(current)
     current = _publisher_fold_csv_inspection_reader(current)
     current = _csv_streaming_source_inspection_reader(current)
     current = _multipart_source_inspection_reader(current)

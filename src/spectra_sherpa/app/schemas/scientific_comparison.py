@@ -69,7 +69,22 @@ class ComparisonEvidenceItem(BaseModel):
     dataset_use: dict[str, Any] | None = None
 
 
+ComparisonReasonCode = Literal[
+    "matched",
+    "different_cv_folds",
+    "different_cv_protocol",
+    "different_population_or_alignment",
+    "different_response",
+    "different_units",
+    "different_inputs",
+    "incomplete_evidence",
+    "missing_units",
+]
+
+
 class ScientificSectionComparison(BaseModel):
+    reason_code: ComparisonReasonCode = Field(default="incomplete_evidence", exclude=True)
+
     role: EvaluationRole
     state: Literal["comparable", "descriptive_only", "reevaluation_needed", "unavailable"]
     reason: str

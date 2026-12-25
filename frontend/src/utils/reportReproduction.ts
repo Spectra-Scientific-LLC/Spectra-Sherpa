@@ -43,8 +43,9 @@ export const reproductionColumns = [
 ];
 
 export function reproductionContext(report: ReproductionReport): { scope: string; citation: string; reason: string | null } {
+  const status = report.status === "Partly reproduced" ? "Partially reproduced" : report.status;
   return {
-    scope: `${report.status} · ${report.population.samples} plots · ${report.population.spectral_bands} bands`,
+    scope: `${status} · ${report.population.samples} plots · ${report.population.spectral_bands} bands`,
     citation: `DOI ${report.publication.doi} · ${report.publication.result_locator}`,
     reason: report.reason ? reproductionReason(report.reason) : null,
   };

@@ -1,0 +1,277 @@
+"""Add or remove Sherpa's one entry in Claude Desktop's local server settings.
+
+The file belongs to the user and to Claude. It can hold preferences, other
+servers and their secrets. Every other value is kept, a file that cannot be
+understood is never rewritten, and the entry itself carries no credential: it
+names a pairing whose secret stays in the operating system's protected storage.
+
+An existing entry is changed only when it is proven to be Sherpa's: it equals
+what this installation writes, or an entry Sherpa recorded when it wrote it. A
+familiar name, program or argument proves nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+CONFIG_NAME = "claude_desktop_config.json"
+# Claude shows this name beside its other connectors. It also prefixes each tool
+# name, where spaces are not allowed.
+SERVER_NAME = "Spectra-Sherpa-Local-MCP"
+MAX_CONFIG_BYTES = 4 * 1024 * 1024
+
+Problem = Literal["not_installed", "unreadable", "invalid", "conflict", "not_writable", "unstable_location", "changed"]
+
+RECORD_NAME = "claude-desktop-entries.json"
+MAX_RECORD_BYTES = 1024 * 1024
+
+
+class ClaudeConfigError(ValueError):
+    """Closed reasons only. Never carry file content or a path into a response."""
+
+    def __init__(self, problem: Problem):
+        self.problem = problem
+        super().__init__(problem)
+
+
+@dataclass(frozen=True)
+class Entry:
+    command: str
+    args: tuple[str, ...]
+
+    def as_json(self) -> dict[str, Any]:
+        return {"command": self.command, "args": list(self.args)}
+
+
+@dataclass(frozen=True)
+class Owner:
+    """What proves that an existing entry is Sherpa's."""
+
+    command: str  # how this installation starts its adapter
+    args: tuple[str, ...]
+    pairings: frozenset[str]  # every Claude pairing issued to this user here, active or not
+    record: Path  # entries that Sherpa wrote from this data folder
+
+    def entry(self, pairing_id: str) -> Entry:
+        return Entry(self.command, (*self.args, "--pairing-id", pairing_id))
+
+    def pairing_of(self, entry: Any) -> str | None:
+        """The pairing of an entry that Sherpa wrote for this user, or None.
+
+        The whole entry must match. A moved application is recognised only by the
+        record of what it wrote before, never by how its program looks.
+        """
+        args = entry.get("args") if isinstance(entry, dict) else None
+        pairing = args[-1] if isinstance(args, list) and args else None
+        if not isinstance(pairing, str) or pairing not in self.pairings:
+            return None
+        if entry == self.entry(pairing).as_json() or entry in _recorded(self.record).get(pairing, []):
+            return pairing
+        return None
+
+
+def _recorded(record: Path) -> dict[str, list[Any]]:
+    """Entries by pairing. An unreadable record proves nothing, so it is empty."""
+    try:
+        if record.stat().st_size > MAX_RECORD_BYTES:
+            return {}
+        saved = json.loads(record.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return {}
+    if not isinstance(saved, dict):
+        return {}
+    return {key: value for key, value in saved.items() if isinstance(value, list)}
+
+
+def _save_record(record: Path, entries: dict[str, list[Any]]) -> None:
+    """Best effort. Without a record, an entry left by a moved application becomes a conflict."""
+    try:
+        before = record.read_bytes() if record.exists() else None
+        record.parent.mkdir(parents=True, exist_ok=True)
+        _replace(record, before, _encode(entries))
+    except (ClaudeConfigError, OSError):
+        return
+
+
+def config_files() -> list[Path]:
+    """Settings files of each Claude Desktop installation found for this user."""
+    if sys.platform == "darwin":
+        folders = [Path.home() / "Library/Application Support/Claude"]
+    elif sys.platform == "win32":
+        folders = []
+        local, roaming = os.environ.get("LOCALAPPDATA"), os.environ.get("APPDATA")
+        if local:
+            # The packaged app reads a redirected copy, not %APPDATA%. Its own
+            # Edit Config button has opened the other file.
+            folders += sorted(Path(local).glob("Packages/Claude_*/LocalCache/Roaming/Claude"))
+        if roaming:
+            folders.append(Path(roaming) / "Claude")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME")
+        folders = [(Path(base) if base and Path(base).is_absolute() else Path.home() / ".config") / "Claude"]
+    return [folder / CONFIG_NAME for folder in folders if folder.is_dir()]
+
+
+def require_stable(command: str) -> None:
+    """Refuse a launch path that disappears when a disk image or AppImage unmounts."""
+    path = command.replace("\\", "/")
+    if path.startswith("/Volumes/") or "/AppTranslocation/" in path or "/.mount_" in path:
+        raise ClaudeConfigError("unstable_location")
+
+
+def _unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        # Rewriting would silently choose one of the repeated settings.
+        raise ClaudeConfigError("invalid")
+    return result
+
+
+def _read(path: Path) -> tuple[bytes | None, dict[str, Any]]:
+    try:
+        if not path.exists():
+            return None, {}
+        if not path.is_file() or path.stat().st_size > MAX_CONFIG_BYTES:
+            raise ClaudeConfigError("unreadable")
+        raw = path.read_bytes()
+    except OSError:
+        raise ClaudeConfigError("unreadable") from None
+    if not raw.strip():
+        return raw, {}
+    try:
+        config = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        raise ClaudeConfigError("invalid") from None
+    if not isinstance(config, dict) or not isinstance(config.get("mcpServers", {}), dict):
+        raise ClaudeConfigError("invalid")
+    return raw, config
+
+
+def _replace(path: Path, before: bytes | None, content: bytes) -> None:
+    """Swap the file in one step, only if nobody changed it since it was read."""
+    # Keep a user's link to a synced file working by replacing what it points to.
+    target = path.resolve()
+    temporary = None
+    try:
+        mode = stat.S_IMODE(target.stat().st_mode) if target.exists() else 0o600
+        with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".sherpa-", delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(temporary, mode)
+        current = target.read_bytes() if target.exists() else None
+        if current != before:
+            raise ClaudeConfigError("changed")
+        os.replace(temporary, target)
+    except OSError:
+        raise ClaudeConfigError("not_writable") from None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def _encode(config: dict[str, Any]) -> bytes:
+    return (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _existing(config: dict[str, Any]) -> tuple[bool, Any]:
+    servers = config.get("mcpServers", {})
+    return SERVER_NAME in servers, servers.get(SERVER_NAME)
+
+
+def recorded_pairings(owner: Owner) -> set[str]:
+    """Only pairings this installation wrote and the signed-in user owns."""
+    return set(owner.pairings.intersection(_recorded(owner.record)))
+
+
+def configured_pairings(owner: Owner) -> set[str]:
+    """Pairings that Claude's files name right now. Claude can rewrite them, so always read again."""
+    found = set()
+    for path in config_files():
+        pairing = owner.pairing_of(_existing(_read(path)[1])[1])
+        if pairing:
+            found.add(pairing)
+    return found
+
+
+def check(owner: Owner) -> list[Path]:
+    """Prove that every file can be understood and changed before any access is created."""
+    files = config_files()
+    if not files:
+        raise ClaudeConfigError("not_installed")
+    for path in files:
+        _, config = _read(path)
+        present, entry = _existing(config)
+        if present and owner.pairing_of(entry) is None:
+            raise ClaudeConfigError("conflict")
+        if not os.access(path.resolve().parent, os.W_OK):
+            raise ClaudeConfigError("not_writable")
+    return files
+
+
+def configure(pairing_id: str, owner: Owner) -> None:
+    """Write the entry to every installation, or restore the files already written."""
+    entry = owner.entry(pairing_id)
+    require_stable(entry.command)
+    files = check(owner)
+    # Record first. A stop between the two writes must not orphan Sherpa's own entry.
+    entries = _recorded(owner.record)
+    if entry.as_json() not in entries.setdefault(pairing_id, []):
+        entries[pairing_id].append(entry.as_json())
+        _save_record(owner.record, entries)
+    written: list[tuple[Path, bytes | None, bytes]] = []
+    try:
+        for path in files:
+            before, config = _read(path)
+            servers = config.setdefault("mcpServers", {})
+            if servers.get(SERVER_NAME) == entry.as_json():
+                continue
+            # The file may have changed since the check. Judge the bytes that are replaced.
+            present, existing = _existing(config)
+            if present and owner.pairing_of(existing) is None:
+                raise ClaudeConfigError("conflict")
+            servers[SERVER_NAME] = entry.as_json()
+            after = _encode(config)
+            _replace(path, before, after)
+            written.append((path, before, after))
+    except ClaudeConfigError:
+        for path, before, after in reversed(written):
+            try:
+                if before is None:
+                    if path.read_bytes() == after:
+                        path.unlink()
+                else:
+                    _replace(path, after, before)
+            except (ClaudeConfigError, OSError):
+                # The entry is harmless: the caller revokes the pairing it names.
+                continue
+        raise
+
+
+def remove(pairing_id: str, owner: Owner) -> bool:
+    """Remove only Sherpa's own entry for this pairing. Return whether none remains."""
+    clean = True
+    for path in config_files():
+        try:
+            before, config = _read(path)
+            _, entry = _existing(config)
+            if owner.pairing_of(entry) != pairing_id:
+                # Someone changed it. The pairing no longer works, so leave the entry to them.
+                clean = clean and pairing_id not in json.dumps(entry)
+                continue
+            del config["mcpServers"][SERVER_NAME]
+            _replace(path, before, _encode(config))
+        except ClaudeConfigError:
+            clean = False
+    entries = _recorded(owner.record)
+    if clean and entries.pop(pairing_id, None) is not None:
+        _save_record(owner.record, entries)
+    return clean

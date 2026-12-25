@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import Button from "primevue/button";
 import ProgressSpinner from "primevue/progressspinner";
 import Message from "primevue/message";
@@ -19,6 +19,7 @@ import type {
 } from "@/stores/workflow-types";
 
 const props = defineProps<{
+  starting?: boolean;
   selectedTemplateId?: number | null;
   selectedDatasetId?: string | null;
   requireDatasetSelection?: boolean;
@@ -27,12 +28,18 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   select: [template: WorkflowTemplate];
+  publicationView: [active: boolean];
 }>();
 
 const workflowStore = useWorkflowStore();
 const selectedModality = ref<"all" | DataModality>("all");
 const { provenance, matches: matchesProvenance, counts: provenanceCounts } = useTemplateProvenanceFilter();
-const provenanceTotals = computed(() => provenanceCounts(workflowStore.availableTemplates));
+watch(provenance, value => emit("publicationView", value !== "generic"));
+const eligibleTemplates = computed(() => workflowStore.availableTemplates.filter(template =>
+  !(props.selectedDatasetId && template.template_data?.study_source_required === true) &&
+  (selectedModality.value === "all" || templateModalities(template).includes(selectedModality.value)),
+));
+const provenanceTotals = computed(() => provenanceCounts(eligibleTemplates.value));
 // A publication starter brings its own bundled dataset, so it never waits for a dataset choice.
 const isPublicationTemplate = (template: WorkflowTemplate) => templatePublication(template) !== null;
 
@@ -130,15 +137,7 @@ const decisionMessage = (template: WorkflowTemplate): string | null => {
 
 const groupedTemplates = computed(() => {
   const groups = new Map<string, WorkflowTemplate[]>();
-  const visibleTemplates = workflowStore.availableTemplates.filter((template) => {
-    if (!matchesProvenance(template) || (props.selectedDatasetId && template.template_data?.study_source_required === true)) {
-      return false;
-    }
-    if (selectedModality.value === "all") {
-      return true;
-    }
-    return templateModalities(template).includes(selectedModality.value);
-  });
+  const visibleTemplates = eligibleTemplates.value.filter(matchesProvenance);
 
   for (const template of visibleTemplates) {
     const decision = decisionFor(template);
@@ -288,7 +287,7 @@ onMounted(async () => {
               icon="pi pi-arrow-right"
               icon-pos="right"
               class="p-button-outlined"
-              :disabled="isTemplateDisabled(template)"
+              :disabled="starting || isTemplateDisabled(template)"
               @click="emit('select', template)"
             />
           </article>

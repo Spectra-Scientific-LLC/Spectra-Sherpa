@@ -8,4 +8,9 @@ if [ "${1:-}" = "--print-sandbox-policy" ]; then
     printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile spectrasherpa-appimage "%s" flags=(unconfined) {\n  userns,\n}\n' "$IMAGE"
     exit 0
 fi
+if [ "${1:-}" = "mcp" ]; then
+    # Claude Desktop starts this AppImage as its local adapter. Run the bundled
+    # backend alone: no window, and nothing but protocol messages on stdout.
+    exec "$HERE/resources/backend/SpectraSherpa" "$@"
+fi
 exec "$HERE/SpectraSherpa" "$@"

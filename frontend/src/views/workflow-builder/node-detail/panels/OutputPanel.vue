@@ -636,6 +636,7 @@
 </template>
 
 <script setup lang="ts">
+import { regressionLabels } from "@/utils/metricNames";
 import RepeatedValidationSummary from "@/components/results/RepeatedValidationSummary.vue";
 import { scientificNumber } from "@/utils/scientificEncoding";
 import { computed, inject, ref, watch } from "vue";
@@ -796,10 +797,10 @@ const HEADLINE_METRIC_KEYS: Array<{ key: string; label: string }> = [
   { key: "balanced_accuracy", label: "Balanced Acc" },
   { key: "accuracy_test", label: "Test Accuracy" },
   { key: "accuracy", label: "Accuracy" },
-  { key: "r2_cv", label: "R² (CV)" },
+  { key: "r2_cv", label: regressionLabels.r2_cv },
   { key: "r2_test", label: "R² (Test)" },
   { key: "r2", label: "R²" },
-  { key: "rmsecv", label: "RMSECV" },
+  { key: "rmsecv", label: regressionLabels.rmsecv },
   { key: "rmse_test", label: "Test RMSE" },
   { key: "rmse", label: "RMSE" },
   { key: "mae", label: "MAE" },
@@ -875,16 +876,16 @@ const QUALITY_LABEL_MAP: Record<string, string> = {
   spe_mean: "SPE Mean",
   spe_limit_95: "SPE 95% Limit (χ²)",
   r2: "R²",
-  r2_cv: "R² (CV)",
+  r2_cv: regressionLabels.r2_cv,
   r2_test: "R² (Test)",
   rmse: "RMSE",
-  rmsecv: "RMSECV",
+  rmsecv: regressionLabels.rmsecv,
   rmse_test: "Test RMSE",
   mae: "MAE",
   bias: "Bias",
   sep: "SEP",
   rer: "RER",
-  q2: "Q²",
+  q2: regressionLabels.q2,
   cv_method: "CV Method",
   accuracy: "Accuracy",
   train_accuracy: "Train Accuracy",

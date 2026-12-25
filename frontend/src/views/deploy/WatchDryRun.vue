@@ -45,6 +45,7 @@ onMounted(async () => {
 });
 </script>
 <style scoped>
+details { margin-block-start: 1rem; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; overflow: auto; }
 input { margin: 0.5rem; }
 </style>

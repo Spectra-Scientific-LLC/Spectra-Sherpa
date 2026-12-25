@@ -7,6 +7,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 import urllib.request
 from pathlib import Path
 
@@ -27,6 +28,7 @@ def fetch_tool(record: dict, path: Path) -> Path:
 def stage(source: Path, destination: Path) -> None:
     if not (source / "resources/app.asar").is_file() or not (source / "SpectraSherpa").is_file():
         raise ValueError("Require the packaged Electron application")
+    subprocess.run([sys.executable, str(HERE.parent / "check_bundle_logs.py"), str(source)], check=True)
     shutil.copytree(source, destination, symlinks=True)
     shutil.copy2(HERE / "AppRun", destination / "AppRun")
     (destination / "AppRun").chmod(0o755)

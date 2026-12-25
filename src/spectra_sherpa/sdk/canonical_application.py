@@ -22,6 +22,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from spectra_sherpa.core.contract_compatibility import projection_application_predecessor
 from spectra_sherpa.core.node_identity import canonical_node_type, node_contract_digest_is_compatible
 from spectra_sherpa.execution_contract_vocabulary import (
     LifecycleKind,
@@ -38,6 +39,7 @@ CANONICAL_APPLICATION_PLAN_VERSION = "spectra-canonical-application-plan/2"
 _DIGEST_LENGTH = 64
 _APPLICATION_OPERATION_BY_SOURCE = {
     "classification.knn": "classification.apply_knn",
+    "classification.lda": "classification.apply_lda",
     "classification.plsda": "classification.apply_plsda",
     "classification.simca": "classification.apply_simca",
     "preprocess.emsc": "preprocess.apply_fitted_emsc",
@@ -341,7 +343,10 @@ class CanonicalApplicationPlan:
                 application_operation_id=application_operation,
                 source_serializer=source_serializer,
             )
-            if application_contract_digest != admitted_digest:
+            if application_contract_digest != admitted_digest and application_contract_digest != (
+                # A plan saved before projected PLS scores keeps its exact earlier application contract.
+                projection_application_predecessor(application_operation, admitted_digest)
+            ):
                 raise CanonicalApplicationPlanError(
                     "application operation differs from its admitted execution contract"
                 )
@@ -369,6 +374,7 @@ class CanonicalApplicationPlan:
         model_node = next(node for node in normalized_nodes if node["node_id"] == value["model_node_id"])
         if model_node["application_operation_id"] not in {
             "classification.apply_knn",
+            "classification.apply_lda",
             "classification.apply_plsda",
             "classification.apply_simca",
             "model.apply_fitted_pls",

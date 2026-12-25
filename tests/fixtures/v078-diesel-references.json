@@ -1,0 +1,221 @@
+{
+ "public-diesel-d4052-v1": {
+  "schema_version": "spectra-sherpa-external-reference/2",
+  "projection_id": "public-diesel-d4052-v1",
+  "artifact_id": "eigenvector-diesel-d4052-archive-v1",
+  "artifact_size_bytes": 789022,
+  "artifact_sha256": "020fb224743ae33302c348b0fd6ea7afd49ea7997c0d2978e46a5f5230538226",
+  "member_path": "D4052GATEST.mat",
+  "member_size_bytes": 846336,
+  "member_sha256": "620591362fa5291ac8c6ac90e1918194dae684bec0cc92b07c1b25d4e43be9ab",
+  "native_reader_contract": "spectrasherpa.matlab-array-pair/1",
+  "scientific_sha256": "b58a741d0df3e57a4ea367a9013b38f38dd8e631c0f6d587c9667f1d9a18f129",
+  "provider": "Eigenvector Research",
+  "provider_page": "https://eigenvector.com/resources/data-sets/",
+  "download_url": "https://eigenvector.com/wp-content/uploads/2019/06/d4052gatest.zip",
+  "redistribution": "upstream_only_not_redistributed",
+  "analysis_profile": {
+   "primary_role": "X_spectra",
+   "modality": "spectra",
+   "technique": "NIR",
+   "target_type": "continuous",
+   "target_fields": [
+    "D4052 density"
+   ],
+   "identity_fields": [
+    "sample_id",
+    "specimen_id",
+    "instrument"
+   ],
+   "group_fields": [],
+   "ordered_samples": false
+  },
+  "source_scope": "prepared_d4052_gatest_projection",
+  "dataset_package": {
+   "package_id": "eigenvector-diesel-d4052-v1",
+   "package_title": "Eigenvector Diesel D4052",
+   "package_description": "Diesel near-infrared measurements supplied as two low-level sets and one high-level set, each paired with an ASTM D4052 density result.",
+   "assembly_mode": "homogeneous_collection",
+   "artifact_ids": [
+    "eigenvector-diesel-d4052-archive-v1"
+   ],
+   "view_id": "diesel-low-level-a",
+   "view_label": "Low-level set A",
+   "instrument": "Provider low-level set A",
+   "cohort": "diesel-low-level-a-122",
+   "annotation_table": {
+    "annotation_table_id": "diesel-density-low-level-a",
+    "object_name": "d_y_ll_a",
+    "n_rows": 122,
+    "fields": [
+     {
+      "index": 0,
+      "name": "D4052 density",
+      "target_type": "continuous",
+      "units": null
+     }
+    ],
+    "values_sha256": "9a75e2eb099bc9a7e4208bb786647333081d581daa604cbc19a1cb1a44e831c5"
+   },
+   "initially_selected": true,
+   "relations": [
+    {
+     "relation_id": "diesel-provider-sets",
+     "relation_type": "alignment_unverified",
+     "view_ids": [
+      "diesel-high-level",
+      "diesel-low-level-a",
+      "diesel-low-level-b"
+     ],
+     "row_identity": "provider row order within each set; cross-set specimen alignment is not asserted"
+    }
+   ]
+  }
+ },
+ "public-diesel-high-level-d4052-v1": {
+  "schema_version": "spectra-sherpa-external-reference/2",
+  "projection_id": "public-diesel-high-level-d4052-v1",
+  "artifact_id": "eigenvector-diesel-d4052-archive-v1",
+  "artifact_size_bytes": 789022,
+  "artifact_sha256": "020fb224743ae33302c348b0fd6ea7afd49ea7997c0d2978e46a5f5230538226",
+  "member_path": "D4052GATEST.mat",
+  "member_size_bytes": 846336,
+  "member_sha256": "620591362fa5291ac8c6ac90e1918194dae684bec0cc92b07c1b25d4e43be9ab",
+  "native_reader_contract": "spectrasherpa.matlab-array-pair/1",
+  "scientific_sha256": "34a126735645ed792947789616157b955d9322a8d97a75b9256dbcfda35b0cc4",
+  "provider": "Eigenvector Research",
+  "provider_page": "https://eigenvector.com/resources/data-sets/",
+  "download_url": "https://eigenvector.com/wp-content/uploads/2019/06/d4052gatest.zip",
+  "redistribution": "upstream_only_not_redistributed",
+  "analysis_profile": {
+   "primary_role": "X_spectra",
+   "modality": "spectra",
+   "technique": "NIR",
+   "target_type": "continuous",
+   "target_fields": [
+    "D4052 density"
+   ],
+   "identity_fields": [
+    "sample_id",
+    "specimen_id",
+    "instrument"
+   ],
+   "group_fields": [],
+   "ordered_samples": false
+  },
+  "source_scope": "prepared_d4052_gatest_projection",
+  "dataset_package": {
+   "package_id": "eigenvector-diesel-d4052-v1",
+   "package_title": "Eigenvector Diesel D4052",
+   "package_description": "Diesel near-infrared measurements supplied as two low-level sets and one high-level set, each paired with an ASTM D4052 density result.",
+   "assembly_mode": "homogeneous_collection",
+   "artifact_ids": [
+    "eigenvector-diesel-d4052-archive-v1"
+   ],
+   "view_id": "diesel-high-level",
+   "view_label": "High-level set",
+   "instrument": "Provider high-level set",
+   "cohort": "diesel-high-level-20",
+   "annotation_table": {
+    "annotation_table_id": "diesel-density-high-level",
+    "object_name": "d_y_hl",
+    "n_rows": 20,
+    "fields": [
+     {
+      "index": 0,
+      "name": "D4052 density",
+      "target_type": "continuous",
+      "units": null
+     }
+    ],
+    "values_sha256": "c37d1e41009255c3df4066706fc64ee4acbeb4978f1821104a2ce89d232ae22f"
+   },
+   "initially_selected": false,
+   "relations": [
+    {
+     "relation_id": "diesel-provider-sets",
+     "relation_type": "alignment_unverified",
+     "view_ids": [
+      "diesel-high-level",
+      "diesel-low-level-a",
+      "diesel-low-level-b"
+     ],
+     "row_identity": "provider row order within each set; cross-set specimen alignment is not asserted"
+    }
+   ]
+  }
+ },
+ "public-diesel-low-level-b-d4052-v1": {
+  "schema_version": "spectra-sherpa-external-reference/2",
+  "projection_id": "public-diesel-low-level-b-d4052-v1",
+  "artifact_id": "eigenvector-diesel-d4052-archive-v1",
+  "artifact_size_bytes": 789022,
+  "artifact_sha256": "020fb224743ae33302c348b0fd6ea7afd49ea7997c0d2978e46a5f5230538226",
+  "member_path": "D4052GATEST.mat",
+  "member_size_bytes": 846336,
+  "member_sha256": "620591362fa5291ac8c6ac90e1918194dae684bec0cc92b07c1b25d4e43be9ab",
+  "native_reader_contract": "spectrasherpa.matlab-array-pair/1",
+  "scientific_sha256": "053653d969ada148cb2eba436d38ce9b77534e36704b6bd463fa0f9c0f4ac4ac",
+  "provider": "Eigenvector Research",
+  "provider_page": "https://eigenvector.com/resources/data-sets/",
+  "download_url": "https://eigenvector.com/wp-content/uploads/2019/06/d4052gatest.zip",
+  "redistribution": "upstream_only_not_redistributed",
+  "analysis_profile": {
+   "primary_role": "X_spectra",
+   "modality": "spectra",
+   "technique": "NIR",
+   "target_type": "continuous",
+   "target_fields": [
+    "D4052 density"
+   ],
+   "identity_fields": [
+    "sample_id",
+    "specimen_id",
+    "instrument"
+   ],
+   "group_fields": [],
+   "ordered_samples": false
+  },
+  "source_scope": "prepared_d4052_gatest_projection",
+  "dataset_package": {
+   "package_id": "eigenvector-diesel-d4052-v1",
+   "package_title": "Eigenvector Diesel D4052",
+   "package_description": "Diesel near-infrared measurements supplied as two low-level sets and one high-level set, each paired with an ASTM D4052 density result.",
+   "assembly_mode": "homogeneous_collection",
+   "artifact_ids": [
+    "eigenvector-diesel-d4052-archive-v1"
+   ],
+   "view_id": "diesel-low-level-b",
+   "view_label": "Low-level set B",
+   "instrument": "Provider low-level set B",
+   "cohort": "diesel-low-level-b-121",
+   "annotation_table": {
+    "annotation_table_id": "diesel-density-low-level-b",
+    "object_name": "d_y_ll_b",
+    "n_rows": 121,
+    "fields": [
+     {
+      "index": 0,
+      "name": "D4052 density",
+      "target_type": "continuous",
+      "units": null
+     }
+    ],
+    "values_sha256": "6104539b4e8e4d1c59953cda0bcf0523a52ef4e5caf679783fbda5b8df477703"
+   },
+   "initially_selected": false,
+   "relations": [
+    {
+     "relation_id": "diesel-provider-sets",
+     "relation_type": "alignment_unverified",
+     "view_ids": [
+      "diesel-high-level",
+      "diesel-low-level-a",
+      "diesel-low-level-b"
+     ],
+     "row_identity": "provider row order within each set; cross-set specimen alignment is not asserted"
+    }
+   ]
+  }
+ }
+}

@@ -61,7 +61,8 @@ async def verify(executable: Path, prefix: tuple[str, ...] = ()) -> dict:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     params = StdioServerParameters(
-        command=str(executable.resolve()),
+        # Resolving a venv interpreter symlink bypasses its installed dependencies.
+        command=str(executable.absolute() if prefix else executable.resolve()),
         args=[
             *prefix,
             "mcp",

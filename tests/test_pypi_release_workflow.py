@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -43,7 +44,7 @@ def test_exact_artifact_id_crosses_all_supported_qualification_rows() -> None:
 
     assert "artifact-ids: ${{ needs.build.outputs.artifact_id }}" in qualify
     assert "merge-multiple: true" in qualify
-    assert "os: [ubuntu-latest, macos-latest, windows-latest]" in qualify
+    assert "os: [ubuntu-22.04, macos-latest, windows-latest]" in qualify
     assert 'python: ["3.11", "3.12"]' in qualify
     assert "kind: [wheel, sdist]" in qualify
     assert "verify-manifest" in qualify
@@ -204,14 +205,24 @@ def test_protected_helper_survives_product_tag_checkout(tmp_path: Path, workflow
     release_gate.write_text("protected-main release gate\n", encoding="utf-8")
     temporary = tmp_path / "runner temp"
     temporary.mkdir()
+    output = tmp_path / "digests"
     result = subprocess.run(
         [workflow_bash, "-c", capture["run"]],
         cwd=tmp_path,
-        env={**os.environ, "RUNNER_TEMP": temporary.as_posix(), "GITHUB_SHA": "a" * 40},
+        env={
+            **os.environ,
+            "RUNNER_TEMP": temporary.as_posix(),
+            "GITHUB_SHA": "a" * 40,
+            "GITHUB_OUTPUT": output.as_posix(),
+        },
         text=True,
         capture_output=True,
         check=True,
     )
+    assert dict(row.split("=", 1) for row in output.read_text().splitlines()) == {
+        "helper_sha256": hashlib.sha256(helper.read_bytes()).hexdigest(),
+        "gate_sha256": hashlib.sha256(release_gate.read_bytes()).hexdigest(),
+    }
     helper.write_text("older-tag helper\n", encoding="utf-8")
     assert (temporary / helper.name).read_text() == "protected-main helper\n"
     release_gate.write_text("older-tag release gate\n", encoding="utf-8")
@@ -225,8 +236,8 @@ def test_protected_helper_survives_product_tag_checkout(tmp_path: Path, workflow
 # Desktop applications ship for these platforms from the public repository,
 # so public CI qualifies all three on push to main, weekly and on manual
 # dispatch; pull requests run on Ubuntu (docs/dev/dual-repo-ci-policy.md).
-NATIVE_DESKTOP_PLATFORMS = {"ubuntu-latest", "windows-latest", "macos-latest"}
-PR_PLATFORMS = {"ubuntu-latest"}
+NATIVE_DESKTOP_PLATFORMS = {"ubuntu-22.04", "windows-latest", "macos-latest"}
+PR_PLATFORMS = {"ubuntu-22.04"}
 _PLATFORM_EXPRESSION = re.compile(
     r"^\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(?P<pr>\[[^']*\])' \|\| '(?P<other>\[[^']*\])'\) \}\}$"
 )

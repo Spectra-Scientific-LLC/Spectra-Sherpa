@@ -487,6 +487,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/claude-desktop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Claude Desktop Status */
+        get: operations["claude_desktop_status_api_v1_claude_desktop_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/config": {
         parameters: {
             query?: never;
@@ -1899,6 +1916,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inspection-pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Pairings */
+        get: operations["list_pairings_api_v1_inspection_pairings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspection-pairings/{pairing_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect Pairing */
+        delete: operations["disconnect_pairing_api_v1_inspection_pairings__pairing_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inspection-projects": {
         parameters: {
             query?: never;
@@ -1930,6 +1981,23 @@ export interface paths {
         get: operations["inspection_setup_api_v1_inspection_setup_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inspection/{client_id}/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Pairing */
+        post: operations["inspect_pairing_api_v1_inspection__client_id__call_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2627,6 +2695,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/claude-desktop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect Claude Desktop
+         * @description Grant one project and add Sherpa to Claude Desktop, or leave both as they were.
+         *
+         *     The settings entry names a pairing. Its secret stays in protected storage.
+         */
+        post: operations["connect_claude_desktop_api_v1_projects__project_id__claude_desktop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/data-sources": {
         parameters: {
             query?: never;
@@ -2755,6 +2845,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/inspection-attributes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Inspection Attributes
+         * @description Every categorical attribute in the project's datasets, with its default type and the current choice.
+         */
+        get: operations["project_inspection_attributes_api_v1_projects__project_id__inspection_attributes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/inspection-calls": {
         parameters: {
             query?: never;
@@ -2818,6 +2928,46 @@ export interface paths {
         put?: never;
         /** Renew Client */
         post: operations["renew_client_api_v1_projects__project_id__inspection_clients__client_id__renew_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/inspection-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Project Inspection Codes
+         * @description The codes the connected assistant sees for these values, so the scientist can follow its answers.
+         */
+        post: operations["project_inspection_codes_api_v1_projects__project_id__inspection_codes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/inspection-pairings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair Project
+         * @description Only the trusted adapter and Workbench access the protected credential.
+         */
+        post: operations["pair_project_api_v1_projects__project_id__inspection_pairings_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4109,23 +4259,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/workflows/{workflow_id}/ai-fork": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ai Fork Workflow */
-        post: operations["ai_fork_workflow_api_v1_workflows__workflow_id__ai_fork_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/workflows/{workflow_id}/canonical-provenance": {
         parameters: {
             query?: never;
@@ -4665,29 +4798,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** AIForkRequest */
-        AIForkRequest: {
-            dag_spec: components["schemas"]["WorkflowDagSpec"];
-            /** Expected Parent Definition Hash */
-            expected_parent_definition_hash?: string | null;
-            /** Expected Source Bindings */
-            expected_source_bindings?: {
-                [key: string]: string;
-            } | null;
-            /** New Conversation Id */
-            new_conversation_id: string;
-            /** Sheet Name */
-            sheet_name?: string | null;
-            /** Suggested Name */
-            suggested_name?: string | null;
-        };
-        /** AIForkResponse */
-        AIForkResponse: {
-            /** New Channel Id */
-            new_channel_id: number;
-            /** New Workflow Id */
-            new_workflow_id: number;
-        };
         /** APIKeyCreate */
         APIKeyCreate: {
             /** Key */
@@ -5008,6 +5118,26 @@ export interface components {
             uncertainty_record?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** AttributeInfo */
+        AttributeInfo: {
+            /**
+             * Current
+             * @description This project's Claude connection, if there is one.
+             */
+            current?: ("open" | "coded") | null;
+            /**
+             * Default
+             * @enum {string}
+             */
+            default: "open" | "coded";
+            /**
+             * Grouped
+             * @default false
+             */
+            grouped?: boolean;
+            /** Name */
+            name: string;
         };
         /**
          * AuditEventOut
@@ -5527,6 +5657,40 @@ export interface components {
             stage?: "raw" | "preprocessed" | "synthetic";
         };
         /**
+         * ClaudeDesktopStatus
+         * @description Read from Claude's settings each time. Claude can rewrite them while it runs.
+         */
+        ClaudeDesktopStatus: {
+            /** Pairing Id */
+            pairing_id?: string | null;
+            /** Problem */
+            problem?: ("not_installed" | "unreadable" | "invalid" | "conflict" | "not_writable" | "unstable_location" | "changed") | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_configured" | "configured" | "blocked";
+        };
+        /** CodeAnswer */
+        CodeAnswer: {
+            /** Codes */
+            codes: {
+                [key: string]: string | null;
+            };
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "open" | "coded" | "withheld";
+        };
+        /** CodeRequest */
+        CodeRequest: {
+            /** Attribute */
+            attribute: string;
+            /** Values */
+            values: string[];
+        };
+        /**
          * CollectionDefinitionReceipt
          * @description Bounded scientist-facing status for one experiment collection definition.
          */
@@ -5750,8 +5914,31 @@ export interface components {
             /** Workers */
             workers: number;
         };
+        /** ConnectClaudeDesktop */
+        ConnectClaudeDesktop: {
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "catalog" | "summaries" | "results";
+            /** Attributes */
+            attributes?: {
+                [key: string]: "open" | "coded";
+            };
+            /**
+             * Confirm External Provider
+             * @constant
+             */
+            confirm_external_provider: true;
+            /** Ttl Seconds */
+            ttl_seconds: number;
+        };
         /** CreateInspectionClient */
         CreateInspectionClient: {
+            /** Attributes */
+            attributes?: {
+                [key: string]: "open" | "coded";
+            };
             /** Client Label */
             client_label: string;
             /**
@@ -6160,6 +6347,17 @@ export interface components {
             target: string;
             /** Units */
             units: string;
+        };
+        /** DisconnectResult */
+        DisconnectResult: {
+            /** Credential Removed */
+            credential_removed: boolean;
+            /**
+             * Settings Removed
+             * @description No Claude Desktop settings file still names this connection.
+             * @default true
+             */
+            settings_removed?: boolean;
         };
         /**
          * EgressSettingsSummary
@@ -7787,6 +7985,32 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** PairProject */
+        PairProject: {
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "catalog" | "summaries" | "results";
+            /**
+             * Assistant
+             * @enum {string}
+             */
+            assistant: "Claude" | "ChatGPT";
+            /** Attributes */
+            attributes?: {
+                [key: string]: "open" | "coded";
+            };
+            /**
+             * Confirm External Provider
+             * @constant
+             */
+            confirm_external_provider: true;
+            /** Pairing Id */
+            pairing_id?: string | null;
+            /** Ttl Seconds */
+            ttl_seconds: number;
+        };
         /** PairedEvaluationRequest */
         PairedEvaluationRequest: {
             /**
@@ -7813,6 +8037,13 @@ export interface components {
              * @default 42
              */
             seed?: number;
+        };
+        /** PairingInfo */
+        PairingInfo: {
+            /** Assistant */
+            assistant: string;
+            /** Pairing Id */
+            pairing_id: string;
         };
         /** PlannedFactor */
         PlannedFactor: {
@@ -7906,12 +8137,12 @@ export interface components {
              */
             verification?: "verified" | "partial" | "unknown";
         };
-        /** Position */
-        Position: {
-            /** X */
-            x: number;
-            /** Y */
-            y: number;
+        /** ProjectAttributes */
+        ProjectAttributes: {
+            /** Attributes */
+            attributes: components["schemas"]["AttributeInfo"][];
+            /** Truncated */
+            truncated: boolean;
         };
         /** ProjectCall */
         ProjectCall: {
@@ -7950,6 +8181,8 @@ export interface components {
             expires_at: string;
             /** Last Success */
             last_success: string | null;
+            /** Pairing Id */
+            pairing_id?: string | null;
             /** Project Id */
             project_id: number;
             /** Project Summaries */
@@ -10104,42 +10337,6 @@ export interface components {
              */
             technique?: string | null;
         };
-        /** WorkflowDagSpec */
-        WorkflowDagSpec: {
-            /** Edges */
-            edges: components["schemas"]["WorkflowDagSpecEdge"][];
-            /** Nodes */
-            nodes: components["schemas"]["WorkflowDagSpecNode"][];
-        };
-        /** WorkflowDagSpecEdge */
-        WorkflowDagSpecEdge: {
-            /**
-             * From Output
-             * @default default
-             */
-            from_output?: string;
-            /** Source */
-            source: string;
-            /** Target */
-            target: string;
-            /**
-             * To Input
-             * @default default
-             */
-            to_input?: string;
-        };
-        /** WorkflowDagSpecNode */
-        WorkflowDagSpecNode: {
-            /** Id */
-            id: string;
-            /** Parameters */
-            parameters?: {
-                [key: string]: unknown;
-            };
-            position?: components["schemas"]["Position"] | null;
-            /** Type */
-            type: string;
-        };
         /** WorkflowDataSelectionApply */
         WorkflowDataSelectionApply: {
             /** Expected Revision */
@@ -12174,6 +12371,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    claude_desktop_status_api_v1_claude_desktop_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaudeDesktopStatus"];
                 };
             };
         };
@@ -15231,6 +15448,57 @@ export interface operations {
             };
         };
     };
+    list_pairings_api_v1_inspection_pairings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairingInfo"][];
+                };
+            };
+        };
+    };
+    disconnect_pairing_api_v1_inspection_pairings__pairing_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pairing_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisconnectResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     inspection_projects_api_v1_inspection_projects_get: {
         parameters: {
             query?: never;
@@ -15267,6 +15535,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InspectionSetup"];
+                };
+            };
+        };
+    };
+    inspect_pairing_api_v1_inspection__client_id__call_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectionCallRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -16723,6 +17028,41 @@ export interface operations {
             };
         };
     };
+    connect_claude_desktop_api_v1_projects__project_id__claude_desktop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectClaudeDesktop"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaudeDesktopStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_project_data_sources_api_v1_projects__project_id__data_sources_get: {
         parameters: {
             query?: never;
@@ -16989,6 +17329,37 @@ export interface operations {
             };
         };
     };
+    project_inspection_attributes_api_v1_projects__project_id__inspection_attributes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAttributes"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     call_history_api_v1_projects__project_id__inspection_calls_get: {
         parameters: {
             query?: never;
@@ -17139,6 +17510,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InspectionClientInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    project_inspection_codes_api_v1_projects__project_id__inspection_codes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pair_project_api_v1_projects__project_id__inspection_pairings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairProject"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairingInfo"];
                 };
             };
             /** @description Validation Error */
@@ -19652,41 +20093,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdvisorChannelOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    ai_fork_workflow_api_v1_workflows__workflow_id__ai_fork_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AIForkRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AIForkResponse"];
                 };
             };
             /** @description Validation Error */

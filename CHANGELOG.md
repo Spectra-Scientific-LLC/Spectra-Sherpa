@@ -5,6 +5,60 @@ All notable changes to SpectraSherpa will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.9] - Unreleased
+
+### Fixed
+
+- Short and all-digit identities, such as sample 7 or lot 123, no longer reach an assistant inside labels, warnings, links, errors or curation reasons. Text that contains one is withheld whole; counts and metrics sent as numbers are unchanged.
+- The assistant's dataset description handles class labels: it reports categorical responses and counts their missing values without treating labels as numbers.
+- Virtual Fab version 2 target definitions can be scoped to a lot, wafer or die, so the same target name can have its own design or location there.
+- An LDA model trained on PLS or PLS-DA scores accepts only scores from the same fitted model. Scores from another projection share the LV names but are refused instead of silently changing predictions. Apply Fitted PLS now returns labelled scores that record their projection. Apply Saved Model applies such an LDA model to scores, and an LDA trained on a matrix without a feature axis is refused rather than applied unchecked. The Tapp starter now says that its worksheet fits all 120 spectra and points to the study card for validation.
+- Saved model applications, deployments and Runs keep working after PLS, PLS-DA and the other classifiers gained projected scores. Sherpa reads each saved application with its exact earlier definition.
+- VIP-assisted PLS now runs on a Data Portfolio with validation groups. Variable selection kept the earlier receipt for its target and groups, so the model fitted on the selected variables refused to run.
+- My Dataset keeps the plotted dataset, the title and the workflow source together. Previously, with several datasets in one project, the plot could show one dataset while Build workflow sent another.
+- Build workflow stays unavailable while the selected dataset is not previewed, and says how to continue.
+- Choosing a different example dataset no longer keeps the first starter's name or selection. A library import opens the dataset it created.
+- Opening an example again uses the original data. If the project's copy was edited or is missing, Sherpa imports a fresh copy and keeps the earlier one.
+- Each workflow export gets its own folder and archive, so two exports with the same name cannot mix results.
+- Publication starters say what was and was not reproduced. A study is Reproduced only when its values match the paper at printed precision. Yeast, Turmeric, both Adenine studies, Walnut, Fruit, Anton 532, Chen, Flanagan and Lange (tec5 and Timegate) are now Partially reproduced, with the reason shown.
+- The Adenine starters calculate the published normalized RMSEP. Reports show it only when it agrees with the saved predictions.
+- Naming or retrying a run no longer changes which run a model came from.
+- Run comparisons say when settings evidence is incomplete instead of implying the settings match.
+- Plots with several responses give each response its own axes and units.
+- Reports recheck saved cross-validation scores and the Öland comparison before showing them, and say when evidence is unavailable.
+- Held-out results include RPD, defined as the reference sample SD divided by RMSEP.
+- Models and results saved with 0.7.8 stay readable after these changes.
+- Dependency security: pypdf 7.2.0 or later is required, which fixes CVE-2026-150312 (memory use from a crafted PDF). Sherpa does not open PDFs with it.
+- Revoking a project grant stops a read that is already in progress, including while saved evidence is being checked.
+- AI connections set up with 0.7.8 keep working. Reconnect to see RPD, cross-validation scores and other new fields.
+- AI chat explanations keep response units and study limits, withhold file fingerprints, and say when a question is too long for the model instead of failing silently.
+- Diesel density now carries its unit (g/mL) and the provider's group names. Diesel data and projects saved with 0.7.8 still open.
+
+### Added
+
+- The local, Demo and Pro AI connections now have different names. Claude shows the one on your computer as Spectra-Sherpa-Local-MCP, and each server says what it can read.
+- Settings → Integrations has three panels: Claude Desktop, Connected apps and Activity. State and actions are separate. Connecting Claude Desktop in one step is the only way to connect, so the ChatGPT plugin and the copy-and-paste setup are gone.
+- Activity keeps requests from earlier sessions and deleted projects, and records requests refused because access was revoked or expired.
+- A new project no longer starts with a blank sheet. Adding a step or opening a starter creates the first one, and the desktop app reopens the workflow you changed last.
+- Claude can list and describe the datasets and Data Portfolios of a connected project: parsing, axes and units, responses, measurement identity, coordinates in their own frames, missing values, exclusions, curation decisions and whether a portfolio still matches its source.
+- Sample, lot, wafer, target and measurement names, and grouping values, reach Claude only as codes that are fresh for each connection. You can untick attributes that are not sensitive. My Dataset shows each code. Connections made before 0.7.9 send no attribute values until you connect again.
+- Each run reports how many lots, wafers, dies and targets its training and test sets shared, from the assignments it executed.
+- Virtual Fab packages can record named physical targets with nominal geometry and die location, sites within a target, repeated acquisitions, and wafer diameter and notch. Version 1 packages read exactly as before.
+- A guidance prompt helps Claude guide a scientist to save a Data Portfolio and check the result. Claude cannot create or change one.
+- Claude can list the worksheets in a connected project, including ones never run, and read each saved design. The number of runs is shown only when you shared results. Otherwise it is marked as withheld.
+- A saved design now says that it is the current design and carries no results. Access levels are named for what Claude can read: methods; project and designs; project, designs and results.
+- Connect Claude Desktop in one step from Settings. Sherpa asks for consent, adds one entry to Claude's settings without a password, and shows when Claude has read the project. If setup cannot finish, no access is created and the settings file is left as it was. An existing entry that Sherpa cannot prove is its own is never changed or removed.
+- The read-only AI connection lists the models fitted in a run, with their settings and the evaluations that belong to them. A run with more than 32 models lists the first 32, and any other model can be read by its identifier.
+- It can read one model's results and compare two models of the same run. It says which has the lower held-out error only when both were scored on the same samples with recorded units, and otherwise says why not.
+- The Run page lists each model fitted in a run with its method, preparation and held-out error, and Open model shows model names instead of identifiers. The scores under the title belong to the model named there, whatever the order of steps in the workflow.
+- Held-out results after SNV or per-spectrum scaling on each side of a split are now tied to the model they scored.
+
+### Changed
+
+- The Linux application is built for Ubuntu 22.04. The 0.7.8 AppImage needed a newer system library and did not start there.
+- The dataset list sits above the plots on My Dataset.
+- The read-only AI connection reports each run's source digest and separates provider validation and quarantine samples from other exclusions. Assistants set up with v0.7.8 keep working and receive the earlier fields.
+
 ## [0.7.8] - 2026-12-16
 
 ### Added

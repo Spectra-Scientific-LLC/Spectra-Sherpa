@@ -55,6 +55,12 @@ a {
   gap: 16px;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .app-shell > .sidebar {
+    transition: none;
+  }
+}
+
 .sidebar.collapsed {
   padding: 20px 12px;
   align-items: center;
@@ -524,3 +530,14 @@ html[data-table-density="compact"] :is(.p-datatable, table:not(.matrix-table)) :
   padding-top: 0.25rem !important;
   padding-bottom: 0.25rem !important;
 }
+
+/* Keep a compact dialog field together. Validation and help use the next line. */
+.ss-dialog-field {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: .375rem .75rem;
+}
+.ss-dialog-field > :not(label) { min-width: 0; }
+.ss-dialog-field > :nth-child(n+3) { grid-column: 1 / -1; }
+.ss-dialog-field .p-dropdown-label { white-space: normal; overflow-wrap: anywhere; }

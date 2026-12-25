@@ -5,7 +5,7 @@
 
 Use this document from credential setup through approval of the actual downloaded
 installers. It covers **Windows x64** and **Apple Silicon macOS (arm64)** from one
-public OSS commit. Ubuntu 24.04 x86-64 AppImage build and acceptance are covered in
+public OSS commit. Ubuntu 22.04 x86-64 AppImage build and acceptance are covered in
 [the Ubuntu procedure](ubuntu-desktop-release.md). Intel Mac, MSI and an in-app updater
 are outside this release lane.
 

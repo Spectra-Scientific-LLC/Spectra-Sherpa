@@ -32,6 +32,7 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
         "preprocess.msc",
         "preprocess.smooth",
         "preprocess.derivative",
+        "diagnostics.group_normalized_rmsep",
         "baseline.penalized_ls",
         "selection.variable_select",
         "selection.anton_publisher_replay",
@@ -77,6 +78,8 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
         "classification.apply_knn",
         "classification.simca",
         "classification.apply_simca",
+        # v0.7.9: LDA fit for the Tapp starter. SVD and LDA application stay pending in Pro.
+        "classification.lda",
         "model.hca",
         "model.dbscan",
         "model.mcr_als",
@@ -151,6 +154,7 @@ QUALIFIED_SCIENTIFIC_TEMPLATES = frozenset(
         "pub-nocera-2026-nitrate",
         "pub-ospina-rozo-2022-beetle-heating",
         "pub-parastar-2020-chicken-freshness",
+        "pub-tapp-2003-olive-oil",
         "pub-xie-2023-nanoplastics",
         # Generic starters, v0.7.8 parity with Demo. Each composes only admitted
         # nodes; spectra-server/tests/test_pro_starter_parity.py runs every one

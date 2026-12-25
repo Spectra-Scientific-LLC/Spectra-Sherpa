@@ -36,7 +36,7 @@ concurrency:
 jobs:
   scope:
     name: Detect compatibility scope
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     outputs:
       required: ${{ steps.scope.outputs.required }}
       deferred: ${{ steps.scope.outputs.deferred }}
@@ -60,7 +60,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.required == 'true'
     name: Saved-model upgrade and round trip
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -82,7 +82,7 @@ jobs:
     name: Saved-model compatibility verdict
     if: ${{ always() }}
     needs: [scope, compat]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - name: Require complete compatibility evidence
         env:

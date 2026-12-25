@@ -119,6 +119,53 @@ describe("ApiKeysTab local BYO chat transports", () => {
     mocks.apiPost.mockResolvedValue({ data: { success: true, configured: true } });
   });
 
+  it("keeps BYO presets separate from server defaults and clears an unsaved key on switch", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    await wrapper.get("#byo-key").setValue("unsaved-test-key");
+    await wrapper.get("#byo-provider").setValue("openai");
+    expect((wrapper.get("#byo-key").element as HTMLInputElement).value).toBe("");
+    expect((wrapper.get("#byo-model").element as HTMLInputElement).value).toBe("gpt-4o-mini");
+    expect((wrapper.get("#byo-url").element as HTMLInputElement).value).toBe("https://api.openai.com/v1");
+    expect(mocks.apiPost).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("keeps a saved compatible proxy editable even with a vendor name in its path", async () => {
+    const endpoint = "https://proxy.example/api.openai.com/v1";
+    mocks.apiGet.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({
+      data: { provider: "openai_compatible", endpoint_url: endpoint, model: "custom-model" },
+    });
+    const wrapper = mountTab();
+    await flushPromises();
+    expect((wrapper.get("#byo-provider").element as HTMLSelectElement).value).toBe("custom");
+    expect((wrapper.get("#byo-url").element as HTMLInputElement).value).toBe(endpoint);
+    expect(wrapper.get("#byo-model").attributes("disabled")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("loads server overrides unchanged and applies presets only on user selection", async () => {
+    mocks.advisorEnabled = true;
+    mocks.apiGet.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({
+      data: { provider: "openai", base_url: "https://proxy.example/v1", model: "saved-model" },
+    });
+    const wrapper = mountTab();
+    try {
+      await flushPromises();
+      const value = (id: string) => (wrapper.get(id).element as HTMLInputElement).value;
+      expect(value("#llm-model")).toBe("saved-model");
+      expect(value("#llm-base-url")).toBe("https://proxy.example/v1");
+      await wrapper.get("#llm-provider").setValue("deepseek");
+      expect(value("#llm-base-url")).toBe("https://api.deepseek.com");
+      await wrapper.get("#llm-provider").setValue("openai");
+      expect(value("#llm-model")).toBe("gpt-5-mini");
+      expect(mocks.apiPost).not.toHaveBeenCalled();
+    } finally {
+      mocks.advisorEnabled = false;
+      wrapper.unmount();
+    }
+  });
+
   it("sends the native Anthropic transport rather than the OpenAI-compatible default", async () => {
     const wrapper = mountTab();
     await flushPromises();

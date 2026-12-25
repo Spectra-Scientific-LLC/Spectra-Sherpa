@@ -31,7 +31,7 @@ You generally should not:
 
 ## Optional Dependencies
 
-> **Installation target.** These guides describe v0.7.8. Commands below install
+> **Installation target.** These guides describe v0.7.9. Commands below install
 > the latest *published* package. For source qualification, install the exact
 > reviewed checkout with the required extras using
 > [Local onboarding](../onboarding/local-30-minutes.md).

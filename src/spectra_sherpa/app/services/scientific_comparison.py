@@ -19,6 +19,7 @@ from spectra_sherpa.app.contracts.comparison_evidence import EvaluationEvidence,
 from spectra_sherpa.app.schemas.execution_runs import EvaluationSelection
 from spectra_sherpa.app.schemas.scientific_comparison import (
     ComparisonEvidenceItem,
+    ComparisonReasonCode,
     EvidenceComparisonResponse,
     EvidenceOutputSelection,
     EvidenceReference,
@@ -137,6 +138,7 @@ def resolve_run_evidence(run: Any, selection: EvaluationSelection | None = None)
         predictions=evaluation.predictions,
         feature_receipt=receipts["X"],
         response_identity=receipts["y"],
+        response_identity_is_file_digest=True,
         response=evaluation.response,
         units=evaluation.units,
         split_plan=evaluation.split_plan,
@@ -292,6 +294,8 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
         for role in ROLES:
             lhs, rhs = validated[left][role], validated[right][role]
             ls, rs = rendered[left].sections[role], rendered[right].sections[role]
+            code: ComparisonReasonCode = "incomplete_evidence"
+            units = lhs.units if lhs else None
             metric_values = {}
             if ls.state == "unavailable" or rs.state == "unavailable":
                 state, reason = "unavailable", ls.reason if ls.state == "unavailable" else rs.reason
@@ -328,6 +332,7 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                         and la.response_identity == ra.response_identity
                         and la.units == ra.units
                     ):
+                        units = la.units
                         if la.aggregate_protocol == ra.aggregate_protocol:
                             state, reason = (
                                 "comparable",
@@ -338,6 +343,7 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                                 ),
                             )
                         else:
+                            code = "different_cv_protocol"
                             state, reason = "reevaluation_needed", "Aggregate training CV partition receipts differ."
             elif (
                 lhs.feature_receipt != rhs.feature_receipt
@@ -350,7 +356,20 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                     "reevaluation_needed",
                     "Exact evaluation population, response, units or sample alignment differ.",
                 )
+                if lhs.units != rhs.units:
+                    code = "different_units" if lhs.units and rhs.units else "missing_units"
+                elif lhs.response_identity != rhs.response_identity:
+                    if lhs.response_identity_is_file_digest or rhs.response_identity_is_file_digest:
+                        code = "incomplete_evidence"
+                        reason = "The retained target files differ. A common response binding cannot be verified."
+                    else:
+                        code = "different_response"
+                elif lhs.feature_receipt != rhs.feature_receipt:
+                    code = "different_inputs"
+                else:
+                    code = "different_population_or_alignment"
             elif role == "training_cv" and lhs.split_plan != rhs.split_plan:
+                code = "different_cv_folds"
                 state, reason = (
                     "reevaluation_needed",
                     "Training CV folds differ; use a common protocol for paired comparison.",
@@ -364,6 +383,10 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                     key: {"left": ls.metrics[key], "right": rs.metrics[key]}
                     for key in ls.metrics.keys() & rs.metrics.keys()
                 }
+            # Equal missing units do not establish a common response scale.
+            if state == "comparable" and not (units or "").strip():
+                state, code = "descriptive_only", "missing_units"
+                reason = "The response units were not recorded, so matching units cannot be shown."
             action = (
                 "Inspect paired results; calibration, training CV and held-out claims remain distinct."
                 if state == "comparable"
@@ -375,6 +398,7 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
             )
             comparisons.append(
                 ScientificSectionComparison(
+                    reason_code="matched" if state == "comparable" else code,
                     role=role,
                     state=state,
                     reason=reason,

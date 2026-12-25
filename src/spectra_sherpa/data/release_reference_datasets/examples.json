@@ -2019,6 +2019,30 @@
       "companion_paper_url": null,
       "license_id": "CC-BY-4.0",
       "license_url": "https://creativecommons.org/licenses/by/4.0/legalcode.en"
+    },
+    {
+      "id": "prepared-tapp-olive-oils",
+      "label": "Olive oil origin · ATR-FTIR",
+      "technique": "FTIR",
+      "provider": "Henri S. Tapp",
+      "attribution": "Henri S. Tapp; Marianne Defernez; E. Katherine Kemsley. Distributed by Quadram Institute. https://csr.quadram.ac.uk/example-datasets-for-download/",
+      "provider_page": "https://csr.quadram.ac.uk/example-datasets-for-download/",
+      "description": "120 ATR absorbance spectra from 60 extra virgin olive oils. Hold both measurements of each oil together when validating country of origin.",
+      "target_type": "categorical",
+      "target_fields": [
+        "Country"
+      ],
+      "files": [
+        {
+          "name": "prepared-tapp-olive-oils-01-2c3653cf6c0e.csv",
+          "sha256": "2c3653cf6c0e7c43c7ad9242eb1cf0f6515ec5abffee2d638c29a6ddf029e54a"
+        }
+      ],
+      "paper_status": "Verified",
+      "paper_url": "https://doi.org/10.1021/jf030232s",
+      "companion_paper_url": null,
+      "license_id": "LicenseRef-Quadram-Attribution",
+      "license_url": "https://csr.quadram.ac.uk/example-datasets-for-download/"
     }
   ]
 }

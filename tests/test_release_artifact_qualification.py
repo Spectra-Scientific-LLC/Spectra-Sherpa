@@ -289,3 +289,71 @@ def test_smoke_disposes_database_on_client_loop_after_shutdown(tmp_path: Path, f
     )
     assert len({id(loop) for _, loop in events}) == 1
     database.unlink()  # Windows fails here if the pooled SQLite handle survives.
+
+
+def test_publish_rechecks_download_before_ci_credentials_or_upload(tmp_path, workflow_bash):
+    import hashlib
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    import yaml
+
+    jobs = yaml.safe_load((PACKAGE_ROOT / ".github/workflows/pypi-release.yml").read_text())["jobs"]
+    steps = jobs["publish"]["steps"]
+    verify, gate, upload = steps[-3:]
+    assert steps[-4]["with"]["artifact-ids"] == "${{ needs.build.outputs.artifact_id }}"
+    assert verify["env"]["EXPECTED_COMMIT"] == "${{ needs.build.outputs.source_commit }}"
+    assert verify["env"]["RELEASE_TAG"] == "${{ inputs.tag }}"
+    for key, step in (("helper_sha256", "helpers"), ("gate_sha256", "helpers"), ("manifest_sha256", "manifest")):
+        assert jobs["build"]["outputs"][key] == "${{ steps." + step + ".outputs." + key + " }}"
+    assert "GH_TOKEN" not in verify["env"] and "GH_TOKEN" in gate["env"]
+    assert "python3 -I release/verify_release_ci.py" in gate["run"]
+    assert upload["with"]["packages-dir"] == "release/dist/"
+    release = tmp_path / "release"
+    release.mkdir()
+    wheel, sdist = _write_distributions(release / "dist")
+    manifest = release / "artifact-manifest.json"
+    env = dict(os.environ, RELEASE_TAG="spectra-sherpa-v0.6.0", EXPECTED_COMMIT="a" * 40)
+    _module().create_manifest(
+        dist=wheel.parent, output=manifest, release_tag=env["RELEASE_TAG"], source_commit=env["EXPECTED_COMMIT"]
+    )
+    helper = Path(shutil.copy(TOOL, release))
+    ci = Path(shutil.copy(TOOL.with_name("verify_release_ci.py"), release))
+    for key, path in (("HELPER_SHA256", helper), ("GATE_SHA256", ci), ("MANIFEST_SHA256", manifest)):
+        assert verify["env"][key] == "${{ needs.build.outputs." + key.lower() + " }}"
+        env[key] = hashlib.sha256(path.read_bytes()).hexdigest()
+    output = tmp_path / "digest"
+    record = next(s for s in jobs["build"]["steps"] if s.get("id") == "manifest")
+    subprocess.run(
+        [workflow_bash, "-c", record["run"]], cwd=tmp_path, env=dict(env, GITHUB_OUTPUT=output.as_posix()), check=True
+    )
+    assert output.read_text().strip() == "manifest_sha256=" + env["MANIFEST_SHA256"]
+
+    def run(**changes):
+        # Git Bash on Windows may expose only python.exe.
+        script = 'python3() { "$TEST_PYTHON" "$@"; }\n' + verify["run"]
+        return subprocess.run(
+            [workflow_bash, "-c", script],
+            cwd=tmp_path,
+            env=dict(env, TEST_PYTHON=Path(sys.executable).as_posix(), **changes),
+            capture_output=True,
+            text=True,
+        )
+
+    valid = run()
+    assert valid.returncode == 0, valid.stderr
+    assert "Verified spectra-sherpa-v0.6.0" in valid.stdout
+    for path in (helper, ci, manifest, wheel, sdist):
+        original = path.read_bytes()
+        path.write_bytes(original + b"\n")
+        failed = run()
+        assert failed.returncode != 0, path.name
+        if path in (helper, ci, manifest):
+            assert "Unexpected release input" in failed.stderr
+        path.write_bytes(original)
+    assert run(EXPECTED_COMMIT="b" * 40).returncode != 0
+    assert run(RELEASE_TAG="spectra-sherpa-v0.6.1").returncode != 0
+    (wheel.parent / "extra.whl").write_bytes(b"unqualified")
+    assert run().returncode != 0

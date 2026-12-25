@@ -94,6 +94,7 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
         _SCIENTIFIC_AUDIT_PREDECESSORS,
         _SCIENTIFIC_AUTHORITY_PREDECESSORS,
         _WORKFLOW_POPULATION_PREDECESSORS,
+        _rpd_saved_state_compatibilities,
         _v071_merge_saved_state_compatibilities,
         _v075_saved_state_compatibilities,
     )
@@ -159,6 +160,9 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
     merge_operations = {entry.operation_id for entry in merge_entries}
     current_entries = tuple(entry for entry in merge_entries if entry.operation_id in custody_operations) + tuple(
         entry for entry in current_entries if entry.operation_id not in merge_operations
+    )
+    current_entries = _rpd_saved_state_compatibilities() + tuple(
+        entry for entry in current_entries if entry.operation_id != "model.fitted_pls"
     )
     for entry in current_entries:
         current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()

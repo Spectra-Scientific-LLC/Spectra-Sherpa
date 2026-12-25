@@ -156,8 +156,8 @@ def _storage_usage(directory: Path) -> tuple[int, int]:
     """Under the storage lock, reuse counts only for an unchanged directory.
 
     The cache lives in a child directory so publishing it cannot invalidate
-    its own signature. An interrupted output rename or cleanup invalidates
-    the old signature even when the corresponding cache update never ran.
+    its own signature. Invalidate before mutation because directory timestamps
+    can repeat across writes on coarse clocks.
     """
     cache = _quota_directory(directory) / "state.json"
     try:
@@ -255,6 +255,7 @@ def retain_output(
                     "Open My Profile → Usage to review storage. Contact the administrator for more capacity; "
                     "rerun after capacity is available to save the missing results."
                 )
+            (_quota_directory(directory) / "state.json").unlink(missing_ok=True)
             with tempfile.NamedTemporaryFile(dir=directory, prefix=".pending-", delete=False) as stream:
                 temporary = Path(stream.name)
                 stream.write(payload)
@@ -429,6 +430,8 @@ def prune_unreferenced_outputs(user_id: int, retained_digests: set[str], *, grac
             if path.suffix == ".json" and path.stem in retained_digests:
                 continue
             if path.suffix == ".json" or path.name.startswith(".pending-"):
+                if not removed:
+                    (_quota_directory(directory) / "state.json").unlink(missing_ok=True)
                 path.unlink()
                 removed += 1
     return removed

@@ -448,7 +448,7 @@
       :style="{ width: '450px' }"
     >
       <div class="save-form">
-        <div class="form-field">
+        <div class="ss-dialog-field">
           <label for="run-name">Run Name</label>
           <InputText
             id="run-name"
@@ -517,7 +517,7 @@ import MethodHelp from "@/components/MethodHelp.vue";
 import RelativeTime from "@/components/RelativeTime.vue";
 import { formatMetricValue } from "@/utils/format";
 import { readRememberedTab, writeRememberedTab } from "@/utils/rememberedTab";
-import { metricDisplayName } from "@/utils/metricNames";
+import { metricDisplayName, regressionLabels } from "@/utils/metricNames";
 import QualificationApplications from "../deploy/QualificationApplications.vue";
 import { regressionMetricPresentation, regressionMetricQualification } from "@/utils/regressionMetricPresentation";
 /* eslint-disable @typescript-eslint/no-explicit-any -- run history payloads contain flexible backend metric snapshots. */
@@ -1420,7 +1420,6 @@ async function handleSaveRun(): Promise<void> {
       node_statuses: nodeStatuses,
       integrity_hash: workflowStore.workflowHash || undefined,
       executed_at: new Date().toISOString(),
-      produced_artifact_uids: extractModelIds(results),
     });
     await loadModels();
 
@@ -1440,30 +1439,6 @@ async function handleSaveRun(): Promise<void> {
     });
   } finally {
     saving.value = false;
-  }
-}
-
-function extractModelIds(results: Record<string, unknown>): string[] {
-  const ids = new Set<string>();
-  for (const value of Object.values(results)) {
-    collectModelIds(value, ids);
-  }
-  return [...ids];
-}
-
-function collectModelIds(value: unknown, ids: Set<string>): void {
-  if (!value || typeof value !== "object") return;
-  if (Array.isArray(value)) {
-    for (const item of value) collectModelIds(item, ids);
-    return;
-  }
-  const record = value as Record<string, unknown>;
-  for (const key of ["model_id", "artifact_uid"]) {
-    const candidate = record[key];
-    if (typeof candidate === "string" && candidate) ids.add(candidate);
-  }
-  for (const child of Object.values(record)) {
-    if (child && typeof child === "object") collectModelIds(child, ids);
   }
 }
 
@@ -1737,10 +1712,10 @@ const METRIC_PRIORITY: Array<{ key: string; label: string }> = [
   { key: "accuracy", label: "acc" },
   { key: "train_balanced_accuracy", label: "train_bal_acc" },
   { key: "f1", label: "f1" },
-  { key: "r2_cv", label: "r2_cv" },
+  { key: "r2_cv", label: regressionLabels.r2_cv },
   { key: "r2_test", label: "r2_test" },
   { key: "r2", label: "r2" },
-  { key: "rmsecv", label: "rmsecv" },
+  { key: "rmsecv", label: regressionLabels.rmsecv },
   { key: "rmse_test", label: "rmse_test" },
   { key: "rmse", label: "rmse" },
   { key: "mae", label: "mae" },
@@ -1933,85 +1908,6 @@ function collectMetricScalars(
     collectMetricScalars(record[key], out, depth + 1);
   }
 }
-
-
-type MetricCategory =
-  | "classification"
-  | "regression"
-  | "selection"
-  | "clustering"
-  | "decomposition"
-  | "data";
-
-const RUN_HISTORY_METRIC_ORDER: Record<MetricCategory, Array<{ key: string; label: string }>> = {
-  classification: [
-    { key: "cv_balanced_accuracy", label: "CV bal acc" },
-    { key: "test_accuracy", label: "Test acc" },
-    { key: "accuracy_test", label: "Test acc" },
-    { key: "test_balanced_accuracy", label: "Test bal acc" },
-    { key: "cv_accuracy", label: "CV acc" },
-    { key: "balanced_accuracy", label: "Bal acc" },
-    { key: "accuracy", label: "Acc" },
-    { key: "train_accuracy", label: "Train acc" },
-    { key: "train_balanced_accuracy", label: "Train bal acc" },
-    { key: "cv_f1_macro", label: "CV F1" },
-    { key: "cv_precision_macro", label: "CV precision" },
-    { key: "cv_recall_macro", label: "CV recall" },
-    { key: "cv_sensitivity_macro", label: "CV sensitivity" },
-    { key: "cv_specificity_macro", label: "CV specificity" },
-    { key: "train_f1_macro", label: "Train F1" },
-    { key: "train_precision_macro", label: "Train precision" },
-    { key: "train_recall_macro", label: "Train recall" },
-    { key: "train_sensitivity_macro", label: "Train sensitivity" },
-    { key: "train_specificity_macro", label: "Train specificity" },
-    { key: "f1_macro", label: "F1" },
-    { key: "f1", label: "F1" },
-    { key: "best_k", label: "Best k" },
-  ],
-  regression: [
-    { key: "r2_cv", label: "R2CV" },
-    { key: "q2", label: "Q2" },
-    { key: "r2_test", label: "Test R2" },
-    { key: "r2", label: "R2" },
-    { key: "rmsecv", label: "RMSECV" },
-    { key: "rmse_test", label: "Test RMSE" },
-    { key: "rmse", label: "RMSE" },
-    { key: "mae", label: "MAE" },
-  ],
-  selection: [
-    { key: "n_selected", label: "Selected" },
-    { key: "mean_n_selected", label: "Mean selected" },
-    { key: "best_rmsecv", label: "Best RMSECV" },
-    { key: "global_rmsecv", label: "Global RMSECV" },
-    { key: "selection_stability", label: "Stability" },
-    { key: "best_interval", label: "Best interval" },
-  ],
-  clustering: [
-    { key: "silhouette_score", label: "Silhouette" },
-    { key: "n_clusters", label: "Clusters" },
-    { key: "inertia", label: "Inertia" },
-  ],
-  decomposition: [
-    { key: "cumulative_variance", label: "Variance captured" },
-    { key: "explained_variance_ratio", label: "Variance captured" },
-    { key: "reconstruction_error", label: "Recon err" },
-    { key: "n_outliers", label: "Outliers" },
-    { key: "n_components", label: "Components" },
-  ],
-  data: [],
-};
-
-const RUN_HISTORY_CATEGORY_PRIORITY: MetricCategory[] = [
-  "classification",
-  "regression",
-  "selection",
-  "clustering",
-  "decomposition",
-  "data",
-];
-
-
-
 
 function extractMetrics(
   results: Record<string, unknown>,
@@ -2367,6 +2263,7 @@ function safeFilename(value: string): string {
 
 .run-history-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 1rem;
@@ -2375,8 +2272,9 @@ function safeFilename(value: string): string {
 
 .run-kind-filter {
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  align-items: center;
+  gap: .75rem;
+  min-width: 0;
 }
 
 .run-kind-filter label,
@@ -2392,7 +2290,8 @@ function safeFilename(value: string): string {
 }
 
 .run-kind-dropdown {
-  min-width: 11rem;
+  width: 11rem;
+  min-width: 0;
 }
 
 .run-name-cell {
@@ -2450,7 +2349,7 @@ function safeFilename(value: string): string {
   gap: 0.25rem;
 }
 
-.form-field label {
+.save-form label {
   color: var(--text-color-secondary);
   font-size: 0.82rem;
   font-weight: 500;
@@ -2825,12 +2724,13 @@ function safeFilename(value: string): string {
   .runs-section-picker {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: .75rem;
     margin-bottom: 0.75rem;
   }
 
   .runs-section-picker select {
+    flex: 1;
+    min-width: 0;
     color: var(--text-color);
     background: var(--surface-card);
     border: 1px solid var(--ss-border-strong);

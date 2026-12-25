@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset, SpectralAxis
+from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset, SpectralAxis, TargetContext
 from spectra_sherpa.app.services import paired_evaluation as subject
 from spectra_sherpa.app.services.serialization import serialize_result
 
@@ -16,7 +16,9 @@ def fixtures(monkeypatch, *, components=2, heldout_shift=0, port="X_train"):
     x = rng.normal(size=(32, 6))
     y = 2 * x[:, 0] - x[:, 2] + rng.normal(scale=0.05, size=32)
     y[24:] += heldout_shift
-    dataset = SherpaDataset(X=x, target=y, feature_axis=SpectralAxis(values=np.arange(6)))
+    dataset = SherpaDataset(
+        X=x, target=y, target_context=TargetContext(target_units="%"), feature_axis=SpectralAxis(values=np.arange(6))
+    )
     definition = {
         "schema_version": 1,
         "nodes": [

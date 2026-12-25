@@ -1,43 +1,97 @@
 # Published studies re-run in Sherpa
 
 !!! abstract "Summary"
-    Starters that re-run published chemometric studies on their bundled datasets, sorted into reasonably reproduced and not reproduced, with the numbers side by side.
+    Starters that re-run published chemometric studies on their bundled datasets, grouped by agreement, with the numbers side by side.
 
-Each publication starter runs on the study's own bundled dataset. Open it from **New Analysis** or **Analysis Starters**, choose **Publication · reproduced** or **Publication · not reproduced**, and run it.
+Each publication starter runs on the study's own bundled dataset. Open it from **New Analysis** or **Analysis Starters**, choose the agreement category, and run it.
 
 ## How a study is classified
 
-- **Reasonably reproduced**: the paper's headline metric lies inside the Sherpa run's split or fold variability, or within 10 % relative (0.03 absolute for R², Q² or accuracy), using the paper's stated choices.
-- **Not reproduced**: otherwise, or the paper's protocol cannot be formed from the paper and the bundled data. Each starter states the reason.
+- **Reproduced**: every compared value matches the paper when rounded to the precision the paper prints, and nothing in the comparison remains open. The app labels this **Agrees with the reported result**.
+- **Partially reproduced**: a value differs from the paper, only some claims match, or part of the study or its scoring remains open. Each starter says what differs and why.
+- **Not reproduced**: the results differ in substance, or the paper's protocol cannot be formed from the paper and the bundled data. Each starter states the reason. The app labels this **Comparison differs**.
 
-For Anton 532, **Reproduced within ±0.03** uses the same absolute R² criterion for every analyte. This Sherpa convention compares scores on a common scale even when the published R² is small. It is separate from matching the paper’s printed precision (±0.005 for two decimals). Sodium acetate passes the former and misses the latter. Agreement measures replay fidelity and does not establish predictive performance on new cultivations.
+A close result is still marked partial when its numbers differ from the paper. Sherpa shows both values so you can judge the difference.
 
-Numbers are what the starter produces on the bundled data; ranges come from repeated random splits where the paper does not state its split. Automated tests run every publication starter on its bundled data. They pin the displayed headline numbers of the Klaverdijk, Kusumiyati, Fornasaro (cAu and sAu), Chen, Peng, Erasmus, Lange (Kaiser, tec5, Timegate and Anton 532) and Munawar starters. The Öland variance shares are checked by the existing Öland reproduction evidence. The Flanagan peak counts were matched by hand per spectrum against the paper's tables and are not regression-tested.
+Unless explicitly marked as a separate study, numbers are what the starter produces on the bundled data. Ranges come from repeated random splits where the paper does not state its split. Automated tests run every publication starter on its bundled data. They pin the displayed headline numbers of the Klaverdijk, Kusumiyati, Fornasaro (cAu and sAu), Chen, Peng, Erasmus, Lange (Kaiser, tec5, Timegate and Anton 532) and Munawar starters. The Öland variance shares are checked by the existing Öland reproduction evidence. The Flanagan peak counts were matched by hand per spectrum against the paper's tables and are not regression-tested.
 
-## Reasonably reproduced
+## Reproduced
 
 | Study | Starter | Bundled dataset | Paper vs Sherpa |
 | --- | --- | --- | --- |
-| [Lange et al. (2025), Table 2](https://doi.org/10.1016/j.saa.2025.125861) | `anton-532-publisher-fold-pls` | `prepared-bioprocess-analytes-anton-532` | Pooled R² across five publisher folds. Glucose 0.87 / 0.86786, magnesium sulfate 0.87 / 0.87099, sodium acetate 0.43 / 0.42484. |
-| [Löfgren et al. (2026) Applied Vegetation Science](https://doi.org/10.1111/avsc.70060) | `oland-grassland-pca` | `prepared-dryad-grassland-hyspex-species-manual` | Variance shares within tolerance: paper 10 · Sherpa 10 / 10 |
-| [Chen et al. (2025) Data in Brief 64:112418](https://doi.org/10.1016/j.dib.2025.112418) | `pub-chen-2025-tobacco-ph` | `prepared-mendeley-tobacco-leaf-chemical-nir-manual` | pH validation RMSE: paper 0.0386 · Sherpa 0.0442 this run · 0.034–0.045 over 10 splits<br>pH validation R²: paper 0.871 · Sherpa 0.864 this run · 0.84–0.92 |
-| [Erasmus et al. (2021) Food Control 121:107714](https://doi.org/10.1016/j.foodcont.2020.107714) | `pub-erasmus-2021-turmeric-lead-chromate` | `prepared-turmeric-lead-chromate` | R²: paper 0.913 · Sherpa 0.911<br>RMSE (% w/w): paper 0.993 · Sherpa 1.008 |
-| [Flanagan & Glavin (2025) Scientific Data](https://doi.org/10.1038/s41597-025-04848-6) | `pub-flanagan-2025-pharmaceutical-peaks` | `prepared-pharmaceutical-ingredients` | Peaks matched (±3 cm⁻¹): paper 394 listed · Sherpa 370 / 394<br>Distinct peaks matched: paper 192 listed · Sherpa 186 / 192 |
-| [Fornasaro et al. (2020) Analytical Chemistry 92:4053–4064](https://doi.org/10.1021/acs.analchem.9b05658) | `pub-fornasaro-2020-adenine-cau` | `prepared-adenine-colloidal-gold` | Normalized RMSEP: paper 13 % · Sherpa 13.3 %<br>Test points (lab × level): paper 25 · Sherpa 25 |
-| [Fornasaro et al. (2020) Analytical Chemistry 92:4053–4064](https://doi.org/10.1021/acs.analchem.9b05658) | `pub-fornasaro-2020-adenine-sau` | `prepared-adenine-solid-gold` | Normalized RMSEP: paper 28 % · Sherpa 27.7 %<br>Test points (lab × level): paper 25 · Sherpa 25 |
-| [Klaverdijk, Ottens & Klijn (2025) Analytical and Bioanalytical Chemistry 417:1873–1884](https://doi.org/10.1007/s00216-025-05768-5) | `pub-klaverdijk-2025-yeast-ethanol` | `prepared-yeast-bioreactor-fermentation` | Ethanol RMSECV (venetian 7): paper 4.34 mM · Sherpa 4.15 mM<br>Ethanol RMSEC: paper 3.67 mM · Sherpa 3.67 mM<br>Ethanol RMSEP (unseen batch B4): paper 4.36 mM · Sherpa 4.36 mM (B4 supplied separately) |
-| [Kusumiyati et al. (2021) Data in Brief 39:107458](https://doi.org/10.1016/j.dib.2021.107458) | `pub-kusumiyati-2021-cucurbitaceae-water` | `prepared-mendeley-cucurbitaceae-fruits-visnir` | Water R² (prediction): paper 0.82 · Sherpa 0.825<br>Water RMSE: paper 0.89 · Sherpa 0.894<br>RPD: paper 2.40 · Sherpa 2.40 |
 | [Lange et al. (2025) Spectrochimica Acta A 334:125861](https://doi.org/10.1016/j.saa.2025.125861) | `pub-lange-2025-glucose-kaiser` | `prepared-bioprocess-analytes-kaiser` | Glucose R² (5-fold CV, PLS): paper 0.91 · Sherpa 0.908 |
-| [Lange et al. (2025) Spectrochimica Acta A 334:125861](https://doi.org/10.1016/j.saa.2025.125861) | `pub-lange-2025-glucose-tec5` | `prepared-bioprocess-analytes-tec5` | Glucose R² (5-fold CV, PLS): paper 0.85 · Sherpa 0.826 |
-| [Lange et al. (2025) Spectrochimica Acta A 334:125861](https://doi.org/10.1016/j.saa.2025.125861) | `pub-lange-2025-glucose-timegate` | `prepared-bioprocess-analytes-timegate` | Glucose R² (5-fold CV, PLS): paper 0.88 · Sherpa 0.860 |
-| [Peng et al. (2021) Journal of Spectroscopy 2021:9986940](https://doi.org/10.1155/2021/9986940) | `pub-peng-2021-walnut-moisture` | `prepared-dryad-walnut-moisture-nir-manual` | Moisture R² (prediction): paper 0.9865 · Sherpa 0.990 this run · 0.974–0.995 over 30 splits<br>RMSEP: paper 0.17 % · Sherpa 0.17 % this run · 0.10–0.23 % |
 
 
-Also reproduced outside a starter: Fornasaro (2020) colloidal-silver cAg@532 (normalized RMSEP 24 % vs 20.6 %) and solid-silver sAg@532 (29 % vs 28.1 %). Their bundles hold two acquisition methods in two files, and one-click examples load a single file.
+Other observations outside a starter include Fornasaro (2020) colloidal-silver cAg@532 (normalized RMSEP 24 % vs 20.6 %) and solid-silver sAg@532 (29 % vs 28.1 %). Their bundles hold two acquisition methods in two files, and one-click examples load a single file.
 
-## Partial agreement
+## Partially reproduced
 
-[Munawar et al. (2020)](https://doi.org/10.1016/j.dib.2020.105469) report calibration statistics on 40 soils. The seven-component fit gives RMSEC 0.0427 against 0.04 in the paper. Calibration R² is 0.9092 against 0.87, outside the 0.03 tolerance. The separate ten-fold CV branch gives Q² −0.2778. The authors did not report a CV score.
+| Study | Starter | Bundled dataset | Paper vs Sherpa | What differs |
+| --- | --- | --- | --- | --- |
+| [Löfgren et al. (2026) Applied Vegetation Science](https://doi.org/10.1111/avsc.70060) | `oland-grassland-pca` | `prepared-dryad-grassland-hyspex-species-manual` | Variance shares within tolerance: paper 10 · Sherpa 10 / 10 | The species-distribution analysis remains untested. |
+| [Chen et al. (2025) Data in Brief 64:112418](https://doi.org/10.1016/j.dib.2025.112418) | `pub-chen-2025-tobacco-ph` | `prepared-mendeley-tobacco-leaf-chemical-nir-manual` | pH validation RMSE: paper 0.0386 · Sherpa 0.0442 this run · 0.034–0.045 over 10 splits<br>pH validation R²: paper 0.871 · Sherpa 0.864 this run · 0.84–0.92 | RMSE is 14.5% higher in this run. Sherpa draws its own 70/30 split, so its samples can differ from the paper's. |
+| [Flanagan & Glavin (2025) Scientific Data](https://doi.org/10.1038/s41597-025-04848-6) | `pub-flanagan-2025-pharmaceutical-peaks` | `prepared-pharmaceutical-ingredients` | Peaks matched (±3 cm⁻¹): paper 394 listed · Sherpa 370 / 394<br>Distinct peaks matched: paper 192 listed · Sherpa 186 / 192 | 24 listed peaks and 6 distinct peaks were not matched. Matching was done by hand. |
+| [Lange et al. (2025) Spectrochimica Acta A 334:125861](https://doi.org/10.1016/j.saa.2025.125861) | `pub-lange-2025-glucose-tec5` | `prepared-bioprocess-analytes-tec5` | Glucose R² (5-fold CV, PLS): paper 0.85 · Sherpa 0.826 | R² rounds to 0.83. The paper's folds are not in the bundle, so the folds differ. |
+| [Lange et al. (2025) Spectrochimica Acta A 334:125861](https://doi.org/10.1016/j.saa.2025.125861) | `pub-lange-2025-glucose-timegate` | `prepared-bioprocess-analytes-timegate` | Glucose R² (5-fold CV, PLS): paper 0.88 · Sherpa 0.860 | R² rounds to 0.86. The paper's folds are not in the bundle, so the folds differ. |
+
+### Olive oil origin by ATR-FTIR
+
+Select **Partially reproduced** and open **Tapp 2003 · Olive oil origin (ATR-FTIR)**.
+The [Quadram archive](https://csr.quadram.ac.uk/example-datasets-for-download/) contains duplicate measurements of 60 oils.
+The starter uses all 570 absorbance channels from about 799 to 1897 cm⁻¹.
+The worksheet fits **PLS-DA → Apply Fitted PLS-DA → LDA** on all 120 spectra. Applying the
+fitted PLS-DA gives LDA the training scores together with the identity of their projection.
+Both models receive the country labels. The LDA training results describe
+calibration only. Running this worksheet does not perform cross-validation.
+
+**Separate publication evidence.** The partial status refers to the eight-factor study below.
+Each of 60 folds holds out one oil. Both models are refitted on the remaining 118 spectra.
+Sherpa uses four country indicators, training-set centering without scaling, eight SIMPLS factors
+and equal-prior LDA with pooled Mahalanobis distance.
+
+**113 of 120 spectra were correct (94.17%).** This agrees with the approximate eight-factor
+point in [Tapp et al. (2003), Figure 3](https://doi.org/10.1021/jf030232s).
+Page 6113 reports 115/120 (96%). Neither SIMPLS nor a separate NIPALS calculation reached
+115 in the sweep of 1–30 factors. The paper does not identify the exact PLS algorithm.
+The first maximum in Sherpa was at seven factors, with a tie at eight. The complete curves differ.
+
+| Origin | Correct spectra | Total spectra |
+| --- | ---: | ---: |
+| Greece | 20 | 20 |
+| Italy | 33 | 34 |
+| Portugal | 16 | 16 |
+| Spain | 44 | 50 |
+
+Both measurements were correct for 56 oils, one for one oil and neither for three.
+The figure was read from plotted markers, not a numerical table. The authors selected the factor
+count on this same validation curve. The result does not estimate performance on an external cohort.
+Cultivar and origin may be confounded.
+
+The [held-out decisions](tapp-decisions.csv) record fold membership by oil. For each oil,
+its two source columns form the validation pair and all other oils form the training set.
+No oil occurs on both sides of a split. Compare the [factor sweep](tapp-factors.csv)
+with Figure 3. These files describe only the original data and fixed study protocol.
+
+To verify the comparison, download the [Quadram olive oil archive](https://csr.quadram.ac.uk/example-datasets-for-download/)
+and run `PYTHONPATH=src python scripts/verify_tapp.py /path/to/FTIRSpectraOliveOils.zip`
+from the package root. This checks the bundled data against the source, refits the registered
+PLS and LDA operations for each fold, compares all 120 decisions and checks both factor curves.
+
+### Other studies
+
+[Lange et al. (2025), Table 2](https://doi.org/10.1016/j.saa.2025.125861) report single-instrument PLS scores for Anton 532. The `anton-532-publisher-fold-pls` starter uses `prepared-bioprocess-analytes-anton-532`. Round each pooled R² once to two decimals, with ties away from zero. Glucose (0.86786 versus 0.87) and magnesium sulfate (0.87099 versus 0.87) match. Sodium acetate rounds to 0.42 versus 0.43. The five folds support replay only. Performance on new cultivations remains unknown.
+
+[Fornasaro et al. (2020)](https://doi.org/10.1021/acs.analchem.9b05658) report normalized RMSEP of 13% for colloidal gold and 28% for solid gold. The `pub-fornasaro-2020-adenine-cau` and `pub-fornasaro-2020-adenine-sau` starters give 13.3% and 27.7% across 25 laboratory and level combinations, using `prepared-adenine-colloidal-gold` and `prepared-adenine-solid-gold`. No acceptance tolerance was established for the differences.
+
+[Peng et al. (2021)](https://doi.org/10.1155/2021/9986940) report prediction R² 0.9865 and RMSEP 0.17 percentage points. The `pub-peng-2021-walnut-moisture` starter uses a local 102/34 split of the bundled kernels because original membership is unknown. Seed 42 gives R² 0.9900 and RMSEP 0.1666 percentage points. Across separate seeds 0–29, median R² was 0.9909 (range 0.9729–0.9954) and median RMSEP was 0.1325 percentage points (range 0.0928–0.2494). These overlapping splits measure sensitivity to allocation. They cannot establish independent validation.
+
+[Kusumiyati et al. (2021), Table 1](https://doi.org/10.1016/j.dib.2021.107458) report raw water PCR. The [version 1 deposit](https://data.mendeley.com/datasets/k55b8mvs84/1) supplies 200 calibration and 100 prediction specimens. Its RAW_PRED_WC record identifies five PCs and mean centering. The `pub-kusumiyati-2021-cucurbitaceae-water` starter uses `prepared-mendeley-cucurbitaceae-fruits-visnir`. Prediction R² 0.824974 and RMSEP 0.894086 percentage points round to 0.82 and 0.89. Round once from full precision. The provider correlation rounds to 0.91 versus 0.90 in print. Dividing prediction sample SD by RMSEP gives 2.402318 and dividing by bias-corrected SEP gives 2.396994. Both round to 2.40. The published RPD formula remains unresolved. The prediction set spans six commodities, which account for most of the variation in water content. Predicting each commodity's calibration mean, without spectra, gives R² 0.870 and RMSEP 0.771 percentage points, better than this PCR model. In five of the six commodities the model predicts worse than that commodity's own average (within-commodity R² from −2.57 to −0.22). Chayote is the exception at 0.12. The pooled scores do not show prediction within a commodity.
+
+[Klaverdijk et al. (2025), Table 1](https://doi.org/10.1007/s00216-025-05768-5) report ethanol RMSEC 3.67, RMSECV 4.34 and external RMSEP 4.36 mM. The `pub-klaverdijk-2025-yeast-ethanol` starter uses `prepared-yeast-bioreactor-fermentation` and gives RMSECV 4.15 mM on 38 rows from B1–B3. Venetian folds share batches. B4 was previously exposed and the starter does not run it. A separate replay gave 4.36 mM. Treat that value as exploratory and use fresh data for independent validation.
+
+[Erasmus et al. (2021)](https://doi.org/10.1016/j.foodcont.2020.107714) describe linear baseline correction and normalization. The `pub-erasmus-2021-turmeric-lead-chromate` starter uses `prepared-turmeric-lead-chromate` and assumes a lower convex hull baseline, SNV and leave-one-out validation. With two PLS factors on 70 sample means, RMSECV is 1.008% w/w and Q² is 0.911 against a published RMSE of 0.993 and R² of 0.913. The paper does not identify the validation scheme or the baseline anchors, so the scores may measure different things.
+
+[Munawar et al. (2020)](https://doi.org/10.1016/j.dib.2020.105469) report calibration statistics on 40 soils. The seven-component fit gives RMSEC 0.0427 against 0.04 in the paper. Calibration R² is 0.9092 against 0.87. The separate ten-fold CV branch gives Q² −0.2778. The authors did not report a CV score.
 
 ## Not reproduced
 

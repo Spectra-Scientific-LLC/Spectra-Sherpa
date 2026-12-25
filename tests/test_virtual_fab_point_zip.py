@@ -337,6 +337,7 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
         _response_identity_inspection_reader,
         _v076_reflectance_bindings,
         _v077_typed_sample_id_bindings,
+        _virtual_fab_target_inspection_reader,
         previous_board_inspection_reader,
         saved_state_predecessor_is_compatible,
         stateless_application_predecessor_is_compatible,
@@ -346,7 +347,10 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
     bindings = _v077_typed_sample_id_bindings()
     assert set(bindings) == {"data.file_load", "data.collection_load", "data.load_group"}
     for operation, record in bindings.items():
-        current = node_registry.get_metadata(operation).resolved_execution_contract()
+        # The target input of v0.7.9 is the newest layer; read through it first.
+        current = _virtual_fab_target_inspection_reader(
+            node_registry.get_metadata(operation).resolved_execution_contract()
+        )
         prior = _response_identity_inspection_reader(current)
         assert prior.digest == _PUBLISHER_FOLD_CSV_READERS[operation][0]
         assert _response_identity_inspection_reader(prior) is prior

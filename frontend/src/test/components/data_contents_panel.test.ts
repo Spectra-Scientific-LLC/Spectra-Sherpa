@@ -505,9 +505,14 @@ describe("DataContentsPanel", () => {
       metadata: { source_collection: sourceCollection(1), curation_sample_ids: ids, source_observations: ["A", "B", "C"].map(sample_id => ({ sample_id })) },
     };
     const wrapper = mount(DataContentsPanel, { props: { sampleInclusionEnabled: true,
-      sampleInclusion: { loading: false, rows: ids.map(sampleId => ({ sampleId, included: true, editable: true })) },
+      sampleInclusion: { loading: false, rows: ["A", "B", "C"].map(sampleId => ({
+        sampleId, included: true, editable: true, assistantCode: "SMP-" + sampleId,
+      })) },
     } });
-    const checks = wrapper.get("[aria-label='Collection sample table']").findAll('input[type="checkbox"]');
+    const table = wrapper.get("[aria-label='Collection sample table']");
+    expect(table.text()).toContain("Assistant code");
+    expect(table.findAll("code").map(item => item.text())).toEqual(["SMP-C", "SMP-A", "SMP-B"]);
+    const checks = table.findAll('input[type="checkbox"]');
     expect(checks.map(item => item.attributes("aria-label"))).toEqual(ids.map(id => `Include sample ${id}`));
     await checks[0].setValue(false);
     expect(wrapper.emitted("toggleSample")?.at(-1)).toEqual(["C"]);

@@ -34,7 +34,7 @@ jobs:
     # Operator may publish source/pip before scheduling signed installers.
     if: ${{ vars.DESKTOP_RELEASE_PAUSED != 'true' && !inputs.windows_rehearsal && !inputs.macos_rehearsal }}
     name: Ubuntu AppImage qualification
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     environment: desktop-release
     permissions:
@@ -66,7 +66,7 @@ jobs:
       - name: Install Ubuntu desktop prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfuse2t64 libnss3 libatk-bridge2.0-0 libgbm1 libasound2t64 xvfb dbus-x11 gnome-keyring apparmor-utils
+          sudo apt-get install -y libfuse2 libnss3 libatk-bridge2.0-0 libgbm1 libasound2 xvfb dbus-x11 gnome-keyring apparmor-utils
       - name: Build and qualify Ubuntu AppImage
         run: bash desktop/ubuntu/build.sh
       - name: Retain Ubuntu evidence
@@ -416,7 +416,17 @@ jobs:
           $AfterData = @(Get-ChildItem -LiteralPath $DataDir -Recurse -File | Sort-Object FullName | Get-FileHash | Select-Object Path, Hash)
           if (($BeforeData | ConvertTo-Json -Compress) -ne ($AfterData | ConvertTo-Json -Compress)) { throw "Silent uninstall changed persisted workflow data" }
           if (Test-Path "$Location\SpectraSherpa.exe") { throw "Uninstaller retained the application" }
-          @{ install_exit_code = $Install.ExitCode; uninstall_exit_code = $Uninstall.ExitCode; profile_preserved = $true } | ConvertTo-Json | Set-Content desktop/signing-evidence/windows-silent-install.json
+          $AfterInstallHash = (Get-FileHash -LiteralPath desktop/Output/SpectraSherpa_Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($AfterInstallHash -cne $InstallerReceipt.sha256) { throw "Installer changed during Windows verification" }
+          @{
+            schema_version = 1
+            source_commit = $env:BUILD_COMMIT
+            installer_sha256 = $InstallerReceipt.sha256
+            uninstaller_sha256 = $UninstallerReceipt.sha256
+            install_exit_code = $Install.ExitCode
+            uninstall_exit_code = $Uninstall.ExitCode
+            profile_preserved = $true
+          } | ConvertTo-Json | Set-Content desktop/signing-evidence/windows-silent-install.json
 
       - name: Codesign and Notarize (macOS)
         if: runner.os == 'macOS'

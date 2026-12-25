@@ -51,7 +51,7 @@ async def run_facts(test_session, test_engine, test_user, monkeypatch):
 
 async def call(facts, operation, arguments):
     sessions, grant, *_ = facts
-    return await InspectionBridge().call(
+    return await InspectionBridge(timeout_seconds=30).call(
         sessions,
         token=grant.token,
         client_id=grant.identity.client_id,
@@ -82,7 +82,10 @@ async def test_navigation_matches_workbench_and_never_loads_scientific_fields(ru
     assert result["next_offset"] == 2
     assert "parameter" not in json.dumps(result) and "diagnostic" not in json.dumps(result)
     detail = await call(run_facts, "get_run", {"run_id": runs[2].id})
-    assert detail == result["runs"][0]
+    assert {name: detail[name] for name in result["runs"][0]} == result["runs"][0]
+    # Model evidence is absent from this legacy Run. Its artifact is listed without an inferred step.
+    assert detail["model_count"] == 1 and "diagnostic" not in json.dumps(detail)
+    assert [(m["node_id"], m["evaluation_state"]) for m in detail["models"]] == [(None, "unavailable")]
     last = await call(run_facts, "list_runs", {"limit": 2, "offset": 2})
     assert len(last["runs"]) == 1 and last["next_offset"] is None
 
@@ -191,3 +194,101 @@ def test_project_context_run_interfaces_do_not_leak_into_provider_catalogs():
         assert {definition.name for definition in catalog.list_definitions()} == {"list_runs", "get_run"}
     assert tool_registry.get("list_runs") is None and tool_registry.get("get_run") is None
     assert tool_registry.to_openai_tools() == before
+
+
+@pytest.mark.parametrize(
+    "operation,change",
+    [
+        ("list_runs", "continuation"),
+        ("list_runs", "sheet_name"),
+        ("get_run", "sheet_name"),
+        ("get_run", "run_name"),
+    ],
+)
+async def test_recheck_complete_navigation_before_release(run_facts, monkeypatch, operation, change):
+    from spectra_sherpa.app.services import inspection_bridge
+
+    sessions, _, runs, _ = run_facts
+    original = inspection_bridge.read_inspection
+
+    async def change_after_read(*args, **kwargs):
+        result = await original(*args, **kwargs)
+        async with sessions.begin() as session:
+            if change == "continuation":
+                # Only the third run authorizes the next-page hint.
+                assert result["next_offset"] == 2
+                run = await session.get(ExecutionRun, runs[0].id)
+                run.project_id = None
+            elif change == "sheet_name":
+                sheet = await session.get(Workflow, runs[-1].workflow_id)
+                sheet.name = "Revised sheet"
+            else:
+                run = await session.get(ExecutionRun, runs[-1].id)
+                run.name = "Revised run"
+        return result
+
+    monkeypatch.setattr(inspection_bridge, "read_inspection", change_after_read)
+    arguments = {"limit": 2} if operation == "list_runs" else {"run_id": runs[-1].id}
+    with pytest.raises(InspectionRefused, match="object_unavailable"):
+        await call(run_facts, operation, arguments)
+    monkeypatch.setattr(inspection_bridge, "read_inspection", original)
+    fresh = await call(run_facts, operation, arguments)
+    if change == "continuation":
+        assert fresh["next_offset"] is None and len(fresh["runs"]) == 2
+    elif change == "sheet_name":
+        row = fresh["runs"][0] if operation == "list_runs" else fresh
+        assert row["workflow_name"] == "Revised sheet"
+    else:
+        assert fresh["display_name"] == "Revised run"
+
+
+async def test_unreadable_model_evidence_keeps_navigation_available(run_facts):
+    """Reading models is additional. It must not break Runs that navigation could already describe."""
+    from spectra_sherpa.app.services.inspection_science import MAX_FIELD_CHARS
+
+    sessions, _, runs, _ = run_facts
+    async with sessions() as session:
+        run = await session.get(ExecutionRun, runs[0].id)
+        run.diagnostics = {"old": "x" * MAX_FIELD_CHARS}
+        await session.commit()
+    detail = await call(run_facts, "get_run", {"run_id": runs[0].id})
+    assert detail["id"] == runs[0].id and detail["models"] == [] and detail["evidence_identity"] is None
+    assert "could not be read" in detail["model_notes"][0]
+
+
+async def test_bound_target_search_pages_and_unknowns(run_facts, test_session):
+    _, _, runs, _ = run_facts
+    authority = {
+        "schema_version": "spectrasherpa-target-authority/1",
+        "column": "Moisture",
+        "target_type": "continuous",
+        "source_digest": "a" * 64,
+    }
+    runs[0].params_snapshot = {
+        "load": {"target_authority": authority},
+        "unexecuted": {"target_authority": {**authority, "column": "Protein"}},
+    }
+    runs[1].params_snapshot = {
+        "load": {"target_authority": {"schema_version": authority["schema_version"], "column": "Moisture"}}
+    }
+    for run in runs:
+        run.evidence_completeness = {"qualification": "qualified", "outputs": {"load": {"default": {"state": "exact"}}}}
+    runs[2].params_snapshot = {"large": "x" * 65537}
+    await test_session.commit()
+    query = {"target": "Moisture", "run_kind": "training", "limit": 2}
+    first = await call(run_facts, "list_runs", query)
+    assert first == {"runs": [], "next_offset": 2, "unverified_target_run_ids": [runs[2].id, runs[1].id]}
+    second = await call(run_facts, "list_runs", {**query, "offset": 2})
+    assert [item["id"] for item in second["runs"]] == [runs[0].id]
+    assert second["next_offset"] is None
+    assert not (await call(run_facts, "list_runs", {"target": "Protein"}))["runs"]
+    for filters in ({"run_kind": "other"}, {"workflow_version_id": 999}, {"workflow_id": 999}):
+        assert not (await call(run_facts, "list_runs", filters))["runs"]
+
+
+async def test_history_limit_does_not_issue_an_invalid_cursor(run_facts, monkeypatch):
+    from spectra_sherpa.app.services.tools.builtin import runs
+
+    monkeypatch.setattr(runs, "MAX_HISTORY_OFFSET", 1)
+    page = await call(run_facts, "list_runs", {"limit": 2})
+    assert page["next_offset"] is None and page["history_limit_reached"]

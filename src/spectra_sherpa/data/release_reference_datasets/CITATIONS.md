@@ -1,4 +1,4 @@
-# SpectraSherpa v0.7.7 reference dataset citations
+# SpectraSherpa reference dataset citations
 
 - **Avocado oo benchtop snv** · Verified. [Non-destructive identification of varieties of Hawaii-grown avocados using near-infrared spectroscopy: Feasibility studies using bench-top and handheld spectrometers](https://doi.org/10.1371/journal.pone.0303532). primary_article / IsCitedBy
 - **Beech leaf second derivative** · Verified. [Foliar infrared spectra track nematode density and symptom-specific phytobiome signatures in beech leaf disease](https://doi.org/10.3389/ffgc.2026.1782331). primary_article / IsCitedBy
@@ -110,3 +110,4 @@
 - **Stroke urine sers 633**. [Provider record](https://doi.org/10.5281/zenodo.19369604).
 - **Fuel benchtop**. [Provider record](https://huggingface.co/datasets/chlange/FuelRamanSpectraBenchtop/tree/4498921e6047da42d57f2b25b1455d3ca262311f). [Verified](https://doi.org/10.1021/acs.energyfuels.9b02944). [Companion study](https://doi.org/10.1016/j.fuel.2018.09.006).
 - **Fuel handheld**. [Provider record](https://huggingface.co/datasets/HTW-KI-Werkstatt/FuelRamanSpectraHandheld/tree/3df97e5a9c90bfc5bd0db2c512eb773a67201605). [Verified](https://doi.org/10.1021/acs.energyfuels.9b02944). [Companion study](https://doi.org/10.1016/j.fuel.2018.09.006).
+- **Olive oil origin · ATR-FTIR** · Verified. [Tapp, Defernez & Kemsley (2003), J. Agric. Food Chem. 51, 6110–6115](https://doi.org/10.1021/jf030232s). [Quadram data](https://csr.quadram.ac.uk/example-datasets-for-download/).

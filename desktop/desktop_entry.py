@@ -1,12 +1,14 @@
 """PyInstaller entry script for the local desktop workbench."""
 
+import argparse
 import multiprocessing
 import os
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 
-from spectra_sherpa.desktop_launcher import main
+from spectra_sherpa.desktop_launcher import _resolve_data_dir, main
 
 
 def _acquire_windows_mutex() -> None:
@@ -46,13 +48,49 @@ def _dialogs_allowed() -> bool:
     return "--no-browser" not in sys.argv and "--desktop-ipc" not in sys.argv
 
 
+def _application_root(executable: Path) -> Path:
+    """Cover the full Electron package, including siblings of the bundled backend."""
+    backend = executable.resolve().parent
+    resources = backend.parent
+    if backend.name.casefold() != "backend" or resources.name.casefold() != "resources":
+        return backend
+    root = resources.parent
+    if root.name == "Contents" and root.parent.suffix.casefold() == ".app":
+        return root.parent
+    return root
+
+
+def _write_crash_log(error_text: str) -> Path | None:
+    # The launcher restores its environment before propagating an exception.
+    # Honor the native shell's explicit profile even on an early startup failure.
+    try:
+        parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False, exit_on_error=False)
+        parser.add_argument("--data-dir")
+        args, _ = parser.parse_known_args()
+        profile = _resolve_data_dir(args).resolve()
+        logs = (profile / "logs").resolve()
+        if logs.parent != profile or logs.is_relative_to(_application_root(Path(sys.executable))):
+            return None
+        logs.mkdir(mode=0o700, parents=True, exist_ok=True)
+        target = logs / "spectra-fatal-crash.log"
+        # Replace atomically with a private file. Never write through an existing link.
+        with tempfile.NamedTemporaryFile(dir=logs, mode="w", encoding="utf-8", delete=False) as stream:
+            temporary = Path(stream.name)
+            try:
+                stream.write(error_text)
+                stream.close()
+                temporary.replace(target)
+            finally:
+                temporary.unlink(missing_ok=True)
+        return target
+    except Exception:
+        # A diagnostic failure must not hide the original exception.
+        return None
+
+
 def _handle_fatal_exception(e: Exception) -> None:
     error_text = traceback.format_exc()
-    log_path = Path(sys.executable).parent / "spectra-fatal-crash.log"
-    try:
-        log_path.write_text(error_text, encoding="utf-8")
-    except Exception:
-        pass
+    log_path = _write_crash_log(error_text)
 
     print(error_text, file=sys.stderr)
 
@@ -60,9 +98,10 @@ def _handle_fatal_exception(e: Exception) -> None:
         import ctypes
 
         # MB_OK | MB_ICONERROR = 0x10
+        details = f" See {log_path} for details." if log_path else ""
         ctypes.windll.user32.MessageBoxW(
             0,
-            f"A fatal error occurred during startup. See {log_path} for details.\n\n{str(e)}",
+            f"A fatal error occurred during startup.{details}\n\n{str(e)}",
             "Spectra Sherpa Fatal Error",
             0x10,
         )

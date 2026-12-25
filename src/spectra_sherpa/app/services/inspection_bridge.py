@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 
@@ -25,12 +26,15 @@ from spectra_sherpa.app.services.inspection_nodes import NodeDescriptionArgument
 from spectra_sherpa.app.services.inspection_readers import (
     DatasetArguments,
     WorkflowArguments,
+    authorize_policy,
     authorize_reader,
     read_project_facts,
 )
+from spectra_sherpa.app.services.inspection_run_models import authorize_run_detail, read_run_detail
 from spectra_sherpa.app.services.inspection_runs import authorize_run_reader, read_run_facts
 from spectra_sherpa.app.services.inspection_science import (
     DiagnosticArguments,
+    ResultArguments,
     ScientificArguments,
     authorize_scientific_reader,
     read_scientific_facts,
@@ -39,6 +43,14 @@ from spectra_sherpa.app.services.inspection_settings import (
     RunSettingsArguments,
     authorize_run_settings,
     read_run_settings,
+)
+from spectra_sherpa.app.services.inspection_sources import (
+    DatasetListArguments,
+    PortfolioArguments,
+    PortfolioListArguments,
+    SavedDatasetArguments,
+    authorize_sources,
+    read_sources,
 )
 from spectra_sherpa.app.services.inspection_template_validation import (
     ValidateTemplateArguments,
@@ -51,7 +63,13 @@ from spectra_sherpa.app.services.inspection_templates import (
     get_template,
     list_templates,
 )
-from spectra_sherpa.app.services.tools.builtin.runs import RunArguments, RunListArguments
+from spectra_sherpa.app.services.inspection_worksheets import (
+    WorksheetListArguments,
+    authorize_worksheets,
+    read_worksheets,
+)
+from spectra_sherpa.app.services.tools.builtin.runs import RunDetailArguments, RunListArguments
+from spectra_sherpa.mcp.response_contract import legacy_response, previous_response
 
 MAX_RESPONSE_BYTES = 64 * 1024
 MAX_CATALOG_NODES = 4096
@@ -71,12 +89,16 @@ ARGUMENT_MODELS = {
     "list_templates": ListTemplateArguments,
     "get_template": GetTemplateArguments,
     "validate_template_request": ValidateTemplateArguments,
-    "describe_dataset": DatasetArguments,
+    "list_datasets": DatasetListArguments,
+    "describe_dataset": SavedDatasetArguments,
+    "list_portfolios": PortfolioListArguments,
+    "get_portfolio": PortfolioArguments,
+    "list_workflows": WorksheetListArguments,
     "inspect_workflow": WorkflowArguments,
     "list_runs": RunListArguments,
-    "get_run": RunArguments,
+    "get_run": RunDetailArguments,
     "get_run_settings": RunSettingsArguments,
-    "get_results": ScientificArguments,
+    "get_results": ResultArguments,
     "get_diagnostics": DiagnosticArguments,
     "compare_runs": ComparisonArguments,
 }
@@ -100,6 +122,17 @@ def _node_page(arguments: NodeListArguments) -> dict[str, Any]:
     return {"items": rows[arguments.offset : end], "next_offset": end if end < len(rows) else None}
 
 
+def _session_handle(parsed) -> bool:
+    """A string dataset_id is a Workbench session handle with the earlier summary contract."""
+    if not isinstance(parsed, SavedDatasetArguments) or not isinstance(parsed.dataset_id, str):
+        return False
+    if parsed.file_id is not None or parsed.asset_id is not None or parsed.offset:
+        raise InspectionRefused("invalid_arguments")
+    if not 1 <= len(parsed.dataset_id) <= 128:
+        raise InspectionRefused("invalid_arguments")
+    return True
+
+
 async def read_inspection(sessions, identity, operation, parsed):
     if isinstance(parsed, NodeListArguments):
         return await asyncio.to_thread(_node_page, parsed)
@@ -119,8 +152,16 @@ async def read_inspection(sessions, identity, operation, parsed):
         return await read_scientific_facts(sessions, identity, parsed)
     if isinstance(parsed, RunSettingsArguments):
         return await read_run_settings(sessions, identity, parsed)
-    if isinstance(parsed, (RunArguments, RunListArguments)):
+    if isinstance(parsed, RunDetailArguments):
+        return await read_run_detail(sessions, identity, parsed)
+    if isinstance(parsed, RunListArguments):
         return await read_run_facts(sessions, identity, parsed)
+    if isinstance(parsed, WorksheetListArguments):
+        return await read_worksheets(sessions, identity, parsed)
+    if _session_handle(parsed):
+        return await read_project_facts(sessions, identity, operation, DatasetArguments(dataset_id=parsed.dataset_id))
+    if isinstance(parsed, (DatasetListArguments, SavedDatasetArguments, PortfolioListArguments, PortfolioArguments)):
+        return await read_sources(sessions, identity, operation, parsed)
     return await read_project_facts(sessions, identity, operation, parsed)
 
 
@@ -132,8 +173,16 @@ async def authorize_inspection_result(session, identity, operation, parsed, resu
         await authorize_scientific_reader(session, identity, parsed, result)
     elif isinstance(parsed, RunSettingsArguments):
         await authorize_run_settings(session, identity, parsed)
-    elif isinstance(parsed, (RunArguments, RunListArguments)):
+    elif isinstance(parsed, RunDetailArguments):
+        await authorize_run_detail(session, identity, parsed, result)
+    elif isinstance(parsed, RunListArguments):
         await authorize_run_reader(session, identity, parsed, result)
+    elif isinstance(parsed, WorksheetListArguments):
+        await authorize_worksheets(session, identity, parsed, result)
+    elif _session_handle(parsed):
+        await authorize_reader(session, identity, operation, DatasetArguments(dataset_id=parsed.dataset_id))
+    elif isinstance(parsed, (DatasetListArguments, SavedDatasetArguments, PortfolioListArguments, PortfolioArguments)):
+        await authorize_sources(session, identity, operation, parsed, result)
     elif isinstance(parsed, ValidateTemplateArguments):
         await authorize_template_validation(session, identity, parsed)
     elif not isinstance(
@@ -151,6 +200,18 @@ class InspectionBridge:
         self._slots = asyncio.Semaphore(concurrency)
         self._timeout = timeout_seconds
 
+    @asynccontextmanager
+    async def discovery_slot(self):
+        try:
+            await asyncio.wait_for(self._slots.acquire(), timeout=self._timeout)
+        except TimeoutError as exc:
+            raise InspectionRefused("busy") from exc
+        try:
+            async with asyncio.timeout(self._timeout):
+                yield
+        finally:
+            self._slots.release()
+
     async def call(
         self,
         sessions: async_sessionmaker[AsyncSession],
@@ -160,9 +221,14 @@ class InspectionBridge:
         project_id: int,
         operation: str,
         arguments: dict[str, Any],
+        routed: bool = False,
+        legacy_schema: bool = False,
+        previous_schema: bool = False,
     ) -> dict[str, Any]:
         async with sessions() as session:
-            identity = await authenticate_inspection_client(session, token, client_id=client_id, project_id=project_id)
+            identity = await authenticate_inspection_client(
+                session, token, client_id=client_id, project_id=project_id, routed=routed
+            )
         logged_operation = operation if operation in OPERATIONS else "unsupported"
         try:
             if operation not in OPERATIONS:
@@ -179,16 +245,35 @@ class InspectionBridge:
                 await asyncio.wait_for(self._slots.acquire(), timeout=self._timeout)
             except TimeoutError as exc:
                 raise InspectionRefused("busy") from exc
-            # Cancellation cannot kill a Python worker thread. Keep its capacity
-            # reserved until it actually exits, even after caller timeout/cancel.
-            task = asyncio.create_task(read_inspection(sessions, identity, operation, parsed))
+            try:
+                # Cancellation cannot kill a Python worker thread. Keep its capacity
+                # reserved until it actually exits, even after caller timeout/cancel.
+                from spectra_sherpa.app.services import inspection_disclosure
 
-            def finished(worker: asyncio.Task) -> None:
+                disclosure = inspection_disclosure.for_identity(identity)
+                if not disclosure.policy.legacy and identity.project_summaries:
+                    from spectra_sherpa.app.services.inspection_sources import project_grouping
+
+                    async with sessions() as session:
+                        disclosure.grouping.update(
+                            await project_grouping(session, identity.project_id, identity.actor_id)
+                        )
+                # The task copies this context, so every reader of this call sees the same disclosure.
+                bound = inspection_disclosure.bind(disclosure)
+                try:
+                    task = asyncio.create_task(read_inspection(sessions, identity, operation, parsed))
+                finally:
+                    inspection_disclosure.unbind(bound)
+
+                def finished(worker: asyncio.Task) -> None:
+                    self._slots.release()
+                    if not worker.cancelled():
+                        worker.exception()
+
+                task.add_done_callback(finished)
+            except BaseException:
                 self._slots.release()
-                if not worker.cancelled():
-                    worker.exception()
-
-            task.add_done_callback(finished)
+                raise
             try:
                 result = await asyncio.wait_for(asyncio.shield(task), timeout=self._timeout)
             except TimeoutError as exc:
@@ -198,8 +283,14 @@ class InspectionBridge:
             except Exception as exc:
                 raise InspectionRefused("inspection_failed") from exc
             try:
-                encoded = json.dumps(result, allow_nan=False, ensure_ascii=False).encode()
-            except (TypeError, ValueError, UnicodeError) as exc:
+                wire = result
+                if legacy_schema:
+                    wire = legacy_response(operation, result)
+                elif previous_schema:
+                    wire = previous_response(operation, result)
+                response = disclosure.release(wire)
+                encoded = json.dumps(response, allow_nan=False, ensure_ascii=False).encode()
+            except (KeyError, AttributeError, TypeError, ValueError, UnicodeError) as exc:
                 raise InspectionRefused("invalid_response") from exc
             if len(encoded) > MAX_RESPONSE_BYTES:
                 raise InspectionRefused("response_limit")
@@ -207,23 +298,69 @@ class InspectionBridge:
             # during inspection must prevent disclosure of the computed page.
             async with sessions() as session:
                 current = await authenticate_inspection_client(
-                    session, token, client_id=client_id, project_id=project_id
+                    session, token, client_id=client_id, project_id=project_id, routed=routed
                 )
                 if "metadata" not in current.disclosures:
                     raise InspectionRefused("disclosure_denied")
-                await authorize_inspection_result(session, current, operation, parsed, result)
-                self._record(session, current, logged_operation, "success", len(encoded))
-                await session.commit()
-            return result
+                # Revocation followed by re-grant must not release an earlier read.
+                if current.client_id != identity.client_id or current.actor_id != identity.actor_id:
+                    raise InspectionAccessDenied("Inspection access denied")
+                # Rereads must project the same values as the read they confirm.
+                bound = inspection_disclosure.bind(disclosure)
+                try:
+                    await authorize_inspection_result(session, current, operation, parsed, result)
+                finally:
+                    inspection_disclosure.unbind(bound)
+                data_types = sorted(session.info.get("inspection_data_types", ()))
+            # Reopening saved artifacts and checking comparison operands can outlive
+            # the grant. Use a fresh transaction after that work. Flushing the audit
+            # first serializes this short decision with SQLite grant writes. A denial
+            # rolls it back and the handler below records only the original identity.
+            async with sessions.begin() as session:
+                self.record(session, current, logged_operation, "success", len(encoded))
+                await session.flush()
+                final = await authenticate_inspection_client(
+                    session, token, client_id=client_id, project_id=project_id, routed=routed
+                )
+                if final != identity:
+                    raise InspectionAccessDenied("Inspection access denied")
+                if data_types:
+                    await authorize_policy(session, final, data_types)
+            return response
         except (InspectionRefused, InspectionAccessDenied) as exc:
             code = exc.code if isinstance(exc, InspectionRefused) else "access_denied"
             async with sessions() as session:
-                self._record(session, identity, logged_operation, code)
+                self.record(session, identity, logged_operation, code)
                 await session.commit()
+            exc.recorded = True
             raise
 
     @staticmethod
-    def _record(
+    async def record_denied(sessions, *, token: str, client_id: str, project_id: Any, operation: str) -> None:
+        """Keep a refused request in the owner's log when its credential is one that Sherpa issued.
+
+        The caller still learns nothing beyond the refusal. An unknown credential leaves no row.
+        """
+        from spectra_sherpa.app.services.inspection_grants import known_inspection_grant
+
+        async with sessions() as session:
+            grant, reason = await known_inspection_grant(session, token, client_id, project_id)
+            if grant is None:
+                return
+            session.add(
+                InspectionCall(
+                    client_id=grant.id,
+                    project_id=grant.project_id,
+                    operation=operation if operation in OPERATIONS | {"list_projects"} else "unsupported",
+                    outcome=reason,
+                    response_bytes=0,
+                    created_at=datetime.now(timezone.utc),
+                )
+            )
+            await session.commit()
+
+    @staticmethod
+    def record(
         session: AsyncSession, identity: InspectionIdentity, operation: str, outcome: str, response_bytes: int = 0
     ) -> None:
         session.add(

@@ -73,6 +73,7 @@ def test_saved_model_application_has_one_exact_local_contract() -> None:
         "spectra_sherpa.app.services.dag.nodes.modeling.load_apply_node",
         "spectra_sherpa.app.services.dag.nodes.modeling.pca_nodes",
         "spectra_sherpa.app.services.dag.nodes.modeling.saved_native_model",
+        "spectra_sherpa.app.services.dag.nodes.modeling.score_basis",
         "spectra_sherpa.app.services.dag.nodes.preprocessing._shared",
         "spectra_sherpa.app.services.dag.nodes.preprocessing.derivative_node",
         "spectra_sherpa.app.services.dag.nodes.preprocessing.emsc_node",

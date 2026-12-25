@@ -311,7 +311,11 @@ async def current_project_provenance(
             record_id=run.id,
             detail=(
                 f"Latest run: {run.status}; retained evidence {'qualified' if qualified else 'unverified'}. "
-                + ("Matches the active sheet." if run_linked else "Does not match the active sheet choice.")
+                + (
+                    "Matches the last recorded version of the selected sheet."
+                    if run_linked
+                    else "Does not match the last recorded version of the selected sheet."
+                )
             ),
             workflow_id=run.workflow_id,
         )

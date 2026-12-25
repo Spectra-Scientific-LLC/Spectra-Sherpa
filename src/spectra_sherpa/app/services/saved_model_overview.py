@@ -171,47 +171,74 @@ def verified_heldout_classification(value: object) -> bool:
     )
 
 
-def heldout_regression_evaluator_nodes(snapshot: object, model_node_id: str | None) -> list[str]:
-    """Find the default PLS starter's evaluator bound to this fit and split."""
+def heldout_regression_evaluator_nodes(snapshot: object, model_node_id: str | None, exact=None) -> list[str]:
+    """Find evaluators bound to this exact PCR or PLS fit and split."""
     graph = _mapping(snapshot)
     if not model_node_id or not isinstance(graph.get("nodes"), list) or not isinstance(graph.get("edges"), list):
         return []
-    node_types = {
-        node.get("node_id"): node.get("node_type")
+    from spectra_sherpa.app.services.retained_split_transforms import verified_split_pair
+
+    nodes = {
+        node["node_id"]: node
         for node in graph["nodes"]
         if isinstance(node, dict) and isinstance(node.get("node_id"), str)
     }
-    if node_types.get(model_node_id) != "model.fitted_pls":
+    node_types = {key: node.get("node_type") for key, node in nodes.items()}
+    if (
+        "" in nodes
+        or len(nodes) != len(graph["nodes"])
+        or node_types.get(model_node_id)
+        not in {
+            "model.fitted_pls",
+            "model.fitted_pcr",
+        }
+    ):
         return []
-    inputs: dict[tuple[str, str], set[tuple[str, str | None]]] = {}
+    inputs: dict[str, dict[str, tuple[str, str | None]]] = {node: {} for node in nodes}
     for edge in graph["edges"]:
         if not isinstance(edge, dict):
-            continue
+            return []
         source = edge.get("from_node_id", edge.get("source", edge.get("from_node")))
         target = edge.get("to_node_id", edge.get("target", edge.get("to_node")))
-        if source in node_types and target in node_types and isinstance(edge.get("to_input"), str):
-            inputs.setdefault((target, edge["to_input"]), set()).add((source, edge.get("from_output")))
-    splits = {
-        split
-        for split, kind in node_types.items()
-        if kind == "data.train_test_split" and inputs.get((model_node_id, "default")) == {(split, "X_train")}
-        # With no explicit y port, fitted PLS uses the target embedded in X_train.
-        # An explicit response must belong to this same training partition.
-        and inputs.get((model_node_id, "y"), set()) in (set(), {(split, "y_train")})
-    }
-    return sorted(
-        evaluator
-        for evaluator, kind in node_types.items()
-        if kind == "diagnostics.labeled_regression_evaluator"
-        for split in splits
-        for predictor, predictor_kind in node_types.items()
-        if predictor_kind == "model.predict_regression"
-        and inputs.get((predictor, "fitted_state")) == {(model_node_id, "fitted_state")}
-        and inputs.get((predictor, "default")) == {(split, "X_test")}
-        and inputs.get((evaluator, "default")) == {(predictor, "default")}
-        and inputs.get((evaluator, "y_true")) == {(split, "y_test")}
-        and inputs.get((evaluator, "sample_context")) == {(split, "X_test")}
-    )
+        port = edge.get("to_input")
+        if not isinstance(target, str) or target not in nodes or not isinstance(port, str):
+            return []
+        # Other branches may have multi-input ports. Only unique sources
+        # can participate in this model's proof.
+        if not isinstance(source, str) or source not in nodes or port in inputs[target]:
+            inputs[target][port] = ("", None)
+        else:
+            inputs[target][port] = (source, edge.get("from_output"))
+    fit = inputs[model_node_id]
+    matches = []
+    for evaluator, kind in node_types.items():
+        if kind != "diagnostics.labeled_regression_evaluator":
+            continue
+        incoming = inputs[evaluator]
+        split = incoming.get("y_true", (None, None))[0]
+        predictor = incoming.get("default", (None, None))[0]
+        if node_types.get(split) != "data.train_test_split" or node_types.get(predictor) != "model.predict_regression":
+            continue
+        if (
+            incoming["default"] != (predictor, "default")
+            or incoming["y_true"] != (split, "y_test")
+            or incoming.get("sample_context") != (split, "X_test")
+            or fit.get("y", (split, "y_train")) != (split, "y_train")
+            or inputs[predictor].get("fitted_state") != (model_node_id, "fitted_state")
+        ):
+            continue
+        train = fit.get("default")
+        test = inputs[predictor].get("default")
+        if train == (split, "X_train") and test == (split, "X_test"):
+            matches.append(evaluator)
+        elif (
+            train
+            and test
+            and train[1] == test[1] == "default"
+            and verified_split_pair(nodes, inputs, split, train[0], test[0], exact)
+        ):
+            matches.append(evaluator)
+    return sorted(matches)
 
 
 def verified_heldout_regression(value: object) -> bool:

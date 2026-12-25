@@ -21,6 +21,7 @@ performance or response-prediction error.
 - [`model.ica`](exploratory.md#registry-reference): Blind source separation when independent latent sources are plausible.
 - [`model.parafac`](exploratory.md#registry-reference): Resolve components in sample-first or spatial-first multiway data while keeping every physical mode distinct. Input rank is 3–6 with explicit mode roles. Uses deterministic native CP-ALS. A three-mode image cube may carry an exact binary mask over its first two spatial modes; every ALS update and the reconstruction error honor that mask. No hidden unfolding is performed.
 - [`model.mcr_als`](exploratory.md#registry-reference): Resolve mixture concentration profiles and pure spectra with constraints. Requires SpectroChemPy.
+- [`model.svd`](exploratory.md#registry-reference): Explore a sample-by-feature matrix with direct SVD. The default leaves spectra uncentered. Set the retained count for reconstruction separately from the strict relative threshold for rank. The residual curve divides the Frobenius norm of each remainder by the norm of the analyzed matrix. Energy fractions are squared singular values divided by their sum of squares. A threshold rank cannot establish chemical identity. This cohort-only diagnostic has no deployable model.
 - [`model.efa`](exploratory.md#registry-reference): Estimate evolving rank/component count in ordered mixture or process data. Requires SpectroChemPy.
 - [`model.simplisma`](exploratory.md#registry-reference): Estimate pure variables/components by purity maximization. Requires SpectroChemPy.
 
@@ -127,7 +128,7 @@ These are model-based screening limits, not robust-fit guarantees or independent
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/exploratory.md", "node_types": ["analysis.compare_library", "analysis.peak_finding", "model.dbscan", "model.efa", "model.hca", "model.ica", "model.kmeans", "model.mcr_als", "model.nmf", "model.parafac", "model.pca", "model.pca_transform", "model.simplisma"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/exploratory.md", "node_types": ["analysis.compare_library", "analysis.peak_finding", "model.dbscan", "model.efa", "model.hca", "model.ica", "model.kmeans", "model.mcr_als", "model.nmf", "model.parafac", "model.pca", "model.pca_transform", "model.simplisma", "model.svd"]} -->
 
 ## Registry reference
 
@@ -151,6 +152,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Fit PCA Transform | <code>model.pca</code> |
 | Apply PCA Transform | <code>model.pca_transform</code> |
 | Fit SIMPLISMA Pure Components | <code>model.simplisma</code> |
+| Singular Value Decomposition (SVD) | <code>model.svd</code> |
 
 ### Compare vs. Library (`analysis.compare_library`)
 
@@ -459,6 +461,32 @@ No parameters.
 | <code>n_components</code> | <code>number</code> | <code>true</code> | <code>3</code> | — | <code>{&quot;max_value&quot;: 500, &quot;min_value&quot;: 2, &quot;step&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Number of pure components to resolve Bound local decomposition rank and memory use |
 | <code>tol</code> | <code>number</code> | <code>false</code> | <code>0.1</code> | — | <code>{&quot;max_value&quot;: 100.0, &quot;min_value&quot;: 0.001, &quot;step&quot;: 0.01}</code> | <code>{&quot;category&quot;: &quot;advanced&quot;}</code> | Convergence tolerance Closed percentage tolerance accepted by SpectroChemPy SIMPLISMA |
 | <code>noise</code> | <code>number</code> | <code>false</code> | <code>3.0</code> | — | <code>{&quot;max_value&quot;: 15.0, &quot;min_value&quot;: 0.0, &quot;step&quot;: 0.1}</code> | <code>{&quot;category&quot;: &quot;advanced&quot;}</code> | Noise level for purity calculation SpectroChemPy documents the SIMPLISMA noise range as 0-15 percent |
+
+### Singular Value Decomposition (SVD) (`model.svd`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/Array2D/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;, &quot;X_features&quot;]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>singular_values</code> | <code>spectrasherpa://types/Array1D/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>relative_values</code> | <code>spectrasherpa://types/Array1D/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>energy_fraction</code> | <code>spectrasherpa://types/Array1D/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>residual_fraction</code> | <code>spectrasherpa://types/Array1D/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>scores</code> | <code>spectrasherpa://types/ScoreMatrix/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>left_vectors</code> | <code>spectrasherpa://types/Array2D/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>right_vectors</code> | <code>spectrasherpa://types/Array2D/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>offset</code> | <code>spectrasherpa://types/Array1D/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>metrics</code> | <code>spectrasherpa://types/StatisticsSummary/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>n_components</code> | <code>number</code> | <code>true</code> | <code>2</code> | — | <code>{&quot;max_value&quot;: 500, &quot;min_value&quot;: 1, &quot;step&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Components used in reconstruction. Rank uses all singular values. Bound the returned vector matrices. |
+| <code>center</code> | <code>boolean</code> | <code>true</code> | <code>false</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Subtract feature means before SVD and restore them in the reconstruction. |
+| <code>relative_threshold</code> | <code>number</code> | <code>true</code> | <code>0.01</code> | — | <code>{&quot;max_value&quot;: 1, &quot;min_value&quot;: 0}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Count ratios strictly above this fraction of the leading singular value. Ratios cannot exceed one. The threshold must be below one. |
 
 <!-- END GENERATED NODE REFERENCE -->
 

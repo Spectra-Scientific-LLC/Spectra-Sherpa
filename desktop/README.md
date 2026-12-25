@@ -187,7 +187,7 @@ Release → Run workflow** selecting the same tag in the workflow ref selector
 and tag input, with an existing exact `spectra-sherpa-v…` tag that
 contains these scripts. This builds and retains candidates without publishing a
 Release. The version tag must equal the bundled package version. Builds run
-natively for three targets: Ubuntu 24.04 x86-64 (`ubuntu-x86_64`) first, then
+natively for three targets: Ubuntu 22.04 x86-64 (`ubuntu-x86_64`) first, then
 Apple Silicon macOS (`macos-arm64`) and Windows x64 (`windows-x86_64`). The
 Mac artifact is an arm64 DMG, not a universal binary. Intel Mac remains outside
 this lane. Ubuntu produces a checksum/provenance-verified AppImage, without
@@ -329,7 +329,7 @@ pass. Missing evidence blocks manifest preparation and release upload.
 
 ## Ubuntu native AppImage
 
-The Ubuntu 24.04 x86-64 target now uses the same Electron shell and frozen OSS
+The Ubuntu 22.04 x86-64 target now uses the same Electron shell and frozen OSS
 backend. See [Ubuntu build, installation and acceptance](../docs/developers/ubuntu-desktop-release.md).
 Its artifact is checksum/provenance verified; the Mac and Windows artifacts keep
 their existing signing requirements. Release publication requires all three.

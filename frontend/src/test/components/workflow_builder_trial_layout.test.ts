@@ -861,6 +861,15 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     expect(wrapper.get('[aria-label="My Dataset selection"]').text()).toContain(
       "Pending: Wine",
     );
+
+    const starter = wrapper.get<HTMLButtonElement>('[data-action="open_analysis_starters"]');
+    workbookStore.isLoading = true;
+    await nextTick();
+    expect(starter.element.disabled).toBe(true);
+    expect(starter.attributes("data-guidance-ready")).toBeUndefined();
+    workbookStore.isLoading = false;
+    await nextTick();
+    expect(starter.element.disabled).toBe(false);
     wrapper.unmount();
   });
 

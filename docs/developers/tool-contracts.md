@@ -125,7 +125,29 @@ the outer HTTP deadline and database failures may leave no outcome record; it
 is not an exhaustive request audit. Deleting its
 project also deletes its connection and call history.
 
-## Project dataset and workflow summaries
+## Project datasets and worksheet designs
+
+[Scientific MCP contract](scientific-mcp.md) defines the dataset, portfolio,
+identity, overlap and disclosure rules these reads follow.
+
+`list_workflows` finds the analysis worksheets of the granted project, including
+worksheets that were never run, in workbook order. It takes `offset` (0 to 4096)
+and `limit` (1 to 25, default 25) and returns `project_id`, `worksheets` and
+`next_offset`. Each row has `workflow_id`, `name`, `last_saved_at`, `node_count`,
+`run_count` and `run_count_status`.
+
+- `run_count` needs the same consent and privacy permissions as `list_runs`.
+  Without them it is null and `run_count_status` is `withheld`, so a hidden count
+  never reads as zero.
+- `last_saved_at` is the time the steps were last written. Running, renaming or
+  reordering a worksheet does not change it. It is null for a worksheet with no
+  steps. It is not a revision number: Sherpa does not create one on every save.
+- Candidate authorities kept for managed optimization are not listed.
+
+The page is read again before release. A change during the read refuses it.
+
+The internal provider tool with the same name lists every worksheet of a user
+without paging. It is never served over MCP.
 
 `describe_dataset` accepts only an existing `dataset_id` registered in this
 Workbench process for the credential's owner and project. It calls the existing
@@ -144,19 +166,20 @@ counts, distinct node types) and `steps`: every saved step in execution order
 with its `node_id`, node type, label, input step ids and all of its settings,
 with defaults resolved. File and storage locations are omitted. If one response
 would exceed the size cap, its largest values report only their length, and
-`limitations` names each one. The summary is a live read, not an immutable revision
+`limitations` names each one. `state` is always `current_saved_design` and
+`scientific_results` is always `not_provided`. The summary is a live read, not an immutable revision
 snapshot, and steps are the current saved settings, not those of a past run.
 Counts describe the saved graph, not an executed population or model quality.
 Ceilings are 500 nodes and 1,000 edges. Results, exports and execution are
 outside this operation.
 
-Both readers require explicit project-summary consent when creating a new
+These readers require explicit project-summary consent when creating a new
 connection. The checkbox is off by default. Existing credentials remain
 catalog-only after upgrade; revoke and replace them to grant broader access.
 Consent is persisted and checked before and after each read.
 
-Both readers also require the connection's metadata disclosure and the user's
-metadata-to-LLM-context permission. Workflow inspection also requires
+These readers also require the connection's metadata disclosure and the user's
+metadata-to-LLM-context permission. Worksheet discovery and inspection also require
 workflows-to-LLM-context permission. In local mode, network egress is off by
 default; the acknowledgement given when creating the connection is the consent
 for that connection's reads, so egress need not be enabled globally. An explicit
@@ -210,9 +233,21 @@ to 2,048 characters in the database query before decoding, with oversize refusal
 rather than silently truncated facts. The existing 64 KiB response and concurrency
 limits also apply. Pages are live navigation, not immutable revision snapshots.
 
+`get_run(run_id, model_id=None)` also lists up to 32 models the run fitted.
+`produced_artifact_uids` names every model, and `model_notes` says when some are not
+described. Any of those IDs works as `model_id` here and in `get_results`, and any
+two as `model_ids` in `compare_runs`, so a larger run needs no paging. Each has the `model_id` its
+training step retained, the step, label, method, settings, preparation steps and
+evaluations. `evaluation_state` is `linked` only when the saved graph and outputs
+prove that the evaluator scored this fit on the held-out split. An evaluator that
+cites the fit without proof gives `unverified`. A model whose training step cannot
+be shown is `unavailable`. The reader uses the run's own evidence, not the current
+worksheet or the live model record. If that evidence cannot be read, the
+navigation facts are still returned with no models.
+
 ## Retained scientific facts
 
-`get_results(run_id)` projects supported saved regression statistics through the
+`get_results(run_id, model_id=None)` projects supported saved regression statistics through the
 existing Workbench summary authority. Calibration, cross-validation, held-out
 and unqualified evaluation roles stay distinct. Target units preserve recorded,
 missing or ambiguous state. Validation metrics are retained canonical outputs;
@@ -223,6 +258,11 @@ CV and test split labels remain distinct; a split label does not establish
 independent validation. Unqualified legacy accuracy fields are not promoted
 to performance claims. Class labels and confusion-matrix observation identities
 are withheld. This is not every result family or validation claim.
+
+With `model_id`, only results tied to that fit are returned. `unattributed_results`
+names each result left out and whether it belongs to another model, has an
+unproven link or describes the whole run. A model of another run or project is
+refused in the same way as one that does not exist.
 
 `get_diagnostics(run_id, node_id, response_index=0)` projects whole-population
 saved PCA/PLS/PLS-DA diagnostic facts through the existing public diagnostic authority.
@@ -240,6 +280,14 @@ PLS-DA uses the same retained receipt/fitted-state validation as the public
 saved-model view. This run reader does not claim custody of a published model
 artifact. Its predictor screening describes calibration observations, not
 held-out classification performance or prediction correctness.
+
+Match a load step to its population by run and node ID. Where present,
+`settings.target_authority.source_digest` binds the response to a source file,
+scientific collection or collection manifest. The `source_digest` in
+`retained_context.source_populations` covers the loaded scientific data,
+custody and source binding before workflow exclusions. A different file ID
+can change that digest even when the file bytes match. Never substitute one
+digest for the other.
 
 Result context includes the recorded graph digest, workflow locator, typed
 retention inventory and source-population exclusion counts from the existing
@@ -269,12 +317,10 @@ forwarded. An unavailable result never means zero error or a population of zero.
 
 Install `spectra-sherpa[mcp]` in the same environment as Workbench. The base
 installation does not include the MCP SDK. Start the local browser Workbench,
-select a project, and create a connection in Settings → Integrations → Connect
-Claude. That page reports whether the adapter is installed, offers three nested
-access levels (methods; plus project summaries; plus retained run results), and
-after issuance shows a Claude Desktop `mcpServers` entry and a Claude Code
-`claude mcp add` command with this installation's Python, Workbench loopback URL,
-project ID, client ID and credential filled in. The user procedure is
+select a project, and connect it in Settings → Integrations → Claude Desktop.
+That panel reports whether the adapter is installed and offers three nested
+access levels (methods; plus the project and its designs; plus results). It
+is the only connection offered in the Workbench. The user procedure is
 [Connect Claude to a Local Project](../onboarding/connect-claude.md).
 `GET /inspection-setup` (local loopback Workbench control only) supplies the
 launch command (`sys.executable -m spectra_sherpa mcp`), the loopback URL and
@@ -292,7 +338,8 @@ control. A different environment variable name can be selected with
 HTTP loopback IP (`127.0.0.1` or `::1`), with the actual Workbench port. Proxies,
 redirects, remote hosts, URL credentials and arbitrary API paths are refused.
 
-The adapter advertises `list_node_types`, `describe_dataset` and
+The adapter advertises `list_node_types`, `list_datasets`, `describe_dataset`,
+`list_portfolios`, `get_portfolio`, `list_workflows`,
 `inspect_workflow`, `list_runs`, `get_run`, `get_run_settings`, `get_results` and
 `get_diagnostics`.
 Input and output meanings come from reviewed tool contracts
@@ -305,11 +352,21 @@ the limits above. Normal startup messages do not enter protocol stdout.
 A handshake's client name grants no authority. Tool listing checks the live
 Workbench credential; each call repeats admission in Workbench. Existing
 connections survive Workbench restart, while revocation remains effective after
-restart. The adapter advertises two generic guidance prompts,
-`sherpa_calibration_journey` and `sherpa_reading_run_evidence`, which explain
+restart. The adapter advertises three generic guidance prompts,
+`sherpa_calibration_journey`, `sherpa_reading_run_evidence` and
+`sherpa_reading_worksheet_designs`, which explain
 how to use the read operations soundly and grant no authority. It advertises no
 resources, licensed skills or write tools, and supplies no workflow creation or
 execution instructions.
+
+A fixed-project stdio adapter sends `X-Sherpa-Inspection-Schema: 2` to
+Workbench. An existing v0.7.8 adapter sends no schema header and validates
+closed response objects. For that route, Workbench returns the earlier
+`inspect_workflow`, `get_run`, `get_run_settings`, `get_results` and `compare_runs` fields. Update the adapter to see RPD, study
+metrics, evidence gaps and extended population details.
+Managed project discovery uses the current schema. The header selects a
+response format only. Workbench checks the full retained evidence and the
+current grant for both formats.
 
 Compatibility must be reported by executed client/version and artifact. The
 qualification harness `scripts/qualify_mcp_install.py` exercises the MCP Python
@@ -319,19 +376,31 @@ AI applications or evaluate an AI model's scientific reasoning. Public CI runs
 this probe on Ubuntu for PRs and on Linux, Windows and macOS for manual, weekly
 and main-branch qualification. Desktop packaging remains outside this probe.
 
+`scripts/qualify_run_recovery.py` checks on the same wheel that a saved Run is
+the scientific record. It saves a Run with two models, edits the worksheet,
+deletes the dataset and both models, stops the application and starts a new
+process. The original values, graph, settings, fitted preprocessing, model
+coefficients and offsets, sample assignments, predictions and errors must come
+back unchanged and agree across the Run page data, the report data, MCP and a
+calculation that uses no Sherpa code. It does not render HTML, write the full
+JSON file, open a browser or start Claude Desktop.
+
 
 ### Consented two-run comparison
 
-`compare_runs` accepts exactly two distinct runs in the connected project and
-requires retained-result consent plus metadata, metrics and statistics disclosure.
+`compare_runs` accepts two distinct runs in the connected project, or one run with
+two of its models as described below. It requires retained-result consent plus metadata, metrics and statistics disclosure.
 It uses the existing OSS scientific-comparison authority for each calibration,
 training-CV, held-out and outlier-challenge role. The response preserves
 comparability states, supported scalar metrics and nullable population counts.
 Different populations or folds cannot become comparable because their scores match.
-`setting_differences` lists every executed setting that differs between the two
+`setting_differences` lists visible differences in recorded settings between the two
 runs, matched by step id (`left` is the first run; a step in only one run has a
-null `setting`), including inactive settings. It is null when either run's
-settings cannot be read. Saved output digests also cover per-run identifiers and
+null `setting`), including inactive settings. The limitations flag missing
+definitions, saved fallback settings and omitted values. A partial comparison
+retains known differences and returns null when none can be verified. Only a
+complete comparison can return an empty list. Matching settings alone cannot
+establish equal inputs or populations. Saved output digests also cover per-run identifiers and
 timestamps, so equal data can have different digests.
 
 Both runs are authorized and their bounded evidence snapshots are checked before
@@ -340,6 +409,17 @@ time and concurrency limits apply. Source diagnostics used by the existing
 authority are bounded and included in snapshot identity. Sample identities, raw
 values, dataset-use payloads and free-form reasons are withheld. Detailed evidence
 remains available in Workbench; no private Advisor interpretation is reused.
+
+#### Two models in one run
+
+Pass one run in `run_ids` and two distinct `model_ids`. The first is left. The same
+comparison authority is used, with each side limited to its own fit. Run-level
+cross-validation is not tied to a fit and is reported as unavailable.
+
+`model_ranking` orders the fits by held-out RMSE only when each has exactly one
+proven held-out evaluation and both use identical samples, reference values,
+response and recorded units. Otherwise it is `not_ranked` with a reason.
+Calibration results are never ranked. Two-run comparisons have no ranking.
 
 This operation does not choose ambiguous outputs, recommend a winner, qualify
 classification ranking or change runs. Existing OSS holdout inspection remains

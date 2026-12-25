@@ -153,7 +153,8 @@
       <Button
         label="Analysis Starter"
         data-action="open_analysis_starters"
-        :data-guidance-ready="!templatePickerVisible ? 'open_analysis_starters' : undefined"
+        :disabled="workflowContextLoading"
+        :data-guidance-ready="!workflowContextLoading && !templatePickerVisible ? 'open_analysis_starters' : undefined"
         icon="pi pi-sparkles"
         class="p-button-sm p-button-outlined"
         @click="openTemplatePicker"
@@ -922,9 +923,9 @@ const executePaste = (payload: ClipboardPayload, isDuplicate: boolean = false) =
   }
 };
 
-const onPasteSelection = () => {
+const onPasteSelection = async () => {
   const payload = clipboardStore.get();
-  if (payload) {
+  if (payload && (await ensureSheet())) {
     executePaste(payload, false);
   }
 };
@@ -1246,7 +1247,7 @@ onMounted(async () => {
   }
 
   if (route.query.addNode === "preprocess.wavenumber_align") {
-    onAddNode("preprocess.wavenumber_align");
+    await onAddNode("preprocess.wavenumber_align");
     const query = { ...route.query };
     delete query.addNode;
     await router.replace({ query });
@@ -1402,7 +1403,7 @@ const isManagedCandidateAuthority = computed(
 
 
 const activeSheetName = computed(
-  () => workbookStore.activeSheet?.name || workflowStore.workflowName || "No sheet open",
+  () => workbookStore.activeSheet?.name || (workflowStore.workflowId && workflowStore.workflowName) || "No sheet open",
 );
 
 const activeWorkflowDataSourceIds = computed(() => {
@@ -1796,16 +1797,13 @@ const initializeWorkbook = async (respectDeepLink = true) => {
       projectSelectionUnavailable.value = true;
       return;
     }
-    const pendingStarter = readAnalysisStarterIntent();
     const accountAtLoad = [authStore.user?.id, authStore.sessionRevision];
-    await workbookStore.loadSheets(targetProjectId, {
-      createIfEmpty: pendingStarter?.template_slug == null,
-    });
+    await workbookStore.loadSheets(targetProjectId);
     // Actor hydration can reset both stores during the first load. Retry that
     // known invalidation once; never accept an abandoned load as an empty graph.
     if (workbookStore.projectId !== targetProjectId && projectStore.currentProjectId === targetProjectId &&
         accountAtLoad[0] === authStore.user?.id && accountAtLoad[1] !== authStore.sessionRevision) {
-      await workbookStore.loadSheets(targetProjectId, { createIfEmpty: pendingStarter?.template_slug == null });
+      await workbookStore.loadSheets(targetProjectId);
     }
     if (workbookStore.projectId !== targetProjectId ||
         (workbookStore.activeSheet?.kind !== "trial" && workbookStore.activeSheet && workflowStore.workflowId !== workbookStore.activeSheet.workflowId)) {
@@ -2600,7 +2598,23 @@ const executeWorkflow = async () => {
 };
 
 // Event handlers
-const onAddNode = (nodeType: string) => {
+// An empty project has no sheet. The first step creates one; quick clicks share it.
+let firstSheet: Promise<unknown> | null = null;
+const ensureSheet = async (): Promise<boolean> => {
+  if (workbookStore.activeSheet) return true;
+  if (workbookStore.projectId === null || workbookStore.isLoading) return false;
+  try {
+    firstSheet ??= workbookStore.addSheet().finally(() => { firstSheet = null; });
+    await firstSheet;
+  } catch (err: unknown) {
+    toast.add({ severity: "error", summary: "Add Sheet Failed", detail: getErrorMessage(err, "Unable to add sheet"), life: 4000 });
+    return false;
+  }
+  return workbookStore.activeSheet !== null;
+};
+
+const onAddNode = async (nodeType: string) => {
+  if (!(await ensureSheet())) return;
   const newNode: WorkflowNode = {
     id: createNodeId(nodeType),
     type: nodeType,

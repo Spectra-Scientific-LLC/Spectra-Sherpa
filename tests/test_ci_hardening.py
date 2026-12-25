@@ -256,8 +256,8 @@ def test_backend_timing_keeps_native_matrix_and_required_verdict():
     jobs = workflow("ci")["jobs"]
     backend = jobs["backend"]
     assert backend["strategy"]["matrix"] == {
-        "os": "${{ fromJSON(github.event_name == 'pull_request' && '[\"ubuntu-latest\"]' || "
-        '\'["ubuntu-latest", "windows-latest", "macos-latest"]\') }}',
+        "os": "${{ fromJSON(github.event_name == 'pull_request' && '[\"ubuntu-22.04\"]' || "
+        '\'["ubuntu-22.04", "windows-latest", "macos-latest"]\') }}',
         "install_profile": ["base", "postgres"],
         "test_shard": "${{ fromJSON(github.event_name == 'pull_request' && "
         '\'["runtime", "remaining"]\' || \'["full"]\') }}',
@@ -389,7 +389,7 @@ def test_backend_timing_metadata_records_outcome_without_certifying_success(tmp_
         "GITHUB_SHA": "event-sha",
         "GITHUB_RUN_ID": "123",
         "GITHUB_RUN_ATTEMPT": "2",
-        "MATRIX_OS": "ubuntu-latest",
+        "MATRIX_OS": "ubuntu-22.04",
         "INSTALL_PROFILE": "postgres",
         "TEST_SHARD": "runtime",
         "RUNNER_OS": "Linux",
@@ -410,7 +410,7 @@ def test_backend_timing_metadata_records_outcome_without_certifying_success(tmp_
     assert metadata["event_sha"] == "event-sha"
     assert metadata["run_attempt"] == "2" and metadata["run_id"] == "123"
     assert metadata["test_outcome"] == outcome
-    assert metadata["matrix_os"] == "ubuntu-latest" and metadata["install_profile"] == "postgres"
+    assert metadata["matrix_os"] == "ubuntu-22.04" and metadata["install_profile"] == "postgres"
     assert metadata["test_shard"] == "runtime"
     assert metadata["pytest_log_sha256"] == (
         None if outcome == "skipped" else hashlib.sha256(b"synthetic test output\n").hexdigest()

@@ -361,6 +361,9 @@ async def calibration_cv(dataset: Any, **parameters: Any) -> dict[str, Any]:
     # memory does not grow with the number of repeats.
     pooled_predictions = np.zeros((n_samples, max_components))
     prediction_sum = np.zeros((n_samples, max_components))
+    # One-based fold numbers align with observations and predictions in input order.
+    # An average over random repeats has no single held-out fold per observation.
+    held_out_fold = np.zeros(n_samples, dtype=np.int32) if repeats == 1 else None
     fold_rmse: list[list[list[float]]] = []
     effective_components = max_components
     for repeat in range(repeats):
@@ -377,6 +380,8 @@ async def calibration_cv(dataset: Any, **parameters: Any) -> dict[str, Any]:
         pooled_predictions.fill(0.0)
         for train_rows, test_rows in plan:
             evaluated_folds += 1
+            if held_out_fold is not None:
+                held_out_fold[test_rows] = evaluated_folds
             X_train, X_test = await _fold_matrices(graph, capability, dataset, train_rows, test_rows)
             rank_bound = min(X_train.shape[0] - 1, X_train.shape[1])
             components = min(max_components, rank_bound)
@@ -441,6 +446,7 @@ async def calibration_cv(dataset: Any, **parameters: Any) -> dict[str, Any]:
         "n_features": int(dataset.n_features),
         "cv_method": resolved["cv_method"],
         "folds": evaluated_folds,
+        **({"held_out_fold": held_out_fold.tolist()} if held_out_fold is not None else {}),
         "repeats": repeats,
         "random_seed": resolved["random_seed"] if resolved["cv_method"] == "random" else None,
         "group_column": resolved["group_column"] or None,
@@ -522,6 +528,7 @@ class CalibrationCVNode(Node):
                 default=5,
                 min_value=2,
                 description="Number of folds (ignored for leave-one-out).",
+                visible_when={"cv_method": [method for method in CV_METHODS if method != "leave_one_out"]},
             ),
             NodeParameter(
                 name="repeats",

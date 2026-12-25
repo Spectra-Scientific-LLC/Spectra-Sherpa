@@ -1,3 +1,4 @@
+import { regressionErrorName } from "@/utils/metricNames";
 import type { EvidenceComparison, EvaluationRole } from "@/types/scientificComparison";
 import { scientificNumber } from "@/utils/scientificEncoding";
 
@@ -25,7 +26,7 @@ export function comparisonVerdict(evidence: EvidenceComparison, pair: Pair): str
     if (!values || !leftUnits || leftUnits !== rightUnits ||
       ![values.left, values.right].every(Number.isFinite)) continue;
     const title = role === "held_out" ? "held-out error" : "cross-validation error";
-    const metric = role === "held_out" ? "RMSEP" : "RMSECV";
+    const metric = regressionErrorName(role === "held_out" ? "held_out_test" : "cross_validation");
     const first = pair.left_index + 1, second = pair.right_index + 1;
     const origins = [pair.left_index, pair.right_index].some(index => evidence.items[index]?.reference.kind === "external")
       ? ` Evaluations: Run ${first}: ${evidence.items[pair.left_index].label}; Run ${second}: ${evidence.items[pair.right_index].label}.` : "";

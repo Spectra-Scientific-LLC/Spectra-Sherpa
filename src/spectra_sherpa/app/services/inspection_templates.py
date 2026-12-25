@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from spectra_sherpa.app.lib.data_roles import normalize_modalities
 from spectra_sherpa.app.lib.template_runtime import template_runtime_readiness
 from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+from spectra_sherpa.app.schemas.template_schema import TemplatePublication
 from spectra_sherpa.app.services.dag.proposal_contract import content_digest
 from spectra_sherpa.app.services.inspection_reproduction import ExpectedReproduction, expected_reproduction
 from spectra_sherpa.app.services.template_availability import (
@@ -54,6 +55,9 @@ class TemplatePage(BaseModel):
 
 
 class TemplateDetail(BaseModel):
+    catalog_publication: TemplatePublication | None = Field(
+        default=None, description="Reference protocol and catalog results only. Use get_results for the actual run."
+    )
     availability: Literal["available", "unavailable", "stale"]
     slug: str
     summary: TemplateSummary | None = None
@@ -110,7 +114,11 @@ async def get_template(session: AsyncSession, arguments: GetTemplateArguments) -
     if arguments.template_digest is not None and arguments.template_digest != summary.template_digest:
         return TemplateDetail(availability="stale", slug=arguments.slug).model_dump(exclude_unset=True)
     return TemplateDetail(
-        availability="available", slug=row.slug, summary=summary, scientific_projection=projection
+        catalog_publication=projection["definition"].get("publication"),
+        availability="available",
+        slug=row.slug,
+        summary=summary,
+        scientific_projection=projection,
     ).model_dump(mode="json", exclude_unset=True)
 
 

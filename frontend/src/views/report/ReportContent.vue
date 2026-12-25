@@ -832,7 +832,7 @@ onMounted(async () => {
 .config-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: .5rem;
   min-width: 0;
 }
 

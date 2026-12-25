@@ -192,6 +192,9 @@ export const useProjectStore = defineStore("project", () => {
   watch(currentProjectId, () => {
     if (!committingSelection) projectRead.invalidate();
   }, { flush: "sync" });
+  function ownsSelection(id: number): boolean {
+    return currentProjectId.value === id && (requestedProjectId === null || requestedProjectId === id);
+  }
   function commitSelection(project: ProjectDetail | null): void {
     committingSelection = true;
     try {
@@ -309,9 +312,15 @@ export const useProjectStore = defineStore("project", () => {
     return promise;
   }
 
+  // Read the server's counts as supplied, without selecting the project.
+  async function readProject(id: number, signal?: AbortSignal) {
+    const { data } = await api.get<components["schemas"]["ProjectDetail"]>(`/projects/${id}`, { signal });
+    return data;
+  }
+
   async function loadProject(id: number, request: ScopedRequestTicket): Promise<ProjectDetail | null> {
     try {
-      const { data: wire } = await api.get<components["schemas"]["ProjectDetail"]>(`/projects/${id}`, { signal: request.signal });
+      const wire = await readProject(id, request.signal);
       if (!request.isCurrent()) return null;
       const data = projectDetail(wire);
       // Commit selection only after admission succeeds. A 404 must not destroy
@@ -435,10 +444,6 @@ export const useProjectStore = defineStore("project", () => {
 
   async function selectProject(id: number): Promise<void> {
     await fetchProject(id);
-  }
-
-  async function loadProjectContext(id: number): Promise<ProjectDetail | null> {
-    return fetchProject(id);
   }
 
   async function ensureProjectForBrowserTab(owner: SelectionOwner = {}): Promise<ProjectDetail | null> {
@@ -844,14 +849,15 @@ export const useProjectStore = defineStore("project", () => {
     // CRUD
     fetchProjects,
     fetchArchivedProjects,
+    readProject,
     fetchProject,
+    ownsSelection,
     createProject,
     updateProject,
     archiveProject,
     restoreProject,
     deleteProject,
     selectProject,
-    loadProjectContext,
     ensureProjectForBrowserTab,
     getLastActiveProjectId,
 

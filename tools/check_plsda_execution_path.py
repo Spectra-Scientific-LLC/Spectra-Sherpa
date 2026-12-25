@@ -148,13 +148,13 @@ _LIFECYCLE_CALLSITE_ALLOWLIST = {
         ("apply_fitted_state", 1925, 18),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/classification/application_nodes.py": (
-        ("apply_fitted_state", 31, 0),
+        ("apply_fitted_state", 32, 0),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/classification/plsda_state.py": (
         ("apply_fitted_state", 501, 4),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/apply_fitted_pls_node.py": (
-        ("apply_fitted_state", 194, 22),
+        ("apply_fitted_state", 201, 22),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/fitted_pls_node.py": (
         ("apply_fitted_state", 864, 22),
@@ -251,10 +251,10 @@ _BRIDGE_CONVERSION_CALLSITE_ALLOWLIST = {
         ("core['artifact'].to_fitted_state", 89, 20),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/classification/application_nodes.py": (
-        ("SherpaPLSDAArtifact.from_fitted_state", 91, 19),
+        ("SherpaPLSDAArtifact.from_fitted_state", 92, 19),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/model_application.py": (
-        ("extract_cls.from_artifact", 414, 18),
+        ("extract_cls.from_artifact", 417, 18),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/saved_model_diagnostics.py": (
         ("SherpaPLSDAArtifact.from_fitted_state", 46, 15),
@@ -282,8 +282,8 @@ _BRIDGE_CONVERSION_CALLSITE_ALLOWLIST = {
         ("SherpaPLSDAArtifact.from_fitted_state", 490, 11),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/load_apply_node.py": (
-        ("extract_cls.from_artifact", 217, 14),
-        ("extract.to_fitted_state", 461, 8),
+        ("extract_cls.from_artifact", 219, 14),
+        ("extract.to_fitted_state", 463, 8),
     ),
 }
 

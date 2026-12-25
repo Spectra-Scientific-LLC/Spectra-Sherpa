@@ -152,12 +152,15 @@ type="button" class="project-open"
       class="new-analysis-dialog"
     >
       <div class="new-analysis">
-        <label for="new-analysis-project-name">Project name</label>
-        <InputText id="new-analysis-project-name" v-model="newProjectName" maxlength="200" placeholder="Optional" />
-        <div class="analysis-dataset-filter">
+        <div class="ss-dialog-field">
+          <label for="new-analysis-project-name">Project name</label>
+          <InputText id="new-analysis-project-name" v-model="newProjectName" maxlength="200" placeholder="Optional" />
+        </div>
+        <div v-if="!publicationView" class="analysis-dataset-filter ss-dialog-field">
           <label for="analysis-dataset">Dataset</label>
           <Dropdown
-            id="analysis-dataset"
+            :disabled="isStartingAnalysis"
+            inputId="analysis-dataset"
             v-model="selectedDatasetId"
             :options="analysisDatasetOptions"
             option-label="label"
@@ -169,10 +172,10 @@ type="button" class="project-open"
             <span>Needs file import. Starting creates a project; import the provider file before running.</span>
             <Button
 label="Data → Import" icon="pi pi-upload" class="p-button-text p-button-sm"
-              :disabled="isStartingAnalysis" @click="startBlankProject" />
+              :disabled="isStartingAnalysis" @click="createAnalysisStarter()" />
           </div>
         </div>
-        <article class="starter-card">
+        <article v-if="!publicationView" class="starter-card">
           <div class="starter-card__body">
             <h5>Blank Project</h5>
             <p>Choose data later.</p>
@@ -190,7 +193,9 @@ label="Data → Import" icon="pi pi-upload" class="p-button-text p-button-sm"
 
         <TemplateGallery
           :selected-template-id="selectedTemplateId"
-          :selected-dataset-id="selectedDatasetId"
+          :selected-dataset-id="publicationView ? null : selectedDatasetId"
+          :starting="isStartingAnalysis"
+          @publication-view="publicationView = $event"
           :require-dataset-selection="true"
           :show-header="false"
           @select="startTemplateProject"
@@ -379,6 +384,7 @@ async function creationDestination() {
 const isLocalMode = computed(() => appMode.value === "local");
 
 const templateGalleryVisible = ref(false);
+const publicationView = ref(false);
 const selectedTemplateId = ref<number | null>(null);
 const newProjectName = ref("");
 const selectedDatasetId = ref<string | null>(null);
@@ -515,6 +521,9 @@ async function selectProject(project: ProjectSummary): Promise<void> {
 }
 
 function startAnalysisFlow(): void {
+  if (isStartingAnalysis.value) return;
+  publicationView.value = false;
+  selectedDatasetId.value = null;
   newProjectName.value = "";
   selectedTemplateId.value = null;
   templateGalleryVisible.value = true;
@@ -584,6 +593,7 @@ interface AnalysisStarterOptions {
 }
 
 async function createAnalysisStarter(template?: WorkflowTemplate, goalStart?: AnalysisStarterOptions): Promise<void> {
+  if (isStartingAnalysis.value) return;
   const dataset = goalStart ? goalStart.dataset : selectedDataset.value;
   const experimentId = goalStart?.experimentId ?? null;
   // A goal without a chosen dataset starts blank; its plan names the starter.
@@ -633,6 +643,7 @@ async function createAnalysisStarter(template?: WorkflowTemplate, goalStart?: An
       return;
     }
 
+    if (!projectStore.ownsSelection(project.id)) return;
     // A goal's plan names its starter even when no template record was
     // resolved here, so prefer the plan's slug for goal starts.
     const templateSlug = (goalStart ? goalStart.goalPlan.template_slug : template?.slug) ?? null;
@@ -659,7 +670,13 @@ async function createAnalysisStarter(template?: WorkflowTemplate, goalStart?: An
       );
     }
 
-    await projectStore.fetchProject(project.id);
+    if (!projectStore.ownsSelection(project.id)) return;
+    const selected = await projectStore.fetchProject(project.id);
+    if (!projectStore.ownsSelection(project.id)) return;
+    if (selected?.id !== project.id) {
+      templateGalleryVisible.value = false;
+      throw new Error(projectStore.error || "Could not start the analysis.");
+    }
 
     templateGalleryVisible.value = false;
     toast.add({
@@ -700,15 +717,30 @@ async function createAnalysisStarter(template?: WorkflowTemplate, goalStart?: An
 }
 
 async function startBlankProject(): Promise<void> {
+  if (isStartingAnalysis.value) return;
+  selectedDatasetId.value = null;
   await createAnalysisStarter();
 }
 
 async function startTemplateProject(template: WorkflowTemplate): Promise<void> {
+  if (isStartingAnalysis.value) return;
   if (templatePublication(template)) {
     await startPublicationTemplate(template);
     return;
   }
   await createAnalysisStarter(template);
+}
+
+// A failed workbook read does not mean the server failed to create the study.
+async function archiveEmptyStarter(id: number): Promise<boolean> {
+  try {
+    const data = await projectStore.readProject(id);
+    if (data.id !== id || [data.workflow_count, data.experiment_count, data.script_count,
+      data.model_count, data.children_count, data.version_count].some(count => count !== 0)) return false;
+    return await projectStore.archiveProject(id);
+  } catch {
+    return false;
+  }
 }
 
 // A publication starter runs on the study's own bundled dataset: create the
@@ -742,23 +774,36 @@ async function startPublicationTemplate(template: WorkflowTemplate): Promise<voi
       });
       return;
     }
+    // Creation commits selection only while the initiating workspace still owns it.
+    if (!projectStore.ownsSelection(project.id)) return;
     createdProjectId = project.id;
-    await projectStore.fetchProject(project.id);
+    const selected = await projectStore.fetchProject(project.id);
+    if (!projectStore.ownsSelection(project.id)) return;
+    if (selected?.id !== project.id) {
+      templateGalleryVisible.value = false;
+      throw new Error(projectStore.error || "Could not start the analysis.");
+    }
     const workbookStore = useWorkbookStore();
-    await workbookStore.loadSheets(project.id, { createIfEmpty: false });
-    await workbookStore.openTemplateAsSheet(template.id, template.name, { launchMode: "example" });
-    createdProjectId = null;
+    await workbookStore.loadSheets(project.id);
+    if (!projectStore.ownsSelection(project.id)) return;
+    await workbookStore.openTemplateAsSheet(template.id, template.name, {
+      launchMode: "example",
+      onInstantiated: () => { createdProjectId = null; },
+    });
+    if (!projectStore.ownsSelection(project.id)) return;
     templateGalleryVisible.value = false;
     toast.add({
       severity: "success",
       summary: "Publication starter ready",
-      detail: `${template.name} is set up on its bundled dataset. Run it to compare with the paper.`,
+      detail:
+        templatePublication(template)?.launch_note ??
+        `${template.name} is set up on its bundled dataset. Run it to compare with the paper.`,
       life: 4000,
     });
     await router.push("/workflow");
   } catch (error: unknown) {
     // Do not leave an empty project behind when the starter could not be opened.
-    const archived = createdProjectId !== null && (await projectStore.archiveProject(createdProjectId));
+    const archived = createdProjectId !== null && (await archiveEmptyStarter(createdProjectId));
     toast.add({
       severity: "error",
       summary: "Analysis Not Started",
@@ -1178,8 +1223,6 @@ function absoluteTimestamp(dateStr: string): string {
 }
 
 .analysis-dataset-filter {
-  display: grid;
-  gap: 0.4rem;
   padding: 0.9rem 1rem;
   border: 1px solid var(--surface-border);
   border-radius: 10px;

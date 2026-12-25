@@ -35,6 +35,7 @@ SCHEMA_VERSION = "spectra-desktop-installer-rehearsal/1"
 BUNDLE_ID = "ai.spectrascientific.sherpa"
 SENTINEL_NAME = "installer-preservation.txt"
 APPARMOR_POLICY = Path("/etc/apparmor.d/spectrasherpa-appimage")
+USERNS_RESTRICTION = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
 DESKTOP_ENTRY_NAME = "spectrasherpa.desktop"
 
 
@@ -122,6 +123,7 @@ def build_unsigned_dmg(app: Path, dmg: Path) -> None:
     """Same image layout as the signed lane in sign_macos.py, without signing."""
     if not (app / "Contents/MacOS/SpectraSherpa").is_file():
         raise RuntimeError("Missing native application bundle")
+    subprocess.run([sys.executable, str(HERE / "check_bundle_logs.py"), str(app)], check=True)
     with tempfile.TemporaryDirectory(prefix="spectra-dmg-") as temp:
         staging = Path(temp) / "image"
         staging.mkdir()
@@ -245,6 +247,14 @@ def install_appimage(appimage: Path, install_root: Path, applications: Path) -> 
     return target, entry
 
 
+def userns_restricted() -> bool:
+    """Ubuntu 24.04 restricts user namespaces. Ubuntu 22.04 does not and cannot parse the grant."""
+    try:
+        return USERNS_RESTRICTION.read_text(encoding="ascii").strip() == "1"
+    except OSError:
+        return False
+
+
 class SandboxPolicy:
     """The rehearsal's AppArmor grant, restoring exactly what was there before.
 
@@ -282,6 +292,25 @@ class SandboxPolicy:
         self.installed = False
 
 
+def adapter_starts_alone(executable: Path) -> None:
+    """Start the installed AppImage as Claude Desktop does, with a connection that does not exist.
+
+    A clean refusal proves that the launcher reached the bundled adapter without
+    opening the application. Standard output must stay free for protocol messages.
+    """
+    unknown = "00000000-0000-4000-8000-000000000000"
+    result = subprocess.run(
+        [str(executable), "mcp", "--pairing-id", unknown],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=120,
+        check=False,
+    )
+    if result.returncode == 0 or result.stdout or "Invalid inspection connection" not in result.stderr:
+        raise RuntimeError(f"Installed adapter did not start cleanly: {result.returncode} {result.stderr[-400:]}")
+
+
 # --- Rehearsal ----------------------------------------------------------------
 
 
@@ -308,14 +337,16 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
             artifact = options.dmg.resolve()
             team = getattr(options, "expect_team", None)
             if team:
+                original_digest = sha256(artifact)
                 verify_signed_dmg(artifact)
             else:
                 build_unsigned_dmg(options.app.resolve(), artifact)
+                original_digest = sha256(artifact)
             app = install_from_dmg(artifact, install_root)
+            installed.append(app)
             receipt["identity"] = macos_identity(app, version)
             receipt["identity"]["portable_symlinks"] = portable_symlinks(app)
             executable = app / "Contents/MacOS/SpectraSherpa"
-            installed.append(app)
             if team:
                 receipt["signature"] = signed_identity(app, team)
                 receipt["signed"] = receipt["notarized"] = True
@@ -324,21 +355,30 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
                 receipt["installer"] = "unsigned UDZO DMG, drag-install to per-user Applications"
         else:
             artifact = options.appimage.resolve()
+            original_digest = sha256(artifact)
             applications = home / ".local/share/applications"
             roots.append(applications)
             executable, entry = install_appimage(artifact, install_root, applications)
             installed.extend([executable, entry])
+            if sha256(executable) != original_digest:
+                raise RuntimeError("Installed AppImage differs from candidate")
             receipt["identity"] = {"desktop_entry": DESKTOP_ENTRY_NAME, "version": version}
             receipt["installer"] = "per-user AppImage with desktop entry"
-            if options.install_sandbox_policy:
+            receipt["userns_restricted"] = userns_restricted()
+            if options.install_sandbox_policy and receipt["userns_restricted"]:
                 policy.install(executable)
                 receipt["sandbox_policy_preexisting"] = policy.previous is not None
             receipt["sandbox_policy_installed"] = policy.installed
-        receipt["artifact"] = {"name": artifact.name, "bytes": artifact.stat().st_size, "sha256": sha256(artifact)}
+        receipt["artifact"] = {"name": artifact.name, "bytes": artifact.stat().st_size, "sha256": original_digest}
 
         smoke_data = options.work_dir.resolve() / "installed-profile"
         hardened_smoke(executable, smoke_data)
+        if options.target == "linux" and sha256(executable) != original_digest:
+            raise RuntimeError("Installed AppImage changed during rehearsal")
         receipt["installed_smoke"] = "passed"
+        if options.target == "linux":
+            adapter_starts_alone(executable)
+            receipt["installed_adapter"] = "starts without the application window"
         before = tree_digest(smoke_data)
         if not before:
             raise RuntimeError("The installed smoke created no persisted data")
@@ -351,6 +391,8 @@ def rehearse(options: argparse.Namespace) -> dict[str, object]:
             raise RuntimeError("Uninstall changed persisted workflow data")
         if sentinel.read_text(encoding="utf-8").strip() != sentinel_value:
             raise RuntimeError("Uninstall removed or modified the default profile")
+        if sha256(artifact) != original_digest:
+            raise RuntimeError("Installer changed during rehearsal")
         receipt.update(
             {
                 "application_removed": True,

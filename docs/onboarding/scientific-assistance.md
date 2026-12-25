@@ -21,11 +21,10 @@ Runs page and open **Compare**. Sherpa shows the sources and retained facts abov
 the explanation from your configured model. Diagnostics and evidence search are
 available through the local MCP connector.
 
-In the Windows desktop app, existing Claude and ChatGPT project connections
-discover Sherpa when they make a request. After updating the installer, restart
-the client once to load the updated adapter. Keep Sherpa open while using it.
-If access expires, open **Settings → Integrations → MCP Connections**, choose
-the duration and click **Renew access** beside the connection. This renews its
+Claude finds Sherpa when it makes a request. After updating Sherpa, restart
+Claude once to load the updated adapter. Keep Sherpa open while using it.
+If access expires, open **Settings → Integrations → Project access**, choose
+the duration and click **Renew** beside the connection. This renews its
 existing permissions from now. A revoked connection requires a new setup.
 
 Each contextual request sends the current question and the permitted facts for
@@ -39,12 +38,18 @@ context expires after 15 minutes. Sherpa checks project access again and uses
 the exchange only in the same conversation with the same endpoint, model and
 evidence selection. Starting a new chat or restarting Sherpa starts fresh.
 If space is tight, the current evidence takes priority over the earlier exchange.
-If the
-facts do not fit, chat displays them without a model explanation. The advanced
-`SPECTRA_BYOK_CONTEXT_TOKENS` setting specifies the endpoint's effective context
-limit. The default budget is 4,096 tokens. Set it to a lower value when the
-endpoint has a smaller configured context window. Scientific analysis remains available
-if the provider is unavailable.
+By default, the provider enforces its context window. Sherpa keeps your chosen
+response style and includes the workflow connections, settings and recorded
+limitations. If the provider reports a context overflow, select less evidence
+or use a model with more capacity.
+
+An administrator can set a positive `SPECTRA_BYOK_CONTEXT_TOKENS` limit.
+With this explicit cap Sherpa reserves space for framing and output and uses
+a conservative upper bound for input. Invalid limits prevent evidence dispatch.
+The budget includes the reply style, question, and any previous exchange sent.
+When space is tight, Sherpa can omit step labels while keeping node IDs,
+connections, settings, units and limitations. If these details cannot fit,
+the facts remain available locally without a provider request.
 
 Open **Logs → Local AI exchanges** to inspect a basic chat request, the actual
 instructions sent, the provider's response and any reported token usage. Save

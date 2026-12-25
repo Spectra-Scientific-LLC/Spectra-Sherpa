@@ -1,180 +1,95 @@
 <template>
   <section class="inspection-settings">
-    <details v-if="setupEnabled">
-    <summary>Set up Connection</summary>
-    <fieldset class="client-picker" :disabled="busy">
-      <legend>Choose your app</legend>
-      <label v-for="option in clients" :key="option">
-        <input type="radio" name="inspection-client" :value="option" v-model="client" /> {{ option }}
-      </label>
-    </fieldset>
-    <p v-if="!project.currentProjectId">Select a project to connect it.</p>
-    <template v-else>
-      <p v-if="client === 'ChatGPT'">Using an installed project plugin? Keep Sherpa running, restart ChatGPT Desktop, start a new local chat, then click <strong>+ → Sherpa Project {{ project.currentProjectId }}</strong>. Ask about your workflow and open Communications Log below.</p>
-      <ol class="steps">
-        <li>
-          <h4>Check the local adapter</h4>
-          <p v-if="!setup">Checking this installation…</p>
-          <p v-else-if="setup.command.startsWith('/Volumes/') && setup.command.includes('.app/Contents/')">
-            Open Spectra Sherpa from Applications before connecting. This connection would require the volume to stay mounted.
-          </p>
-          <p v-else-if="setup.adapter_installed" class="ready">The adapter is installed in this Spectra Sherpa environment.</p>
-          <template v-else>
-            <p>Install the optional adapter into the Python environment that runs Spectra Sherpa, then restart Spectra Sherpa:</p>
-            <pre data-snippet="install"><code>{{ installCommand }}</code></pre>
-            <Button label="Copy install command" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(installCommand, 'Install command')" />
-          </template>
-        </li>
-
-        <li>
-          <h4>Create a connection for {{ project.currentProject?.name || `project ${project.currentProjectId}` }}</h4>
-          <form @submit.prevent="createConnection">
-            <fieldset :disabled="busy">
-              <legend>{{ client }} can read</legend>
-              <label v-for="option in accessOptions" :key="option.value">
-                <input v-model="access" type="radio" name="access_level" :value="option.value" />
-                <span><strong>{{ option.label }}</strong> {{ option.detail }}</span>
-              </label>
-              <p class="hint">Raw spectra and sample identities are never shared. Your privacy settings above still apply.</p>
-            </fieldset>
-            <label>Connection name <InputText v-model="label" maxlength="80" required :disabled="busy" /></label>
-            <label>Expires after
-              <select v-model="ttl" :disabled="busy">
-                <option :value="3600">1 hour</option>
-                <option :value="86400">1 day</option>
-                <option :value="604800">7 days</option>
-              </select>
-            </label>
-            <p class="consent">{{ client }} sends what it reads to {{ client === 'Claude' ? 'Anthropic' : 'OpenAI' }} to answer you.</p>
-            <Button :label="directInstall ? 'Agree and install ChatGPT plugin for Project ' + project.currentProjectId : 'Agree and create connection'" icon="pi pi-link" type="submit" :disabled="busy || !access || !label.trim()" />
-          </form>
-        </li>
-
-        <li v-if="!directInstall || issued">
-          <h4>Add the connection to {{ client }}</h4>
-          <p v-if="!issued && client === 'Claude'">Create a connection above to generate your configuration.</p>
-          <div v-if="issued && directInstall">
-            <Button :label="`Retry plugin installation for Project ${project.currentProjectId}`" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="retryInstall" />
-          </div>
-          <div v-else-if="issued" class="credential" role="status">
-            <dl>
-              <dt>Client ID</dt>
-              <dd><code>{{ issued.client_id }}</code> names this connection. It is not secret.</dd>
-              <dt>Credential</dt>
-              <dd>
-                <input :value="issued.credential" aria-label="Credential" readonly autocomplete="off" spellcheck="false" />
-                This password is shown only now. Keep the configuration private.
-                If you lose it, revoke this connection and create a new one.
-              </dd>
-            </dl>
-            <template v-if="client === 'Claude'">
-            <h5>Claude Desktop</h5>
-            <p>
-              Open Settings → Desktop app → Extensions → Manage → Local MCP servers → Edit config.
-              In the folder that opens, open <code>claude_desktop_config.json</code> in a text editor.
-              For an empty or new file, paste the full configuration below and save it with the .json extension.
-            </p>
-            <pre data-snippet="desktop"><code>{{ desktopConfig }}</code></pre>
-            <Button label="Copy Claude Desktop configuration" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(desktopConfig, 'Claude Desktop configuration')" />
-            <details>
-              <summary>Where to paste in an existing file</summary>
-              <p>If your file has an <code>"mcpServers"</code> object, copy the Sherpa entry and paste it inside that object, alongside your other server. Separate entries with a comma. If this project already has an entry, replace just that entry.</p>
-              <Button label="Copy Sherpa entry only" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(serverEntry, 'Sherpa entry')" />
-              <p>This example shows the placement. Keep your actual preferences and existing servers.</p>
-              <pre data-snippet="merge"><code>{{ mergeExample }}</code></pre>
-              <p>If your file has preferences but no <code>"mcpServers"</code>, add the block below inside the outer braces. Place a comma between it and the preceding setting.</p>
-              <Button label="Copy mcpServers block" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(serversProperty, 'mcpServers property')" />
-            </details>
-            <details><summary>Claude Code</summary>
-            <p>Run this once in a terminal. It contains the credential, so it is also kept in your shell history.</p>
-            <pre data-snippet="code"><code>{{ claudeCodeCommand }}</code></pre>
-            <Button label="Copy Claude Code command" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(claudeCodeCommand, 'Claude Code command')" />
-            </details>
-            </template>
-            <template v-else>
-              <p>Save this private configuration on this computer. Keep the file in place while the project plugin uses it.</p>
-              <Button label="Save project configuration" icon="pi pi-save" class="p-button-outlined" type="button" @click="downloadText(desktopConfig, serverName + '.json', 'application/json')" />
-            </template>
-            <Button label="Done, hide the credential" icon="pi pi-check" class="done p-button-text" type="button" @click="issued = null" />
-          </div>
-          <template v-if="client === 'ChatGPT' && !directInstall">
-            <h5>First-time plugin setup on Windows</h5>
-            <p>If you already connected Claude, you can skip creating a credential and use its existing JSON file. Both apps will then use that connection's permissions, expiry and log label.</p>
-            <p>Use the Windows Sherpa desktop installer, ChatGPT Desktop, Node.js and the Codex CLI with plugin commands. Copy the setup block into ordinary PowerShell. When prompted, enter the full path to your saved project configuration or Claude configuration. This installs a local plugin for this project.</p>
-            <Button label="Copy Windows plugin setup" icon="pi pi-copy" class="p-button-outlined" type="button" @click="copy(pluginSetup, 'Local plugin setup')" />
-            <details><summary>View PowerShell setup</summary><pre data-snippet="plugin"><code>{{ pluginSetup }}</code></pre></details>
-          </template>
-        </li>
-
-        <li>
-          <h4>Restart {{ client }} and ask</h4>
-          <p v-if="client === 'Claude'">
-            Quit and reopen Claude Desktop, or start a new Claude Code session. Spectra Sherpa must be running.
-          </p>
-          <p v-else>Keep Sherpa open. Fully quit and reopen ChatGPT Desktop. Start a new local chat, click <strong>+</strong>, then select <strong>Sherpa Project {{ project.currentProjectId }}</strong>.</p>
-          <p>Try “Which regression methods does Sherpa have?” With run access, try “List my saved runs and describe the workflow used for the latest run.” Open Communications Log and click Apply filters to verify the request.</p>
-        </li>
-      </ol>
-
-    </template>
-    </details>
-    <details open @toggle="onPanelToggle">
-      <summary>MCP Connections</summary>
-      <p v-if="setup">All projects use the same local address <code>{{ setup.workbench_url }}</code>.</p>
+    <ClaudeDesktopSetup
+      v-if="setupEnabled && setup" :key="String(auth.user?.id) + ':' + auth.sessionRevision" :project-id="project.currentProjectId ?? null"
+      :adapter-installed="setup.adapter_installed" :command="setup.command" :options="accessOptions" :directory="directory" :headers="headers"
+      @changed="refresh" @pairing="localPairing = $event" />
+    <section class="panel" aria-labelledby="project-access-title">
+      <header class="panel-head">
+        <h3 id="project-access-title">Project access</h3>
+        <Tag :severity="activeCount ? 'success' : 'info'" :value="activeCount ? `${activeCount} active` : 'None'" />
+        <span class="panel-tools">
+          <Button label="Refresh" icon="pi pi-refresh" class="p-button-text p-button-sm" :disabled="busy" @click="refresh()" />
+        </span>
+      </header>
       <p v-if="portChanged" role="alert">The previous port {{ setup?.previous_port }} was unavailable. The desktop adapter discovers the new address automatically.</p>
-      <label v-if="setupEnabled && directory.some(p => p.connections.some(c => !c.revoked_at))">Renew access for
-        <select v-model="renewSeconds" :disabled="busy"><option :value="3600">1 hour from now</option>
-          <option :value="86400">1 day from now</option><option :value="604800">7 days from now</option></select>
-      </label>
-      <article v-for="item in directory" :key="item.id">
-        <h4>{{ item.name }} · Project {{ item.id }}</h4>
-        <p v-if="!item.connections.length">No MCP connections.</p>
-        <ul v-else><li v-for="connection in item.connections" :key="connection.client_id">
-          <strong>{{ connection.client_label }}</strong> · {{ status(connection) }} · {{ accessSummary(connection) }}<br>
-          Client <code>{{ connection.client_id }}</code> · Expires {{ localTime(connection.expires_at) }}
-          · Last successful request {{ localTime(connection.last_success) }}
+      <p v-if="!shownGrants.length" class="muted">{{ setupEnabled ? 'No projects shared with this connection.' : 'External access disabled.' }}</p>
+      <div v-else class="table-scroll">
+        <table class="grants" aria-labelledby="project-access-title">
+          <thead><tr>
+            <th scope="col">Project</th><th scope="col">Access</th><th scope="col">Can read</th>
+            <th scope="col">Last successful request</th><th scope="col">Expires</th><th scope="col">Actions</th>
+          </tr></thead>
+          <tbody>
+            <tr v-for="{ item, connection } in shownGrants" :key="connection.client_id">
+              <th scope="row"><strong>{{ projectLabel(item) }}</strong></th>
+              <td data-label="Access"><Tag :severity="severity(connection)" :value="status(connection)" /></td>
+              <td data-label="Can read">{{ accessSummary(connection) }}</td>
+              <td data-label="Last successful request">
+                <time v-if="connection.last_success" :datetime="connection.last_success">{{ localTime(connection.last_success) }}</time>
+                <span v-else class="muted">None yet</span>
+              </td>
+              <td data-label="Expires"><time :datetime="connection.expires_at">{{ localTime(connection.expires_at) }}</time></td>
+              <td class="row-actions">
+                <Button
+                  v-if="setupEnabled" label="Renew" :aria-label="'Renew access for ' + projectLabel(item)"
+                  class="p-button-outlined p-button-sm" :disabled="busy" @click="renew(item.id, connection.client_id)" />
+                <Button
+                  label="Revoke" :aria-label="'Revoke ' + projectLabel(item)"
+                  class="p-button-text p-button-danger p-button-sm" :disabled="busy" @click="revoke(item.id, connection.client_id)" />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <footer class="panel-foot">
+        <label v-if="setupEnabled && shownGrants.length">Renew access for
+          <select v-model="renewSeconds" :disabled="busy"><option :value="3600">1 hour</option>
+            <option :value="86400">1 day</option><option :value="604800">7 days</option></select>
+        </label>
+        <span v-if="currentPair" class="pair">
           <Button
-            v-if="setupEnabled && !connection.revoked_at"
-            label="Renew access"
-            :aria-label="'Renew access for ' + connection.client_label"
-            icon="pi pi-clock"
-            class="p-button-outlined p-button-sm"
-            :disabled="busy"
-            @click="renew(item.id, connection.client_id)"
-          />
+            v-if="confirmDisconnect !== currentPair.pairing_id" :disabled="busy"
+            label="Disconnect Local" class="p-button-outlined p-button-danger p-button-sm"
+            @click="confirmDisconnect = currentPair.pairing_id" />
+          <template v-else>
+            <Button label="Disconnect from all projects" :disabled="busy" class="p-button-danger p-button-sm" @click="disconnect(currentPair)" />
+            <Button label="Cancel" :disabled="busy" class="p-button-text p-button-sm" @click="confirmDisconnect = ''" />
+          </template>
+        </span>
+      </footer>
+      <details v-if="otherActive.length">
+        <summary>Other unexpired connections ({{ otherActive.length }})</summary>
+        <ul><li v-for="{ item, connection } in otherActive" :key="connection.client_id">
+          {{ projectLabel(item) }} · {{ connectionLabel(connection) }} · {{ accessSummary(connection) }}
+          · Expires {{ localTime(connection.expires_at) }}
           <Button
-            v-if="!connection.revoked_at"
-            :label="'Revoke ' + connection.client_label"
-            icon="pi pi-ban"
-            class="p-button-outlined p-button-danger p-button-sm"
-            :disabled="busy"
-            @click="revoke(item.id, connection.client_id)"
-          />
+            label="Revoke" :aria-label="`Revoke ${projectLabel(item)} · ${connectionLabel(connection)}`"
+            class="p-button-text p-button-danger p-button-sm" :disabled="busy" @click="revoke(item.id, connection.client_id)" />
         </li></ul>
-      </article>
-      <details v-if="setup" :open="portChanged">
-        <summary>Repair a Claude or ChatGPT connection</summary>
-        <p v-if="setup.started_at">Keep Sherpa Desktop running. Claude and ChatGPT use the installed adapter to find
-          Sherpa on each request. For an expired connection, choose a duration and click Renew access above.
-          After upgrading the adapter, fully quit and reopen the client once. In ChatGPT, open a local chat and select the project with +.</p>
-        <p v-else>Use the displayed Workbench address for this browser-based installation. Renew access above when a connection expires.</p>
-        <p>Ask the client about this project, then open Communications Log to verify a successful request.</p>
       </details>
-    </details>
-    <InspectionLog :key="String(auth.user?.id) + ':' + auth.sessionRevision" :directory="directory" />
-    <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="error" role="alert">{{ error }}</p>
+      <details v-if="setup" :open="portChanged">
+        <summary>Technical details</summary>
+        <p>Local address <code>{{ setup.workbench_url }}</code></p>
+        <ul v-if="grants.length"><li v-for="{ item, connection } in grants" :key="connection.client_id">
+          {{ item.name }} · {{ connectionLabel(connection) }}: client <code>{{ connection.client_id }}</code></li></ul>
+        <p v-if="setup.started_at">After an upgrade, quit the app and open it again once.</p>
+        <p v-else>Sherpa runs in a browser here, so apps use the address above.</p>
+      </details>
+      <p v-if="message" role="status">{{ message }}</p>
+      <p v-if="error" role="alert">{{ error }}</p>
+    </section>
+    <InspectionLog :key="String(auth.user?.id) + ':' + auth.sessionRevision" :directory="directory" :connection-label="connectionLabel" :started-at="setup?.started_at" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import InspectionLog from './InspectionLog.vue';
+import ClaudeDesktopSetup from './ClaudeDesktopSetup.vue';
 import api from '@/api/client';
 import Button from 'primevue/button';
-import InputText from 'primevue/inputtext';
-import windowsPluginSetup from './installChatGptPlugin.ps1?raw';
-import { downloadText } from '@/utils/download';
+import Tag from 'primevue/tag';
 import { useProjectStore } from '@/stores/project';
 import { useAuthStore } from '@/stores/auth';
 import { useScopedRequest } from '@/composables/useScopedRequest';
@@ -185,93 +100,84 @@ type ConnectionInfo = components['schemas']['InspectionClientInfo'];
 
 const accessOptions: { value: Access; label: string; detail: string }[] = [
   { value: 'catalog', label: 'Analysis methods only.', detail: 'The catalog of processing and modelling nodes; nothing from this project.' },
-  { value: 'summaries', label: 'Methods and project summaries.', detail: "Also this project's dataset and workflow summaries." },
+  { value: 'summaries', label: 'Project and designs.', detail: "Also this project's dataset summaries, worksheets, steps and settings." },
   {
     value: 'results',
-    label: 'Methods, summaries and run results (recommended for analysis).',
-    detail: 'Also run settings, validation metrics, diagnostics and comparisons.',
+    label: 'Project, designs and results (recommended for analysis).',
+    detail: 'Also saved runs, models, validation metrics, diagnostics and comparisons.',
   },
 ];
 
 const project = useProjectStore();
 const props = withDefaults(defineProps<{ setupEnabled?: boolean }>(), { setupEnabled: true });
-const clients = ['Claude', 'ChatGPT'] as const;
-const client = ref<typeof clients[number]>('Claude');
-const directInstall = computed(() => client.value === 'ChatGPT' && !!window.spectraDesktop?.installChatGptProject);
-const pluginSetup = computed(() => windowsPluginSetup.replace('__PROJECT_ID__', String(project.currentProjectId)));
+type Pairing = components['schemas']['PairingInfo'];
+const pairings = ref<Pairing[]>([]);
+const confirmDisconnect = ref('');
+const localPairing = ref<string | null>(null);
+const currentPair = computed(() => pairings.value.find(p => p.pairing_id === localPairing.value));
+
 const auth = useAuthStore();
 const directory = ref<components['schemas']['ProjectConnections'][]>([]);
-const portChanged = computed(() => !!setup.value?.previous_port && String(setup.value.previous_port) !== new URL(setup.value.workbench_url).port);
-const localTime = (value: string | null) => value ? new Date(value).toLocaleString() : 'never';
-function status(c: components['schemas']['ProjectConnection']) {
-  if (c.revoked_at) return 'Revoked';
-  if (Date.parse(c.expires_at) <= Date.now()) return 'Expired';
-  if (!props.setupEnabled) return 'External access disabled';
-  if (!setup.value?.adapter_installed) return 'Adapter unavailable';
-  return c.last_success && setup.value.started_at && Date.parse(c.last_success) >= Date.parse(setup.value.started_at) ? 'Verified this session' : 'Awaiting verification';
+// Keep the same pairing recognizable across projects. A short ID is only a display hint.
+const identities = computed(() => {
+  const grants = directory.value.flatMap(item => item.connections);
+  const ids = new Set([...pairings.value.map(p => p.pairing_id), ...grants.map(c => c.pairing_id ?? c.client_id)]);
+  const prefixes = new Map<string, number>();
+  for (const id of ids) {
+    const prefix = id.slice(0, 8);
+    prefixes.set(prefix, (prefixes.get(prefix) ?? 0) + 1);
+  }
+  const abbreviated = (id: string) => (prefixes.get(id.slice(0, 8)) ?? 0) > 1 ? id : id.slice(0, 8);
+  const labels = new Map<string, string>();
+  const counts = new Map<string, number>();
+  for (const c of grants) counts.set(c.client_label, (counts.get(c.client_label) ?? 0) + 1);
+  for (const c of grants) {
+    const id = c.pairing_id ?? c.client_id;
+    labels.set(c.client_id, c.pairing_id || (counts.get(c.client_label) ?? 0) > 1
+      ? `${c.client_label} · ${abbreviated(id)}` : c.client_label);
+  }
+  return { labels, abbreviated };
+});
+const shortId = (id: string) => identities.value.abbreviated(id);
+function connectionLabel(c: Pick<ConnectionInfo, 'client_id' | 'client_label'>) {
+  return identities.value.labels.get(c.client_id) ?? `${c.client_label} · ${shortId(c.client_id)}`;
 }
-const issued = ref<components['schemas']['CreatedInspectionClient'] | null>(null);
+const portChanged = computed(() => !!setup.value?.previous_port && String(setup.value.previous_port) !== new URL(setup.value.workbench_url).port);
+const localTime = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+type Grant = components['schemas']['ProjectConnection'];
+type Project = components['schemas']['ProjectConnections'];
+const now = ref(Date.now());
+function projectLabel(item: Project) {
+  return directory.value.some(p => p.name === item.name && p.id !== item.id) ? `${item.name} · ${item.id}` : item.name;
+}
+function status(c: Grant) {
+  if (Date.parse(c.expires_at) <= now.value) return 'Expired';
+  return 'Granted';
+}
+const severity = (c: Grant) => status(c) === 'Granted' ? 'success' : 'warning';
+const grants = computed(() => directory.value.flatMap(item => item.connections.map(connection => ({ item, connection }))));
+const isLocal = (c: Grant) => props.setupEnabled && !!localPairing.value && c.pairing_id === localPairing.value;
+const shownGrants = computed(() => grants.value.filter(({ connection: c }) => isLocal(c) && !c.revoked_at));
+const otherActive = computed(() => grants.value.filter(({ connection: c }) =>
+  !isLocal(c) && !c.revoked_at && Date.parse(c.expires_at) > now.value));
+const activeCount = computed(() => shownGrants.value.filter(({ connection }) => status(connection) === 'Granted').length);
 const setup = ref<components['schemas']['InspectionSetup'] | null>(null);
-const label = ref('Claude');
-const ttl = ref(86400);
 const renewSeconds = ref(86400);
-const access = ref<Access | null>(null);
 const busy = ref(false);
 const error = ref('');
 const message = ref('');
 const headers = { 'X-Spectra-Workbench': 'inspection' };
+watch(() => props.setupEnabled, enabled => { if (!enabled) localPairing.value = null; });
 const identity = () => [auth.user?.id, auth.sessionRevision, project.currentProjectId, props.setupEnabled];
 const scope = useScopedRequest(identity, () => {
-  directory.value = []; issued.value = null;
-  access.value = null; label.value = client.value; busy.value = false; error.value = ''; message.value = '';
+  directory.value = []; pairings.value = []; confirmDisconnect.value = '';
+  busy.value = false; error.value = ''; message.value = '';
 }, { abortOnInvalidate: false });
 
-function shellQuote(value: string): string {
-  return /^[\w@%+=:,./-]+$/.test(value) ? value : `"${value.replace(/(["\\$`])/g, '\\$1')}"`;
-}
-
-const installCommand = computed(() => `${shellQuote(setup.value?.command ?? 'python')} -m pip install "spectra-sherpa[mcp]"`);
-const serverName = computed(() => `spectra-sherpa-project-${issued.value?.project_id ?? project.currentProjectId}`);
-const adapterArgs = computed(() => {
-  if (!issued.value || !setup.value) return [];
-  return [...setup.value.args, '--workbench-url', setup.value.workbench_url, '--project-id', String(issued.value.project_id), '--client-id', issued.value.client_id];
-});
-const desktopConfig = computed(() => {
-  if (!issued.value || !setup.value) return '';
-  const entry = { command: setup.value.command, args: adapterArgs.value, env: { [setup.value.credential_env]: issued.value.credential } };
-  return JSON.stringify({ mcpServers: { [serverName.value]: entry } }, null, 2);
-});
-const serverEntry = computed(() => {
-  if (!desktopConfig.value) return '';
-  return JSON.stringify(JSON.parse(desktopConfig.value).mcpServers, null, 2).slice(2, -2).trimStart();
-});
-const serversProperty = computed(() => desktopConfig.value.slice(2, -2).trimStart());
-const mergeExample = computed(() => JSON.stringify({
-  preferences: { theme: 'system' },
-  mcpServers: {
-    'existing-server': { command: 'your-existing-command' },
-    [serverName.value]: { command: 'your Sherpa executable', args: ['your generated arguments'], env: { SPECTRA_INSPECTION_CREDENTIAL: 'your generated credential' } },
-  },
-}, null, 2));
-watch(client, () => {
-  issued.value = null; access.value = null; label.value = client.value; message.value = ''; error.value = '';
-});
-function onPanelToggle(event: Event) {
-  if ((event.currentTarget as HTMLDetailsElement).open && !busy.value) void refresh();
-}
-const claudeCodeCommand = computed(() => {
-  if (!issued.value || !setup.value) return '';
-  return [
-    'claude mcp add --transport stdio --scope user',
-    `--env ${setup.value.credential_env}=${issued.value.credential}`,
-    serverName.value, '--', shellQuote(setup.value.command), ...adapterArgs.value.map(shellQuote),
-  ].join(' ');
-});
-
 function accessSummary(connection: ConnectionInfo): string {
-  if (connection.retained_results && connection.project_summaries) return 'Methods, summaries and run results';
+  if (connection.retained_results && connection.project_summaries) return 'Project, designs and results';
   if (connection.retained_results) return 'Methods and run results';
-  return connection.project_summaries ? 'Methods and project summaries' : 'Analysis methods only';
+  return connection.project_summaries ? 'Project and designs' : 'Analysis methods only';
 }
 
 async function loadSetup() {
@@ -283,55 +189,36 @@ async function loadSetup() {
   }
 }
 
+let refreshId = 0;
 async function refresh() {
+  const id = ++refreshId;
+  now.value = Date.now();
   const ticket = scope.capture();
   try {
     const { data } = await api.get<components['schemas']['ProjectConnections'][]>('/inspection-projects', { headers });
-    if (ticket.isCurrent()) directory.value = data;
+    if (!ticket.isCurrent() || id !== refreshId) return;
+    directory.value = data;
+    const result = await api.get<Pairing[]>('/inspection-pairings', { headers });
+    if (ticket.isCurrent() && id === refreshId) pairings.value = result.data;
   } catch {
-    if (ticket.isCurrent()) error.value = 'Could not load connections.';
+    if (ticket.isCurrent() && id === refreshId) error.value = 'Could not load connections.';
   }
 }
-async function createConnection() {
-  if (busy.value || !access.value || project.currentProjectId === null) return;
+async function disconnect(pair: Pairing) {
+  if (busy.value || confirmDisconnect.value !== pair.pairing_id) return;
   const ticket = scope.begin();
-  const projectId = project.currentProjectId;
-  busy.value = true; issued.value = null; error.value = ''; message.value = '';
-  const body: components['schemas']['CreateInspectionClient'] = {
-    client_label: label.value.trim(), ttl_seconds: ttl.value, confirm_external_provider: true,
-    project_summaries: access.value !== 'catalog', retained_results: access.value === 'results',
-  };
+  busy.value = true; message.value = ''; error.value = '';
   try {
-    const { data } = await api.post<components['schemas']['CreatedInspectionClient']>(`/projects/${projectId}/inspection-clients`, body, { headers });
-    if (ticket.isCurrent()) {
-      issued.value = data; access.value = null;
-      void refresh();
-      if (directInstall.value) await installIssued(data);
-    }
+    const { data } = await api.delete<components['schemas']['DisconnectResult']>(`/inspection-pairings/${pair.pairing_id}`, { headers });
+    if (!ticket.isCurrent()) return;
+    confirmDisconnect.value = '';
+    await refresh();
+    if (ticket.isCurrent()) message.value = (data.credential_removed ? 'Disconnected from all projects.' :
+      'Access revoked for all projects. Sherpa could not confirm removal of the inactive credential from protected storage.')
+      + (data.settings_removed === false ? ' Claude Desktop still lists Sherpa in its settings. That entry no longer gives access.' : '');
   } catch {
-    if (ticket.isCurrent()) error.value = 'Could not create a connection. Refresh the list before retrying; revoke any connection you did not receive a credential for.';
+    if (ticket.isCurrent()) error.value = 'Could not confirm disconnection. Check Project access.';
   } finally { if (ticket.isCurrent()) busy.value = false; }
-}
-
-async function installIssued(data: components['schemas']['CreatedInspectionClient']) {
-  const ticket = scope.capture();
-  try {
-    await window.spectraDesktop!.installChatGptProject!(data.project_id, data.client_id, data.credential);
-    if (ticket.isCurrent()) {
-      issued.value = null;
-      message.value = `Installed Sherpa Project ${data.project_id}. Restart ChatGPT Desktop, start a new local chat and select it with +.`;
-    }
-  } catch (err) {
-    if (ticket.isCurrent()) error.value = err instanceof Error ? err.message : 'Could not install the project plugin. Check that ChatGPT Desktop is installed and retry.';
-  }
-}
-
-async function retryInstall() {
-  if (busy.value || !issued.value) return;
-  const ticket = scope.capture();
-  busy.value = true; error.value = '';
-  try { await installIssued(issued.value); }
-  finally { if (ticket.isCurrent()) busy.value = false; }
 }
 
 async function renew(projectId: number, clientId: string) {
@@ -342,7 +229,7 @@ async function renew(projectId: number, clientId: string) {
     const { data } = await api.post<ConnectionInfo>(`/projects/${projectId}/inspection-clients/${clientId}/renew`,
       { ttl_seconds: renewSeconds.value }, { headers });
     if (ticket.isCurrent()) {
-      message.value = `${data.client_label} access renewed until ${localTime(data.expires_at)}.`;
+      message.value = `${directory.value.find(p => p.id === projectId)?.name ?? `Project ${projectId}`} access renewed until ${localTime(data.expires_at)}.`;
       await refresh();
     }
   } catch {
@@ -357,20 +244,11 @@ async function revoke(projectId: number, clientId: string) {
   try {
     await api.delete(`/projects/${projectId}/inspection-clients/${clientId}`, { headers });
     if (ticket.isCurrent()) {
-      if (issued.value?.client_id === clientId) issued.value = null;
       await refresh();
     }
   } catch {
     if (ticket.isCurrent()) error.value = 'Could not revoke this connection.';
   } finally { if (ticket.isCurrent()) busy.value = false; }
-}
-
-async function copy(text: string, what: string) {
-  const ticket = scope.capture();
-  try {
-    await navigator.clipboard.writeText(text);
-    if (ticket.isCurrent()) message.value = issued.value && text.includes(issued.value.credential) ? `${what} copied. It contains the credential; keep it private.` : `${what} copied.`;
-  } catch { if (ticket.isCurrent()) error.value = 'Could not copy. Select the text and copy it manually.'; }
 }
 
 let timer: ReturnType<typeof setInterval>;
@@ -381,23 +259,42 @@ watch(identity, () => { void refresh(); }, { immediate: true });
 </script>
 
 <style scoped>
-.inspection-settings { display: grid; gap: 1rem; }
-.inspection-settings > details { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; padding: 1rem; min-width: 0; }
+.inspection-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.inspection-settings > * { margin-block: 0; }
+.panel { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 8px; padding: 1.25rem; min-width: 0; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: .75rem; }
+.panel-head h3 { margin: 0; }
+.panel-tools { margin-left: auto; }
+.panel-foot { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.panel-foot label { white-space: nowrap; }
+.panel-foot .pair { margin-left: auto; }
+.panel > details { margin-top: 1rem; }
+.muted { color: var(--text-color-secondary); font-size: .875rem; }
+.table-scroll { overflow-x: auto; container-type: inline-size; }
+.grants { border-collapse: collapse; width: 100%; font-size: .9rem; }
+.grants th, .grants td { text-align: left; padding: .65rem .5rem; border-bottom: 1px solid var(--surface-border); }
+.grants thead th { background: var(--surface-ground); color: var(--text-color-secondary); font-size: .825rem; }
+.grants tbody th { font-weight: 400; overflow-wrap: anywhere; min-width: 7rem; }
+.grants tbody tr:hover { background: var(--surface-hover); }
+.grants .muted { display: block; }
+.grants time { font-variant-numeric: tabular-nums; }
+.row-actions { white-space: nowrap; }
+.row-actions button + button { margin-left: .25rem; }
+@container (max-width: 52rem) {
+  .grants, .grants tbody, .grants tr { display: block; }
+  .grants thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .grants tr { padding: .5rem 0; border-top: 1px solid var(--surface-border); }
+  .grants td, .grants tbody th { display: block; border: 0; padding: .35rem 0; }
+  .grants td[data-label] { display: grid; grid-template-columns: 43% 1fr; gap: .5rem; justify-items: start; }
+  .grants td[data-label]::before { content: attr(data-label); color: var(--text-color-secondary); }
+}
 summary { cursor: pointer; font-weight: 600; }
-.client-picker { display: flex; flex-wrap: wrap; margin-top: 1rem; }
-.steps { display: grid; gap: 1.25rem; padding-left: 1.25rem; }
-.steps h4 { margin: 0 0 0.5rem; }
-form, .credential { display: grid; gap: 0.75rem; margin: 0.5rem 0; }
-fieldset { display: grid; gap: 0.5rem; border: 1px solid var(--surface-border); border-radius: 6px; padding: 0.75rem; }
-fieldset label { align-items: flex-start; }
+.pair { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+select, input { min-width: 0; max-width: 100%; }
 label { display: flex; gap: 0.5rem; align-items: center; }
-.hint, .consent { margin: 0; font-size: 0.9em; }
-.ready { color: var(--ss-success-strong); }
-dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.5rem 1rem; margin: 0; }
-dt { font-weight: 600; }
-dd { margin: 0; }
-dd input { width: 100%; margin-bottom: 0.25rem; }
-pre { margin: 0; padding: 0.75rem; overflow-x: auto; background: var(--surface-ground); border-radius: 6px; white-space: pre; }
-button { width: fit-content; }
-li { margin: 0.25rem 0; }
+li { margin: 0.25rem 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  label:has(select) { flex-direction: column; align-items: stretch; }
+  button { max-width: 100%; }
+}
 </style>

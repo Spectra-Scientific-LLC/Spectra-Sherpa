@@ -9,6 +9,7 @@ import json
 import platform
 import re
 import shutil
+import tempfile
 from pathlib import Path
 
 TARGETS = {
@@ -59,13 +60,53 @@ def validate_dependency_provenance(value: dict) -> None:
             raise ValueError("Scientific and build dependency evidence differ")
 
 
+def _windows_receipt(path: Path) -> dict:
+    def unique(pairs):
+        record = dict(pairs)
+        if len(record) != len(pairs):
+            raise ValueError("Duplicate field in Windows evidence")
+        return record
+
+    if path.is_symlink():
+        raise ValueError("Linked Windows evidence")
+    record = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+    if not isinstance(record, dict):
+        raise ValueError("Malformed Windows evidence")
+    return record
+
+
+def verify_windows_install(smoke: dict, signed: dict, commit: str) -> None:
+    """Bind both silent operations to their signed executables before staging or review."""
+    if (
+        not isinstance(smoke, dict)
+        or not isinstance(signed, dict)
+        or type(smoke.get("schema_version")) is not int
+        or smoke["schema_version"] != 1
+        or smoke.get("source_commit") != commit
+        or smoke.get("profile_preserved") is not True
+        or any(type(smoke.get(k)) is not int or smoke[k] != 0 for k in ("install_exit_code", "uninstall_exit_code"))
+    ):
+        raise ValueError("Missing or unsuccessful Windows install and removal evidence")
+    for role in ("installer", "uninstaller"):
+        checksum = smoke.get(f"{role}_sha256")
+        if (
+            not isinstance(checksum, str)
+            or not re.fullmatch("[0-9a-f]{64}", checksum)
+            or not isinstance(signed.get(role), dict)
+            or checksum != signed[role].get("sha256")
+        ):
+            raise ValueError(f"Windows {role} differs from tested bytes")
+
+
 def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsal: bool = False) -> Path:
     import spectra_sherpa
 
     shell = json.loads((Path(__file__).parent / "electron/package.json").read_text(encoding="utf-8"))
     if rehearsal:
         if tag is not None or target not in REHEARSAL_TARGETS or not re.fullmatch(r"[0-9a-f]{40}", commit):
-            raise ValueError("A signed platform rehearsal requires a Windows or macOS target, an exact commit and no release tag")
+            raise ValueError(
+                "A signed platform rehearsal requires a Windows or macOS target, an exact commit and no release tag"
+            )
         version = shell["version"]
     else:
         version = identity(tag, commit)
@@ -99,7 +140,44 @@ def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsa
     output.mkdir(parents=True, exist_ok=True)
     suffix = f"-rehearsal-{commit[:12]}" if rehearsal else ""
     asset = output / f"SpectraSherpa-{version}-{target}{suffix}{extension}"
-    shutil.copyfile(path, asset)
+    # The native verification step runs before staging. Check the copied
+    # bytes against that evidence before minting a release manifest.
+    expected = None
+    evidence = Path("desktop/signing-evidence")
+    if target == "macos-arm64":
+        signed = json.loads((evidence / "macos-stapled-image.json").read_text(encoding="utf-8"))
+        if signed.get("schema_version") != 1 or signed.get("source_commit") != commit:
+            raise ValueError("Signed DMG source differs from release candidate")
+        expected = signed["sha256"]
+    elif target == "windows-x86_64":
+        signed = _windows_receipt(evidence / "windows-installer-signatures.json")
+        smoke = _windows_receipt(evidence / "windows-silent-install.json")
+        verify_windows_install(smoke, signed, commit)
+        expected = signed["installer"]["sha256"]
+    elif target == "ubuntu-x86_64":
+        smoke = json.loads(Path("desktop/ubuntu-evidence/qualification.json").read_text(encoding="utf-8"))
+        expected = smoke.get("appimage_sha256")
+        if (
+            smoke.get("schema_version") != 1
+            or smoke.get("platform") != "ubuntu-22.04-x86_64"
+            or smoke.get("source_commit") != commit
+            or smoke.get("native_startup_and_restart") != "passed"
+            or smoke.get("sandbox_bypass") is not False
+            or not isinstance(expected, str)
+            or not re.fullmatch("[a-f0-9]{64}", expected)
+        ):
+            raise ValueError("Missing or incompatible Ubuntu AppImage qualification")
+    if target in REHEARSAL_TARGETS and (not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected)):
+        raise ValueError("Missing signed installer checksum")
+    with tempfile.TemporaryDirectory(dir=output) as staging:
+        candidate = Path(staging) / asset.name
+        shutil.copyfile(path, candidate)
+        checksum = digest(candidate)
+        if expected is not None and checksum != expected:
+            if target == "ubuntu-x86_64":
+                raise ValueError("Staged AppImage differs from tested bytes")
+            raise ValueError("Staged installer differs from signed bytes")
+        candidate.replace(asset)
     manifest = {
         "schema_version": 2,
         "shell": "electron",
@@ -111,7 +189,7 @@ def prepare(target: str, tag: str | None, commit: str, output: Path, *, rehearsa
         "tag": tag,
         "source_commit": commit,
         "asset": asset.name,
-        "sha256": digest(asset),
+        "sha256": checksum,
         "size": asset.stat().st_size,
     }
     receipt = output / f"{target}.manifest.json"

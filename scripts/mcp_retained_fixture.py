@@ -114,6 +114,7 @@ async def seed(project_id: int, workflow_id: int) -> dict:
         source = SherpaDataset(
             X=np.arange(12, dtype=float).reshape(4, 3),
             target=np.arange(4, dtype=float),
+            target_context=TargetContext(target_type="continuous", target_names=["concentration"], target_units="mg/L"),
             sample_axis=SampleAxis(sample_table={"sample_id": [f"fixture-private-{i}" for i in range(4)]}),
             extra={"source_collection": {"source_manifest_sha256": "a" * 64}},
         )
@@ -129,7 +130,7 @@ async def seed(project_id: int, workflow_id: int) -> dict:
                     "source": {"default": source},
                     "pls": {
                         "calibration_comparison": build_regression_comparison(
-                            source.target, source.target + delta, role="calibration"
+                            source.target, source.target + delta, role="calibration", target_names=["concentration"]
                         )
                     },
                     "__workflow__": {"definition": definition},

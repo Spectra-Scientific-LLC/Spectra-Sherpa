@@ -18,6 +18,8 @@ export interface TemplatePublication {
   result: string;
   comparisons: TemplatePublicationComparison[];
   reason?: string | null;
+  /** What the launched worksheet shows when running it is not the paper comparison. */
+  launch_note?: string | null;
 }
 
 interface TemplateLike {
@@ -26,7 +28,7 @@ interface TemplateLike {
 
 export const publicationLabels: Record<TemplatePublication["status"], string> = {
   reproduced: "Agrees with the reported result",
-  partly_reproduced: "Partial agreement",
+  partly_reproduced: "Partially reproduced",
   not_reproduced: "Comparison differs",
 };
 
@@ -39,12 +41,12 @@ export const TEMPLATE_PROVENANCE_OPTIONS: ReadonlyArray<{
   {
     value: "reproduced",
     label: publicationLabels.reproduced,
-    description: "The named result agrees within the stated tolerance",
+    description: "The compared values match the paper at its printed precision",
   },
   {
     value: "partly_reproduced",
     label: publicationLabels.partly_reproduced,
-    description: "The comparison supports only part of the published claim",
+    description: "Some values differ from the paper or remain untested. Each card says why",
   },
   {
     value: "not_reproduced",
@@ -78,6 +80,7 @@ export function templatePublication(template: TemplateLike): TemplatePublication
     result: text("result"),
     comparisons,
     reason: typeof block.reason === "string" ? block.reason : null,
+    launch_note: typeof block.launch_note === "string" ? block.launch_note : null,
   };
 }
 

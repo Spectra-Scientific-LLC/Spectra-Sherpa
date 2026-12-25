@@ -1,6 +1,17 @@
 <template>
   <div class="synthesis-panel">
-    <Panel header="Source & Settings" toggleable>
+    <Panel toggleable>
+      <template #header>
+        <span class="p-panel-title source-title">
+          Source &amp; Settings
+          <MethodHelp
+            v-if="!isHitranSource(settings.source) || hitranAvailable"
+            :topic="isHitranSource(settings.source) ? 'hitran' : 'referenceLibrary'"
+            label="Synthesis source"
+            :context="sourceStatusText"
+          />
+        </span>
+      </template>
       <SynthesisSettingsSection
         :settings="settings"
         :source-options="sourceOptions"
@@ -13,7 +24,6 @@
         <i class="pi pi-info-circle" />
         <span>{{ sourceStatusText }}</span>
       </div>
-      <MethodHelp v-else :topic="isHitranSource(settings.source) ? 'hitran' : 'referenceLibrary'" label="Synthesis source" :context="sourceStatusText" />
       <div v-if="persistenceWarning" class="synthesis-note warn">
         <i class="pi pi-exclamation-triangle" />
         <span>{{ persistenceWarning }}</span>
@@ -2282,7 +2292,9 @@ function variantLabel(component: ComponentSummary) {
 </script>
 
 <style scoped>
+.source-title { display: inline-flex; align-items: center; gap: .5rem; }
 .synthesis-panel {
+  container: synthesis / inline-size;
   display: flex;
   flex-direction: column;
   gap: 1rem;

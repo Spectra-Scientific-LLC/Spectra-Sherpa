@@ -1416,29 +1416,35 @@ defineExpose({ markSaved });
   margin-bottom: 0.8rem;
 }
 .editor-controls {
-  align-items: end;
+  container-type: inline-size;
   flex-wrap: wrap;
+  column-gap: 1.5rem;
   margin-top: 0.75rem;
 }
 .field {
   display: grid;
-  gap: 0.35rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+.field > :not(label), .inline-control .p-inputtext { min-width: 0; }
+.field :deep(.p-dropdown-label) { white-space: normal; overflow-wrap: anywhere; }
+@container (max-width: 23rem) {
+  .field:not(.compact-field):has(.inline-control, #reference-replicate-digest, #reference-precision, #reference-precision-study) {
+    grid-template-columns: 1fr;
+    gap: .375rem;
+  }
 }
 .field label {
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--ss-text-secondary);
 }
-.target-select,
-.direction-field {
-  min-width: 12rem;
-}
-.annotation-field {
-  min-width: 22rem;
-}
-.compact-field {
-  width: 7rem;
-}
+.compact-field { flex: 0 1 10rem; }
+.plate-format-field { flex-basis: 16rem; }
+.section-heading, .annotation-row { flex-wrap: wrap; }
 .inline-control .p-inputtext {
   flex: 1;
 }
