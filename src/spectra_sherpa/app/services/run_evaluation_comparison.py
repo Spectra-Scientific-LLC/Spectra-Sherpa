@@ -194,6 +194,9 @@ def qualified_evaluation_comparison(
         elif (lhs.inputs, lhs.split, lhs.observations) != (rhs.inputs, rhs.split, rhs.observations):
             state = "incompatible"
             reason = "Retained evaluation inputs, target observations, or validation folds differ."
+        elif not lhs.units or not rhs.units:
+            state = "insufficient_evidence"
+            reason = "The response units were not recorded, so matching units cannot be shown."
         else:
             state = "comparable"
             reason = "Exact feature/target inputs and validation folds match; bound out-of-fold metrics may be ranked."

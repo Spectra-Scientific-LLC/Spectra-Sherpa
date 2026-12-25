@@ -294,6 +294,7 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
             lhs, rhs = validated[left][role], validated[right][role]
             ls, rs = rendered[left].sections[role], rendered[right].sections[role]
             code: ComparisonReasonCode = "incomplete_evidence"
+            units = lhs.units if lhs else None
             metric_values = {}
             if ls.state == "unavailable" or rs.state == "unavailable":
                 state, reason = "unavailable", ls.reason if ls.state == "unavailable" else rs.reason
@@ -330,6 +331,7 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                         and la.response_identity == ra.response_identity
                         and la.units == ra.units
                     ):
+                        units = la.units
                         if la.aggregate_protocol == ra.aggregate_protocol:
                             state, reason = (
                                 "comparable",
@@ -376,6 +378,10 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                     key: {"left": ls.metrics[key], "right": rs.metrics[key]}
                     for key in ls.metrics.keys() & rs.metrics.keys()
                 }
+            # Equal missing units do not establish a common response scale.
+            if state == "comparable" and not (units or "").strip():
+                state, code = "descriptive_only", "missing_units"
+                reason = "The response units were not recorded, so matching units cannot be shown."
             action = (
                 "Inspect paired results; calibration, training CV and held-out claims remain distinct."
                 if state == "comparable"

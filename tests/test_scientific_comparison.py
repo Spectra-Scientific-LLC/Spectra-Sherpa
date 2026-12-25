@@ -250,7 +250,9 @@ def test_native_heldout_receipt_retains_counts_and_ignores_unqualified_cv(tmp_pa
     result = compare_evidence(
         [resolved, replace(resolved, reference=resolved.reference.model_copy(update={"id": "2"}))]
     )
-    assert sections(result)["held_out"].state == "comparable"
+    assert sections(result)["held_out"].state == "descriptive_only"
+    assert sections(result)["held_out"].reason_code == "missing_units"
+    assert sections(result)["held_out"].metric_values
     assert sections(result)["training_cv"].state == "unavailable"
     assert result.items[0].population.development_count == len(plan.train_indices)
     assert result.items[0].population.held_out_count == len(plan.test_indices)
@@ -343,3 +345,25 @@ def test_aggregate_receipt_cannot_rescue_invalid_row_evidence(other_has_rows):
     result = compare_evidence([item(1, leaking), item(2, other)])
     assert "overlaps training and test" in result.items[0].sections["training_cv"].reason
     assert sections(result)["training_cv"].state == "descriptive_only"
+
+
+@pytest.mark.parametrize("units", [None, " ", "wt %"])
+@pytest.mark.parametrize("aggregate", [False, True])
+def test_matching_response_units_required_for_cv_comparability(units, aggregate):
+    evidence = replace(evaluation(), units=units)
+    if aggregate:
+        evidence = replace(
+            evidence,
+            sample_ids=(),
+            observations=(),
+            predictions=(),
+            split_plan=None,
+            aggregate_metrics={"rmse": 0.1},
+            aggregate_protocol="a" * 64,
+        )
+    pair = sections(compare_evidence([item(1, evidence), item(2, evidence)]))["training_cv"]
+    assert pair.metric_values
+    if units == "wt %":
+        assert (pair.state, pair.reason_code) == ("comparable", "matched")
+    else:
+        assert (pair.state, pair.reason_code) == ("descriptive_only", "missing_units")

@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 import spectra_sherpa.app.services.dag.nodes  # noqa: F401
+from spectra_sherpa.app.lib.axes import FeatureAxis
 from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
 from spectra_sherpa.app.schemas.execution_runs import EvaluationSelection
 from spectra_sherpa.app.schemas.run_evidence import OutputEvidence
@@ -21,7 +22,7 @@ def output_store(tmp_path, monkeypatch):
     monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
 
 
-def saved_run(identifier, *, delta=0.1, changed_input=False, folds=None):
+def saved_run(identifier, *, delta=0.1, changed_input=False, folds=None, units="wt %"):
     node = f"different-node-{identifier}"
     y = [1.0, 2.0, 3.0, 4.0]
     record = build_out_of_fold_evidence(
@@ -48,7 +49,16 @@ def saved_run(identifier, *, delta=0.1, changed_input=False, folds=None):
                 X=np.array([[i + int(changed_input), i * 2] for i in range(4)], dtype=float),
                 extra={"source_collection": {"source_manifest_sha256": "a" * 64}},
             ),
-            "y": y,
+            "y": (
+                SherpaDataset(
+                    X=np.asarray(y)[:, None],
+                    feature_axis=FeatureAxis(labels=["casein"]),
+                    units=units,
+                    dataset_id="casein-target",
+                )
+                if units
+                else y
+            ),
         },
         "__workflow__": {
             "definition": {
@@ -194,3 +204,9 @@ def test_exact_cv_reports_denominator_and_folds_without_external_test_claim():
     # This fixture retains predictions, not workflow-computed statistics.
     # Reporting may count rows but must not reconstruct regression metrics.
     assert "Cross-validation rmse:" not in report
+
+
+def test_unrecorded_response_units_never_enable_cv_ranking():
+    pairs, metrics = qualified_evaluation_comparison([saved_run(1, units=None), saved_run(2, units=None)])
+    assert pairs[0].state == "insufficient_evidence"
+    assert metrics == {}

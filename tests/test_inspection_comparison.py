@@ -14,13 +14,13 @@ from tests.test_run_evaluation_comparison import saved_run
 
 
 @pytest.fixture
-async def compared_runs(run_facts, tmp_path, monkeypatch):  # noqa: F811
+async def compared_runs(run_facts, tmp_path, monkeypatch, request):  # noqa: F811
     monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
     sessions, _, runs, user = run_facts
     assert user.id == 1  # Shared canonical fixture stores exact files for actor1.
     async with sessions() as session:
         for index, run in enumerate(runs[:2]):
-            retained = saved_run(run.id, delta=(index + 1) / 10)
+            retained = saved_run(run.id, delta=(index + 1) / 10, units=getattr(request, "param", "wt %"))
             current = await session.get(type(run), run.id)
             current.evidence_completeness = retained.evidence_completeness
             current.diagnostics = retained.diagnostics
@@ -179,3 +179,12 @@ def test_effective_inactive_and_uncertain_settings_and_v2():
     b["steps"][0]["settings_source"] = "saved"
     changes, _ = explain_changes(a, b, compare_recorded_settings(a, b))
     assert all(row.get("activity", "uncertain") == "uncertain" for row in changes)
+
+
+@pytest.mark.parametrize("compared_runs", [None], indirect=True)
+async def test_compare_runs_with_missing_units_retains_scores_without_ranking(compared_runs):
+    _, _, runs, _ = compared_runs
+    result = await call(compared_runs, "compare_runs", {"run_ids": [run.id for run in runs[:2]]})
+    cv = next(section for section in result["sections"] if section["role"] == "training_cv")
+    assert (cv["state"], cv["reason_code"]) == ("descriptive_only", "missing_units")
+    assert cv["metric_values"]["rmse"] == pytest.approx({"left": 0.1, "right": 0.2})

@@ -235,17 +235,6 @@ def _model_comparison(snapshot, model_ids):
         _compared(snapshot, item, reference(model)) for item, model in zip(comparison.items, models, strict=True)
     ]
     sections = _paired(comparison)
-    for section in sections:
-        units = [
-            row.population.units
-            for side in compared
-            for row in side.sections
-            if row.role == section.role and row.state == "verified"
-        ]
-        if section.state == "comparable" and not all((unit or "").strip() for unit in units):
-            # Two unrecorded units are equal as data but prove nothing.
-            section.state = "descriptive_only"
-            section.reason_code = "missing_units"
     return ComparisonSummary(
         runs=compared,
         sections=sections,
