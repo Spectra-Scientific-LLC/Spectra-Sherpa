@@ -5131,6 +5131,11 @@ export interface components {
              * @enum {string}
              */
             default: "open" | "coded";
+            /**
+             * Grouped
+             * @default false
+             */
+            grouped?: boolean;
             /** Name */
             name: string;
         };

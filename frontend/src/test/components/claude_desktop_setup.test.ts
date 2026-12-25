@@ -78,7 +78,7 @@ describe('Claude Desktop setup', () => {
     mocks.get.mockImplementation(async (url: string) => url.endsWith('/inspection-attributes')
       ? { headers: { 'x-spectra-grant': 'none' }, data: { attributes: [
         { name: 'chamber_name', default: 'open', current: null },
-        { name: 'cultivar', default: 'coded', current: null },
+        { name: 'cultivar', default: 'coded', current: null, grouped: true },
         { name: 'wafer_id', default: 'coded', current: null },
       ] } }
       : { data: { state: 'not_configured' } });
@@ -93,7 +93,7 @@ describe('Claude Desktop setup', () => {
     await flushPromises();
     expect(mocks.post).toHaveBeenCalledWith('/projects/1/claude-desktop', {
       access: 'results', ttl_seconds: 86400, confirm_external_provider: true,
-      attributes: { wafer_id: 'open' },
+      attributes: { cultivar: 'coded', wafer_id: 'open' },
     }, expect.anything());
     wrapper.unmount();
   });

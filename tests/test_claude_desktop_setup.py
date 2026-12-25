@@ -440,8 +440,10 @@ async def test_desktop_updates_do_not_read_or_revoke_a_separate_claude_pairing(
         (original,) = [grant for grant in active if not grant.retained_results]
 
 
+@pytest.mark.parametrize("lost_secret", [False, True])
+@pytest.mark.parametrize("expired", [False, True])
 async def test_repair_keeps_sibling_coding_until_its_own_reconnect(
-    endpoint, protected, settings, test_session, test_user  # noqa: F811
+    lost_secret, expired, endpoint, protected, settings, test_session, test_user  # noqa: F811
 ):
     client, project = endpoint
     sibling = Project(name="Sibling", user_id=test_user.id)
@@ -455,10 +457,20 @@ async def test_repair_keeps_sibling_coding_until_its_own_reconnect(
         f"{other}/claude-desktop", json={**BODY, "attributes": {"supplier": "coded"}}, headers=CONTROL
     )
     assert granted.json()["pairing_id"] == old_pair
+    if expired:
+        from datetime import datetime, timedelta, timezone
+
+        grant = await test_session.scalar(select(InspectionGrant).where(InspectionGrant.project_id == sibling.id))
+        grant.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        await test_session.commit()
     inventory = await client.get(f"{other}/inspection-attributes", headers=CONTROL)
     reviewed = inventory.headers["x-spectra-grant"]
-    assert reviewed != "none"
-    settings.write_text(json.dumps(USER), encoding="utf-8")
+    assert (reviewed == "none") == expired
+    if lost_secret:
+        protected[0].clear()
+        reviewed = "none"
+    else:
+        settings.write_text(json.dumps(USER), encoding="utf-8")
     repaired = await client.post(url, json=BODY, headers=CONTROL)
     new_pair = repaired.json()["pairing_id"]
     assert new_pair != old_pair
@@ -467,7 +479,8 @@ async def test_repair_keeps_sibling_coding_until_its_own_reconnect(
     assert inventory.headers["x-spectra-grant"] == reviewed
     renewed = await client.post(f"{other}/claude-desktop", json=BODY, headers={**CONTROL, "X-Spectra-Grant": reviewed})
     assert renewed.json()["pairing_id"] == new_pair
-    assert (await _read(client, old_pair, sibling.id)).status_code in (401, 403)
+    if not lost_secret:
+        assert (await _read(client, old_pair, sibling.id)).status_code in (401, 403)
     assert (await _read(client, new_pair, sibling.id)).status_code == 200
     codes = await client.post(
         f"{other}/inspection-codes", json={"attribute": "supplier", "values": ["X"]}, headers=CONTROL
@@ -509,9 +522,10 @@ async def test_grant_change_during_vault_read_wins(
     assert [grant.retained_results for grant in remaining] == ([] if action == "revoke" else [False])
 
 
+@pytest.mark.parametrize("lost_entry", [False, True])
 @pytest.mark.parametrize("reopen", [False, True])
 async def test_expired_grant_previews_only_carried_restrictions(
-    endpoint, protected, settings, test_session, test_user, monkeypatch, reopen  # noqa: F811
+    endpoint, protected, settings, test_session, test_user, monkeypatch, reopen, lost_entry  # noqa: F811
 ):
     from datetime import datetime, timedelta, timezone
     from types import SimpleNamespace
@@ -526,6 +540,8 @@ async def test_expired_grant_previews_only_carried_restrictions(
     body = {**BODY, "attributes": {"supplier": "coded", "wafer_id": "open"}}
     assert (await client.post(f"{url}/claude-desktop", json=body, headers=CONTROL)).status_code == 201
     (previous,) = await _active(test_session, InspectionGrant)
+    if lost_entry:
+        settings.write_text(json.dumps(USER), encoding="utf-8")
     previous.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     experiment = Experiment(user_id=test_user.id, project_id=project, name="Materials", metadata_path="test")
     experiment.files = [ExperimentFile(file_path="sample.csv", stage="raw")]
@@ -556,3 +572,39 @@ async def test_expired_grant_previews_only_carried_restrictions(
     policy = AttributePolicy.from_stored(grant.attribute_policy)
     assert policy.kind("supplier") == ("open" if reopen else "coded")
     assert policy.kind("wafer_id") == "coded"
+
+
+@pytest.mark.parametrize("explicit_open", [False, True])
+async def test_group_default_survives_selection_change(
+    endpoint, protected, settings, test_session, test_user, monkeypatch, explicit_open  # noqa: F811
+):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from spectra_sherpa.app.models.experiment import Experiment
+    from spectra_sherpa.app.models.experiment_file import ExperimentFile
+
+    client, project = endpoint
+    url = f"/projects/{project}"
+    experiment = Experiment(user_id=test_user.id, project_id=project, name="Materials", metadata_path="test")
+    experiment.files = [ExperimentFile(file_path="sample.csv", stage="raw")]
+    axis = SimpleNamespace(sample_table={"supplier": ["x"]})
+    monkeypatch.setattr(
+        "spectra_sherpa.app.services.model_application.load_project_dataset",
+        AsyncMock(return_value=SimpleNamespace(dataset=SimpleNamespace(sample_axis=axis))),
+    )
+    test_session.add(experiment)
+    await test_session.commit()
+    selection = {"selected_target": "yield", "group_column": "supplier"}
+    monkeypatch.setattr("spectra_sherpa.app.services.inspection_sources._selection", lambda _: selection)
+    inventory = await client.get(f"{url}/inspection-attributes", headers=CONTROL)
+    assert inventory.json()["attributes"][0]["grouped"] is True
+    body = {**BODY, "attributes": {"supplier": "open"} if explicit_open else {}}
+    assert (await client.post(f"{url}/claude-desktop", json=body, headers=CONTROL)).status_code == 201
+    for grouped in (True, False):
+        if not grouped:
+            selection.pop("group_column")
+        codes = await client.post(
+            f"{url}/inspection-codes", json={"attribute": "supplier", "values": ["X"]}, headers=CONTROL
+        )
+        assert codes.json()["kind"] == ("open" if explicit_open else "coded")

@@ -1076,6 +1076,11 @@
             "title": "Default",
             "type": "string"
           },
+          "grouped": {
+            "default": false,
+            "title": "Grouped",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
