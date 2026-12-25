@@ -536,6 +536,73 @@ async def test_batch_run_artifacts_allows_mixed_workflow_lineage(test_session, t
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("count", [1, 2, 24, 25, 27])
+async def test_development_leaders_only_load_evidence_for_rankable_sets(test_session, test_user, monkeypatch, count):
+    from sqlalchemy import event, inspect
+
+    from spectra_sherpa.app.api.v1.routes import runs as runs_route
+    from spectra_sherpa.app.models.execution_run import ExecutionRun
+    from spectra_sherpa.app.models.user import User
+    from spectra_sherpa.app.schemas.execution_runs import DevelopmentLeader
+    from spectra_sherpa.app.services import development_leaders
+
+    project, _, _ = await _seed_artifact(test_session, test_user)
+    common = dict(
+        project_id=project.id,
+        user_id=test_user.id,
+        run_kind="training",
+        params_snapshot={},
+        results_summary={"score": 1},
+        diagnostics={"large": "payload"},
+        executed_at=datetime.now(timezone.utc),
+        environment_snapshot={},
+    )
+    runs = [ExecutionRun(**common, name=f"Run {i}", status="completed") for i in range(count)]
+    other = User(username="other-user")
+    test_session.add(other)
+    await test_session.flush()
+    test_session.add(ExecutionRun(**{**common, "user_id": other.id}, name="Other user", status="completed"))
+    test_session.add(ExecutionRun(**{**common, "project_id": None}, name="No project", status="completed"))
+    test_session.add_all([*runs, ExecutionRun(**common, name="Failed", status="failed")])
+    await test_session.flush()
+    ids = [run.id for run in reversed(runs)]
+    test_session.expunge_all()
+
+    # Keep the page row too, so a second query filling its deferred columns is observable.
+    loaded = []
+
+    @event.listens_for(test_session.sync_session, "loaded_as_persistent")
+    def track_run(session, instance):
+        if isinstance(instance, ExecutionRun):
+            loaded.append(instance)
+
+    leader = DevelopmentLeader(run_id=ids[0], target="Water", units="%", rmsecv=1, compared_runs=count)
+    rank = Mock(return_value=[leader])
+    monkeypatch.setattr(development_leaders, "development_leaders", rank)
+    page = await runs_route.list_project_runs(
+        project_id=project.id,
+        kind="training",
+        artifact_uid=None,
+        session=test_session,
+        current_user=test_user,
+        limit=1,
+        offset=1,
+        include_development_leaders=True,
+    )
+    assert page.total == count + 1 and [run.id for run in page.runs] == ids[:1]
+    heavy = {"params_snapshot", "results_summary", "diagnostics", "evidence_completeness"}
+    if 2 <= count <= 24:
+        assert page.development_leaders == [leader]
+        assert [run.id for run in rank.call_args.args[0]] == ids
+        assert all(heavy.isdisjoint(inspect(run).unloaded) for run in loaded)
+    else:
+        rank.assert_not_called()
+        assert page.development_leaders == []
+        assert [run.id for run in loaded] == ids[:1]
+        assert heavy <= inspect(loaded[0]).unloaded
+
+
+@pytest.mark.asyncio
 async def test_project_runs_list_and_compare_across_project(test_session, test_user):
     from fastapi import HTTPException
 

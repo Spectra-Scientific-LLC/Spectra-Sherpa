@@ -425,6 +425,8 @@
 
         <TabPanel header="Batch">
           <BatchRunTab
+            v-if="batchOpened"
+            :key="projectStore.currentProjectId"
             ref="batchTab"
             :artifacts="models"
             @completed="handleBatchCompleted"
@@ -1131,7 +1133,8 @@ onMounted(async () => {
   if (sortOrder === "asc" || sortOrder === "desc") runSortOrder.value = sortOrder;
   // A /runs/<id> link names its run exactly, and Inspect loads that run by ID.
   // Open it now; the run and model lists finish loading behind it.
-  if (route.params?.runId) applyRunDeepLink();
+  if (route.params?.runId || runsTabQuery() === "inspect" || route.query.run) applyRunDeepLink();
+  else if (typeof route.query.artifact === "string" && route.query.artifact) activeTab.value = TAB_MODELS;
   await Promise.all([loadModels(), refreshRuns()]);
   restoringRunList = false;
   applyArtifactDeepLink();
@@ -1162,7 +1165,7 @@ watch(
     usedModelFilter.value = undefined;
     modelOffset.value = 0;
     runsStore.resetProjectScope();
-    restoreActiveRunsTab();
+    if (projectContextReady) restoreActiveRunsTab();
     runsStore.clearSelection();
     selectedArtifactUids.value = new Set();
     if (projectContextReady && projectId != null && previousProjectId != null) {
@@ -1180,6 +1183,13 @@ watch(
     void syncAdvisorForModelsTab();
   },
 );
+
+// Batch loads every dataset definition on mount. Keep the tab alive after its
+// first visit for selections and running jobs, but only within this project.
+const batchOpened = ref(false);
+watch([activeTab, () => projectStore.currentProjectId], ([tab, projectId], [, previousProjectId]) => {
+  batchOpened.value = tab === TAB_BATCH || (batchOpened.value && projectId === previousProjectId);
+});
 
 watch(artifactSearch, () => {
   ++modelsRequest;

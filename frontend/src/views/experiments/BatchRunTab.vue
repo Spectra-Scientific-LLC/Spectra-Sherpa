@@ -203,6 +203,7 @@ watch(() => projectStore.currentProjectId, async projectId => {
       api.get<Workflow[]>("/workflows", { params: { project_id: projectId, limit: 200 } }),
       api.get<DatasetChoice[]>("/experiments", { params: { project_id: projectId } }),
     ]);
+    if (request !== inventoryGeneration || projectId !== projectStore.currentProjectId) return;
     const inventories = await Promise.all(datasetResponse.data.map(async dataset => {
       const { data } = await api.get<DatasetChoice[]>(`/experiments/${dataset.id}/dataset-views`);
       if (!Array.isArray(data)) throw new Error("Saved dataset definitions are unavailable.");
