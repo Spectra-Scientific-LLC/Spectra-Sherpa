@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from spectra_sherpa.app.lib.axes import SampleAxis, SpectralAxis
-from spectra_sherpa.app.lib.sherpa_dataset import DatasetSourceIdentity, Provenance, SherpaDataset
+from spectra_sherpa.app.lib.sherpa_dataset import DatasetSourceIdentity, Provenance, SherpaDataset, TargetContext
 from spectra_sherpa.app.services import run_output_retention as retention
 from spectra_sherpa.app.services.dag.nodes.data.split_planner import materialize_split_outputs, plan_train_test_split
 from spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node import FittedPLSV2Node
@@ -34,6 +34,7 @@ def retained_run(
     source = SherpaDataset(
         X=x,
         target=y,
+        target_context=TargetContext(target_units="%"),
         source_identity=DatasetSourceIdentity(source_format=source_format) if source_format else None,
         provenance=(
             Provenance.from_list(
@@ -63,7 +64,7 @@ def retained_run(
             }
         },
     )
-    outputs = materialize_split_outputs(source, x, y, plan, node_id="split")
+    outputs = materialize_split_outputs(source, x, y, plan, node_id="split", target_context=source.target_context)
     target = y[plan.test_indices]
     comparison = build_regression_comparison(target, target + 0.1, role="held_out_test")
     comparison["metadata"]["population_authority"] = {
