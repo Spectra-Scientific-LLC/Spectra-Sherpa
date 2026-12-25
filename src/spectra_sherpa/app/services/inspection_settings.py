@@ -102,6 +102,8 @@ def _setting(name: str, value: Any, depth: int = 0, identity: dict[str, str] | N
     if name.casefold() in LOCATION_SETTINGS:
         return {"omitted": "location"}
     attribute = (identity or {}).get(name.casefold())
+    if attribute == "":
+        return None
     if attribute is not None:
         return _disclosed(attribute, value)
     if value is None or isinstance(value, (bool, int, str)):
@@ -139,8 +141,8 @@ def _identity_settings(values: dict[str, Any], group: str | None) -> dict[str, s
             if key == "held_out_groups":
                 attribute = values.get("group_column") if isinstance(values.get("group_column"), str) else group
             else:
-                attribute = column or ("sample_index" if field == "sample_index" else field) or "sample_id"
-        mapped[key] = attribute or "group"
+                attribute = column if field == "sample_table" else field or "sample_label"
+        mapped[key] = attribute or ""
     return mapped
 
 
@@ -187,6 +189,10 @@ def _split_inactive(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     conditions, defaults = _parameter_conditions(node_type)
     identity = _identity_settings(values, group)
+    if identity["held_out_groups"] and "held_out_groups" in values:
+        from spectra_sherpa.app.services import inspection_disclosure
+
+        inspection_disclosure.current().grouping.add(identity["held_out_groups"])
     active, inactive = {}, {}
     for name, value in sorted(values.items()):
         unmet = _unmet(conditions[name], values, defaults) if name in conditions else []
@@ -242,15 +248,36 @@ def project_steps(
     falls back to the parameters saved on the node.
     """
     by_id = {node["node_id"]: node for node in nodes}
-    # The validation group a loader bound: held-out group values belong to it.
-    group = next(
-        (
-            values["group_column"]
-            for values in [*recorded.values(), *(node.get("parameters") for node in nodes)]
-            if isinstance(values, dict) and isinstance(values.get("group_column"), str) and values["group_column"]
-        ),
-        None,
-    )
+    parents: dict[str, list[str]] = {}
+    for edge in edges:
+        child, parent = edge.get("to_node_id"), edge.get("from_node_id")
+        if isinstance(child, str):
+            parents.setdefault(child, []).append(parent if isinstance(parent, str) else "")
+
+    def upstream_group(start: str) -> str | None:
+        # A different branch must never determine this split's disclosure policy.
+        pending = [start]
+        seen: set[str] = set()
+        groups = set()
+        while pending:
+            key = pending.pop()
+            if key in seen:
+                continue
+            seen.add(key)
+            if key not in by_id:
+                return None
+            params = recorded.get(key)
+            if not isinstance(params, dict):
+                params = by_id[key].get("parameters")
+            column = params.get("group_column") if isinstance(params, dict) else None
+            if isinstance(column, str) and column.strip():
+                groups.add(column)
+            elif not parents.get(key):
+                return None
+            else:
+                pending.extend(parents[key])
+        return next(iter(groups)) if len(groups) == 1 else None
+
     steps = []
     for node_id in _ordered(nodes, edges):
         node = by_id[node_id]
@@ -261,6 +288,7 @@ def project_steps(
             source = "saved"
         label = node.get("label")
         node_type = node.get("node_type") if isinstance(node.get("node_type"), str) else None
+        group = upstream_group(node_id) if "held_out_groups" in values else None
         settings, inactive = _split_inactive(node_type, values, group)
         steps.append(
             Step(

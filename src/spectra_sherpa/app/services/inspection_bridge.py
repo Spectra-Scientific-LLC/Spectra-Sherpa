@@ -245,29 +245,35 @@ class InspectionBridge:
                 await asyncio.wait_for(self._slots.acquire(), timeout=self._timeout)
             except TimeoutError as exc:
                 raise InspectionRefused("busy") from exc
-            # Cancellation cannot kill a Python worker thread. Keep its capacity
-            # reserved until it actually exits, even after caller timeout/cancel.
-            from spectra_sherpa.app.services import inspection_disclosure
-
-            disclosure = inspection_disclosure.for_identity(identity)
-            if not disclosure.policy.legacy and identity.project_summaries:
-                from spectra_sherpa.app.services.inspection_sources import project_grouping
-
-                async with sessions() as session:
-                    disclosure.grouping.update(await project_grouping(session, identity.project_id, identity.actor_id))
-            # The task copies this context, so every reader of this call sees the same disclosure.
-            bound = inspection_disclosure.bind(disclosure)
             try:
-                task = asyncio.create_task(read_inspection(sessions, identity, operation, parsed))
-            finally:
-                inspection_disclosure.unbind(bound)
+                # Cancellation cannot kill a Python worker thread. Keep its capacity
+                # reserved until it actually exits, even after caller timeout/cancel.
+                from spectra_sherpa.app.services import inspection_disclosure
 
-            def finished(worker: asyncio.Task) -> None:
+                disclosure = inspection_disclosure.for_identity(identity)
+                if not disclosure.policy.legacy and identity.project_summaries:
+                    from spectra_sherpa.app.services.inspection_sources import project_grouping
+
+                    async with sessions() as session:
+                        disclosure.grouping.update(
+                            await project_grouping(session, identity.project_id, identity.actor_id)
+                        )
+                # The task copies this context, so every reader of this call sees the same disclosure.
+                bound = inspection_disclosure.bind(disclosure)
+                try:
+                    task = asyncio.create_task(read_inspection(sessions, identity, operation, parsed))
+                finally:
+                    inspection_disclosure.unbind(bound)
+
+                def finished(worker: asyncio.Task) -> None:
+                    self._slots.release()
+                    if not worker.cancelled():
+                        worker.exception()
+
+                task.add_done_callback(finished)
+            except BaseException:
                 self._slots.release()
-                if not worker.cancelled():
-                    worker.exception()
-
-            task.add_done_callback(finished)
+                raise
             try:
                 result = await asyncio.wait_for(asyncio.shield(task), timeout=self._timeout)
             except TimeoutError as exc:

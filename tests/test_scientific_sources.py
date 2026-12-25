@@ -296,3 +296,28 @@ async def test_scoped_target_designs_survive_portfolios_and_saved_runs(science, 
         # The portfolio selected all 240 measurements, so every physical target is present with its own design.
         assert recorded == expected, key
         assert len(table["target_instance_id"]) == 240
+
+
+async def test_group_lookup_cancellation_returns_inspection_capacity(science, monkeypatch):  # noqa: F811
+    import asyncio
+
+    from spectra_sherpa.app.services import inspection_sources
+    from spectra_sherpa.app.services.inspection_bridge import InspectionBridge
+
+    async def cancelled(*args):
+        raise asyncio.CancelledError()
+
+    bridge = InspectionBridge(concurrency=1)
+    grant = science.grants["full"]
+    kwargs = dict(
+        token=grant.token,
+        client_id=grant.identity.client_id,
+        project_id=grant.identity.project_id,
+        operation="list_datasets",
+        arguments={},
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(inspection_sources, "project_grouping", cancelled)
+        with pytest.raises(asyncio.CancelledError):
+            await bridge.call(science.sessions, **kwargs)
+    assert await bridge.call(science.sessions, **kwargs)

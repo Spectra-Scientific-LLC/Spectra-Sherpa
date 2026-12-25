@@ -186,3 +186,63 @@ def test_describe_contents_reports_categorical_responses_without_identities(poli
         assert re.search(rf'"{re.escape(value)}"|(?<![A-Za-z0-9.]){re.escape(value)}(?![A-Za-z0-9]|\.\d)', text) is None
     # A class is context, open by default; it is coded when the scientist ticks it.
     assert ('"Greece"' in text) == (policy == "default")
+
+
+def test_filter_and_holdouts_follow_the_active_branch_only():
+    from spectra_sherpa.app.services import inspection_disclosure as policy
+    from spectra_sherpa.app.services.inspection_settings import project_steps
+
+    disclosure = Disclosure(AttributePolicy.from_stored(new_policy({"country": "open", "subject": "coded"})))
+    token = policy.bind(disclosure)
+    try:
+        nodes = [
+            {"node_id": "first", "parameters": {"group_column": "country"}},
+            {"node_id": "second", "parameters": {"group_column": "subject"}},
+            {
+                "node_id": "labels",
+                "parameters": {
+                    "field": "sample_label",
+                    "sample_table_column": "country",
+                    "pattern": "private-label",
+                    "filter_values": ["private-label"],
+                },
+            },
+            *[
+                {"node_id": name, "parameters": {"held_out_groups": ["private-group"]}}
+                for name in ("split", "mixed", "orphan")
+            ],
+        ]
+        edges = [
+            {"from_node_id": src, "to_node_id": dst}
+            for src, dst in (("first", "mixed"), ("second", "mixed"), ("second", "split"))
+        ]
+        result = {s["node_id"]: s["settings"] for s in project_steps(nodes, edges, {}, [])}
+        assert "private-label" not in json.dumps(result)
+        assert result["split"]["held_out_groups"] == [disclosure.value("subject", "private-group")]
+        assert result["mixed"]["held_out_groups"] is None
+        assert result["orphan"]["held_out_groups"] is None
+    finally:
+        policy.unbind(token)
+
+
+def test_coordinate_projections_respect_coding_and_missing_positions():
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.services.inspection_sources import _coordinates
+
+    dataset = SimpleNamespace(get_extra=lambda _: {"design": {"x": 12345, "y": 12346}})
+    table = {
+        "wafer_notch_deg": ["270"],
+        "site_x_um": [None],
+        "site_y_um": [None],
+        "measurement_x_mm": [54321],
+        "measurement_y_mm": [54322],
+    }
+    restrictions = dict.fromkeys(["target_x", "target_y", "wafer_notch_deg", "measurement_x_mm"], "coded")
+    for stored in (None, new_policy(restrictions)):
+        result = _coordinates(table, dataset, Disclosure(AttributePolicy.from_stored(stored)))
+        assert all(str(value) not in json.dumps(result) for value in (270, 12345, 12346, 54321))
+    table["wafer_notch_deg"] = ["0"]
+    result = _coordinates(table, dataset, Disclosure(AttributePolicy.from_stored(new_policy())))
+    assert result["wafer"]["notch_deg"] == 0
+    assert result["site_position"]["distinct_positions"] == 0

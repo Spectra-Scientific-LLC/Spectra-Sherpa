@@ -417,15 +417,20 @@ def _coordinates(table: dict, dataset, disclosure) -> dict[str, Any]:
         if x_name not in table or y_name not in table:
             result[label] = {"availability": "not_recorded"}
             continue
-        xs, ys = _numbers(table[x_name]), _numbers(table[y_name])
+        if any(disclosure.kind(key) != "open" for key in (x_name, y_name)):
+            result[label] = {"availability": "withheld"}
+            continue
+        pairs = [pair for x, y in zip(table[x_name], table[y_name]) if len(pair := _numbers((x, y))) == 2]
+        xs = [pair[0] for pair in pairs]
+        ys = [pair[1] for pair in pairs]
         result[label] = {
             "frame": frame,
             "units": units,
-            "count": min(len(xs), len(ys)),
-            "missing": len(table[x_name]) - min(len(xs), len(ys)),
+            "count": len(pairs),
+            "missing": len(table[x_name]) - len(pairs),
             "x_range": [min(xs), max(xs)] if xs else None,
             "y_range": [min(ys), max(ys)] if ys else None,
-            "distinct_positions": len({(x, y) for x, y in zip(table[x_name], table[y_name])}),
+            "distinct_positions": len(set(zip(xs, ys))),
         }
     targets = dataset.get_extra("virtual_fab.targets")
     if isinstance(targets, dict) and targets:
@@ -434,13 +439,15 @@ def _coordinates(table: dict, dataset, disclosure) -> dict[str, Any]:
                 "target": disclosure.value("target_name", design.get("name", name)),
                 # A scoped definition applies only on that lot, wafer or die.
                 "scope": {key: disclosure.value(key, value) for key, value in (design.get("scope") or {}).items()},
-                "geometry_kind": design.get("kind"),
-                "geometry": design.get("parameters"),
-                "geometry_units": design.get("units"),
+                "geometry_kind": design.get("kind") if disclosure.kind("target_geometry_kind") == "open" else None,
+                "geometry": design.get("parameters") if disclosure.kind("target_geometry") == "open" else None,
+                "geometry_units": design.get("units") if disclosure.kind("target_geometry") == "open" else None,
                 "location": {
-                    "x": design.get("x"),
-                    "y": design.get("y"),
-                    "units": design.get("location_units"),
+                    "x": design.get("x") if disclosure.kind("target_x") == "open" else None,
+                    "y": design.get("y") if disclosure.kind("target_y") == "open" else None,
+                    "units": (
+                        design.get("location_units") if disclosure.kind("target_location_units") == "open" else None
+                    ),
                     "frame": "die",
                 },
             }
@@ -453,11 +460,16 @@ def _coordinates(table: dict, dataset, disclosure) -> dict[str, Any]:
         for key in ("wafer_diameter_mm", "wafer_diameter_source", "wafer_notch_deg")
         if key in table
     }
+
+    def wafer_value(key: str):
+        return _single(wafer.get(key)) if disclosure.kind(key) == "open" else None
+
+    notch = wafer_value("wafer_notch_deg")
     result["wafer"] = (
         {
-            "diameter_mm": _single(wafer.get("wafer_diameter_mm")),
-            "diameter_source": _single(wafer.get("wafer_diameter_source")),
-            "notch_deg": _single(wafer.get("wafer_notch_deg")) or "not_recorded",
+            "diameter_mm": wafer_value("wafer_diameter_mm"),
+            "diameter_source": wafer_value("wafer_diameter_source"),
+            "notch_deg": notch if notch is not None else "not_recorded",
         }
         if wafer
         else {"availability": "not_recorded"}
