@@ -230,3 +230,21 @@ async def test_setting_activity_requires_both_executions(compared_runs, statuses
     result = await call(compared_runs, "compare_runs", {"run_ids": [r.id for r in runs[:2]]})
     (change,) = result["setting_differences"]
     assert change["activity"] == ("effective" if all(s.get("fit") == "completed" for s in statuses) else "uncertain")
+
+
+@pytest.mark.parametrize(
+    "method, activity",
+    [("leave_one_out", "inactive"), ("contiguous", "effective"), ("group", "effective")],
+)
+def test_fold_activity_follows_registered_calibration_design(method, activity):
+    from spectra_sherpa.app.services.inspection_comparison import explain_changes
+    from spectra_sherpa.app.services.inspection_settings import compare_recorded_settings, project_steps
+
+    def snapshot(folds):
+        nodes = [{"node_id": "cv", "node_type": "diagnostics.calibration_cv"}]
+        recorded = {"cv": {"cv_method": method, "folds": folds}}
+        return {"steps": project_steps(nodes, [], recorded, [])}
+
+    a, b = snapshot(5), snapshot(10)
+    changes, _ = explain_changes(a, b, compare_recorded_settings(a, b), {"cv"})
+    assert [(change["setting"], change["activity"]) for change in changes] == [("folds", activity)]

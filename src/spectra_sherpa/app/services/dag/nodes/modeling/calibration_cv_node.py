@@ -528,6 +528,7 @@ class CalibrationCVNode(Node):
                 default=5,
                 min_value=2,
                 description="Number of folds (ignored for leave-one-out).",
+                visible_when={"cv_method": [method for method in CV_METHODS if method != "leave_one_out"]},
             ),
             NodeParameter(
                 name="repeats",
