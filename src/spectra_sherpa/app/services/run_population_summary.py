@@ -25,6 +25,7 @@ DEFINITION_BYTES = 2 * 1024 * 1024
 COUNT_CACHE_ENTRIES = 128
 _count_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
 _count_cache_lock = Lock()
+NOT_RECORDED = "Not recorded; zero exclusions cannot be assumed."
 SCOPE = "Recorded at execution, per Load Data source, before any branch filter; later edits are not shown."
 
 
@@ -176,7 +177,7 @@ def retained_population_summary(run: Any, *, definition_read: RetainedDefinition
         "schema_version": "spectrasherpa-retained-population-summary/1",
         "run_id": run.id,
         "sources": [],
-        "rows": [{"label": "Observation exclusions", "value": SCOPE}],
+        "rows": [],
     }
     remaining = SUMMARY_BYTES
     definition_read = definition_read if definition_read is not None else RetainedDefinitionRead()
@@ -205,6 +206,7 @@ def retained_population_summary(run: Any, *, definition_read: RetainedDefinition
     sources.update(
         node for node, values in params.items() if isinstance(values, dict) and "workflow_exclusions" in values
     )
+    complete_inventory = True
     labels: dict[str, str] = {}
     try:
         definition = read(evidence.outputs.get("__workflow__", {}).get("definition"), definition=True)
@@ -225,6 +227,7 @@ def retained_population_summary(run: Any, *, definition_read: RetainedDefinition
             except (KeyError, ValueError) as exc:
                 raise ValueError("Saved source inventory cannot be completely classified") from exc
     except (ValueError, OSError, TypeError, AttributeError):
+        complete_inventory = False
         result["rows"].append(
             {
                 "label": "Source inventory",
@@ -235,14 +238,14 @@ def retained_population_summary(run: Any, *, definition_read: RetainedDefinition
         result["rows"].append(
             {
                 "label": "Exclusion map",
-                "value": "Not recorded; zero exclusions cannot be assumed.",
+                "value": NOT_RECORDED,
             }
         )
     if len(sources) > SUMMARY_SOURCES:
         result["rows"].append(
             {
                 "label": "Source inventory",
-                "value": "First 32 sources shown; inspect the others in Runs.",
+                "value": "First 32 sources shown.",
             }
         )
 
@@ -260,7 +263,7 @@ def retained_population_summary(run: Any, *, definition_read: RetainedDefinition
             source.update(availability="available", output_sha256=item.sha256)
             overlap = source["source_excluded_count"] + source["workflow_excluded_count"] > source["excluded_count"]
             value = (
-                f"{source['source_count']} observations: {source['active_count']} used, "
+                f"{source['source_count']} observations: {source['active_count']} active at Load Data, "
                 f"{source['excluded_count']} excluded ({source['source_excluded_count']} in My Dataset, "
                 f"{source['workflow_excluded_count']} in workflow{'; some in both' if overlap else ''})."
             )
@@ -276,9 +279,18 @@ def retained_population_summary(run: Any, *, definition_read: RetainedDefinition
             )
         except (ValueError, OSError, TypeError, KeyError):
             # Do not leak storage paths or pretend that a missing/corrupt map is empty.
-            value = "Unavailable: map missing, inconsistent or too large to summarize. Inspect it in Runs."
+            # Runs uses this same bounded projection and cannot open an unavailable map.
+            value = (
+                NOT_RECORDED if item is None else "Unavailable: map missing, inconsistent or too large to summarize."
+            )
             source["reason"] = value
         source["summary"] = value
         result["sources"].append(source)
         result["rows"].append({"label": f"Exclusions ({name(node)})", "value": value})
+    if (
+        complete_inventory
+        and 0 < len(sources) <= SUMMARY_SOURCES
+        and all(source["availability"] == "available" for source in result["sources"])
+    ):
+        result["rows"].insert(0, {"label": "Observation exclusions", "value": SCOPE})
     return result

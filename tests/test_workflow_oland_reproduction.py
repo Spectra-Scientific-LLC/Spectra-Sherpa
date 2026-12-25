@@ -38,10 +38,12 @@ def test_oland_population_mismatch():
 
 
 @pytest.mark.asyncio
-async def test_oland_workbench_replay(auth_client, test_session, monkeypatch):
+async def test_oland_workbench_replay(auth_client, test_session, monkeypatch, tmp_path):
     from spectra_sherpa.app.core.template_loader import TemplateLoader
     from spectra_sherpa.app.db import session as db_session
     from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+    from spectra_sherpa.app.services import run_environment
+    from spectra_sherpa.app.services.audit.reproducibility import _reset_environment_snapshot_for_tests
     from spectra_sherpa.app.types import ensure_type_registry_loaded
 
     ensure_type_registry_loaded()
@@ -68,7 +70,16 @@ async def test_oland_workbench_replay(auth_client, test_session, monkeypatch):
         f"workflow-templates/{template['id']}/instantiate",
         json={"workflow_name": "Öland PCA", "project_id": project["id"], "launch_mode": "example"},
     )
-    run = await request("POST", f"workflows/{workflow['id']}/execute", json={})
+    revision_file = tmp_path / "source-revision"
+    revision_file.write_text("a" * 40)
+    monkeypatch.setattr(run_environment, "SOURCE_REVISION", revision_file)
+    _reset_environment_snapshot_for_tests()
+    try:
+        run = await request("POST", f"workflows/{workflow['id']}/execute", json={})
+    finally:
+        _reset_environment_snapshot_for_tests()
+    # Reading saved evidence after a redeployment must keep the original build.
+    revision_file.write_text("b" * 40)
     assert run["status"] == "completed", run.get("error")
 
     comparison = (
@@ -78,6 +89,7 @@ async def test_oland_workbench_replay(auth_client, test_session, monkeypatch):
             params={"project_id": project["id"]},
         )
     )["value"]
+    assert comparison["environment"]["build_sha"] == "a" * 40
     # Every published share matches, but the claim itself is only partly reproduced.
     assert comparison["status"] == "Partly reproduced", comparison
     assert len(comparison["components"]) == 10

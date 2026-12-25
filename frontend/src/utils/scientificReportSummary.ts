@@ -204,7 +204,11 @@ function runGroups(run: RunReportEntry): SummaryGroup[] {
     context.push([row.label, row.value]);
   }
   if (!validation) notices.push("Validation population unavailable.");
-  if (run.selection_provenance?.state === "unavailable") notices.push(run.selection_provenance.reason || "Saved data selection unavailable.");
+  // The validation summary already records unavailable selections. Preserve specific reasons.
+  if (run.selection_provenance?.state === "unavailable") {
+    if (run.selection_provenance.reason) notices.push(run.selection_provenance.reason);
+    else if (!validation?.summary_rows?.length) notices.push("Saved data selection unavailable.");
+  }
   const groups: SummaryGroup[] = [{ title: run.name, rows: context, notices }];
   const reproduction = run.reproduction;
   if (reproduction?.schema_version === 1) {

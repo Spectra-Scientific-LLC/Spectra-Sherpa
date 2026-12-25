@@ -42,6 +42,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from spectra_sherpa.app.services.run_environment import installed_build_commit
+
 logger = logging.getLogger(__name__)
 
 
@@ -98,7 +100,10 @@ def _resolve_software_version() -> str:
 
 
 def _resolve_git_sha() -> str | None:
-    # CI / container pipelines set GIT_COMMIT_SHA at build time.
+    # The installed artifact takes precedence over CI hints or a development checkout.
+    revision = installed_build_commit()
+    if revision is not None:
+        return revision
     env_sha = os.environ.get("GIT_COMMIT_SHA")
     if env_sha:
         return env_sha.strip() or None

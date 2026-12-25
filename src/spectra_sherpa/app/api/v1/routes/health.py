@@ -13,6 +13,7 @@ from spectra_sherpa.app.models.model_artifact import ModelArtifact
 from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.models.user import User
 from spectra_sherpa.app.models.workflow import Workflow
+from spectra_sherpa.app.services.run_environment import installed_build_commit
 
 router = APIRouter()
 
@@ -57,18 +58,11 @@ async def app_version() -> dict:
 
     response: dict = {"backend_version": __version__}
 
-    # Docker embeds the admitted source revision in a read-only build artifact.
-    # Do not infer deployment identity from the working checkout or package tag.
-    try:
-        import re
-
-        revision = Path("/usr/local/share/spectra/source-revision").read_text(encoding="utf-8").strip()
-        if re.fullmatch(r"[0-9a-f]{40}", revision) and revision != "0" * 40:
+    if not hasattr(sys, "_MEIPASS"):
+        revision = installed_build_commit()
+        if revision is not None:
             response["build_commit"] = revision
-    except (OSError, UnicodeError):
-        pass
-
-    if hasattr(sys, "_MEIPASS"):
+    else:
         provenance_path = Path(sys._MEIPASS) / "provenance.json"
         if provenance_path.exists():
             try:

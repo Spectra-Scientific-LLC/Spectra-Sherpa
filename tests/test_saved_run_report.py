@@ -102,6 +102,8 @@ async def test_report_uses_saved_graph_not_current_canvas_and_discloses_missing_
     assert report["runs"][0]["saved_definition"] == definition
     assert "not the complete" in report["runs"][0]["evidence_notice"]
     assert report["runs"][0]["prediction_context"] is None
+    assert report["runs"][0]["selection_provenance"]["state"] == "unavailable"
+    assert report["runs"][0]["selection_provenance"]["reason"] is None
 
     context = {
         "role": "prediction_only",
@@ -132,3 +134,58 @@ async def test_report_uses_saved_graph_not_current_canvas_and_discloses_missing_
             workflow.id, run_ids=f"{run.id},999999", session=test_session, current_user=test_user
         )
     assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("exact_selection", [False, True])
+async def test_fresh_report_without_source_outputs_never_infers_age_or_a_viewable_map(
+    test_session, test_user, tmp_path, monkeypatch, exact_selection
+):
+    monkeypatch.setattr(workflow_export, "check_export_allowed", AsyncMock(return_value=True))
+    monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
+    workflow = Workflow(user_id=test_user.id, name="Soil nitrogen")
+    test_session.add(workflow)
+    await test_session.flush()
+    definition = {
+        "schema_version": 1,
+        "name": workflow.name,
+        "nodes": [{"node_id": "data_1", "node_type": "data.collection_load", "parameters": {}}],
+        "edges": [],
+    }
+    revisions = (
+        [{"source_node_id": "data_1", "revision_number": 1, "selection": {"dataset_name": "Soil NIR"}}]
+        if exact_selection
+        else []
+    )
+    run = ExecutionRun(
+        user_id=test_user.id,
+        workflow_id=workflow.id,
+        name="Calibration",
+        status="completed",
+        params_snapshot={},
+        results_summary={},
+        executed_at=datetime.now(timezone.utc),
+        run_kind="data",
+        source_metadata={"data_selection_revisions": revisions},
+        evidence_completeness=retention.retain_run_outputs(
+            test_user.id, {"__workflow__": {"definition": definition}}, {}
+        ),
+    )
+    test_session.add(run)
+    await test_session.commit()
+    report = await workflow_export.get_report_data(
+        workflow.id, run_ids=str(run.id), session=test_session, current_user=test_user
+    )
+    saved = report["runs"][0]
+    selection = saved["selection_provenance"]
+    assert selection["state"] == ("exact" if exact_selection else "unavailable")
+    assert selection["reason"] is None and selection["revisions"] == revisions
+    assert saved["evidence_gaps"] == []
+    assert "No retained output gaps" not in saved["evidence_notice"]
+    for key in ("summary_rows", "rows"):
+        values = [row["value"] for row in saved["validation_summary"][key]]
+        assert run_population_summary.NOT_RECORDED in values
+        assert run_population_summary.SCOPE not in values
+        assert "in Runs" not in str(values)
+        assert ("Soil NIR" in values) == exact_selection
+        assert ("current selections were not substituted" in str(values)) != exact_selection

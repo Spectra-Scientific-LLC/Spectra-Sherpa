@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from spectra_sherpa.app.api.v1.routes.health import app_version
+from spectra_sherpa.app.services.run_environment import build_run_environment_snapshot
 
 
 @pytest.mark.asyncio
@@ -18,7 +19,9 @@ async def test_deployment_revision_comes_from_installed_artifact(monkeypatch, re
         return original(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "read_text", read)
+    monkeypatch.setenv("GIT_COMMIT_SHA", "b" * 40)
     result = await app_version()
+    assert build_run_environment_snapshot()["backend_build_commit"] == result.get("build_commit")
     if revision == "a" * 34 + "267376":
         assert result["build_commit"] == revision
     else:

@@ -23,14 +23,16 @@ NUMERICAL_DISTRIBUTIONS = (
     "spectrasherpa-server",
     "spectrochempy",
 )
+SOURCE_REVISION = Path("/usr/local/share/spectra/source-revision")
 
 
-def _build_commit() -> str | None:
+def installed_build_commit() -> str | None:
+    """Read the validated deployment or desktop revision without consulting Git."""
     try:
         if hasattr(sys, "_MEIPASS"):
             value = json.loads((Path(sys._MEIPASS) / "provenance.json").read_text())["build_commit"]
         else:
-            value = Path("/usr/local/share/spectra/source-revision").read_text().strip()
+            value = SOURCE_REVISION.read_text(encoding="utf-8").strip()
         if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) and value != "0" * 40:
             return value
     except Exception:
@@ -67,6 +69,6 @@ def build_run_environment_snapshot() -> dict[str, Any]:
         "capture_scope": "run record creation; installed packages and currently loaded numerical libraries",
         "python": python_version,
         "packages": packages,
-        "backend_build_commit": _build_commit(),
+        "backend_build_commit": installed_build_commit(),
         "numerical_libraries": {"state": library_status, "libraries": libraries},
     }

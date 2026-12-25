@@ -751,21 +751,28 @@ async def list_project_runs(
     if include_development_leaders and rows and kind in (None, "training", "development"):
         from spectra_sherpa.app.services.development_leaders import MAX_DEVELOPMENT_RUNS, development_leaders
 
-        candidates = list(
-            (
-                await session.scalars(
-                    select(ExecutionRun)
-                    .where(
-                        *_run_belongs_to_project_clause(current_user.id, project_id),
-                        ExecutionRun.run_kind == "training",
-                        ExecutionRun.status == "completed",
-                    )
-                    .order_by(ExecutionRun.id.desc())
-                    .limit(MAX_DEVELOPMENT_RUNS + 1)
-                )
-            ).all()
+        # Count only bounded IDs and fetch evidence in the same statement so a concurrent
+        # completion cannot turn a rankable set into a truncated one between queries.
+        candidate_ids = (
+            select(ExecutionRun.id)
+            .where(
+                *_run_belongs_to_project_clause(current_user.id, project_id),
+                ExecutionRun.run_kind == "training",
+                ExecutionRun.status == "completed",
+            )
+            .order_by(ExecutionRun.id.desc())
+            .limit(MAX_DEVELOPMENT_RUNS + 1)
+            .cte()
         )
-        if 2 <= len(candidates) <= MAX_DEVELOPMENT_RUNS:
+        candidate_count = select(func.count()).select_from(candidate_ids).scalar_subquery()
+        candidate_rows = await session.scalars(
+            select(ExecutionRun)
+            .join(candidate_ids, ExecutionRun.id == candidate_ids.c.id)
+            .where(candidate_count.between(2, MAX_DEVELOPMENT_RUNS))
+            .order_by(ExecutionRun.id.desc())
+        )
+        candidates = candidate_rows.all()
+        if candidates:
             phases = await project_run_lineage(session, current_user.id, project_id, candidates)
             development = [
                 run for run in candidates if not (phases.get(run.id) and phases[run.id].is_held_out_evaluation)
