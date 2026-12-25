@@ -13,6 +13,8 @@
 | Build a model from my measurements | [Your first calibration](first-calibration.md) |
 | Ask Claude about a saved analysis | [Connect Claude Desktop](connect-claude.md) |
 
+[Compare local and hosted features](../introduction/cloud-vs-local.md)
+
 ## Develop with Python
 
 Use the [Python installation guide](local-30-minutes.md) for a source checkout

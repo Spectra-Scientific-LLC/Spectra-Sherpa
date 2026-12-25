@@ -48,7 +48,37 @@ async function smoke() {
       };
     }, profile);
     assert.equal(await page.evaluate(() => window.spectraDesktop.chooseWatchFolder()), profile);
-    assert.deepEqual(await page.evaluate(() => Object.keys(window.spectraDesktop)), ['chooseWatchFolder']);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.spectraDesktop).sort()), ['chooseWatchFolder', 'renderReportPdf']);
+    mark('isolated report PDF');
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const header = await page.evaluate(async () => {
+        const bytes = await window.spectraDesktop.renderReportPdf('<html><body>Calibration R² 0.87</body></html>');
+        return String.fromCharCode(...bytes.slice(0, 5));
+      });
+      assert.equal(header, '%PDF-');
+    }
+    assert.equal(await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 1);
+    const report = path.join(profile, 'report.pdf');
+    await application.evaluate(({ BrowserWindow }, destination) => {
+      BrowserWindow.getAllWindows()[0].webContents.session.once('will-download', (_event, item) => {
+        global.reportDialog = item.getSaveDialogOptions();
+        item.setSavePath(destination);
+      });
+    }, report);
+    const expected = await page.evaluate(async () => {
+      const pdf = await window.spectraDesktop.renderReportPdf('<html><body>Calibration R² 0.87</body></html>');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
+      link.download = 'report.pdf';
+      link.click();
+      return Array.from(pdf);
+    });
+    for (let attempt = 0; attempt < 100; attempt++) {
+      if ((await fs.stat(report).catch(() => null))?.size === expected.length) break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.equal(await application.evaluate(() => global.reportDialog.defaultPath), 'report.pdf');
+    assert.deepEqual(await fs.readFile(report), Buffer.from(expected));
     const exported = path.join(profile, 'native-export.csv');
     await application.evaluate(({ BrowserWindow }, destination) => {
       BrowserWindow.getAllWindows()[0].webContents.session.once('will-download', (_event, item) => {
