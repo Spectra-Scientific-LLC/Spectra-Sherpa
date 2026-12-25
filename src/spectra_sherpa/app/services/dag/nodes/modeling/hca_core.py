@@ -75,6 +75,19 @@ def _stable_labels(raw_labels: np.ndarray) -> np.ndarray:
     return np.asarray([mapping[label] for label in raw_labels], dtype=np.int64)
 
 
+def _cut_hierarchy(hierarchy: np.ndarray, requested: int) -> np.ndarray:
+    """Cut at the first height leaving at most the requested number of groups."""
+    # Older SciPy maxclust searches skip the first merge. All supported
+    # linkages are monotone. A distance cut includes every tie at that height.
+    samples = len(hierarchy) + 1
+    if requested > samples:
+        raise ValueError("HCA n_clusters may not exceed the number of observations")
+    if requested == samples:
+        return np.arange(samples, dtype=np.int64)
+    height = hierarchy[samples - requested - 1, 2]
+    return _stable_labels(fcluster(hierarchy, t=height, criterion="distance"))
+
+
 def _presentation_embedding(matrix: np.ndarray) -> tuple[np.ndarray, str]:
     if matrix.shape[1] == 1:
         return np.column_stack((matrix[:, 0], np.zeros(matrix.shape[0]))), "single_feature_axis"
@@ -136,7 +149,7 @@ def fit_hca(input_data: Any, *, parameters: Mapping[str, object]) -> dict[str, A
     hierarchy = linkage(matrix, method=str(canonical["linkage"]), metric=scipy_metric)
     if not np.all(np.isfinite(hierarchy)):
         raise ValueError("HCA produced a non-finite linkage matrix")
-    labels = _stable_labels(fcluster(hierarchy, t=n_clusters, criterion="maxclust"))
+    labels = _cut_hierarchy(hierarchy, n_clusters)
     embedding, embedding_method = _presentation_embedding(matrix)
     quality = _quality(matrix, labels, metric=str(canonical["metric"]))
     return {
@@ -205,7 +218,7 @@ def validate_hca_state(state: object) -> dict[str, Any]:
     unique_labels = np.unique(labels)
     if not 1 <= observed <= requested or unique_labels.tolist() != list(range(observed)):
         raise ValueError("HCA fitted state labels do not match its observed cluster count")
-    expected_labels = _stable_labels(fcluster(hierarchy, t=requested, criterion="maxclust"))
+    expected_labels = _cut_hierarchy(hierarchy, requested)
     if not np.array_equal(labels, expected_labels):
         raise ValueError("HCA fitted state labels do not match its linkage hierarchy")
     first_occurrences = [int(np.flatnonzero(labels == label)[0]) for label in unique_labels]

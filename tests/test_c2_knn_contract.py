@@ -6,6 +6,7 @@ import copy
 
 import numpy as np
 import pytest
+from sklearn import config_context
 from sklearn.metrics import confusion_matrix
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
@@ -148,8 +149,10 @@ def test_knn_matches_direct_sklearn_oracle(weights: str, metric: str, scale: boo
     )
     oracle = Pipeline([("scale", StandardScaler()), ("knn", estimator)]) if scale else estimator
     oracle.fit(dataset.X, labels)
-    expected_train = oracle.predict(dataset.X)
-    expected_probabilities = oracle.predict_proba(dataset.X)
+    # Keep an independent string-label oracle without sklearn 1.6's integer-only fast path.
+    with config_context(enable_cython_pairwise_dist=False):
+        expected_train = oracle.predict(dataset.X)
+        expected_probabilities = oracle.predict_proba(dataset.X)
 
     np.testing.assert_array_equal(actual["train_predictions"], expected_train)
     np.testing.assert_allclose(actual["train_probabilities"], expected_probabilities, rtol=0.0, atol=0.0)
