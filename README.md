@@ -12,7 +12,7 @@ Start with a published study or your own measurements. Inspect the spectra,
 build a model visually, and trace a prediction back to the samples, preprocessing
 and settings that produced it.
 
-[Use the Workbench](#use-the-workbench) · [Develop with Python](#develop-with-python)
+[Use the Workbench](#use-the-workbench) · [Glossary](docs/concepts/glossary.md) · [Develop with Python](#develop-with-python)
 
 ## Use the Workbench
 

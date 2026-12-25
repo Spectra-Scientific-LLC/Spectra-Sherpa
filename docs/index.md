@@ -19,6 +19,7 @@ Local analysis needs no cloud account or AI service.
 
 | I want to… | Go to |
 | --- | --- |
+| Look up an unfamiliar term | [Glossary by topic](concepts/glossary.md) |
 | Install the local Workbench | [Desktop installation](support/local_install.md) |
 | Describe my goal and get a suggested analysis | [Start from a goal](onboarding/starter.md) |
 | Load spectra and reference values | [Import your first dataset](onboarding/import-first-dataset.md) |

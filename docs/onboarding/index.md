@@ -4,6 +4,8 @@
     [Open the Demo](https://demo.spectrascientific.ai) to work with examples, or
     [install the desktop app](../support/local_install.md) to work with your own data.
 
+[Glossary](../concepts/glossary.md) · [Choose where to work](choose-your-path.md)
+
 ## Run a study
 
 1. Open **New Analysis** and select the Öland grassland reflectance study.
