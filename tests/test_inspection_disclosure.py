@@ -219,8 +219,8 @@ def test_filter_and_holdouts_follow_the_active_branch_only():
         result = {s["node_id"]: s["settings"] for s in project_steps(nodes, edges, {}, [])}
         assert "private-label" not in json.dumps(result)
         assert result["split"]["held_out_groups"] == [disclosure.value("subject", "private-group")]
-        assert result["mixed"]["held_out_groups"] is None
-        assert result["orphan"]["held_out_groups"] is None
+        assert result["mixed"]["held_out_groups"] == {"omitted": "unresolved_attribute"}
+        assert result["orphan"]["held_out_groups"] == {"omitted": "unresolved_attribute"}
     finally:
         policy.unbind(token)
 
@@ -246,3 +246,15 @@ def test_coordinate_projections_respect_coding_and_missing_positions():
     result = _coordinates(table, dataset, Disclosure(AttributePolicy.from_stored(new_policy())))
     assert result["wafer"]["notch_deg"] == 0
     assert result["site_position"]["distinct_positions"] == 0
+
+
+def test_unknown_group_and_legacy_policy_do_not_prove_matching_settings():
+    from spectra_sherpa.app.services.inspection_settings import compare_recorded_settings, project_steps
+
+    def run(name, group):
+        nodes = [{"node_id": "a", "node_type": "data.partition"}]
+        return {"steps": project_steps(nodes, [], {"a": {"held_out_groups": [name], **group}}, [])}
+
+    for params in ({}, {"group_column": "wafer_id"}):
+        changes, warning = compare_recorded_settings(run("private-a", params), run("private-b", params))
+        assert warning and not changes

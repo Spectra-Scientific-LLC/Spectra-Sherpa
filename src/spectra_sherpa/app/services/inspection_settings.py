@@ -102,8 +102,8 @@ def _setting(name: str, value: Any, depth: int = 0, identity: dict[str, str] | N
     if name.casefold() in LOCATION_SETTINGS:
         return {"omitted": "location"}
     attribute = (identity or {}).get(name.casefold())
-    if attribute == "":
-        return None
+    if attribute == "" and value is not None:
+        return {"omitted": "unresolved_attribute"}
     if attribute is not None:
         return _disclosed(attribute, value)
     if value is None or isinstance(value, (bool, int, str)):
@@ -128,7 +128,8 @@ def _disclosed(attribute: str, value: Any) -> Any:
         return {str(key): _disclosed(attribute, item) for key, item in value.items()}
     if value is None or isinstance(value, bool) or (isinstance(value, (int, float)) and attribute == "sample_index"):
         return value
-    return inspection_disclosure.current().value(attribute, value)
+    disclosed = inspection_disclosure.current().value(attribute, value)
+    return disclosed if disclosed is not None else {"omitted": "withheld"}
 
 
 def _identity_settings(values: dict[str, Any], group: str | None) -> dict[str, str]:
