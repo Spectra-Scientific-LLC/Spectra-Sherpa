@@ -97,14 +97,13 @@ numpy = [
     { version = ">=2.1,<2.7", python = ">=3.13,<3.14" },
     { version = ">=2.3.3,<2.7", python = ">=3.14" },
 ]
-scipy = "1.17.1"
+scipy = ">=1.13,<2"
 h5py = "3.16.0"
 pandas = "^2.2.2"
 plotly = ">=5.24,<7"
 packaging = ">=24,<28"
 beautifulsoup4 = {version = "^4.12.3", optional = true}
-# Keep the fitted-model serialization runtime stable.
-scikit-learn = "1.9.0"
+scikit-learn = ">=1.6,<2"
 pypdf = ">=7.2.0,<8.0.0"
 jsonschema = "^4.20.0"
 # greenlet is required at runtime by SQLAlchemy 2.x async on every platform —
@@ -149,6 +148,8 @@ postgres = ["asyncpg", "gunicorn"]
 # Managed qualification jobs replay the published NumPy 1 reference profile.
 # This development-only constraint is never exported as a wheel requirement.
 numpy = {version = "1.26.4", python = "<3.13"}
+scipy = "1.17.1"
+scikit-learn = "1.9.0"
 black = "^26.3.1"
 ruff = ">=0.5,<0.18"
 mypy = "^1.10.0"

@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
 from spectra_sherpa.app.services import synthesis
@@ -23,6 +25,22 @@ PAIR_TARGET = INTEGRATION_ROOT / "tools/oss-release/pair-target.json"
 def _metadata() -> dict[str, Any]:
     with (PACKAGE_ROOT / "pyproject.toml").open("rb") as handle:
         return tomllib.load(handle)["tool"]["poetry"]
+
+
+def test_local_scientific_ranges_match_sdk_and_keep_desktop_pins() -> None:
+    sdk = tomllib.loads((PACKAGE_ROOT / "sdk/pyproject.toml").read_text())["project"]
+
+    def requirements(lines):
+        entries = [Requirement(line) for line in lines if line.strip() and not line.lstrip().startswith("#")]
+        return {entry.name: entry.specifier for entry in entries}
+
+    numerical = requirements(sdk["dependencies"])
+    local = requirements((PACKAGE_ROOT / "requirements.txt").read_text().splitlines())
+    desktop = requirements((PACKAGE_ROOT / "desktop/requirements.txt").read_text().splitlines())
+    for name, pinned in (("scipy", "1.17.1"), ("scikit-learn", "1.9.0")):
+        assert SpecifierSet(_metadata()["dependencies"][name]) == numerical[name] == local[name]
+        assert desktop[name] == SpecifierSet(f"=={pinned}")
+        assert pinned in local[name]
 
 
 def test_default_install_is_the_complete_native_workbench() -> None:

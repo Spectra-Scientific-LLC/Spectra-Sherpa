@@ -377,8 +377,9 @@ def test_checked_runtime_attestation_names_the_profile_pins() -> None:
 
 def test_admission_checks_the_operation_runtime_before_contract_identity(monkeypatch) -> None:
     def wrong_runtime(distribution: str) -> str:
-        return "1.18.0" if distribution == "scipy" else "2.4.0"
+        return "1.18.0" if distribution == "scipy" else _profile_runtime_versions()[distribution]
 
+    monkeypatch.setenv("APP_MODE", "enterprise")
     monkeypatch.setattr(managed_optimization_profile_module.importlib.metadata, "version", wrong_runtime)
     with pytest.raises(
         ValidationRuntimeAttestationError,
@@ -481,3 +482,29 @@ def test_local_numpy_two_floors(python, minimum, older):
     assert any(minimum in spec for spec in supported)
     assert not any(older in spec for spec in supported)
     assert any("1.26.4" in spec for spec in supported) == (python < (3, 13))
+
+
+@pytest.mark.parametrize("name, minimum, newer", [("scipy", "1.13", "1.18.1"), ("scikit-learn", "1.6", "1.10.0")])
+def test_local_numerical_windows_keep_managed_pins(monkeypatch, name, minimum, newer):
+    profile = managed_optimization_profile()
+
+    def install(version, **overrides):
+        versions = {**_profile_runtime_versions(), name: version, **overrides}
+        monkeypatch.setattr(managed_optimization_profile_module.importlib.metadata, "version", versions.__getitem__)
+        return versions
+
+    monkeypatch.setenv("APP_MODE", "local")
+    for version in (minimum, newer):
+        versions = install(version, numpy="2.4.0")
+        assert {item.distribution: item.version for item in profile.execution_runtime()} == versions
+    for version in ("1.0", "2.0", "1.19rc1", "invalid"):
+        install(version, numpy="2.4.0")
+        with pytest.raises(ManagedOptimizationProfileError, match=f"local validation requires {name}"):
+            profile.execution_runtime()
+    install(newer)
+    with pytest.raises(ManagedOptimizationProfileError, match=f"requires {name}=="):
+        profile.runtime_attestation()
+    for mode in ("hybrid", "enterprise", "demo", "unknown"):
+        monkeypatch.setenv("APP_MODE", mode)
+        with pytest.raises(ManagedOptimizationProfileError, match=f"requires {name}=="):
+            profile.execution_runtime()

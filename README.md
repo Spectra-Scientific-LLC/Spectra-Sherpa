@@ -109,7 +109,12 @@ to script full workflows. The separate [numerical SDK](sdk/README.md) imports
 as `spectra_sherpa_sdk` and runs without the Workbench or a web server.
 
 Python 3.11.5 through 3.14 is supported. For NumPy 1.26.4 use Python 3.11
-or 3.12. Newer interpreters require NumPy 2. Optional Workbench extras
+or 3.12. Newer interpreters require NumPy 2. Both the local Workbench and
+the numerical SDK accept SciPy 1.13 or later in the 1.x series and
+scikit-learn 1.6 or later in the 1.x series. For an exact replay, record
+the installed versions alongside your results.
+
+Optional Workbench extras
 include `scp` for EFA, MCR-ALS and SIMPLISMA, and `hitran` and `nist`
 for reference data.
 

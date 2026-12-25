@@ -31,6 +31,14 @@ def _local_numpy_specs(python: tuple[int, int]) -> tuple[SpecifierSet, ...]:
     return (SpecifierSet("==1.26.4"), modern) if python < (3, 13) else (modern,)
 
 
+# Limit the relaxed ranges to these known contracts. A future managed
+# baseline must be reviewed before it can use the same local allowance.
+_LOCAL_RANGES = {
+    ("scipy", "1.17.1"): (SpecifierSet(">=1.13,<2"),),
+    ("scikit-learn", "1.9.0"): (SpecifierSet(">=1.6,<2"),),
+}
+
+
 class ManagedOptimizationProfileError(ValueError):
     """The live registry cannot prove an exact managed optimization profile identity."""
 
@@ -187,7 +195,7 @@ class ManagedOptimizationProfile:
     ) -> tuple[ManagedOptimizationRuntimeRequirement, ...]:
         """Check the installed execution runtime without issuing a managed attestation.
 
-        Only local workbench and SDK processes may use compatible NumPy 2
+        Only local Workbench and SDK processes may use compatible numerical
         releases. Workers and imported managed artifacts retain exact pins.
         """
         selected_ids = tuple(sorted(self.operation_ids if operation_ids is None else operation_ids))
@@ -214,14 +222,15 @@ class ManagedOptimizationProfile:
         for requirement in self.runtime_requirements(selected_ids):
             distribution = requirement.distribution
             expected = requirement.version
-            supported = (
-                _local_numpy_specs(sys.version_info[:2])
-                if local and distribution == "numpy" and expected == "1.26.4"
-                else ()
-            )
+            supported: tuple[SpecifierSet, ...] = ()
+            if local:
+                if distribution == "numpy" and expected == "1.26.4":
+                    supported = _local_numpy_specs(sys.version_info[:2])
+                else:
+                    supported = _LOCAL_RANGES.get((distribution, expected), ())
             constraint = f"{self.profile_id} requires {distribution}=={expected}"
             if supported:
-                constraint = "local validation requires " + " or ".join(f"numpy{spec}" for spec in supported)
+                constraint = "local validation requires " + " or ".join(f"{distribution}{spec}" for spec in supported)
             try:
                 actual = resolver(distribution)
             except importlib.metadata.PackageNotFoundError as exc:
