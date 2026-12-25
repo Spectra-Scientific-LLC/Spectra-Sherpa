@@ -546,6 +546,7 @@ class ConnectClaudeDesktop(BaseModel):
 
 class AttributeInfo(BaseModel):
     name: str
+    grouped: bool = Field(default=False, exclude_if=lambda value: not value)
     default: Literal["open", "coded"]
     current: Literal["open", "coded"] | None = Field(
         default=None, description="This project's Claude connection, if there is one."
@@ -745,7 +746,13 @@ async def _linked_grant(session: AsyncSession, pairing_id: str, project_id: int,
 
 
 async def _project_claude_grant(
-    session: AsyncSession, user: User, project_id: int, *, named: set[str] | None = None, lock: bool = False
+    session: AsyncSession,
+    user: User,
+    project_id: int,
+    *,
+    named: set[str] | None = None,
+    lock: bool = False,
+    restrictions_only: bool = False,
 ) -> InspectionGrant | None:
     """Only a Desktop-owned pairing can supply or supersede the Desktop policy."""
     from spectra_sherpa.mcp import claude_desktop
@@ -760,9 +767,23 @@ async def _project_claude_grant(
             return None
     # Repair a dropped entry only from this installation's record. The
     # generic pairing API also accepts "Claude" as a display label.
-    desktop = named | await asyncio.to_thread(claude_desktop.recorded_pairings, owner)
+    recorded = await asyncio.to_thread(claude_desktop.recorded_pairings, owner)
+    desktop = named | recorded
     if not desktop:
         return None
+    now = datetime.now(timezone.utc)
+    active_pair = InspectionPairing.revoked_at.is_(None) & InspectionGrant.revoked_at.is_(None)
+    eligible = active_pair & (InspectionGrant.expires_at > now)
+    if restrictions_only:
+        # Lost vault secrets retire the pair and its siblings in one operation.
+        # Use only their recorded coding restrictions. Individual revocations
+        # and explicit disconnects (which remove the record) stay excluded.
+        retired = (
+            InspectionPairing.id.in_(recorded)
+            & InspectionPairing.revoked_at.is_not(None)
+            & (InspectionPairing.revoked_at == InspectionGrant.revoked_at)
+        )
+        eligible = (active_pair & (InspectionGrant.expires_at <= now)) | retired
     statement = (
         select(InspectionGrant)
         .join(InspectionProjectLink, InspectionProjectLink.grant_id == InspectionGrant.id)
@@ -772,9 +793,9 @@ async def _project_claude_grant(
             InspectionPairing.id.in_(desktop),
             InspectionPairing.user_id == user.id,
             InspectionPairing.client_label == "Claude",
-            InspectionPairing.revoked_at.is_(None),
-            InspectionGrant.revoked_at.is_(None),
-            InspectionGrant.expires_at > datetime.now(timezone.utc),
+            eligible,
+            InspectionGrant.user_id == user.id,
+            InspectionGrant.project_id == project_id,
         )
         .order_by(InspectionPairing.id.in_(named).desc(), InspectionGrant.created_at.desc(), InspectionGrant.id.desc())
         .limit(1)
@@ -853,16 +874,8 @@ async def project_inspection_attributes(
     if is_local() and not connected and names:
         # Preview only restrictions carried by renewal. Never authorize codes
         # or carry an expired open exception into a fresh grant.
-        from spectra_sherpa.mcp import claude_desktop
-
-        owner = await _claude_owner(session, user)
-        try:
-            named = await asyncio.to_thread(claude_desktop.configured_pairings, owner)
-        except claude_desktop.ClaudeConfigError:
-            named = set()
-        pair = await _active_claude_pairing(session, user, named)
-        prior = await _linked_grant(session, pair.id, project_id) if pair else None
-        if prior and prior.revoked_at is None and prior.user_id == user.id and prior.project_id == project_id:
+        prior = await _project_claude_grant(session, user, project_id, restrictions_only=True)
+        if prior is not None:
             overrides = AttributePolicy.from_stored(prior.attribute_policy).overrides
             carried = {key for key, value in overrides.items() if value == "coded"}
     grouping = await project_grouping(session, project_id, user.id)
@@ -870,6 +883,7 @@ async def project_inspection_attributes(
         attributes=[
             AttributeInfo(
                 name=name,
+                grouped=name in grouping,
                 default="coded" if name in grouping else default_kind(name),
                 current=(
                     "coded"
@@ -991,10 +1005,21 @@ async def connect_claude_desktop(
         if reviewed is not None and reviewed != (current.id if current else "none"):
             raise HTTPException(409, "Grant changed")
         prior = await _linked_grant(session, pair.id, project_id, lock=True) if pair is not None else None
+        renewal = current or await _project_claude_grant(
+            session, user, project_id, named=named, lock=True, restrictions_only=True
+        )
+        if body.access != "catalog":
+            from spectra_sherpa.app.services.inspection_disclosure import default_kind
+            from spectra_sherpa.app.services.inspection_sources import project_grouping
+
+            # A checked group is still restricted after its selection is edited.
+            for key in await project_grouping(session, project_id, user.id):
+                if default_kind(key) == "open":
+                    choices.setdefault(key, "coded")
         # Retain restrictions also on repair and renewal. An open exception
         # requires explicit resubmission from the visible inventory.
-        for grant in (current, prior):
-            if grant is not None and grant.revoked_at is None:
+        for grant in (renewal, prior):
+            if grant is not None and (grant is renewal or grant.revoked_at is None):
                 policy = AttributePolicy.from_stored(grant.attribute_policy)
                 for key, value in policy.overrides.items():
                     if value == "coded":
@@ -1018,9 +1043,9 @@ async def connect_claude_desktop(
             pairing_id = pair.id
             if prior is not None and prior.revoked_at is None:
                 await revoke_inspection_credential(session, user, prior.id)
-        if current is not None and current is not prior:
+        if renewal is not None and renewal is not prior and renewal.revoked_at is None:
             # Retire only the superseded project grant, leaving sibling projects intact.
-            await revoke_inspection_credential(session, user, current.id)
+            await revoke_inspection_credential(session, user, renewal.id)
         await grant_inspection_project(
             session,
             user,

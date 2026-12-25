@@ -101,7 +101,7 @@ const target = ref<number | null>(props.projectId);
 const projectName = computed(() => props.directory.find(item => item.id === target.value)?.name ?? `Project ${target.value}`);
 const access = ref<Access | null>(null);
 const ttl = ref(86400);
-type Attribute = { name: string; default: 'open' | 'coded'; current?: 'open' | 'coded' | null };
+type Attribute = { name: string; grouped?: boolean; default: 'open' | 'coded'; current?: 'open' | 'coded' | null };
 const attributes = ref<Attribute[]>([]);
 const coded = ref<Record<string, boolean>>({});
 const attributesReady = ref(false);
@@ -112,7 +112,8 @@ let reviewedGrant = 'none';
 const changes = computed(() => Object.fromEntries(attributes.value.flatMap(item => {
   const kind = coded.value[item.name] ? 'coded' : 'open';
   const changed = kind !== (item.current ?? item.default);
-  return changed || (kind === 'open' && item.default === 'coded') ? [[item.name, kind] as const] : [];
+  // Keep the reviewed choice even if the grouping changes before submit.
+  return changed || item.grouped || (kind === 'open' && item.default === 'coded') ? [[item.name, kind] as const] : [];
 })));
 const canSubmit = computed(() => access.value === 'catalog' ||
   (!!access.value && attributesReady.value && Object.keys(changes.value).length <= 256));
