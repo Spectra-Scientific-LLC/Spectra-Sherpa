@@ -32,7 +32,22 @@ test("a delayed run-list response cannot restore the previous project's results"
     await page.getByRole("link", { name: "Runs", exact: true }).click();
     await intercepted;
     await page.locator(".project-dropdown").click();
-    await page.getByRole("option", { name: new RegExp(second.project.name) }).click();
+    // Hold the project itself, not just the run list. A pending choice must
+    // not claim that the old project's data belongs to the new one.
+    const selection = page.waitForRequest(`**/api/v1/projects/${second.project.id}`);
+    let admit!: () => void;
+    const admission = new Promise<void>((resolve) => { admit = resolve; });
+    await page.route(`**/api/v1/projects/${second.project.id}`, async (route) => {
+      await admission;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await page.getByRole("option").filter({ hasText: projectLabel(second.project) }).click();
+      await selection;
+      expect.soft((await page.locator(".project-value").innerText()).trim()).toBe(projectLabel(first.project));
+    } finally {
+      admit();
+    }
     await expect(page.locator(".project-value")).toHaveText(projectLabel(second.project));
     release();
     await delivered;

@@ -15,14 +15,14 @@
       <div v-if="chatCollapsed" class="project-selector">
         <i class="pi pi-folder-open project-icon"></i>
         <Dropdown
-          v-model="selectedProjectId"
+          :model-value="projectStore.currentProjectId"
           :options="projectStore.projectList"
           optionLabel="name"
           optionValue="id"
           placeholder="Select Project"
           aria-label="Select Project"
           class="project-dropdown"
-          @change="onProjectChange"
+          @update:model-value="onProjectChange"
         >
           <template #value="slotProps">
             <span v-if="slotProps.value" class="project-value" :title="`Project ${slotProps.value} · ${getProjectName(slotProps.value)}`">
@@ -359,6 +359,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  ++projectChoice;
   llmStore.stopConfigPolling();
   window.removeEventListener("llm-config-changed", handleLlmConfigChange);
   window.removeEventListener("focus", refreshProjectEvidence);
@@ -374,17 +375,6 @@ const computeStatus = computed(() => {
   }
   return { class: "status-blue", tooltip: "Compute: Local" };
 });
-
-// Project selection
-const selectedProjectId = ref<number | null>(projectStore.currentProjectId);
-
-// Sync with store
-watch(
-  () => projectStore.currentProjectId,
-  (id) => {
-    selectedProjectId.value = id;
-  },
-);
 
 // System notifications: backend online/offline transitions
 let backendInitialized = false;
@@ -415,15 +405,20 @@ const getProjectName = (projectId: number): string => {
     (projectStore.currentProject?.id === projectId ? projectStore.currentProject.name : "Unknown Project");
 };
 
-const onProjectChange = async () => {
-  if (selectedProjectId.value) {
+// The store orders project reads. Also order choices while a workflow save
+// is still pending, before the first read has even started.
+let projectChoice = 0;
+const onProjectChange = async (projectId: number) => {
+  const choice = ++projectChoice;
+  if (projectId) {
     const previousProjectId = projectStore.currentProjectId;
-    if (selectedProjectId.value === previousProjectId) return;
+    if (projectId === previousProjectId) return;
     if (workflowStore.hasUnsavedChanges && workflowStore.workflowId !== null) {
       try {
         await workflowStore.saveWorkflow({ createVersion: false });
+        if (choice !== projectChoice || previousProjectId !== projectStore.currentProjectId) return;
       } catch {
-        selectedProjectId.value = previousProjectId;
+        if (choice !== projectChoice || previousProjectId !== projectStore.currentProjectId) return;
         toast.add({
           severity: "error",
           summary: "Project Switch Stopped",
@@ -433,7 +428,6 @@ const onProjectChange = async () => {
         return;
       }
     }
-    const projectId = selectedProjectId.value;
     const location = router.currentRoute.value;
     await projectStore.selectProject(projectId);
     if (router.currentRoute.value.fullPath !== location.fullPath || projectStore.currentProjectId !== projectId) return;
