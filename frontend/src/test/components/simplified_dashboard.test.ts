@@ -347,6 +347,27 @@ describe("SimplifiedDashboard publication starters", () => {
     return { wrapper, projectStore };
   }
 
+  it.each([false, true])("reports an owned detail failure after creation (publication %s)", async (publication) => {
+    const { wrapper, projectStore } = await mountDashboard();
+    const api = (await import("@/api/client")).default;
+    const get = vi.spyOn(api, "get").mockResolvedValue({ data: { ...createdProject(), version_count: 0 } });
+    const archive = vi.spyOn(projectStore, "archiveProject").mockResolvedValue(true);
+    vi.mocked(projectStore.fetchProject).mockResolvedValueOnce(null);
+    projectStore.error = "Detail unavailable";
+    if (publication) wrapper.getComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
+    else await wrapper.get(".starter-card button").trigger("click");
+    await flushPromises();
+    expect(projectStore.createProject).toHaveBeenCalledOnce();
+    expect(wrapper.findComponent({ name: "TemplateGallery" }).exists()).toBe(false);
+    expect(mocks.toastAdd).toHaveBeenCalledWith(expect.objectContaining({
+      summary: "Analysis Not Started", detail: expect.stringContaining("Detail unavailable"),
+    }));
+    expect(archive).toHaveBeenCalledTimes(publication ? 1 : 0);
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    get.mockRestore();
+    wrapper.unmount();
+  });
+
   it("hides unrelated data and blank actions during publication launch and ignores duplicate starts", async () => {
     const { wrapper, projectStore } = await mountDashboard();
     const workbook = (await import("@/stores/workbook")).useWorkbookStore();

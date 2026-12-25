@@ -737,6 +737,13 @@ async def _active_claude_pairing(session: AsyncSession, user: User, named: set[s
     )
 
 
+async def _linked_grant(session: AsyncSession, pairing_id: str, project_id: int, *, lock: bool = False):
+    link = await session.get(InspectionProjectLink, (pairing_id, project_id), populate_existing=True)
+    if not link:
+        return None
+    return await session.get(InspectionGrant, link.grant_id, populate_existing=True, with_for_update=lock)
+
+
 async def _project_claude_grant(
     session: AsyncSession, user: User, project_id: int, *, named: set[str] | None = None, lock: bool = False
 ) -> InspectionGrant | None:
@@ -842,13 +849,33 @@ async def project_inspection_attributes(
         response.headers["Access-Control-Expose-Headers"] = "X-Spectra-Grant"
         response.headers["Cache-Control"] = "no-store"
     policy = AttributePolicy.from_stored(stored) if connected else None
+    carried: set[str] = set()
+    if is_local() and not connected and names:
+        # Preview only restrictions carried by renewal. Never authorize codes
+        # or carry an expired open exception into a fresh grant.
+        from spectra_sherpa.mcp import claude_desktop
+
+        owner = await _claude_owner(session, user)
+        try:
+            named = await asyncio.to_thread(claude_desktop.configured_pairings, owner)
+        except claude_desktop.ClaudeConfigError:
+            named = set()
+        pair = await _active_claude_pairing(session, user, named)
+        prior = await _linked_grant(session, pair.id, project_id) if pair else None
+        if prior and prior.revoked_at is None and prior.user_id == user.id and prior.project_id == project_id:
+            overrides = AttributePolicy.from_stored(prior.attribute_policy).overrides
+            carried = {key for key, value in overrides.items() if value == "coded"}
     grouping = await project_grouping(session, project_id, user.id)
     return ProjectAttributes(
         attributes=[
             AttributeInfo(
                 name=name,
                 default="coded" if name in grouping else default_kind(name),
-                current=None if policy is None or policy.legacy else policy.kind(name, grouping=name in grouping),
+                current=(
+                    "coded"
+                    if name in carried
+                    else (None if policy is None or policy.legacy else policy.kind(name, grouping=name in grouping))
+                ),
             )
             for name in sorted(names)
         ],
@@ -963,14 +990,7 @@ async def connect_claude_desktop(
         reviewed = request.headers.get("X-Spectra-Grant")
         if reviewed is not None and reviewed != (current.id if current else "none"):
             raise HTTPException(409, "Grant changed")
-        prior = None
-        if pair is not None:
-            link = await session.get(InspectionProjectLink, (pair.id, project_id), populate_existing=True)
-            prior = (
-                await session.get(InspectionGrant, link.grant_id, populate_existing=True, with_for_update=True)
-                if link
-                else None
-            )
+        prior = await _linked_grant(session, pair.id, project_id, lock=True) if pair is not None else None
         # Retain restrictions also on repair and renewal. An open exception
         # requires explicit resubmission from the visible inventory.
         for grant in (current, prior):
