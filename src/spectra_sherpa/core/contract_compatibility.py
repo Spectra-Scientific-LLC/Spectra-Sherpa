@@ -1814,6 +1814,24 @@ _CV_LEDGER_APPLICATION_PREDECESSORS = tuple(
 )
 
 
+# Integer coding preserves the ordered class vocabulary and stored training rows.
+_KNN_LABEL_PREDECESSORS = tuple(
+    SavedStateCompatibility(
+        "classification.knn",
+        predecessor,
+        "7df6b279185349417a81ed8f20c3b7c78432b9af68970978f13bf5b39537ece4",
+        "spectrasherpa.model-artifact.knn/2",
+    )
+    for predecessor in (
+        "7f188a7485c4774ccaa67d7efcf0cd95e35c07682633e9b5265d48f5e568be92",
+        "8acc66bc0b248e2ebfbd89f041dd0513b3505740fa5a2b5e3b4dbccba81f1206",
+        "b75296b1e07af53623dfaf5e859b759d089eb1b4145a415bc555ff59cf4fec8a",
+        "df59b9d414abefb1c93de58ef405f3044ad4c6a02b23dd62cf8cd38c131b58a7",
+        "afa3c39e6b993820de1d95d74275e38cedc5fcec25f3eac319ceb963124443a3",
+    )
+)
+
+
 def saved_state_predecessor_is_compatible(
     predecessor: object,
     consumer: str,
@@ -1853,6 +1871,7 @@ def saved_state_predecessor_is_compatible(
             *_PLSDA_DIAGNOSTIC_IDENTITY_PREDECESSORS,
             *_BASELINE_CV_APPLICATION_PREDECESSORS,
             *_PACK_RETENTION_APPLICATION_PREDECESSORS,
+            *_KNN_LABEL_PREDECESSORS,
             *_BOARD_RESPONSE_UNIT_PREDECESSORS,
             *_CV_LEDGER_APPLICATION_PREDECESSORS,
             *_v075_saved_state_compatibilities(),
@@ -2000,6 +2019,12 @@ def stratified_quantile_previous_consumer(operation: str, consumer: str) -> str 
 
 def stateless_application_predecessor_is_compatible(operation: str, predecessor: object, consumer: str) -> bool:
     """Read an exact saved stateless transform for application only."""
+    # The apply node shares the KNN module, but only training changed.
+    live, previous, *_ = _NUMERICAL_READERS["classification.apply_knn"]
+    if operation == "classification.apply_knn" and consumer == live:
+        return predecessor == previous or stateless_application_predecessor_is_compatible(
+            operation, predecessor, previous
+        )
     prior = projection_application_predecessor(operation, consumer)
     if prior is not None:
         # Same predictions and outputs, plus projected scores: read everything its predecessor read.
@@ -2585,8 +2610,57 @@ def _response_axes_inspection_reader(current: NodeExecutionContract) -> NodeExec
     return previous
 
 
+# The local numerical range changes KNN encoding, HCA cuts and the NumPy trapezoid API.
+# Restore only the reviewed source identities for historical inspection.
+_NUMERICAL_READERS = {
+    "analysis.peak_finding": (
+        "38ceda2e5ea79a36b1128e693b6237aaac4af3d820362ef71c3e92a65edd1b10",
+        "6cecafbd81cfd3510d4af2191747195dc2a6ba016fb296d274c706ced8d4de94",
+        "spectra_sherpa.app.services.dag.nodes.modeling.peak_finding_nodes",
+        "a0342564366cb732cbef176542583836c0f5c89e8c5c3cf7f68c2fd23a310aae",
+    ),
+    "classification.apply_knn": (
+        "ee302fe97f679ce883d6b495b167b15ed81ac51ef0123dd39977175682f15406",
+        "cf42e439510eb850387bf97d2416b1b5d649fda4a56f45e78186cc5bffdf5fa9",
+        "spectra_sherpa.app.services.dag.nodes.classification.knn_nodes",
+        "0da4d38ba1f38965faa6fdeae52052bfccc1a10a51abb392f53ad0da9f152a19",
+    ),
+    "classification.knn": (
+        "7df6b279185349417a81ed8f20c3b7c78432b9af68970978f13bf5b39537ece4",
+        "afa3c39e6b993820de1d95d74275e38cedc5fcec25f3eac319ceb963124443a3",
+        "spectra_sherpa.app.services.dag.nodes.classification.knn_nodes",
+        "0da4d38ba1f38965faa6fdeae52052bfccc1a10a51abb392f53ad0da9f152a19",
+    ),
+    "model.hca": (
+        "f8875189434cc34bff0f1d9fbd911f65f00294f1c6f14a0b459b23a07b20468f",
+        "0adc84cec3ce752df725518210701d744af62e2cbfd6cd3396eab0d3bce8495b",
+        "spectra_sherpa.app.services.dag.nodes.modeling.hca_core",
+        "44393895e7c657f8fc5bec3187aca2bef44bada055a66fc4c233aba32f96398a",
+    ),
+}
+
+
+def _numerical_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    record = _NUMERICAL_READERS.get(current.payload["operation_id"])
+    if record is None or current.digest != record[0]:
+        return current
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        if component["component_id"] == record[2]:
+            component["digest"] = record[3]
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != record[1]:
+        raise ValueError("numerical inspection predecessor identity mismatch")
+    return previous
+
+
 def _rpd_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     # The newest layers are read first: each live node becomes its contract before v0.7.9.
+    current = _numerical_inspection_reader(current)
     current = _projection_inspection_reader(current)
     current = _variable_select_binding_inspection_reader(current)
     current = _virtual_fab_target_inspection_reader(current)

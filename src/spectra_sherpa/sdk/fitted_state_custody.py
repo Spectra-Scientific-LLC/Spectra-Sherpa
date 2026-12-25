@@ -180,6 +180,15 @@ _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingP
             rationale="Retained pack provenance preserves the closed fitted-state arrays and row custody.",
         ),
         (
+            "spectrasherpa.model-artifact.knn/2",
+            "7df6b279185349417a81ed8f20c3b7c78432b9af68970978f13bf5b39537ece4",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.model-artifact.knn/2",
+            contract_digest="7df6b279185349417a81ed8f20c3b7c78432b9af68970978f13bf5b39537ece4",
+            custody_class="retains_training_rows",
+            rationale="Integer class coding preserves the training rows and their custody.",
+        ),
+        (
             "spectrasherpa.model-artifact.simca/2",
             "ab489af8b627c076387254ee39e9a6c1d5657522712452b0f60ada486eccf6dd",
         ): FittedStateCustodyCapability(
