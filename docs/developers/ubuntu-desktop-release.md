@@ -1,9 +1,9 @@
 # Ubuntu AppImage build and acceptance
 
 !!! abstract "Summary"
-    Maintainer runbook: building and accepting the Ubuntu 24.04 AppImage.
+    Maintainer runbook: building and accepting the Ubuntu 22.04 AppImage.
 
-The Ubuntu target is **Ubuntu 24.04 LTS, x86-64**, using the same OSS frontend,
+The Ubuntu target is **Ubuntu 22.04 LTS, x86-64**, using the same OSS frontend,
 Python backend and Electron window as Windows/macOS. It produces one
 `SpectraSherpa-VERSION-ubuntu-x86_64.AppImage`. It has release checksums and GitHub
 build provenance; it is not an Apple- or Azure-signed artifact. Availability
@@ -23,6 +23,10 @@ Electron fuses before packing and then runs the final AppImage itself through
 startup, crash recovery and restart checks. Missing qualification evidence fails
 the job. `desktop/ubuntu/tools.json` pins the packaging tool and embedded runtime
 by release URL and SHA-256; neither silently follows a continuous release.
+
+`desktop/ubuntu/glibc.py` reads every bundled binary and fails the build if one
+needs a C library newer than Ubuntu 22.04 provides (GLIBC 2.35). The v0.7.8
+AppImage was built on 24.04, needed GLIBC 2.38 and could not start on 22.04.
 
 **Expected:** an AppImage plus `ubuntu-desktop-evidence`, containing its checksum,
 build tool identities and a qualification receipt. A passing runner is not
@@ -47,8 +51,16 @@ chmod +x "$HOME/Applications/SpectraSherpa.AppImage"
 when replacing the app with a verified later version. This does not modify the
 scientific profile in `~/.spectra_sherpa`.
 
-Ubuntu 24.04 restricts unprivileged user namespaces, which Chromium needs for its
-sandbox. Use an application-specific AppArmor rule; do not disable Chromium's
+Install the AppImage runtime library, then start the application:
+
+```bash
+sudo apt-get install libfuse2
+"$HOME/Applications/SpectraSherpa.AppImage"
+```
+
+**Only on Ubuntu 24.04 or later**, which is outside the qualified target. It
+restricts unprivileged user namespaces, which Chromium needs for its
+sandbox. Do not run this step on 22.04: its parser does not know the rule. Use an application-specific AppArmor rule; do not disable Chromium's
 sandbox or change the global namespace policy. This one-time administrator step
 allows this exact executable path to create its sandbox:
 

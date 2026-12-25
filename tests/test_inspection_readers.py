@@ -56,7 +56,7 @@ async def facts(test_session, test_engine, test_user, monkeypatch):
 
 async def read(facts, operation, arguments):
     sessions, issued, *_ = facts
-    return await InspectionBridge().call(
+    return await InspectionBridge(timeout_seconds=30).call(
         sessions,
         token=issued.token,
         client_id=issued.identity.client_id,

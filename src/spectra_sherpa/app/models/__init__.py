@@ -24,7 +24,12 @@ from spectra_sherpa.app.models.experiment_file import ExperimentFile
 from spectra_sherpa.app.models.experiment_specimen import ExperimentSpecimen
 from spectra_sherpa.app.models.folder_watch import FolderWatch
 from spectra_sherpa.app.models.heldout_member_use import HeldoutMemberUse
-from spectra_sherpa.app.models.inspection_grant import InspectionCall, InspectionGrant
+from spectra_sherpa.app.models.inspection_grant import (
+    InspectionCall,
+    InspectionGrant,
+    InspectionPairing,
+    InspectionProjectLink,
+)
 from spectra_sherpa.app.models.instrument_qc import InstrumentQCRecord
 from spectra_sherpa.app.models.model_artifact import ModelArtifact
 from spectra_sherpa.app.models.model_publication import ModelPublication
@@ -48,6 +53,8 @@ from spectra_sherpa.app.models.workflow_version import WorkflowVersion
 
 __all__ = [
     "InspectionGrant",
+    "InspectionPairing",
+    "InspectionProjectLink",
     "InspectionCall",
     "ModelPublication",
     "APIKey",

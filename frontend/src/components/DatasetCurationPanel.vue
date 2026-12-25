@@ -50,6 +50,7 @@
           <tr>
             <th>Select</th>
             <th>Observation</th>
+            <th v-if="hasCodes" title="Code for the most recent active data connection">Assistant code</th>
             <th>Source file</th>
             <th>Source row</th>
             <th>Inclusion</th>
@@ -67,6 +68,7 @@
               />
             </td>
             <td>{{ row.sample_id }}</td>
+            <td v-if="hasCodes"><code>{{ assistantCodes.get(row.sample_id) ?? "" }}</code></td>
             <td>{{ row.file_name }}</td>
             <td>{{ row.source_row + 1 }}</td>
             <td>
@@ -159,6 +161,7 @@ import type {
 } from "@/utils/datasetCuration";
 import type { DataMatrixResponse } from "@/stores/data";
 import DataMatrixGrid from "@/views/data/DataMatrixGrid.vue";
+import { useProjectStore } from "@/stores/project";
 interface MatrixSelectionRow {
   sampleId: string;
   checked: boolean;
@@ -256,19 +259,6 @@ watch(
   { immediate: true, flush: "post" },
 );
 watch(
-  [context, selected, busy, () => props.disabled],
-  () =>
-    emit("inclusionChanged", {
-      rows: (context.value?.rows ?? []).map((row) => ({
-        sampleId: row.sample_id,
-        included: selected.value.includes(row.sample_id) ? !row.included : row.included,
-        editable: row.source_included && !busy.value && !props.disabled,
-      })),
-      loading: busy.value || Boolean(props.disabled),
-    }),
-  { immediate: true, deep: true },
-);
-watch(
   () => props.seedIds,
   (ids) => {
     if (context.value)
@@ -278,10 +268,81 @@ watch(
   },
   { deep: true },
 );
+// The codes the connected assistant sees, so the scientist can follow its answers. Real names stay here.
+const projectStore = (() => {
+  try {
+    return useProjectStore();
+  } catch {
+    return null; // Mounted without the application store, as in isolated tests.
+  }
+})();
+const assistantCodes = ref(new Map<string, string>());
+const hasCodes = computed(() => assistantCodes.value.size > 0);
+watch(
+  () => [context.value, projectStore?.currentProjectId ?? null] as const,
+  async ([current, projectId], _, cleanup) => {
+    let active = true;
+    cleanup(() => { active = false; });
+    assistantCodes.value = new Map();
+    if (!current || projectId == null || !current.rows.length) return;
+    // BoundedInspectionRoute applies a byte limit before the 5,000-value schema limit.
+    // Include a common ID so a grant rotation cannot mix two coding keys in one table.
+    const encoder = new TextEncoder();
+    const attribute = "sample_id";
+    const overhead = encoder.encode(JSON.stringify({ attribute, values: [] })).length;
+    const codes = new Map<string, string>();
+    const anchor = current.rows[0].sample_id;
+    try {
+      let offset = 0;
+      while (offset < current.rows.length) {
+        const values: string[] = [];
+        let size = overhead;
+        const start = offset;
+        for (let i = start ? start - 1 : 0; i < current.rows.length && values.length < 5000; i++) {
+          const id = i < start ? anchor : current.rows[i].sample_id;
+          size += encoder.encode(JSON.stringify(id)).length + (values.length ? 1 : 0);
+          if (size > 8192) break;
+          values.push(id);
+          if (i >= start) offset++;
+        }
+        if (offset === start) return;
+        const { data } = await api.post<{ kind: string; codes: Record<string, string | null> }>(
+          `/projects/${projectId}/inspection-codes`,
+          { attribute, values },
+          { headers: { "X-Spectra-Workbench": "inspection" } },
+        );
+        if (!active || context.value !== current || data?.kind !== "coded") return;
+        for (const id of values) {
+          const code = data.codes[id];
+          if (typeof code !== "string" || (codes.has(id) && codes.get(id) !== code)) return;
+          codes.set(id, code);
+        }
+      }
+      assistantCodes.value = codes;
+    } catch {
+      // No assistant connection for this project: there are no codes to show.
+    }
+  },
+);
+watch(
+  [context, selected, busy, assistantCodes, () => props.disabled],
+  () =>
+    emit("inclusionChanged", {
+      rows: (context.value?.rows ?? []).map((row) => ({
+        sampleId: row.sample_id,
+        ...(assistantCodes.value.has(row.sample_id) ? { assistantCode: assistantCodes.value.get(row.sample_id) } : {}),
+        included: selected.value.includes(row.sample_id) ? !row.included : row.included,
+        editable: row.source_included && !busy.value && !props.disabled,
+      })),
+      loading: busy.value || Boolean(props.disabled),
+    }),
+  { immediate: true, deep: true },
+);
 const filtered = computed(() =>
   (context.value?.rows || []).filter(
     (r) =>
-      r.sample_id.toLowerCase().includes(query.value.toLowerCase()) &&
+      (r.sample_id.toLowerCase().includes(query.value.toLowerCase()) ||
+        (assistantCodes.value.get(r.sample_id) ?? "").toLowerCase().includes(query.value.toLowerCase())) &&
       (!selectedOnly.value || selected.value.includes(r.sample_id)),
   ),
 );

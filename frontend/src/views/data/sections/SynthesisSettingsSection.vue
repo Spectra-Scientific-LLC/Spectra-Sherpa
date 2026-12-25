@@ -174,9 +174,20 @@ const apodizationOptions = [
 </script>
 
 <style scoped>
-.synthesis-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
-.synthesis-grid--generation { margin-top: 0.75rem; }
-.field { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.synthesis-grid { container-type: inline-size; display: grid; gap: .75rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); }
+.field { display: grid; grid-template-columns: minmax(0, max-content) minmax(7rem, 1fr); align-items: center; gap: .75rem; min-width: 0; }
+.synthesis-grid--generation { margin-top: .75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .field label { color: var(--text-color-secondary); font-size: 0.78rem; font-weight: 600; text-transform: uppercase; }
 .field :deep(.p-dropdown), .field :deep(.p-inputnumber), .field :deep(.p-inputnumber-input) { width: 100%; min-width: 0; }
+.synthesis-grid--generation label { text-align: end; }
+@container synthesis (min-width: 66rem) {
+  .synthesis-grid--source { grid-template-columns: 1.25fr 1fr 1fr; }
+}
+@container (max-width: 20rem) {
+  .synthesis-grid--source .field, .field--wide { grid-template-columns: 1fr; gap: .375rem; }
+  .field--wide label { text-align: start; }
+  .synthesis-grid--generation .field:not(.field--wide) { grid-template-columns: minmax(0, max-content) minmax(5rem, 1fr); }
+}
+/* Keep the selected source and apodization readable in the narrow panel. */
+.synthesis-grid--source :deep(.p-dropdown-label) { white-space: normal; overflow-wrap: anywhere; }
 </style>

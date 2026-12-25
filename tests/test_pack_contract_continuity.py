@@ -19,6 +19,7 @@ from spectra_sherpa.core.contract_compatibility import (
     _CV_LEDGER_FITTED_READERS,
     _PACK_RETENTION_APPLICATION_PREDECESSORS,
     _SOURCE_HOLDOUT_CONSUMERS,
+    _rpd_inspection_reader,
     _v071_merge_bindings,
     _v071_merge_saved_state_compatibilities,
     _v075_import_bindings,
@@ -96,9 +97,13 @@ NEW_NODE_TYPES = {
     "data.metadata_features",
     "diagnostics.calibration_cv",
     "model.group_calibration",
+    "diagnostics.group_normalized_rmsep",
     "preprocess.resample_grid",
     "selection.band_area",
     "selection.weighted_band_summary",
+    "model.svd",
+    "classification.lda",
+    "classification.apply_lda",
 }
 
 
@@ -138,6 +143,7 @@ def test_exact_contract_changes_preserve_all_scientific_declarations():
 )
 def test_direct_readers_are_closed_and_directional(entry):
     current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()
+    current = _rpd_inspection_reader(current)
     # A contract merged from two reviewed parents keeps each parent's exact registrations.
     merge_reader = _v071_merge_bindings()["readers"].get(entry.operation_id)
     reviewed = {current.digest}
@@ -297,8 +303,9 @@ def test_response_identity_reader_is_exact_and_inspection_only():
 
     for operation, (reader, original) in _RESPONSE_IDENTITY_READERS.items():
         live = node_registry.get_metadata(operation).resolved_execution_contract()
-        assert live.digest == reader
-        prior = _response_identity_inspection_reader(live)
+        published = _rpd_inspection_reader(live)
+        assert published.digest == reader
+        prior = _response_identity_inspection_reader(published)
         assert prior.digest == original
         assert _response_identity_inspection_reader(prior) is prior
         assert previous_board_inspection_reader(prior).digest == previous_board_inspection_reader(live).digest

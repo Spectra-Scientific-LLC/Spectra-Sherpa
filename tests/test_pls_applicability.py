@@ -183,3 +183,22 @@ def test_minimal_reference_cannot_set_q_limit_with_extra_features():
     assert state["q_limit"] is None
     assert state["q_unavailable_reason"] == "insufficient_reference_degrees_of_freedom"
     assert all(row["outside_q"] is None for row in apply_screening(X, model.x_offset, state)["rows"])
+
+
+@pytest.mark.parametrize("scale", [False, True])
+def test_project_held_out_in_retained_training_coordinates(scale):
+    x, y, _, _ = fit(scale)
+    data = SherpaDataset(X=x, target=y)
+    fit_node = FittedPLSV2Node("fit", {"n_components": 2, "scale": scale})
+    out = asyncio.run(fit_node.execute(data)).outputs
+    held = SherpaDataset(X=x[:4] + 3.0)
+    state = json.loads(json.dumps(out["fitted_state"]))
+    apply = ApplyFittedPLSV2Node("apply", {})
+    scores = asyncio.run(apply.execute(held, state)).outputs["x_scores"]
+    # Full column rank enables independent recovery of the raw-space map.
+    mapping = np.linalg.lstsq(x - x.mean(0), out["x_scores"], rcond=None)[0]
+    assert scores.feature_axis.labels == ["LV1", "LV2"]
+    np.testing.assert_allclose(scores.X, (held.X - x.mean(0)) @ mapping, atol=1e-12)
+    ns = {"held": held, "state": state, "results": {}}
+    exec("\n".join(apply.generate_python({"default": "held", "fitted_state": "state"}, indent="")), ns)
+    np.testing.assert_allclose(ns["results"]["apply"]["x_scores"].X, scores.X)

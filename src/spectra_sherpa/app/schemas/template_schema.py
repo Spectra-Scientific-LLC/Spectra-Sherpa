@@ -173,10 +173,11 @@ PublicationStatus = Literal["reproduced", "partly_reproduced", "not_reproduced"]
 class TemplatePublication(BaseModel):
     """The published study a publication template re-runs, and how close Sherpa came.
 
-    ``reproduced`` means the paper's headline metric lies inside the Sherpa run's split
-    or fold variability, or within 10 % relative (0.03 absolute for R²/Q²/accuracy), using
-    the paper's stated choices. ``not_reproduced`` templates still run the paper's protocol
-    as far as Sherpa can express it on the same bundled data, and say why the result differs.
+    ``reproduced`` means every compared value matches the paper at the precision the paper
+    prints and nothing in the comparison remains open. ``partly_reproduced`` means a value
+    differs, or part of the claim is open, and the reason says which. ``not_reproduced``
+    templates still run the paper's protocol as far as Sherpa can express it on the same
+    bundled data, and say why the result differs.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -189,11 +190,17 @@ class TemplatePublication(BaseModel):
     result: str = Field(..., min_length=1, max_length=400)
     comparisons: list[PublicationComparison] = Field(..., min_length=1, max_length=12)
     reason: str | None = Field(None, min_length=1, max_length=600)
+    launch_note: str | None = Field(
+        None,
+        min_length=1,
+        max_length=200,
+        description="What the launched worksheet shows when running it is not the paper comparison",
+    )
 
     @model_validator(mode="after")
     def _reason_matches_status(self) -> "TemplatePublication":
         if self.status in {"partly_reproduced", "not_reproduced"} and not self.reason:
-            raise ValueError("not_reproduced publication templates must state the reason")
+            raise ValueError("partly_reproduced and not_reproduced publication templates must state the reason")
         if self.status == "reproduced" and self.reason is not None:
             raise ValueError("reproduced publication templates must not carry a failure reason")
         return self

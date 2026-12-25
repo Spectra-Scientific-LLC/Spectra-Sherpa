@@ -465,6 +465,15 @@
       "file_sha256": [
         "888af9747c5c2977c636e7f9a58b1706e68b182b7630d06f3960161546571f29"
       ]
+    },
+    "prepared-tapp-olive-oils": {
+      "columns": [
+        "oil_id"
+      ],
+      "basis": "Sample Number in the Quadram source identifies the oil shared by two acquisitions.",
+      "file_sha256": [
+        "2c3653cf6c0e7c43c7ad9242eb1cf0f6515ec5abffee2d638c29a6ddf029e54a"
+      ]
     }
   }
 }

@@ -281,6 +281,7 @@
             </div>
           </section>
           <DatasetAnalysisReadinessCard
+            class="dataset-readiness-card"
             v-if="displayedAnalysisReadiness"
             :readiness="displayedAnalysisReadiness"
             :binding="dataStore.fileInfo?.analysis_binding ?? undefined"
@@ -412,6 +413,7 @@
                 <thead>
                   <tr>
                     <th v-if="sampleInclusionEnabled">Include</th>
+                    <th v-if="showAssistantCodes" title="Code for the most recent active data connection">Assistant code</th>
                     <th v-for="column in sampleTableState.visibleColumns" :key="column">
                       {{ formatSampleColumn(column) }}
                     </th>
@@ -438,6 +440,9 @@
                         :disabled="!sampleCanChange(row.sampleId)"
                         @change="row.sampleId && emit('toggleSample', row.sampleId)"
                       />
+                    </td>
+                    <td v-if="showAssistantCodes">
+                      <code v-if="row.sampleId">{{ sampleInclusionById.get(row.sampleId)?.assistantCode }}</code>
                     </td>
                     <td v-for="column in sampleTableState.visibleColumns" :key="column" :title="String(row.values[column] ?? '')">
                       {{ formatSampleValue(row.values[column]) }}
@@ -1784,6 +1789,10 @@ const sampleInclusionUnmatched = computed(() => {
   return table.kind === "valid" && !props.sampleInclusion.loading &&
     table.sampleIds.some((sampleId) => sampleId == null || !sampleInclusionById.value.has(sampleId));
 });
+const showAssistantCodes = computed(() =>
+  props.sampleInclusionEnabled && !props.sampleInclusion.loading && !sampleInclusionUnmatched.value &&
+  props.sampleInclusion.rows.some((row) => row.assistantCode),
+);
 function sampleIsIncluded(sampleId: string | null): boolean {
   return sampleId == null ? true : (sampleInclusionById.value.get(sampleId)?.included ?? true);
 }
@@ -2166,6 +2175,29 @@ watch(
   { immediate: true },
 );
 
+// Both entry points must evaluate the same included rows and grouping.
+function readinessRequest(
+  previewProfile: NonNullable<DatasetAnalysisReadiness["profile"]>, target: string, group: string,
+) {
+  const table = sampleTableState.value;
+  const population = readinessPopulationRowIndexes.value;
+  const previewTable = table.kind === "valid" && population != null
+    ? Object.fromEntries(
+        [...new Set([...previewProfile.identity_fields, group, target])]
+          .filter(field => field in table.values)
+          .map(field => [field, population.map(index => table.values[field][index])]),
+      )
+    : null;
+  return {
+    analysis_profile: previewProfile,
+    sample_table: previewTable,
+    n_samples: population?.length ?? null,
+    group_column: group || null,
+  };
+}
+
+defineExpose({ readinessRequest });
+
 watch(
   [
     analysisTarget,
@@ -2206,21 +2238,7 @@ watch(
             target_fields: [],
           }
         : base.profile);
-    const table = sampleTableState.value;
-    const population = readinessPopulationRowIndexes.value;
-    const previewTable = table.kind === "valid" && population != null
-      ? Object.fromEntries(
-          [...new Set([...base.profile.identity_fields, analysisGroup.value, analysisTarget.value])]
-            .filter(field => field in table.values)
-            .map(field => [field, population.map(index => table.values[field][index])]),
-        )
-      : null;
-    const previewRequest = {
-      analysis_profile: previewProfile,
-      sample_table: previewTable,
-      n_samples: population?.length ?? null,
-      group_column: analysisGroup.value || null,
-    };
+    const previewRequest = readinessRequest(previewProfile, analysisTarget.value, analysisGroup.value);
     await readinessPreview.load(dataStore.fileInfo, previewRequest);
   },
   { immediate: true },
@@ -3042,6 +3060,7 @@ const DataStorySection = defineComponent({
 </script>
 
 <style>
+.dataset-step .dataset-readiness-card { margin-block-start: .75rem; }
 .target-correlations-table { max-width: 100%; overflow-x: auto; }
 .target-correlations-table table { border-collapse: collapse; width: 100%; }
 .target-correlations-table :is(th, td) { padding: .4rem .6rem; border-bottom: 1px solid var(--surface-border); text-align: left; }

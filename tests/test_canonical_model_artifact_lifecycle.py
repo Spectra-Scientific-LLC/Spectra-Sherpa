@@ -35,6 +35,7 @@ MODEL_CASES = {
     "model.svr": {},
     "model.linear_regression": {},
     "classification.knn": {"n_neighbors": 3},
+    "classification.lda": {},
     "classification.plsda": {"n_components": 2},
     "classification.simca": {"n_components": 2},
     "model.pca": {"n_components": "2"},

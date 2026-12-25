@@ -899,13 +899,21 @@ watch(() => props.syncRefreshRevision, loadMeasuredRows);
   margin: 0;
 }
 .plan-controls {
-  align-items: end;
+  container-type: inline-size;
+  align-items: center;
   flex-wrap: wrap;
+  column-gap: 1.5rem;
 }
 .field {
   display: grid;
-  gap: 0.35rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
+  min-width: 0;
+  max-width: 100%;
 }
+.field > :last-child { min-width: 0; }
+.plan-controls .field { flex: 0 1 auto; }
 .plan-facts {
   display: flex;
   gap: 1.5rem;
@@ -1009,9 +1017,10 @@ watch(() => props.syncRefreshRevision, loadMeasuredRows);
   flex: 0 0 4rem;
 }
 .matching-rules {
+  container-type: inline-size;
   display: grid;
-  gap: 0.75rem;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem 1.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
 }
 .review-grid {
   display: grid;
@@ -1052,5 +1061,12 @@ watch(() => props.syncRefreshRevision, loadMeasuredRows);
 }
 .plan-save {
   justify-self: end;
+}
+@container (max-width: 18rem) {
+  .plan-controls .field:has(#acquisition-format),
+  .matching-rules .field:not(:has(#first-well)) {
+    grid-template-columns: 1fr;
+    gap: .375rem;
+  }
 }
 </style>

@@ -9,7 +9,7 @@ defineProps<{ publication: TemplatePublication }>();
   <div class="publication-summary" :class="publication.status" data-testid="publication-summary">
     <p class="publication-citation">
       <span class="publication-badge">
-        {{ publicationLabels[publication.status] }}
+        Reference preview · {{ publicationLabels[publication.status] }}
       </span>
       {{ publication.citation }} ·
       <a :href="doiUrl(publication.doi)" target="_blank" rel="noopener noreferrer">doi:{{ publication.doi }}</a>
@@ -20,7 +20,7 @@ defineProps<{ publication: TemplatePublication }>();
         <tr>
           <th scope="col">Metric</th>
           <th scope="col">Paper</th>
-          <th scope="col">Sherpa</th>
+          <th scope="col">Sherpa reference</th>
         </tr>
       </thead>
       <tbody>
@@ -32,7 +32,7 @@ defineProps<{ publication: TemplatePublication }>();
       </tbody>
     </table>
     <p v-if="publication.reason" class="publication-reason">
-      <strong>{{ publication.status === "partly_reproduced" ? "Scope:" : "Comparison notes:" }}</strong> {{ publication.reason }}
+      <strong>{{ publication.status === "partly_reproduced" ? "Why partial:" : "Comparison notes:" }}</strong> {{ publication.reason }}
     </p>
     <details class="publication-protocol">
       <summary>Published protocol</summary>

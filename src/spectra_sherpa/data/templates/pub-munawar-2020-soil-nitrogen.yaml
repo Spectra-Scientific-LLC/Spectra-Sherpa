@@ -74,7 +74,7 @@ template_data:
     citation: Munawar et al. (2020) Data in Brief
     doi: 10.1016/j.dib.2020.105469
     protocol: Seven-component PLSR on all 40 soil spectra (1000–2500 nm), with a separate ten-fold contiguous CV curve.
-    result: Calibration RMSEC agrees within 10%. Calibration R² differs by 0.039, above the 0.03 tolerance.
+    result: Calibration RMSEC rounds to the published 0.04. Calibration R² is 0.909 against 0.87.
     reason: The paper reports calibration statistics only. The separate CV result measures predictive performance.
     comparisons:
     - metric: Calibration RMSEC

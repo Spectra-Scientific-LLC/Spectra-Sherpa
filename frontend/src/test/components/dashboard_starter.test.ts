@@ -92,7 +92,11 @@ async function mountDashboard() {
   vi.spyOn(projectStore, "ensureProjectForBrowserTab").mockResolvedValue(null);
   vi.spyOn(projectStore, "fetchProjects").mockResolvedValue(undefined);
   vi.spyOn(projectStore, "fetchArchivedProjects").mockResolvedValue([]);
-  vi.spyOn(projectStore, "createProject").mockResolvedValue(created());
+  vi.spyOn(projectStore, "createProject").mockImplementation(async () => {
+    const project = created();
+    projectStore.currentProjectId = project.id;
+    return project;
+  });
   vi.spyOn(projectStore, "fetchProject").mockResolvedValue(created());
   vi.spyOn(projectStore, "linkExperiment").mockResolvedValue(undefined);
   vi.spyOn(workflowStore, "fetchTemplates").mockResolvedValue([]);

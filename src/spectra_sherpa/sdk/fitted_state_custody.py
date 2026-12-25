@@ -37,6 +37,16 @@ class FittedStateCustodyCapability:
 
 _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingProxyType(
     {
+        # Held-out RPD is calculated on run outputs only.
+        (
+            "spectra.sherpa-simpls-regression-json/9",
+            "f7de0d7e212f649347e7f877442c88d18e6c62aa40c538b3d7642ba6ccdbd936",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.sherpa-simpls-regression-json/9",
+            contract_digest="f7de0d7e212f649347e7f877442c88d18e6c62aa40c538b3d7642ba6ccdbd936",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="SIMPLS v9 retains coefficients and aggregate screening state. No prediction or reference rows.",
+        ),
         # Merging v0.7.1 into main combined two implementation-only PLS changes.
         (
             "spectra.sherpa-simpls-regression-json/9",

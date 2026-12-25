@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p desktop/ubuntu-evidence
+writer="$(dirname "$0")/qualification.py"
+# Invalidate previous success before any operation that might fail or be interrupted.
+: > desktop/ubuntu-evidence/qualification.json
+: > desktop/ubuntu-evidence/SHA256SUMS
 qualification_stage=credential_store
 record_failure() {
   local status=$?
-  printf '{"platform":"ubuntu-24.04-x86_64","native_startup_and_restart":"failed","stage":"%s","clean_machine_acceptance":"pending"}\n' "$qualification_stage" > desktop/ubuntu-evidence/qualification.json
+  python3 "$writer" "$qualification_stage" || true
   exit "$status"
 }
 trap record_failure ERR
@@ -23,8 +27,8 @@ qualification_stage=appimage_packaging
 python desktop/ubuntu/package.py
 # Exercise the distributed AppImage itself with its production fuses and runtime.
 qualification_stage=distributed_appimage
+before=$(sha256sum desktop/dist/SpectraSherpa.AppImage)
 node desktop/electron/hardened-smoke.cjs "$PWD/desktop/dist/SpectraSherpa.AppImage"
 qualification_stage=retained_evidence
-sha256sum desktop/dist/SpectraSherpa.AppImage > desktop/ubuntu-evidence/SHA256SUMS
 cp desktop/ubuntu/tools.json desktop/ubuntu-evidence/
-printf '{"platform":"ubuntu-24.04-x86_64","native_startup_and_restart":"passed","sandbox_bypass":false,"clean_machine_acceptance":"pending"}\n' > desktop/ubuntu-evidence/qualification.json
+python3 "$writer" "$qualification_stage" "${before%% *}"

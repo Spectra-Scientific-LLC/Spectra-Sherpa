@@ -53,6 +53,7 @@ def test_only_approved_optional_clients_are_included() -> None:
         "hitran-api": "hapi",
         "hitran-api2": "hapi2",
         "mcp": "mcp",
+        "keyring": "keyring",
     }
     assert "mcp" not in exclusions.EXCLUDED_MODULES
     assert "hapi2" not in exclusions.EXCLUDED_MODULES

@@ -21,6 +21,7 @@ OPTIONAL_DISTRIBUTION_MODULES: dict[str, str] = {
 
 BUNDLED_OPTIONAL_DISTRIBUTION_MODULES: dict[str, str] = {
     "mcp": "mcp",
+    "keyring": "keyring",
     "hitran-api": "hapi",
     "hitran-api2": "hapi2",
 }

@@ -33,7 +33,7 @@ vi.mock("@/views/workflow-builder/TemplateGallery.vue", () => ({
       requireDatasetSelection: { type: Boolean, default: false },
       showHeader: { type: Boolean, default: true },
     },
-    emits: ["select"],
+    emits: ["select", "publicationView"],
     methods: {
       selectTemplate() {
         this.$emit("select", {
@@ -97,7 +97,11 @@ describe("SimplifiedDashboard analysis starters", () => {
       vi.spyOn(projectStore, "ensureProjectForBrowserTab").mockResolvedValue(null);
       vi.spyOn(projectStore, "fetchProjects").mockResolvedValue(undefined);
       vi.spyOn(projectStore, "fetchArchivedProjects").mockResolvedValue([]);
-      vi.spyOn(projectStore, "createProject").mockResolvedValue(createdProject());
+      vi.spyOn(projectStore, "createProject").mockImplementation(async () => {
+        const project = createdProject();
+        projectStore.currentProjectId = project.id;
+        return project;
+      });
       vi.spyOn(projectStore, "fetchProject").mockResolvedValue(createdProject());
       vi.spyOn(workflowStore, "fetchTemplates").mockResolvedValue([]);
       vi.spyOn(workflowStore, "fetchCompatibilityMatrix").mockResolvedValue(null);
@@ -210,6 +214,14 @@ describe("SimplifiedDashboard analysis starters", () => {
       expect(wrapper.text()).toContain("Iris · scikit-learn datasets");
       expect(wrapper.text()).toContain("Eigenvector Corn M5 · User-acquired Eigenvector datasets · Needs file import");
       await wrapper.get('[data-test="dataset-dropdown"]').setValue("registered:public-corn-m5-moisture-v1");
+      await wrapper.get('.starter-card button').trigger('click');
+      await flushPromises();
+      expect(projectStore.createProject).toHaveBeenLastCalledWith(expect.objectContaining({
+        name: 'Blank project', metadata: undefined,
+      }));
+      await wrapper.findAll('button').find(button => button.text() === 'New Analysis')!.trigger('click');
+      expect(wrapper.get('[data-test="template-start"]').attributes('disabled')).toBeDefined();
+      await wrapper.get('[data-test="dataset-dropdown"]').setValue("registered:public-corn-m5-moisture-v1");
       expect(wrapper.get('.dataset-import-notice').text()).toContain("import the provider file before running");
       await wrapper.get('.dataset-import-notice button').trigger('click');
       await flushPromises();
@@ -311,6 +323,7 @@ describe("SimplifiedDashboard publication starters", () => {
     vi.spyOn(projectStore, "fetchArchivedProjects").mockResolvedValue([]);
     vi.spyOn(projectStore, "createProject").mockResolvedValue(createdProject());
     vi.spyOn(projectStore, "fetchProject").mockResolvedValue(createdProject());
+    projectStore.currentProjectId = 99;
     vi.spyOn(workflowStore, "fetchTemplates").mockResolvedValue([]);
     vi.spyOn(workflowStore, "fetchCompatibilityMatrix").mockResolvedValue(null);
     const wrapper = mount(SimplifiedDashboard, {
@@ -333,6 +346,73 @@ describe("SimplifiedDashboard publication starters", () => {
     await wrapper.findAll("button").find((button) => button.text() === "New Analysis")!.trigger("click");
     return { wrapper, projectStore };
   }
+
+  it.each([false, true])("reports an owned detail failure after creation (publication %s)", async (publication) => {
+    const { wrapper, projectStore } = await mountDashboard();
+    const api = (await import("@/api/client")).default;
+    const get = vi.spyOn(api, "get").mockResolvedValue({ data: { ...createdProject(), version_count: 0 } });
+    const archive = vi.spyOn(projectStore, "archiveProject").mockResolvedValue(true);
+    vi.mocked(projectStore.fetchProject).mockResolvedValueOnce(null);
+    projectStore.error = "Detail unavailable";
+    if (publication) wrapper.getComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
+    else await wrapper.get(".starter-card button").trigger("click");
+    await flushPromises();
+    expect(projectStore.createProject).toHaveBeenCalledOnce();
+    expect(wrapper.findComponent({ name: "TemplateGallery" }).exists()).toBe(false);
+    expect(mocks.toastAdd).toHaveBeenCalledWith(expect.objectContaining({
+      summary: "Analysis Not Started", detail: expect.stringContaining("Detail unavailable"),
+    }));
+    expect(archive).toHaveBeenCalledTimes(publication ? 1 : 0);
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    get.mockRestore();
+    wrapper.unmount();
+  });
+
+  it("hides unrelated data and blank actions during publication launch and ignores duplicate starts", async () => {
+    const { wrapper, projectStore } = await mountDashboard();
+    const workbook = (await import("@/stores/workbook")).useWorkbookStore();
+    vi.spyOn(workbook, "loadSheets").mockResolvedValue(undefined);
+    const instantiate = vi.spyOn(workbook, "openTemplateAsSheet").mockResolvedValue(undefined as never);
+    const gallery = wrapper.getComponent({ name: "TemplateGallery" });
+    gallery.vm.$emit("publicationView", true);
+    await flushPromises();
+    expect(wrapper.find("#analysis-dataset").exists()).toBe(false);
+    expect(wrapper.find(".starter-card").exists()).toBe(false);
+    gallery.vm.$emit("select", publicationStarter());
+    gallery.vm.$emit("select", publicationStarter());
+    await flushPromises();
+    expect(projectStore.createProject).toHaveBeenCalledOnce();
+    expect(instantiate).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
+
+  it("does not reclaim selection after a delayed project creation", async () => {
+    const { wrapper, projectStore } = await mountDashboard();
+    let finish!: (value: ProjectDetail) => void;
+    vi.mocked(projectStore.createProject).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    wrapper.getComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
+    await flushPromises();
+    projectStore.currentProjectId = 100;
+    finish(createdProject());
+    await flushPromises();
+    expect(projectStore.fetchProject).not.toHaveBeenCalledWith(99);
+    expect(projectStore.currentProjectId).toBe(100);
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("does not launch into the next project after a workspace switch", async () => {
+    const { wrapper, projectStore } = await mountDashboard();
+    const workbook = (await import("@/stores/workbook")).useWorkbookStore();
+    vi.spyOn(workbook, "loadSheets").mockImplementation(async () => { projectStore.currentProjectId = 100; });
+    const instantiate = vi.spyOn(workbook, "openTemplateAsSheet").mockResolvedValue(undefined as never);
+    wrapper.getComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
+    await flushPromises();
+    expect(workbook.loadSheets).toHaveBeenCalledWith(99);
+    expect(instantiate).not.toHaveBeenCalled();
+    expect(mocks.routerPush).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
 
   it("never creates a project for a publication starter this site cannot launch", async () => {
     const { wrapper, projectStore } = await mountDashboard();
@@ -361,9 +441,31 @@ describe("SimplifiedDashboard publication starters", () => {
     expect(projectStore.createProject).toHaveBeenCalledWith(expect.objectContaining({ name: expected }));
   });
 
-  it("archives the new project when the publication starter cannot be opened", async () => {
+  it("keeps a committed starter active when both workbook reads fail", async () => {
+    const { wrapper, projectStore } = await mountDashboard();
+    const api = (await import("@/api/client")).default;
+    const post = vi.spyOn(api, "post").mockResolvedValue({ data: { id: 108, name: "Example" } });
+    const get = vi.spyOn(api, "get").mockResolvedValueOnce({ data: [] })
+      .mockRejectedValue(new Error("workbook reload failed"));
+    const archive = vi.spyOn(projectStore, "archiveProject").mockResolvedValue(true);
+    wrapper.findComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
+    await flushPromises();
+    expect(post).toHaveBeenCalledOnce();
+    expect(get.mock.calls.filter(([path]) => path === "/workflows")).toHaveLength(3);
+    expect(archive).not.toHaveBeenCalled();
+    expect(mocks.toastAdd).toHaveBeenCalledWith(expect.objectContaining({ detail: "workbook reload failed" }));
+    post.mockRestore();
+    get.mockRestore();
+    wrapper.unmount();
+  });
+
+  it.each([0, 1, undefined])("archives only a verified empty starter (workflows %s)", async (count) => {
     const { useWorkbookStore } = await import("@/stores/workbook");
     const { wrapper, projectStore } = await mountDashboard();
+    const api = (await import("@/api/client")).default;
+    const get = vi.spyOn(api, "get").mockResolvedValue({
+      data: { ...createdProject(), workflow_count: count, version_count: 0 },
+    });
     const workbook = useWorkbookStore();
     vi.spyOn(workbook, "loadSheets").mockResolvedValue(undefined as never);
     vi.spyOn(workbook, "openTemplateAsSheet").mockRejectedValue(new Error("Example import failed"));
@@ -371,10 +473,12 @@ describe("SimplifiedDashboard publication starters", () => {
     wrapper.findComponent({ name: "TemplateGallery" }).vm.$emit("select", publicationStarter());
     await flushPromises();
     expect(projectStore.createProject).toHaveBeenCalledOnce();
-    expect(archive).toHaveBeenCalledWith(99);
+    if (count === 0) expect(archive).toHaveBeenCalledWith(99);
+    else expect(archive).not.toHaveBeenCalled();
+    get.mockRestore();
     expect(mocks.routerPush).not.toHaveBeenCalledWith("/workflow");
     expect(mocks.toastAdd).toHaveBeenCalledWith(
-      expect.objectContaining({ summary: "Analysis Not Started", detail: "Example import failed The empty project was archived." }),
+      expect.objectContaining({ summary: "Analysis Not Started", detail: count === 0 ? "Example import failed The empty project was archived." : "Example import failed" }),
     );
   });
 });

@@ -125,8 +125,7 @@ def _population_identities(
             [
                 *limitations,
                 "Sample identities were not qualified; numerical results remain inspectable.",
-                "The retained producer recorded an identity refusal that cannot be recovered "
-                "from registered origin.",
+                "The retained producer recorded an identity refusal that cannot be recovered from registered origin.",
             ],
         )
     count = len(plan["train_indices" if branch == "train" else "test_indices"])
@@ -213,7 +212,184 @@ def _identity_failure_reasons(exc, metadata):
     return [reason]
 
 
-def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ...], PopulationSummary, bool]:
+def _file_path(nodes, edges, producer):
+    """Walk a bounded, single-input path of supported row-local operations."""
+    allowed = {"preprocess.clip_range", "preprocess.normalize", "preprocess.derivative"}
+    path = []
+    while nodes[producer]["node_type"] in allowed:
+        if producer in path or len(path) >= 3:
+            return None
+        parents = [edge for edge in edges if edge.get("to_node_id") == producer]
+        if len(parents) != 1 or parents[0].get("to_input") != "default" or parents[0].get("from_output") != "default":
+            return None
+        path.append(producer)
+        producer = parents[0]["from_node_id"]
+    if nodes[producer]["node_type"] != "data.file_load":
+        return None
+    return producer, path[::-1]
+
+
+def _verified_file_transform(nodes, source, path, exact, authority, rows, plan):
+    """Check retained row custody and producer settings without executing a workflow."""
+    from spectra_sherpa.app.services.dag.nodes.preprocessing.clip_range_node import ClipRangeNode, _clip_range_dispatch
+    from spectra_sherpa.app.services.dag.nodes.preprocessing.derivative_node import DerivativeNode, _feature_axis_delta
+    from spectra_sherpa.app.services.dag.nodes.preprocessing.normalize_node import (
+        NormalizeNode,
+        _normalize_transform_state,
+    )
+    from spectra_sherpa.app.services.paired_evaluation import restore_dataset
+    from spectra_sherpa.core.target_authority import admit_target_authority
+
+    root = exact(source, "default")
+    previous = restore_dataset(root)
+    observed, refusal = _retained_sample_identity(root, len(rows))
+    ingestion = root["extra"]["ingestion.authority"]
+    members = ingestion["source_members"]
+    if (
+        refusal
+        or observed != [row["sample_id"] for row in rows]
+        or root["y_axis"]["workflow_observation_refs"] != [row["observation_ref"] for row in rows]
+        or len(members) != 1
+        or members[0]["sha256"] != authority.source_digest
+        or "source_collection" in root["extra"]
+        or admit_target_authority(root["target_context"]["selected_authority"]) != authority
+        or root["provenance"][-1]["node_id"] != source
+        or root["provenance"][-1]["op_id"] != "data.file_load"
+    ):
+        return None
+    history = root["provenance"]
+    for key in path:
+        payload = exact(key, "default")
+        current = restore_dataset(payload)
+        kind = nodes[key]["node_type"]
+        params = nodes[key]["parameters"]
+        axis = np.asarray(previous.feature_axis.values)
+        if kind == "preprocess.clip_range":
+            expected = ClipRangeNode.metadata.canonicalize_parameters(params)
+            mask, _ = _clip_range_dispatch(axis, **expected)
+            axis = axis[mask]
+            if not np.array_equal(current.data, previous.data[:, mask]):
+                return None
+        elif kind == "preprocess.normalize":
+            expected = NormalizeNode.metadata.canonicalize_parameters(params)
+            expected = dict(expected, transform_state=_normalize_transform_state(previous.data, expected))
+        elif kind == "preprocess.derivative":
+            expected = DerivativeNode.metadata.canonicalize_parameters(params)
+            expected = dict(expected, delta=_feature_axis_delta(previous))
+        else:
+            return None
+        steps = payload["provenance"]
+        if (
+            len(steps) != len(history) + 1
+            or steps[:-1] != history
+            or steps[-1]["op_id"] != kind
+            or steps[-1]["node_id"] != key
+            or steps[-1]["parameters"] != expected
+            or not np.array_equal(axis, current.feature_axis.values)
+            or previous.feature_axis.units != current.feature_axis.units
+            or any(root[k] != payload[k] for k in ("target", "target_context", "y_axis"))
+            or "source_collection" in payload["extra"]
+            or payload["extra"]["ingestion.authority"] != ingestion
+        ):
+            return None
+        previous, history = current, steps
+    if (
+        array_content_digest(np.asarray(previous.data, dtype=float)) != plan["x_content_digest"]
+        or array_content_digest(np.asarray(previous.target, dtype=float)) != plan["y_content_digest"]
+    ):
+        return None
+    return history
+
+
+def _file_split_source(nodes, edges, split, plan, exact):
+    """Qualify a single-file split using the executor's ordered source map.
+
+    A workflow population digest is a separate namespace from collection manifests.
+    Never recover a broken collection receipt or infer specimen IDs from labels.
+    """
+    from spectra_sherpa.app.services.run_population_summary import _counts
+    from spectra_sherpa.core.target_authority import admit_target_authority
+
+    inputs = [edge for edge in edges if edge.get("to_node_id") == split]
+    if len(inputs) != 1 or inputs[0].get("to_input") != "X" or inputs[0].get("from_output") != "default":
+        return None
+    route = _file_path(nodes, edges, inputs[0]["from_node_id"])
+    if route is None or plan.get("groups_content_digest") is not None:
+        return None
+    source, path = route
+    parameters = nodes[source]["parameters"]
+    authority = admit_target_authority(parameters.get("target_authority"))
+    if authority is None or authority.target_type != "continuous" or not authority.units:
+        return None
+    receipt = exact(source, "exclusions")
+    counts = _counts(receipt, source, parameters)
+    if receipt.get("identity_basis") != "typed_sample_id" or counts["active_count"] != plan["n_samples"]:
+        return None
+    rows = [row for row in receipt["rows"] if row["included"]]
+    ids = [row["sample_id"] for row in rows]
+    if any(not isinstance(item, str) or not item.strip() for item in ids) or len(set(ids)) != len(ids):
+        return None
+
+    if path:
+        history = _verified_file_transform(nodes, source, path, exact, authority, rows, plan)
+        if history is None:
+            return None
+    matrices, targets, order = [], [], []
+    for branch in ("train", "test"):
+        indices = plan[branch + "_indices"]
+        payload = exact(split, "X_" + branch)
+        if path and (
+            payload["provenance"][:-1] != history or payload["provenance"][-1]["op_id"] != "data.train_test_split"
+        ):
+            return None
+        extra = payload.get("extra") or {}
+        members = (extra.get("ingestion.authority") or {}).get("source_members", [])
+        if "source_collection" in extra or len(members) != 1 or members[0].get("sha256") != authority.source_digest:
+            return None
+        context = payload["target_context"]
+        if (
+            admit_target_authority(context["selected_authority"]) != authority
+            or context.get("selected_target") != authority.column
+            or context.get("target_units") != authority.units
+        ):
+            return None
+        observed, refusal = _retained_sample_identity(payload, len(indices))
+        refs = payload["y_axis"].get("workflow_observation_refs")
+        if refusal or observed != [ids[i] for i in indices] or refs != [rows[i]["observation_ref"] for i in indices]:
+            return None
+        steps = [entry for entry in payload["provenance"] if entry.get("op_id") == "data.train_test_split"]
+        if not steps or steps[-1].get("node_id") != split or steps[-1]["parameters"] != {**plan, "split": branch}:
+            return None
+        x, y = np.asarray(payload["data"], dtype=float), np.asarray(payload["target"], dtype=float)
+        if x.ndim != 2 or len(x) != len(indices) or y.shape != (len(indices),):
+            return None
+        matrices.append(x)
+        targets.append(y)
+        order.extend(indices)
+    original = np.argsort(order)
+    if array_content_digest(np.concatenate(matrices)[original]) != plan["x_content_digest"]:
+        return None
+    if array_content_digest(np.concatenate(targets)[original]) != plan["y_content_digest"]:
+        return None
+    namespace = _digest({"workflow_population": counts["source_digest"], "member": authority.source_digest})
+    return namespace, counts["source_count"]
+
+
+def _source_binding(dataset, split, plan, standalone, nodes, edges, exact, file_sources):
+    extra = dataset.get("extra") or {}
+    if "source_collection" in extra or standalone:
+        source = extra.get("source_collection", {}).get("source_manifest_sha256")
+        return (source, None) if isinstance(source, str) and len(source) == 64 else None
+    if split not in file_sources:
+        file_sources[split] = _file_split_source(nodes, edges, split, plan, exact)
+    if file_sources[split] is None:
+        raise RetainedComparisonUnavailable("File source and split membership could not be verified.")
+    return file_sources[split]
+
+
+def retained_regression_evidence(
+    run: Any, *, selected_outputs: dict[tuple[str, str], str] | None = None
+) -> tuple[tuple[EvaluationEvidence, ...], PopulationSummary, bool]:
     evidence = RunEvidence.model_validate(run.evidence_completeness)
     if evidence.qualification != "qualified":
         return (), PopulationSummary(), False
@@ -223,6 +399,7 @@ def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ..
     nodes = {node["node_id"]: node for node in definition.get("nodes", [])}
     records, populations, identity_limitations, response_facts = [], [], [], []
     registered = RetainedRegisteredIdentity(definition, exact)
+    file_sources = {}
     inventory_complete = True
 
     def read_failure(node, port, exc):
@@ -238,13 +415,19 @@ def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ..
         )
 
     plans = {entry["node"]: entry["plan"] for entry in _split_summaries(run, definition, on_read_error=read_failure)}
-    for node, port, value in _validation_output_values(run, evidence, on_read_error=read_failure):
+    for node, port, value in _validation_output_values(
+        run, evidence, definition=definition, on_read_error=read_failure
+    ):
         if value.get("schema_version") != "spectrasherpa-regression-comparison/1":
             continue
         try:
             metadata = value.get("metadata", {})
             role = metadata.get("role")
-            if role not in {"calibration", "held_out_test"} or metadata.get("n_targets") != 1:
+            if (
+                role not in {"calibration", "held_out_test"}
+                or metadata.get("n_targets") != 1
+                or (selected_outputs is not None and selected_outputs.get((node, port)) != role)
+            ):
                 continue
             authority = metadata.get("population_authority", {})
             dataset = None
@@ -344,9 +527,19 @@ def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ..
                 continue
             # Source receipt plus original row position survives a renamed node
             # and preserves membership across different fitted preprocessing.
-            source = (dataset.get("extra") or {}).get("source_collection", {}).get("source_manifest_sha256")
-            if not isinstance(source, str) or len(source) != 64:
+            binding = _source_binding(
+                dataset,
+                split,
+                plan,
+                standalone_plan is not None,
+                nodes,
+                definition.get("edges", []),
+                exact,
+                file_sources,
+            )
+            if binding is None:
                 continue
+            source, file_count = binding
             fitted = dataset if branch == "train" else exact(split, "X_train")
             cohort_ids, fitted_ids, limitations = _population_identities(
                 value,
@@ -401,7 +594,7 @@ def retained_regression_evidence(run: Any) -> tuple[tuple[EvaluationEvidence, ..
                     },
                 }
             )
-            source_count = registered.source_counts.get(split)
+            source_count = registered.source_counts.get(split, file_count)
             summary = PopulationSummary(
                 source_count=source_count,
                 excluded_count=None if source_count is None else source_count - plan["n_samples"],

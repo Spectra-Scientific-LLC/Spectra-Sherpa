@@ -48,8 +48,7 @@ async function smoke() {
       };
     }, profile);
     assert.equal(await page.evaluate(() => window.spectraDesktop.chooseWatchFolder()), profile);
-    assert.deepEqual(await page.evaluate(() => Object.keys(window.spectraDesktop)),
-      process.platform === 'win32' ? ['chooseWatchFolder', 'installChatGptProject'] : ['chooseWatchFolder']);
+    assert.deepEqual(await page.evaluate(() => Object.keys(window.spectraDesktop)), ['chooseWatchFolder']);
     const exported = path.join(profile, 'native-export.csv');
     await application.evaluate(({ BrowserWindow }, destination) => {
       BrowserWindow.getAllWindows()[0].webContents.session.once('will-download', (_event, item) => {

@@ -381,3 +381,61 @@ it("process inclusion refuses restoration before staging an unsaveable mixed ope
   await flushPromises();
   expect(wrapper.emitted("selectionChanged")?.at(-1)?.[0]).not.toBe("mixed");
 });
+
+describe("assistant codes", () => {
+  it("shows each observation's code and finds rows by code", async () => {
+    const { createPinia, setActivePinia } = await import("pinia");
+    setActivePinia(createPinia());
+    const { useProjectStore } = await import("@/stores/project");
+    useProjectStore().currentProjectId = 3;
+    mocks.post.mockImplementation((url: string, body: { values?: string[] }) =>
+      Promise.resolve({
+        data: url.endsWith("curation-context")
+          ? context()
+          : url.endsWith("/inspection-codes")
+            ? { kind: "coded", codes: Object.fromEntries((body.values ?? []).map((v) => [v, `SMP-${v.toUpperCase()}`])) }
+            : {},
+      }),
+    );
+    const wrapper = mount(DatasetCurationPanel, { props: { source, autoLoad: true } });
+    await flushPromises();
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/projects/3/inspection-codes",
+      { attribute: "sample_id", values: ["a", "b", "source-excluded"] },
+      { headers: { "X-Spectra-Workbench": "inspection" } },
+    );
+    expect(wrapper.emitted("inclusionChanged")?.at(-1)?.[0]).toMatchObject({
+      rows: expect.arrayContaining([expect.objectContaining({ sampleId: "b", assistantCode: "SMP-B" })]),
+    });
+    expect(wrapper.text()).toContain("Assistant code");
+    expect(wrapper.text()).toContain("SMP-B");
+    await wrapper.find("input[type=search], input[placeholder]").setValue("smp-b");
+    await flushPromises();
+    expect(wrapper.findAll("tbody tr").map((row) => row.text())).toEqual([expect.stringContaining("SMP-B")]);
+  });
+});
+
+it.each([false, true])("batches UTF-8 IDs without combining different grants (rotation %s)", async (rotate) => {
+  const { createPinia, setActivePinia } = await import("pinia");
+  setActivePinia(createPinia());
+  const { useProjectStore } = await import("@/stores/project");
+  useProjectStore().currentProjectId = 3;
+  const fixture = context();
+  fixture.rows = Array.from({length: 180}, (_, i) => ({
+    ...fixture.rows[0], sample_id: '測定"'.repeat(10) + i,
+  }));
+  const sizes: number[] = [];
+  mocks.post.mockImplementation(async (url: string, body: { values: string[] }) => {
+    if (url.endsWith("curation-context")) return { data: fixture };
+    sizes.push(new TextEncoder().encode(JSON.stringify(body)).length);
+    return {data: {kind: "coded", codes: Object.fromEntries(body.values.map(id =>
+      [id, (rotate ? sizes.length : 1) + id]))}};
+  });
+  const wrapper = mount(DatasetCurationPanel, { props: { source, autoLoad: true } });
+  await flushPromises();
+  expect(sizes.length).toBeGreaterThan(1);
+  expect(Math.max(...sizes)).toBeLessThanOrEqual(8192);
+  const state = wrapper.emitted("inclusionChanged")?.at(-1)?.[0] as { rows: { assistantCode?: string }[] };
+  expect(state.rows.filter(row => row.assistantCode)).toHaveLength(rotate ? 0 : 180);
+  wrapper.unmount();
+});

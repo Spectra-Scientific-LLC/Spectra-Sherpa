@@ -445,6 +445,7 @@ def _prediction_output(raw: object, node_id: str, *, task: str) -> np.ndarray:
         else:
             if set(result.outputs) not in (
                 {"class_scores", "y_pred"},
+                {"class_scores", "y_pred", "X_scores"},
                 {"y_pred", "y_prob"},
                 {"class_affinity", "y_pred"},
             ):
@@ -459,6 +460,7 @@ def _prediction_output(raw: object, node_id: str, *, task: str) -> np.ndarray:
     if set(result.outputs) not in (
         {"default"},
         {"default", "prediction_identity", "applicability", "prediction_intervals"},
+        {"default", "prediction_identity", "applicability", "prediction_intervals", "x_scores"},
     ):
         raise CanonicalReproductionError(f"{node_id} did not produce predictions")
     try:

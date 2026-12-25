@@ -1,7 +1,7 @@
 # Upgrade from 0.6 to 0.7
 
 !!! abstract "Summary"
-    For 0.6.x users: back up your data directory, install 0.7.8 into a fresh
+    For 0.6.x users: back up your data directory, install 0.7.9 into a fresh
     Python 3.11.5–3.12 environment, open your projects and check a saved run.
     Then read the short list of behavior changes below.
 
@@ -11,7 +11,7 @@ On first start, 0.7 backs up and upgrades the local database before it opens
 your projects. An older version refuses a database that a newer one has
 upgraded, so keep your own backup if you may need to go back. For everything
 that changed, see
-[SpectraSherpa 0.7.8](../releases/0.7.8.md).
+[SpectraSherpa 0.7.9](../releases/0.7.9.md).
 
 ## 1. Check the requirements
 
@@ -47,7 +47,7 @@ spectra-sherpa
 
 Name the extras you use in the same command, for example
 `"spectra-sherpa[scp,hitran,nist,mcp]==VERSION"`. The new `mcp` extra adds the
-adapter for [Connect Claude or ChatGPT](connect-claude.md). For an exact
+adapter for [Connect Claude](connect-claude.md). For an exact
 reviewed source checkout or wheel before publication, follow
 [Install and first run](local-30-minutes.md).
 
@@ -74,7 +74,7 @@ reviewed source checkout or wheel before publication, follow
 
 ## New things to try
 
-- [Connect Claude or ChatGPT](connect-claude.md) to read one project without
+- [Connect Claude](connect-claude.md) to read one project without
   letting the AI change anything.
 - Turn a Python function into a node with [Custom nodes](../developers/custom-nodes.md).
 - Prepare one measurement step with separate reference values:

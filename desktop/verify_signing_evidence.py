@@ -28,12 +28,38 @@ def signature(record: dict, expected_subject: str, path: Path | None = None) -> 
         raise ValueError("Signed bytes changed after verification")
 
 
+def macos_identity(directory: Path, installer: Path, commit: str) -> dict:
+    """Bind both Apple decisions to the verified image after stapling."""
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("Missing signed source identity")
+    identifiers = {}
+    for kind in ("app", "dmg"):
+        receipt = load(directory, f"macos-{kind}-notarization.json")
+        if receipt.get("status") != "Accepted" or not isinstance(receipt.get("id"), str) or not receipt["id"].strip():
+            raise ValueError("Missing accepted Apple notarization receipt")
+        identifiers[kind] = receipt["id"]
+    if identifiers["app"] == identifiers["dmg"]:
+        raise ValueError("Expected distinct Apple submission IDs")
+    if installer.is_symlink() or not installer.is_file() or not installer.stat().st_size:
+        raise ValueError("Missing final stapled DMG")
+    with installer.open("rb") as stream:
+        checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+    return {
+        "schema_version": 1,
+        "source_commit": commit,
+        "notarization_ids": identifiers,
+        "size": installer.stat().st_size,
+        "sha256": checksum,
+    }
+
+
 def verify(target: str, directory: Path, bundle: Path, installer: Path, expected_subject: str) -> None:
     if target == "macos-arm64":
-        for name in ("macos-app-notarization.json", "macos-dmg-notarization.json"):
-            receipt = load(directory, name)
-            if receipt.get("status") != "Accepted" or not receipt.get("id"):
-                raise ValueError("Missing accepted Apple notarization receipt")
+        recorded = load(directory, "macos-stapled-image.json")
+        if recorded != macos_identity(
+            directory, installer, os.environ.get("GITHUB_SHA") or recorded.get("source_commit", "")
+        ):
+            raise ValueError("Final DMG or notarization identity changed after verification")
         return
     if target != "windows-x86_64":
         raise ValueError("Unsupported signing evidence target")
@@ -68,6 +94,10 @@ if __name__ == "__main__":
         args.target,
         Path("desktop/signing-evidence"),
         Path("desktop/electron/out/SpectraSherpa-win32-x64"),
-        Path("desktop/Output/SpectraSherpa_Setup.exe"),
+        (
+            Path("desktop/dist/SpectraSherpa.dmg")
+            if args.target == "macos-arm64"
+            else Path("desktop/Output/SpectraSherpa_Setup.exe")
+        ),
         os.environ.get("EXPECTED_SUBJECT", ""),
     )

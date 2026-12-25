@@ -735,7 +735,6 @@ class TestGlobalRegistry:
             "validate_workflow",
             "list_nodes",
             "describe_nodes",
-            "propose_workflow",
             "list_workflows",
         ]
         for name in expected:
@@ -766,46 +765,6 @@ class TestGlobalRegistry:
         assert len(workflow) >= 3  # get_workflow_summary, validate_workflow, list_workflows
         for d in workflow:
             assert d.category == ToolCategory.workflow
-
-    @pytest.mark.asyncio
-    async def test_propose_workflow_executes_without_session_or_user(self):
-        """propose_workflow must succeed with no session/user context.
-
-        The tool is designed to be intercepted by the WS orchestrator — it
-        must return success=True so the interception condition fires.  Any
-        requires_session/requires_user flag would cause the executor to reject
-        it before it runs (session=None, user=None in the agentic engine) and
-        the fork would silently be skipped.
-        """
-        import spectra_sherpa.app.services.tools.builtin  # noqa: F401
-
-        dag_spec = {
-            "nodes": [{"id": "src_1", "type": "data.source", "parameters": {}}],
-            "edges": [],
-        }
-        result = await execute_tool(
-            ToolInvocation(
-                tool_name="propose_workflow",
-                arguments={
-                    "dag_spec": dag_spec,
-                    "suggested_name": "Test Workflow",
-                    "human_explanation": "A test proposal.",
-                },
-            ),
-        )
-        assert result.success is True, f"propose_workflow failed: {result.error}"
-        assert result.result["status"] == "intercepted"
-        assert result.result["dag_spec"] == dag_spec
-
-    def test_propose_workflow_not_requires_session_or_user(self):
-        """propose_workflow definition must not require session or user."""
-        import spectra_sherpa.app.services.tools.builtin  # noqa: F401
-
-        defns = tool_registry.list_definitions()
-        pw = next((d for d in defns if d.name == "propose_workflow"), None)
-        assert pw is not None
-        assert pw.requires_session is False, "propose_workflow must not require a session"
-        assert pw.requires_user is False, "propose_workflow must not require a user"
 
 
 # ===========================================================================

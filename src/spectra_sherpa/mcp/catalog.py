@@ -17,15 +17,17 @@ from spectra_sherpa.mcp.registry import MCPRegistry, render_mcp_tool
 NODE_PAGE_OUTPUT_DESCRIPTION = "Next page offset, or null."
 
 
-def build_inspection_registry() -> MCPRegistry:
+def build_inspection_registry(*, paired: bool = False) -> MCPRegistry:
     """Create a canonical registry that a hosted application can extend."""
     from spectra_sherpa.app.services.inspection_bridge import ARGUMENT_MODELS
     from spectra_sherpa.app.services.inspection_comparison import register_comparison_catalog
     from spectra_sherpa.app.services.inspection_nodes import register_node_description_catalog
     from spectra_sherpa.app.services.inspection_science import register_scientific_catalog
     from spectra_sherpa.app.services.inspection_settings import register_settings_catalog
+    from spectra_sherpa.app.services.inspection_sources import register_source_catalog
     from spectra_sherpa.app.services.inspection_template_validation import register_template_validation_catalog
     from spectra_sherpa.app.services.inspection_templates import register_template_catalog
+    from spectra_sherpa.app.services.inspection_worksheets import register_worksheet_catalog
     from spectra_sherpa.app.services.tools import builtin  # noqa: F401
     from spectra_sherpa.app.services.tools.builtin.runs import inspection_run_catalog
     from spectra_sherpa.app.services.tools.registry import tool_registry
@@ -37,17 +39,41 @@ def build_inspection_registry() -> MCPRegistry:
     register_node_description_catalog(definitions)
     register_template_catalog(definitions)
     register_template_validation_catalog(definitions)
+    register_worksheet_catalog(definitions)
+    register_source_catalog(definitions)
     registry = MCPRegistry()
     for name, arguments in ARGUMENT_MODELS.items():
         entry = definitions.get(name) or tool_registry.get(name)
         if entry is None:
             raise ValueError("Unregistered inspection interface")
         definition, handler = entry
+        # The bridge validates calls without rendering MCP tools. Enforce the
+        # same boundary here, before any transport can consume this registry.
+        if definition.name != name or definition.mutation != "read" or definition.distribution != "oss":
+            raise ValueError("Unreviewed MCP read contract")
+        if paired:
+            from pydantic import create_model
+
+            from spectra_sherpa.app.services.inspection_navigation import RecordId
+            from spectra_sherpa.app.services.inspection_projects import METHODS
+
+            if name not in METHODS:
+                arguments = create_model(f"Routed{arguments.__name__}", __base__=arguments, project_id=(RecordId, ...))
         registry.register_operation(definition, arguments, handler)
+    if paired:
+        from spectra_sherpa.app.services.inspection_projects import register_project_catalog
+
+        register_project_catalog(registry)
     from spectra_sherpa.mcp.guidance import register_guidance
 
     register_guidance(registry)
     return registry
+
+
+@cache
+def paired_registry() -> MCPRegistry:
+    """Only the managed local adapter admits discovery and explicit project selection."""
+    return build_inspection_registry(paired=True)
 
 
 @cache

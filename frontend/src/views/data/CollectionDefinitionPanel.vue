@@ -524,7 +524,7 @@ watch(
   color: var(--text-color-secondary, var(--ss-text-muted));
   font-size: 0.875rem;
   font-weight: 600;
-  margin: 0.75rem 0 0;
+  margin: 0.75rem 0;
 }
 
 .collection-definition-panel > summary {

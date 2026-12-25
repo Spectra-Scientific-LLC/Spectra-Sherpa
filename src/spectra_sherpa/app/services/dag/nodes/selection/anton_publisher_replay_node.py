@@ -42,7 +42,7 @@ class AntonPublisherReplayNode(Node):
         facts = {
             "glucose_oof_r2": glucose["sherpa_r2"],
             "published_glucose_r2": float(glucose["published_r2"]),
-            "glucose_within_tolerance": glucose["within_tolerance"],
+            "glucose_printed_match": glucose["printed_match"],
             "folds": len(receipt["runs"]),
             "evaluated_spectra": len(receipt["sample_folds"]),
             "specimens": summary["specimens"],

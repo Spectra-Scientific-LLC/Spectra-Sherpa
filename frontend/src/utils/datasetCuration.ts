@@ -8,6 +8,7 @@ export interface CurationObservation {
 }
 export interface SampleInclusionRow {
   sampleId: string;
+  assistantCode?: string;
   included: boolean;
   editable: boolean;
 }

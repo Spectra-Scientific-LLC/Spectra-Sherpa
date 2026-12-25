@@ -4,7 +4,7 @@
       <div class="run-detail__actions" role="group" aria-label="Run actions">
         <template v-for="action in headerActions" :key="action.label">
           <select v-if="action.items?.length" v-model="producedArtifactUid" class="p-inputtext p-inputtext-sm" aria-label="Fitted model to open">
-            <option value="">Choose a fitted model</option><option v-for="item in action.items" :key="item.label" :value="item.label">{{ item.label }}</option>
+            <option value="">Choose a fitted model</option><option v-for="item in action.items" :key="item.value || item.label" :value="item.value || item.label">{{ item.label }}</option>
           </select>
           <Button :label="action.label" :icon="action.icon" :title="action.title" :aria-label="action.ariaLabel || action.label" class="p-button-text p-button-sm" :disabled="action.disabled" @click="action.command?.()" />
         </template>
@@ -56,6 +56,9 @@
           <tr><th scope="row">Samples</th><td>{{ cv.samples }}</td></tr>
         </tbody>
       </table>
+      <RunModelsTable
+        :models="detail.fitted_models ?? []" :total="detail.run.produced_artifact_uids?.length ?? 0" :regression="runSummary?.regression ?? null"
+        :step-labels="nodeLabels" :detailed-step="primaryModelNode(definition)?.node_id ?? null" />
       <ModelSummaryCard
 :summary="modelSummary" compact display="context" :titled="!actionsInMenu"
         :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
@@ -334,17 +337,19 @@ v-else-if="nodeOutput && selectedDefinition && (!validationRows.length || select
       </template>
       <details class="run-name-editor">
         <summary>Rename run</summary>
-        <label class="sr-only" for="retained-run-name">Run name</label>
-        <input
-          id="retained-run-name"
-          v-model="runNameDraft"
-          class="run-detail__name"
-          aria-label="Run name"
-          maxlength="255"
-          :disabled="runNameSaving"
-          @blur="saveRunName"
-          @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-        />
+        <div class="run-name-row">
+          <label for="retained-run-name">Run name</label>
+          <input
+            id="retained-run-name"
+            v-model="runNameDraft"
+            class="run-detail__name"
+            aria-label="Run name"
+            maxlength="255"
+            :disabled="runNameSaving"
+            @blur="saveRunName"
+            @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+          />
+        </div>
         <p v-if="runNameError" role="alert">{{ runNameError }}</p>
       </details>
     </template>
@@ -390,7 +395,9 @@ import RetainedApplicationFigures from '@/components/RetainedApplicationFigures.
 import RetainedRegressionFigures from '@/components/RetainedRegressionFigures.vue';
 import { buildPlsComponentCurvePlot } from '@/utils/scientificPlots';
 import ModelSummaryCard from '@/components/ModelSummaryCard.vue';
-import { buildModelSummary, primaryModelNode, publisherAnalyteLabel, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
+import RunModelsTable from '@/components/results/RunModelsTable.vue';
+import { modelResultSteps, runModelNames, type RunModel } from '@/utils/runModels';
+import { buildModelSummary, compactModelMethod, primaryModelNode, publisherAnalyteLabel, selectedPlsCvComparison, summarySources, type ModelSummary, type PresentationContracts, type SummaryRole, type SummarySource } from '@/utils/modelSummary';
 import { extractValidationLedgerRows, validationLedgerUnavailableReason, type ValidationLedgerRow } from '@/utils/validationLedger';
 import { evidenceScopeLabel, visibleEvidenceGapLabel, type EvidenceGap } from '@/utils/runEvidence';
 import { formatTimestamp } from '@/utils/format';
@@ -415,6 +422,7 @@ interface Definition {
   edges: Array<{ from_node_id: string; to_node_id: string; from_output: string; to_input: string }>;
 }
 interface Detail {
+  fitted_models?: RunModel[];
   population_summary?: unknown;
   prediction_context?: PredictionContext | null;
   held_out_history?: Record<string, unknown> | null;
@@ -474,7 +482,7 @@ function openProducedModel() {
   if (!run?.project_id || !artifacts.includes(uid)) return;
   void router.push({ path: '/runs', query: { tab: 'models', project: run.project_id, artifact: uid } });
 }
-type RunAction = { label: string; icon?: string; title?: string; ariaLabel?: string; disabled?: boolean; command: () => void; items?: RunAction[] };
+type RunAction = { label: string; value?: string; icon?: string; title?: string; ariaLabel?: string; disabled?: boolean; command: () => void; items?: RunAction[] };
 const headerActions = computed<RunAction[]>(() => {
   const actions: RunAction[] = [{ label: 'History', icon: 'pi pi-arrow-left', ariaLabel: 'Back to Runs', command: backToRuns }];
   const run = detail.value?.run;
@@ -483,9 +491,10 @@ const headerActions = computed<RunAction[]>(() => {
   if (run.workflow_id) actions.push({ label: 'Report', icon: 'pi pi-file', command: openReport });
   if (run.status === 'completed' && run.source_type !== 'paired_evaluation') actions.push({ label: 'Open Deploy', icon: 'pi pi-send', command: () => { void router.push({ path: '/deploy', query: { run: run.id, project: run.project_id, application: `run:${run.id}` } }); } });
   const artifacts = run.produced_artifact_uids || [];
+  const modelNames = runModelNames(detail.value?.fitted_models ?? []);
   if (artifacts.length) actions.push({ label: 'Open model', disabled: !run.project_id || (artifacts.length > 1 && !producedArtifactUid.value), command: openProducedModel,
     // Responsive menus preserve explicit selection when the inline chooser is hidden.
-    items: artifacts.length > 1 ? artifacts.map(uid => ({ label: uid, command: () => { producedArtifactUid.value = uid; openProducedModel(); } })) : undefined });
+    items: artifacts.length > 1 ? artifacts.map(uid => ({ label: modelNames[uid] ?? uid, value: uid, command: () => { producedArtifactUid.value = uid; openProducedModel(); } })) : undefined });
   return actions;
 });
 const { actions: contextualActions, running: contextualRunning, error: contextualError, execute: executeContextualAction } = useContextualActions();
@@ -641,6 +650,8 @@ const applicationError = ref('');
 const rawOpen = ref<Record<string, boolean>>({});
 const outputMessages = ref<string[]>([]);
 const modelSummary = shallowRef<ModelSummary | null>(null);
+/** Every retained score of the run. The model summary keeps only those of the model it describes. */
+const runSummary = shallowRef<ModelSummary | null>(null);
 const retainedSummaryRecords = shallowRef<Array<{ source: SummarySource; value: unknown }>>([]);
 const publisherFoldResults = computed(() => {
   const replay = retainedSummaryRecords.value.find(record => record.source.kind === 'publisher_fold_replay')?.value;
@@ -714,7 +725,7 @@ const routedRunViews = {
   predictions: "Results",
 } as const;
 const heldOutEvidence = computed(() =>
-  [...(modelSummary.value?.regression ?? []), ...(modelSummary.value?.classification ?? [])]
+  [...(runSummary.value?.regression ?? []), ...(runSummary.value?.classification ?? [])]
     .filter(row => row.role === "held_out_test"),
 );
 const hasHeldOutEvidence = computed(() => heldOutEvidence.value.length > 0);
@@ -906,7 +917,7 @@ function clearRunEvidence() {
   cache = new Map();
   detail.value = null; definition.value = null; error.value = ''; definitionError.value = '';
   application.value = null; applicationOutputs.value = []; applicationIdentity.value = null; applicationError.value = '';
-  modelSummary.value = null; retainedSummaryRecords.value = []; summaryError.value = ''; loading.value = false;
+  modelSummary.value = null; runSummary.value = null; retainedSummaryRecords.value = []; summaryError.value = ''; loading.value = false;
   baselineWarnings.value = [];
   runNameDraft.value = '';
 }
@@ -935,7 +946,7 @@ const modelTitle = computed(() => {
   const targets = [...new Set(summary.regression.map(item => item.target).filter(Boolean))];
   const size = summary.model.settings.map(([, value]) => value).find(value => /latent variables?$|components?$/.test(value))
     ?.replace(/ latent variables?$/, " LV");
-  const method = summary.model.method.replace(/ regression$/, "");
+  const method = compactModelMethod(summary.model.method);
   const target = targets.length > 2 ? `${targets.slice(0, 2).join(", ")} +${targets.length - 2}` : targets.join(", ");
   return [target, [method, size].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
 });
@@ -1238,7 +1249,13 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       catch { missing.push(`${source.nodeId}/${source.port}`); }
       if (!request.isCurrent()) return;
     }
-    let summary = buildModelSummary(definition.value, detail.value?.params_snapshot ?? null, records);
+    // With several models, the first evaluation in the workflow can belong to another model.
+    // Only evaluations that the server tied to this model may stand beside its settings.
+    const producedCount = detail.value?.run.produced_artifact_uids?.length ?? 0;
+    const owned = producedCount > 1 && model ? modelResultSteps(detail.value?.fitted_models ?? [], model.node_id) : null;
+    const attributed = owned ? records.filter(record => owned.has(record.source.nodeId)) : records;
+    const params = detail.value?.params_snapshot ?? null;
+    let summary = buildModelSummary(definition.value, params, attributed);
     // Automatic component choice without a saved curve: the fitted model this run's model
     // node produced still records how many components it kept. Only that model counts.
     const produced = detail.value?.run.produced_artifact_uids ?? [];
@@ -1250,7 +1267,7 @@ async function loadModelSummary(request: ScopedRequestTicket) {
         const { data } = await api.get<ProducedModelRecord>(`/models/${encodeURIComponent(produced[0])}`, { signal: request.signal });
         if (!request.isCurrent()) return;
         if (typeof data?.n_components === 'number' && data.source_run_id === runId && data.node_id === modelNodeId) {
-          summary = buildModelSummary(definition.value, detail.value?.params_snapshot ?? null, records, data.n_components);
+          summary = buildModelSummary(definition.value, params, attributed, data.n_components);
           countRecovered = summary.model?.componentCountMissing === false;
         }
       } catch { /* The summary keeps saying the count was not recorded. */ }
@@ -1258,6 +1275,7 @@ async function loadModelSummary(request: ScopedRequestTicket) {
       if (!request.isCurrent()) return;
     }
     modelSummary.value = summary;
+    runSummary.value = owned ? buildModelSummary(definition.value, params, records) : summary;
     retainedSummaryRecords.value = records.filter(record => ["regression_comparison", "component_selection", "publisher_fold_replay", "calibration_cv"].includes(record.source.kind));
     // The model record restores only the count; the curve's RMSEC/RMSECV, Q², CV design and
     // selection rule are still missing, so the limitation stays, stated precisely.
@@ -1346,9 +1364,12 @@ onBeforeUnmount(() => { runRequests.dispose(); nodeRequests.dispose(); populatio
 .run-provenance[open] > summary { margin-bottom: .75rem; }
 .run-detail > .run-name-editor { margin-top: 1rem; }
 .run-name-editor { margin-block: .5rem; }
+.run-name-editor[open] summary { margin-block-end: .75rem; }
+.run-name-row { display: flex; align-items: center; gap: .75rem; }
+.run-name-row label { flex: none; }
 .run-name-editor summary { cursor: pointer; color: var(--text-color-secondary); }
 .run-detail__identity { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; overflow-wrap: anywhere; }
-.run-detail__name { background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 4px; color: var(--text-color); font: inherit; font-size: 1.125rem; font-weight: 600; max-width: min(100%, 30rem); padding: .3rem .45rem; }
+.run-detail__name { flex: 1; min-width: 0; background: var(--surface-card); border: 1px solid var(--surface-border); border-radius: 4px; color: var(--text-color); font: inherit; font-size: 1.125rem; font-weight: 600; max-width: min(100%, 30rem); padding: .3rem .45rem; }
 .run-detail__name:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 .run-detail__identity > span:last-child { color: var(--text-color-secondary); }
 .run-detail__actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }

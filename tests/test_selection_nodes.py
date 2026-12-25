@@ -13,6 +13,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from spectra_sherpa.app.services.dag.nodes.data.split_planner import plan_train_test_split
+
 # ── Sample Algorithm Tests ─────────────────────────────────────────────
 
 
@@ -20,11 +22,9 @@ class TestKennardStone:
     """Kennard-Stone greedy maximin selection."""
 
     def test_basic_selection(self):
-        from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import kennard_stone
-
         rng = np.random.RandomState(42)
         X = rng.randn(50, 10)
-        selected = kennard_stone(X, n_select=20)
+        selected = plan_train_test_split(X, method="kennard_stone", test_size=0.6).train_indices
 
         assert len(selected) == 20
         assert len(np.unique(selected)) == 20  # no duplicates
@@ -32,46 +32,35 @@ class TestKennardStone:
 
     def test_deterministic(self):
         """KS is deterministic — same input always gives same output."""
-        from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import kennard_stone
-
         X = np.random.RandomState(0).randn(30, 5)
-        sel1 = kennard_stone(X, 15)
-        sel2 = kennard_stone(X, 15)
+        sel1 = plan_train_test_split(X, method="kennard_stone", test_size=0.5).train_indices
+        sel2 = plan_train_test_split(X, method="kennard_stone", test_size=0.5).train_indices
         np.testing.assert_array_equal(sel1, sel2)
 
-    def test_select_all(self):
-        """Requesting all samples returns all indices."""
-        from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import kennard_stone
-
+    def test_empty_holdout_is_rejected(self):
         X = np.random.RandomState(0).randn(10, 3)
-        selected = kennard_stone(X, 10)
-        assert len(selected) == 10
+        with pytest.raises(ValueError, match="test_size"):
+            plan_train_test_split(X, method="kennard_stone", test_size=0)
 
     def test_mahalanobis_metric(self):
-        from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import kennard_stone
-
         X = np.random.RandomState(42).randn(30, 5)
-        selected = kennard_stone(X, 15, metric="mahalanobis")
+        selected = plan_train_test_split(
+            X, method="kennard_stone", test_size=0.5, distance_metric="mahalanobis"
+        ).train_indices
         assert len(selected) == 15
 
     def test_with_pca_reduction(self):
-        from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import kennard_stone
-
         X = np.random.RandomState(42).randn(40, 100)
-        selected = kennard_stone(X, 20, n_pcs=5)
+        selected = plan_train_test_split(X, method="kennard_stone", test_size=0.5, n_components=5).train_indices
         assert len(selected) == 20
 
     def test_space_filling_property(self):
         """KS should spread selections across the space better than random."""
-        from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import (
-            kennard_stone,
-        )
-
         rng = np.random.RandomState(42)
         # Create data with clear structure (two clusters)
         X = np.vstack([rng.randn(25, 5) + 3, rng.randn(25, 5) - 3])
 
-        ks_idx = kennard_stone(X, 10)
+        ks_idx = plan_train_test_split(X, method="kennard_stone", test_size=0.8).train_indices
 
         # KS should select from both clusters
         from_cluster_1 = np.sum(ks_idx < 25)
@@ -84,11 +73,10 @@ class TestDUPLEX:
     """DUPLEX simultaneous cal/test partitioning."""
 
     def test_basic_partition(self):
-        from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import duplex
-
         rng = np.random.RandomState(42)
         X = rng.randn(50, 10)
-        cal_idx, test_idx = duplex(X, n_cal=35)
+        plan = plan_train_test_split(X, method="duplex", test_size=0.3)
+        cal_idx, test_idx = plan.train_indices, plan.test_indices
 
         assert len(cal_idx) == 35
         assert len(test_idx) == 15
@@ -98,22 +86,19 @@ class TestDUPLEX:
         assert len(set(cal_idx) | set(test_idx)) == 50
 
     def test_deterministic(self):
-        from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import duplex
-
         X = np.random.RandomState(0).randn(30, 5)
-        c1, t1 = duplex(X, 20)
-        c2, t2 = duplex(X, 20)
-        np.testing.assert_array_equal(c1, c2)
-        np.testing.assert_array_equal(t1, t2)
+        first = plan_train_test_split(X, method="duplex", test_size=1 / 3)
+        second = plan_train_test_split(X, method="duplex", test_size=1 / 3)
+        np.testing.assert_array_equal(first.train_indices, second.train_indices)
+        np.testing.assert_array_equal(first.test_indices, second.test_indices)
 
     def test_both_sets_cover_space(self):
         """Both cal and test should have points from different regions."""
-        from spectra_sherpa.app.services.dag.nodes.selection._sample_algorithms import duplex
-
         rng = np.random.RandomState(42)
         X = np.vstack([rng.randn(25, 5) + 5, rng.randn(25, 5) - 5])
 
-        cal_idx, test_idx = duplex(X, n_cal=30)
+        plan = plan_train_test_split(X, method="duplex", test_size=0.4)
+        cal_idx, test_idx = plan.train_indices, plan.test_indices
 
         # Both sets should contain points from both clusters
         cal_from_c1 = np.sum(cal_idx < 25)

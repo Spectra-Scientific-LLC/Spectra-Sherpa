@@ -8,7 +8,14 @@ from collections.abc import AsyncIterator
 
 import httpx
 
-from .base import ChatEndpointConfig, ChatOutputLimitError, ChatRequest
+from .base import (
+    ChatEndpointConfig,
+    ChatOutputLimitError,
+    ChatRequest,
+    check_http_context,
+    check_provider_error,
+    provider_response,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +62,7 @@ class AnthropicMessagesProvider:
             # short explanation budget before producing any user-visible text.
             body["thinking"] = {"type": "disabled"}
         system_prompts: list[str] = [request.system_prompt] if request.system_prompt else []
-        if not request.verbose:
+        if not request.verbose and not request.bounded_explanation:
             count = max(1, request.max_paragraphs)
             noun = "paragraph" if count == 1 else "paragraphs"
             system_prompts.append(
@@ -88,41 +95,37 @@ class AnthropicMessagesProvider:
 
         body = self._body(config, request, stream=True)
         observe_payload(body)
-        async with httpx.AsyncClient(timeout=120.0, trust_env=False) as client:
-            async with client.stream(
-                "POST",
-                request_url,
-                json=body,
-                headers=self._headers(config.key),
-            ) as response:
-                if response.status_code != 200:
-                    content = await response.aread()
-                    logger.warning(
-                        "Anthropic endpoint returned HTTP %d with %d response bytes",
-                        response.status_code,
-                        len(content),
-                    )
-                    raise ValueError(f"Chat endpoint error (HTTP {response.status_code})")
-                output_chars = 0
-                async for line in response.aiter_lines():
-                    if not line.startswith("data: "):
-                        continue
-                    try:
-                        event = json.loads(line[6:])
-                    except json.JSONDecodeError:
-                        continue
-                    observe_usage(event.get("usage"))
-                    if isinstance(event.get("message"), dict):
-                        observe_usage(event["message"].get("usage"))
-                    self._check_finish_reason(event)
-                    text = self._text_delta(event)
-                    if not text:
-                        continue
-                    output_chars += len(text)
-                    if output_chars > MAX_OUTPUT_CHARS:
-                        logger.warning("Anthropic endpoint response exceeded %d characters", MAX_OUTPUT_CHARS)
-                        raise ChatOutputLimitError("Chat output character limit reached")
-                    yield text
+        async with provider_response(request_url, body, self._headers(config.key)) as response:
+            if response.status_code != 200:
+                content = await response.aread()
+                logger.warning(
+                    "Anthropic endpoint returned HTTP %d with %d response bytes",
+                    response.status_code,
+                    len(content),
+                )
+                check_http_context(response.status_code, content)
+                raise ValueError(f"Chat endpoint error (HTTP {response.status_code})")
+            output_chars = 0
+            async for line in response.aiter_lines():
+                if not line.startswith("data: "):
+                    continue
+                try:
+                    event = json.loads(line[6:])
+                except json.JSONDecodeError:
+                    continue
+                check_provider_error(event)
+                observe_usage(event.get("usage"))
+                if isinstance(event.get("message"), dict):
+                    observe_usage(event["message"].get("usage"))
+                self._check_finish_reason(event)
+                text = self._text_delta(event)
+                if not text:
+                    continue
+                output_chars += len(text)
+                if output_chars > MAX_OUTPUT_CHARS:
+                    logger.warning("Anthropic endpoint response exceeded %d characters", MAX_OUTPUT_CHARS)
+                    raise ChatOutputLimitError("Chat output character limit reached")
+                yield text
 
     async def test_connection(self, config: ChatEndpointConfig, request_url: str) -> tuple[bool, str]:
         request = ChatRequest(message="Reply with OK.", verbose=True, max_paragraphs=1, metadata=None)

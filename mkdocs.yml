@@ -38,7 +38,7 @@ nav:
           - Reports and exports: workflows/reports-exports.md
       - AI assistance:
           - Scientific assistance: onboarding/scientific-assistance.md
-          - Connect Claude or ChatGPT (MCP): onboarding/connect-claude.md
+          - Connect Claude (MCP): onboarding/connect-claude.md
       - Privacy:
           - Privacy statement: support/privacy.md
           - "Privacy summary: Windows": support/privacy-windows.md
@@ -102,6 +102,7 @@ nav:
           - OPUSReader2: attributions/opusreader2.md
   - Releases:
       - releases/index.md
+      - SpectraSherpa 0.7.9: releases/0.7.9.md
       - SpectraSherpa 0.7.8: releases/0.7.8.md
       - SpectraSherpa 0.6.4: releases/0.6.4.md
       - SpectraSherpa 0.6.3: releases/0.6.3.md
@@ -132,6 +133,7 @@ nav:
           - Portable workflow contract: developers/sdk-workflow.md
           - Executable workflow capsules: developers/workflow-capsule.md
           - LLM provider extension: developers/llm-provider.md
+          - Scientific MCP contract: developers/scientific-mcp.md
           - Tool contracts: developers/tool-contracts.md
           - Generated contracts and references: developers/generated-contracts.md
       - Scientific contracts:

@@ -51,6 +51,10 @@ describe("template provenance", () => {
     expect(templateProvenance(NOT_REPRODUCED)).toBe("not_reproduced");
     expect(templatePublication(NOT_REPRODUCED)?.reason).toContain("Outliers");
     expect(templatePublication({ template_data: { publication: { status: "maybe" } } })).toBeNull();
+    expect(templatePublication(REPRODUCED)?.launch_note).toBeNull();
+    const note = "The worksheet fits all 120 spectra. See the study card for the separate validation results.";
+    const block = { ...publication("not_reproduced"), launch_note: note };
+    expect(templatePublication(starter(4, "Tapp 2003", block))?.launch_note).toBe(note);
   });
 
   it("counts every view and defaults to generic", () => {
@@ -101,7 +105,8 @@ describe("TemplateGallery provenance toggle", () => {
     await wrapper.get('[data-testid="provenance-reproduced"]').trigger("click");
     expect(wrapper.findAll(".template-card h5").map((node) => node.text())).toEqual(["Klaverdijk 2025 Yeast"]);
     const summary = wrapper.get('[data-testid="publication-summary"]');
-    expect(summary.text()).toContain("Agrees with the reported result");
+    expect(summary.text()).toContain("Reference preview · Agrees with the reported result");
+    expect(summary.get("thead").text()).toContain("Sherpa reference");
     expect(summary.text()).toContain("4.34 mM");
     expect(summary.get("a").attributes("href")).toBe("https://doi.org/10.1007/s00216-025-05768-5");
 

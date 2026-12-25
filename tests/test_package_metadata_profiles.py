@@ -55,7 +55,7 @@ def test_public_extras_are_closed_and_independent() -> None:
     dependencies = metadata["dependencies"]
     extras = metadata["extras"]
     assert extras == {
-        "mcp": ["mcp"],
+        "mcp": ["mcp", "keyring"],
         "scp": ["spectrochempy", "setuptools"],
         "hitran": ["hitran-api", "hitran-api2", "nbconvert"],
         "nist": ["beautifulsoup4"],

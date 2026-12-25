@@ -2,6 +2,7 @@
   <div v-if="colorOptions.length" class="control-group">
     <label>Color by</label>
     <Dropdown
+      class="metadata-dropdown"
       panelClass="ss-panel-theme"
       aria-label="Color by"
       :model-value="colorValue"
@@ -14,6 +15,7 @@
   <div v-if="styleOptions.length" class="control-group">
     <label>{{ styleLabel }} by</label>
     <Dropdown
+      class="metadata-dropdown"
       panelClass="ss-panel-theme"
       :aria-label="`${styleLabel} by`"
       :model-value="styleValue"

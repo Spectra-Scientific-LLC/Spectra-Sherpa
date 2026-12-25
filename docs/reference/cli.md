@@ -1,7 +1,7 @@
 # Command line and environment
 
 !!! abstract "Summary"
-    Every `spectra-sherpa` command and option in 0.7.8, and the environment
+    Every `spectra-sherpa` command and option in 0.7.9, and the environment
     variables the local package reads. Run `spectra-sherpa --help` or
     `spectra-sherpa COMMAND --help` for the same list from your installation.
 
@@ -24,7 +24,7 @@ spectra-sherpa [--host HOST] [--port PORT] [--data-dir PATH] [--no-browser]
 
 | Command | What it does | Guide |
 | --- | --- | --- |
-| `spectra-sherpa mcp` | Serves the read-only MCP connection over stdio for an AI client. Requires the `mcp` extra. | [Connect Claude or ChatGPT](../onboarding/connect-claude.md) |
+| `spectra-sherpa mcp` | Serves the read-only MCP connection over stdio for an AI client. Requires the `mcp` extra. | [Connect Claude](../onboarding/connect-claude.md) |
 | `spectra-sherpa nodes check SOURCE` | Loads a custom-node source and runs each node once on a bundled example dataset. | [Custom nodes](../developers/custom-nodes.md) |
 | `spectra-sherpa prepare-measurements` | Prepares one measurement step with separate reference values as a portable dataset. | [Import a measurement step](../workflows/import-measurements.md) |
 | `spectra-sherpa object inspect PATH` | Inspects a `.sherpa` object offline. | [Reports and exports](../workflows/reports-exports.md) |

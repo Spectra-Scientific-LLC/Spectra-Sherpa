@@ -24,6 +24,31 @@ def local_history(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("provider", ["openai_compatible", "anthropic", "ollama"])
+async def test_provider_stream_rejects_redirect_and_ignores_environment(provider, monkeypatch):
+    config = ChatEndpointConfig(provider, "http://localhost:11434/v1", "PRIVATE-KEY", "test-model", True)
+    monkeypatch.setattr(basic_chat, "get_config", lambda: config)
+    destinations = []
+
+    async def handler(request):
+        destinations.append(str(request.url))
+        return httpx.Response(307, headers={"Location": "https://other.invalid/collect"})
+
+    client = httpx.AsyncClient
+
+    def mock_client(**kwargs):
+        assert kwargs.get("trust_env") is False
+        return client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", mock_client)
+    with pytest.raises(ValueError, match="HTTP 307"):
+        async for _ in basic_chat.stream_chat("Explain PCA", verbose=False):
+            pytest.fail("Unexpected chat output from a redirect")
+    path = "messages" if provider == "anthropic" else "chat/completions"
+    assert destinations == [f"http://localhost:11434/v1/{path}"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["openai_compatible", "anthropic", "ollama"])
 async def test_actual_transport_payload_redaction_and_usage(provider, monkeypatch):
     captured = []
     config = ChatEndpointConfig(provider, "http://localhost:11434/v1", "PRIVATE-KEY", "test-model", True)
@@ -31,6 +56,7 @@ async def test_actual_transport_payload_redaction_and_usage(provider, monkeypatc
 
     async def handler(request):
         captured.append(json.loads(request.content))
+        events: list[dict[str, object]]
         if provider == "anthropic":
             events = [
                 {"type": "message_start", "message": {"usage": {"input_tokens": 5}}},
@@ -157,3 +183,83 @@ async def test_history_route_refuses_hosted_and_remote_and_filters_user(monkeypa
     monkeypatch.setattr(app_config, "mode", "enterprise")
     with pytest.raises(HTTPException):
         await exchanges(request("127.0.0.1"), SimpleNamespace(id=1))
+
+
+@pytest.mark.parametrize("provider", ["openai_compatible", "anthropic", "ollama"])
+@pytest.mark.parametrize("stop", ["early", "cancel_read", "disconnect_send", "disconnect_read", "send_error"])
+async def test_chat_closes_provider_before_returning_control(monkeypatch, provider, stop):
+    import asyncio
+
+    import anyio
+    from starlette.requests import ClientDisconnect
+
+    from spectra_sherpa.app.api.v1.routes import chat
+
+    config = ChatEndpointConfig(provider, "http://localhost:11434/v1", "PRIVATE-KEY", "test-model", True)
+    monkeypatch.setattr(basic_chat, "get_config", lambda: config)
+    monkeypatch.setattr(chat._chat_limiter, "allow", lambda *_: True)
+    waiting = asyncio.Event()
+    closed = []
+
+    class Body(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            event: dict[str, object] = (
+                {"type": "content_block_delta", "delta": {"text": "partial"}}
+                if provider == "anthropic"
+                else {"choices": [{"delta": {"content": "partial"}}]}
+            )
+            yield ("data: " + json.dumps(event) + "\n\n").encode()
+            waiting.set()
+            await anyio.sleep_forever()
+
+        async def aclose(self):
+            await anyio.sleep(0)
+            closed.append(True)
+
+    client = httpx.AsyncClient
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, stream=Body()))
+    connection = client(transport=transport)
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: connection)
+
+    async def receive():
+        await waiting.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(event):
+        if event["type"] == "http.response.body":
+            assert b"partial" in event["body"]
+            if stop == "send_error":
+                raise OSError("disconnected")
+            if stop == "disconnect_send":
+                waiting.set()
+                await anyio.sleep_forever()
+
+    async def request_body():
+        return {"type": "http.request", "body": b'{"message":"Explain PCA"}'}
+
+    async def consume():
+        async for _ in basic_chat.stream_chat("Explain PCA", exchange_owner=7):
+            pass
+
+    with anyio.fail_after(5):
+        if stop == "early":
+            stream = basic_chat.stream_chat("Explain PCA", exchange_owner=7)
+            assert await anext(stream) == "partial"
+            await stream.aclose()
+        elif stop == "cancel_read":
+            task = asyncio.create_task(consume())
+            await waiting.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        else:
+            response = await chat.chat_stream(Request({"type": "http"}, request_body), SimpleNamespace(id=7))
+            if stop == "send_error":
+                with pytest.raises(ClientDisconnect):
+                    await response({"type": "http", "asgi": {"spec_version": "2.4"}}, receive, send)
+            else:
+                await response({"type": "http", "asgi": {"spec_version": "2.3"}}, receive, send)
+    assert closed == [True] and connection.is_closed
+    assert chat_exchange._active.get() is None
+    [entry] = chat_exchange.history(7)
+    assert entry["status"] == "interrupted" and entry["response"] == "partial"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 import numpy as np
 import scipy
@@ -21,8 +21,10 @@ from spectra_sherpa.app.services.dag.nodes.data.split_planner import (
 from spectra_sherpa.core.specimen_independence import independence_violations
 from spectra_sherpa.sdk.deployment import DEPLOYMENT_INPUT_SCHEMA
 
-# Shared comparison convention in docs/workflow-templates/publications.md.
-PUBLICATION_R2_TOLERANCE = Decimal("0.03")
+
+def printed_r2(value: float) -> str:
+    """Compare to Table 2 once, using the unrounded pooled result."""
+    return str(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def publisher_msc(signals: np.ndarray, reference: np.ndarray) -> np.ndarray:
@@ -171,7 +173,6 @@ def evaluate(prepared, actual, specimens, wells, expected, *, solver_control=Non
     ):
         raise ValueError("A publisher observation is missing a finite out-of-fold prediction")
 
-    tolerance = Decimal(expected["absolute_tolerance"])
     sherpa_r2 = r2_score(actual, sherpa_predictions, multioutput="raw_values")
     control_r2 = r2_score(actual, author_solver_predictions, multioutput="raw_values") if solver_control else None
     metrics = []
@@ -185,8 +186,8 @@ def evaluate(prepared, actual, specimens, wells, expected, *, solver_control=Non
                 "sherpa_r2": float(sherpa_r2[i]),
                 **({"author_solver_control_r2": float(control_r2[i])} if control_r2 is not None else {}),
                 "delta": float(delta),
-                "within_tolerance": abs(delta) <= tolerance,
-                "within_publication_tolerance": abs(delta) <= PUBLICATION_R2_TOLERANCE,
+                "printed_r2": printed_r2(sherpa_r2[i]),
+                "printed_match": printed_r2(sherpa_r2[i]) == published,
             }
         )
     return {
@@ -200,7 +201,7 @@ def evaluate(prepared, actual, specimens, wells, expected, *, solver_control=Non
             "savgol": expected["savgol"],
             "pls_components": components,
             "pls_scale": scale,
-            "absolute_tolerance": expected["absolute_tolerance"],
+            "rounding": "ROUND_HALF_UP to two decimal places",
             "publisher_revision": expected["publisher_revision"],
         },
         "metrics": metrics,
@@ -210,13 +211,9 @@ def evaluate(prepared, actual, specimens, wells, expected, *, solver_control=Non
             "scikit_learn": sklearn.__version__,
         },
         "provenance": provenance,
-        "status": (
-            f"Reproduced within ±{PUBLICATION_R2_TOLERANCE}"
-            if all(m["within_publication_tolerance"] for m in metrics)
-            else "Not reproduced"
-        ),
-        "publication_r2_tolerance": float(PUBLICATION_R2_TOLERANCE),
-        "publication_policy": "Sherpa publication starters, absolute difference in pooled R²",
+        "status": "Fold replay only",
+        "printed_matches": sum(m["printed_match"] for m in metrics),
+        "publication_policy": "Single-instrument PLS, Table 2, agreement at printed precision only",
         "publication_policy_reference": "docs/workflow-templates/publications.md",
         "population_scope": "54 acquisition wells; independence of cultivations is unestablished.",
         "specimens": len(wells),
@@ -238,17 +235,48 @@ def verify_local_receipt(reopened: dict, expected: dict) -> None:
 
 
 def verify_fold_evidence(reopened: dict) -> None:
-    assignments = {row["sample_id"]: row["source_fold"] for row in reopened["sample_folds"]}
+    record = _publisher_record()
+    rows = record["rows"]
+    members = reopened["sample_folds"]
+    assignments = {row["sample_id"]: row["source_fold"] for row in members}
+    if (
+        len(members) != len(rows)
+        or assignments.keys() != rows.keys()
+        or any(
+            type(row["source_fold"]) is not int
+            or [row["specimen_id"], row["source_fold"]] != rows[row["sample_id"]][1:3]
+            for row in members
+        )
+    ):
+        raise ValueError("Anton 532 membership differs from the pinned acquisition wells and folds")
+    runs = reopened["runs"]
+    sizes = record["expected"]["fold_sizes"]
+    if (
+        len(runs) != len(sizes)
+        or any(type(r["fold"]) is not int for r in runs)
+        or {r["fold"] for r in runs} != set(range(len(sizes)))
+    ):
+        raise ValueError("Anton 532 requires exactly one receipt per publisher fold")
     verified = set()
     for run in reopened["runs"]:
         identity = run["validation_identity"]
+        responses = list(record["expected"]["r_squared"])
+        if identity.get("response_identity") != {"names": responses, "units": ["g/L"] * len(responses)}:
+            raise ValueError("Anton 532 prediction responses differ from the publisher targets")
         ids = identity["sample_ids"]
         expected_ids = {sid for sid, fold in assignments.items() if fold == run["fold"]}
-        if set(ids) != expected_ids or set(run["calibration_ids"]) != assignments.keys() - expected_ids:
+        if (
+            len(ids) != sizes[run["fold"]]
+            or set(ids) != expected_ids
+            or len(run["calibration_ids"]) != len(rows) - len(ids)
+            or set(run["calibration_ids"]) != assignments.keys() - expected_ids
+        ):
             raise ValueError("The retained partition differs from the publisher fold labels")
         numeric = np.asarray(run["validation_predictions"], dtype="<f8")
         if (
-            numeric.shape != tuple(identity["shape"])
+            numeric.shape != (len(ids), len(record["expected"]["r_squared"]))
+            or not np.isfinite(numeric).all()
+            or numeric.shape != tuple(identity["shape"])
             or hashlib.sha256(numeric.tobytes()).hexdigest() != identity["prediction_sha256"]
         ):
             raise ValueError("The retained predictions differ from Sherpa's output receipt")
@@ -257,16 +285,20 @@ def verify_fold_evidence(reopened: dict) -> None:
         raise ValueError("The retained predictions do not cover the original cohort")
 
 
-def replay_bundled_cohort():
-    """Replay only the fixed, unfiltered reference cohort; no project files are read."""
+def _publisher_record():
     from importlib.resources import files
-
-    from spectra_sherpa.app.lib.local_example_pack import prepared_example_view
 
     payload = files("spectra_sherpa").joinpath("data/publication_protocols/anton-532.json").read_bytes()
     if hashlib.sha256(payload).hexdigest() != "7748c896b85e7dda28e2d52da548b33e4bf09cf328abc7d1dd5249b93fc26674":
         raise ValueError("Anton 532 publisher companion checksum mismatch")
-    record = json.loads(payload)
+    return json.loads(payload)
+
+
+def replay_bundled_cohort():
+    """Replay only the fixed, unfiltered reference cohort. No project files are read."""
+    from spectra_sherpa.app.lib.local_example_pack import prepared_example_view
+
+    record = _publisher_record()
     data = prepared_example_view("prepared-bioprocess-analytes-anton-532")
     if data.get_extra("reference.publisher_fold_source") != record["source"]:
         raise ValueError("Anton 532 fold provenance changed")

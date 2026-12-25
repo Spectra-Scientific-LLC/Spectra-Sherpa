@@ -2,20 +2,34 @@
  * Readable names for metric keys shown in detail views. Display only: the
  * stored key is unchanged and unknown keys fall back to their own words.
  */
-const NAMES: Record<string, string> = {
-  rmse: "RMSE",
+// A CV role alone does not establish the definition of Q².
+export const regressionLabels = {
+  r2_cv: "R² (CV)",
+  q2: "Q²",
   rmsec: "RMSEC",
   rmsecv: "RMSECV",
   rmsep: "RMSEP",
+} as const;
+
+export function regressionErrorName(role: string): string {
+  switch (role) {
+    case "calibration": return regressionLabels.rmsec;
+    case "cross_validation": return regressionLabels.rmsecv;
+    case "held_out_test": return regressionLabels.rmsep;
+    default: return "RMSE";
+  }
+}
+
+const NAMES: Record<string, string> = {
+  ...regressionLabels,
+  rmse: "RMSE",
   rmse_cv: "RMSE (CV)",
   rmse_cal: "RMSE (calibration)",
   rmse_test: "RMSE (test)",
   r2: "R²",
-  r2cv: "R² (CV)",
-  r2_cv: "R² (CV)",
+  r2cv: regressionLabels.r2_cv,
   r2_cal: "R² (calibration)",
   r2_test: "R² (test)",
-  q2: "Q²",
   mae: "MAE",
   bias: "Bias",
   sep: "SEP",

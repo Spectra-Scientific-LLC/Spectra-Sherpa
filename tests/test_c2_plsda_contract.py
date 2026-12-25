@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 from pathlib import Path
 
@@ -754,3 +755,59 @@ def test_plsda_does_not_mutate_inputs() -> None:
     _plsda_scientific_core(dataset, labels, parameters=_parameters())
     np.testing.assert_array_equal(dataset.X, matrix_before)
     np.testing.assert_array_equal(labels, labels_before)
+
+
+@pytest.mark.parametrize("scale", [False, True])
+@pytest.mark.parametrize("method", ["lda", "knn"])
+def test_project_disjoint_scores_through_live_and_exported_classifier(scale, method):
+    from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset, SpectralAxis
+
+    rng = np.random.default_rng(2026)
+    x = rng.normal(size=(45, 7)) * np.arange(1, 8)
+    y = np.repeat(["g", "p", "s"], 15)
+    held = rng.normal(size=(6, 7)) + 2
+    axis = SpectralAxis(values=np.arange(7.0) + 800, units="cm^-1")
+    train, test = SherpaDataset(X=x, feature_axis=axis), SherpaDataset(X=held, feature_axis=axis)
+    fit = PLSDANode("fit", {"n_components": 2, "scale": scale})
+    apply = node_registry.create_node("classification.apply_plsda", "project", {})
+    classifier = node_registry.create_node("classification." + method, "train", {})
+    predict = node_registry.create_node("classification.apply_" + method, "apply", {})
+    state = asyncio.run(fit.execute(train, y)).outputs
+    projected = asyncio.run(apply.execute(default=test, fitted_state=state["fitted_state"])).outputs
+    scores = projected["X_scores"]
+    assert scores.target is None and scores.shape == (6, 2) and np.shape(projected["class_scores"]) == (6, 3)
+    mapping = np.linalg.lstsq(x - x.mean(0), state["X_scores"].X, rcond=None)[0]
+    np.testing.assert_allclose(scores.X, (held - x.mean(0)) @ mapping, atol=1e-12)
+    # A reusable classifier trains on scores that carry their projection identity.
+    training = asyncio.run(apply.execute(default=train, fitted_state=state["fitted_state"])).outputs["X_scores"]
+    np.testing.assert_allclose(training.X, state["X_scores"].X, atol=1e-12)
+    second = asyncio.run(classifier.execute(training, y)).outputs
+    expected = asyncio.run(predict.execute(default=scores, fitted_state=second["fitted_state"])).outputs
+    ns = {"train": train, "test": test, "y": y, "results": {}}
+    steps = [
+        (fit, {"X": "train", "y": "y"}),
+        (apply, {"default": "test", "fitted_state": "results['fit']['fitted_state']"}),
+        (classifier, {"X": "results['fit']['X_scores']", "y": "y"}),
+        (predict, {"default": "results['project']['X_scores']", "fitted_state": "results['train']['fitted_state']"}),
+    ]
+    for op, inputs in steps[:-1]:
+        exec("\n".join(op.generate_python(inputs, indent="")), ns)
+    if method == "lda":
+        # Exported scores are bare arrays, so an exported LDA cannot check its projection and is not applied.
+        with pytest.raises(ValueError, match="without a feature axis"):
+            exec("\n".join(predict.generate_python(steps[-1][1], indent="")), ns)
+        return
+    exec("\n".join(predict.generate_python(steps[-1][1], indent="")), ns)
+    np.testing.assert_allclose(ns["results"]["project"]["X_scores"], scores.X)
+    np.testing.assert_allclose(ns["results"]["apply"]["y_prob"], expected["y_prob"])
+    assert ns["results"]["apply"]["y_pred"] == expected["y_pred"]
+
+
+def test_apply_without_screening_never_synthesizes_a_projection():
+    dataset, labels = _dataset()
+    state = PLSDANode("fit", _parameters(scale=True)).fit_fitted_state(dataset, labels)
+    state["metadata"]["screening"] = None
+    apply = node_registry.create_node("classification.apply_plsda", "apply", {})
+    result = asyncio.run(apply.execute(default=dataset, fitted_state=state))
+    assert "X_scores" not in result.outputs and "projection_unavailable" in result.diagnostics
+    assert "class_scores" in result.outputs

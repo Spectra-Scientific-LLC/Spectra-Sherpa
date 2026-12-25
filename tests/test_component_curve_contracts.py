@@ -140,6 +140,7 @@ def test_exact_application_predecessor_only(operation: str, serializer: str, pre
     workflow_consumers.update(
         {entry.operation_id: entry.consumer_digest for entry in _v071_merge_saved_state_compatibilities()}
     )
+    workflow_consumers["model.fitted_pls"] = "f7de0d7e212f649347e7f877442c88d18e6c62aa40c538b3d7642ba6ccdbd936"
     consumer = workflow_consumers.get(operation, current)
     assert node_registry.get_metadata(operation).resolved_execution_contract().digest == consumer
     assert saved_state_predecessor_is_compatible(previous, consumer, operation_id=operation, serializer=serializer)

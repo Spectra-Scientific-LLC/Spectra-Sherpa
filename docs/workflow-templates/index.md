@@ -41,7 +41,7 @@ flowchart LR
 | KNN, PLS-DA, SIMCA | Samples have class labels or QC acceptance categories | Confusion matrix, class metrics, SIMCA acceptance diagnostics | Whether class design, rejects, and holdout samples are appropriate |
 | MCR-ALS | Mixtures contain overlapping spectral components | Resolved spectra, concentration-like profiles, lack-of-fit | Whether the resolved components are chemically defensible |
 | Peak ID and Compare vs Library | You need local spectral features, tentative assignments, or reference-spectrum evidence | Peak table, AI-labeled assignment draft, HQI/cosine library ranking | Whether peaks, assignments, and library matches agree with sample chemistry and metadata |
-| Publication starters | You want to see a published protocol run end to end, or compare your method with a paper's | The paper's headline metrics beside the run's, with a reproduced / partly / not reproduced verdict | Which protocol details the paper leaves unstated, and how they move the metric |
+| Publication starters | You want to see a published protocol run end to end, or compare your method with a paper's | The paper's headline metrics beside the run's, with a reproduced / partially reproduced / not reproduced verdict | Which protocol details the paper leaves unstated, and how they move the metric |
 
 ## How to Read a Template Page
 

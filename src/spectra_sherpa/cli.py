@@ -440,6 +440,46 @@ async def _prewarm_hitran_synthesis_library(args: argparse.Namespace) -> None:
         raise SystemExit(2)
 
 
+def _serve_inspection(args: argparse.Namespace) -> None:
+    # Protocol stdout must never contain ordinary startup or .env warnings.
+    from spectra_sherpa.mcp.bridge_client import Connection
+
+    try:
+        if not args.pairing_id and args.project_id is None:
+            raise ValueError("Fixed connections require a project")
+        if args.pairing_id:
+            from spectra_sherpa.mcp.managed_connection import load
+
+            if args.desktop_profile:
+                raise ValueError("Managed connections have a fixed profile")
+            connection = load(args.pairing_id, args.project_id)
+        elif args.windows_connection:
+            if sys.platform != "win32":
+                raise ValueError("Windows connection requires Windows")
+            from spectra_sherpa.mcp.windows_connection import load_connection
+
+            connection = load_connection(args.windows_connection, args.project_id)
+        else:
+            connection = Connection(
+                args.workbench_url, args.project_id, args.client_id, os.environ.get(args.credential_env, "")
+            )
+        if not args.pairing_id and (args.desktop_profile or getattr(sys, "frozen", False)):
+            from dataclasses import replace
+            from pathlib import Path as ProfilePath
+
+            profile = args.desktop_profile or os.environ.get("DATA_DIR") or ProfilePath.home() / ".spectra_sherpa"
+            connection = replace(connection, desktop_profile=ProfilePath(profile))
+        from spectra_sherpa.mcp.server import serve
+
+        asyncio.run(serve(connection))
+    except ModuleNotFoundError as exc:
+        if exc.name and (exc.name == "mcp" or exc.name.startswith("mcp.")):
+            raise SystemExit("Install spectra-sherpa[mcp] to use inspection stdio") from None
+        raise
+    except ValueError:
+        raise SystemExit("Invalid inspection connection configuration") from None
+
+
 def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] | None = None) -> None:
     from spectra_sherpa import __version__
 
@@ -497,9 +537,12 @@ def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] |
     mcp_parser = subparsers.add_parser("mcp", help="Serve read-only inspection over stdio (requires the mcp extra)")
     mcp_parser.add_argument("--desktop-profile", help="Discover the running desktop MCP endpoint in this profile")
     mcp_parser.add_argument("--workbench-url", default="http://127.0.0.1:8000")
-    mcp_parser.add_argument("--project-id", type=int, required=True)
+    mcp_parser.add_argument(
+        "--project-id", type=int, help="Required for fixed connections. Omit for managed discovery."
+    )
     identity = mcp_parser.add_mutually_exclusive_group(required=True)
     identity.add_argument("--client-id")
+    identity.add_argument("--pairing-id", help="Use a Workbench pairing from protected storage")
     identity.add_argument("--windows-connection", help="Windows user-protected desktop project connection")
     mcp_parser.add_argument("--credential-env", default="SPECTRA_INSPECTION_CREDENTIAL")
     serve_parser = subparsers.add_parser("serve-model", help="Run a headless prediction server for a deployed workflow")
@@ -659,35 +702,7 @@ def main(argv: list[str] | None = None, *, _server_runner: Callable[..., None] |
         raise SystemExit(0 if passed else 1)
 
     if args.command == "mcp":
-        # Protocol stdout must never contain ordinary startup or .env warnings.
-        from spectra_sherpa.mcp.bridge_client import Connection
-
-        try:
-            if args.windows_connection:
-                if sys.platform != "win32":
-                    raise ValueError("Windows connection requires Windows")
-                from spectra_sherpa.mcp.windows_connection import load_connection
-
-                connection = load_connection(args.windows_connection, args.project_id)
-            else:
-                connection = Connection(
-                    args.workbench_url, args.project_id, args.client_id, os.environ.get(args.credential_env, "")
-                )
-            if args.desktop_profile or getattr(sys, "frozen", False):
-                from dataclasses import replace
-                from pathlib import Path as ProfilePath
-
-                profile = args.desktop_profile or os.environ.get("DATA_DIR") or ProfilePath.home() / ".spectra_sherpa"
-                connection = replace(connection, desktop_profile=ProfilePath(profile))
-            from spectra_sherpa.mcp.server import serve
-
-            asyncio.run(serve(connection))
-        except ModuleNotFoundError as exc:
-            if exc.name and (exc.name == "mcp" or exc.name.startswith("mcp.")):
-                raise SystemExit("Install spectra-sherpa[mcp] to use inspection stdio") from None
-            raise
-        except ValueError:
-            raise SystemExit("Invalid inspection connection configuration") from None
+        _serve_inspection(args)
         return
 
     # Load .env before setting defaults, so .env values take precedence.

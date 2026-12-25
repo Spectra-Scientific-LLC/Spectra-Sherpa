@@ -67,3 +67,38 @@ def test_timing_environment_reaches_real_pytest_without_opening_runner_parser(tm
         timeout=15,
     )
     assert refused.returncode == 2 and "unrecognized arguments" in refused.stderr
+
+
+def test_collection_releases_only_its_own_runtime(tmp_path):
+    """Collection has no fixture teardown. Check cleanup before the interpreter exits."""
+    import os
+    import subprocess
+    import sys
+
+    code = """
+import os
+from pathlib import Path
+import pytest
+
+class Probe:
+    def pytest_collection_finish(self, session):
+        self.root = Path(os.environ["DATA_DIR"]).parent
+        assert self.root.parent == Path(os.environ["TMPDIR"]).resolve()
+        assert self.root.name.startswith("spectra-sherpa-pytest-")
+        (self.root / "app-data" / "output").write_text("temporary")
+
+probe = Probe()
+before = os.environ.get("DATA_DIR")
+assert pytest.main(["--collect-only", "-o", "addopts=", "tests/test_public_ci_test_profile.py"], plugins=[probe]) == 0
+assert not probe.root.exists(), probe.root
+assert os.environ.get("DATA_DIR") == before
+"""
+    sibling = tmp_path / "spectra-sherpa-pytest-other"
+    sibling.mkdir()
+    env = {**os.environ, "PYTEST_ADDOPTS": "", "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"}
+    env.update(dict.fromkeys(("TMPDIR", "TEMP", "TMP"), str(tmp_path)))
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=SCRIPT.parents[1], env=env, capture_output=True, text=True, timeout=60
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert sibling.is_dir()

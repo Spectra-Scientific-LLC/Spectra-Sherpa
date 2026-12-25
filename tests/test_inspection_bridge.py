@@ -159,3 +159,16 @@ def test_mcp_registry_schemas_and_validation_share_one_argument_model():
         project_tool_catalog(registry, ["list_node_types"])
     with pytest.raises(KeyError):
         registry.validate_arguments("list_node_types", {})
+
+
+async def test_previous_schema_budgets_and_logs_only_the_disclosed_projection(connection, monkeypatch):
+    import json
+
+    bridge = module.InspectionBridge()
+    monkeypatch.setattr(module, "_node_page", lambda _: {"items": ["x" * module.MAX_RESPONSE_BYTES]})
+    monkeypatch.setattr(module, "previous_response", lambda op, result: {"items": []})
+    answer = await call(bridge, connection, previous_schema=True)
+    assert answer == {"items": []}
+    async with connection[0]() as session:
+        row = (await session.scalars(select(InspectionCall))).one()
+        assert row.response_bytes == len(json.dumps(answer).encode())

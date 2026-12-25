@@ -1129,7 +1129,9 @@ function exportCSV() {
 .control-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: .5rem .75rem;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .control-group label {
