@@ -279,7 +279,7 @@ def _comparison(snapshots, differences, settings_note):
         ).model_dump(mode="json")
 
 
-async def _setting_differences(sessions, identity, run_ids):
+async def _setting_differences(sessions, identity, snapshots):
     from spectra_sherpa.app.services.inspection_settings import (
         RunSettingsArguments,
         compare_recorded_settings,
@@ -288,14 +288,23 @@ async def _setting_differences(sessions, identity, run_ids):
 
     try:
         left, right = [
-            await read_run_settings(sessions, identity, RunSettingsArguments(run_id=run_id)) for run_id in run_ids
+            await read_run_settings(sessions, identity, RunSettingsArguments(run_id=run.id)) for run, _ in snapshots
         ]
     except ValueError:
         return None, "Settings comparison is incomplete because a run's settings could not be read."
-    return explain_changes(left, right, compare_recorded_settings(left, right))
+    # Parameter snapshots also include downstream steps omitted by a targeted run.
+    completed = [
+        (
+            {node for node, status in run.node_statuses.items() if status == "completed"}
+            if isinstance(run.node_statuses, dict)
+            else set()
+        )
+        for run, _ in snapshots
+    ]
+    return explain_changes(left, right, compare_recorded_settings(left, right), completed[0] & completed[1])
 
 
-def explain_changes(left, right, comparison):
+def explain_changes(left, right, comparison, completed):
     changes, note = comparison
     indexes = [{s["node_id"]: s for s in run["steps"]} for run in (left, right)]
     for change in changes or []:
@@ -303,6 +312,7 @@ def explain_changes(left, right, comparison):
         steps = [index.get(change["node_id"]) for index in indexes]
         if (
             name
+            and change["node_id"] in completed
             and all(step and step.get("settings_source") == "effective" for step in steps)
             and steps[0]["node_type"] == steps[1]["node_type"]
         ):
@@ -318,7 +328,7 @@ async def read_comparison(sessions, identity, arguments):
         snapshots = await authorize_comparison(session, identity, arguments)
     if arguments.model_ids is not None:
         return await asyncio.to_thread(_model_comparison, snapshots[0], arguments.model_ids)
-    differences, note = await _setting_differences(sessions, identity, arguments.run_ids)
+    differences, note = await _setting_differences(sessions, identity, snapshots)
     return await asyncio.to_thread(_comparison, snapshots, differences, note)
 
 

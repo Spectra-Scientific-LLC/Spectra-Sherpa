@@ -138,6 +138,7 @@ def resolve_run_evidence(run: Any, selection: EvaluationSelection | None = None)
         predictions=evaluation.predictions,
         feature_receipt=receipts["X"],
         response_identity=receipts["y"],
+        response_identity_is_file_digest=True,
         response=evaluation.response,
         units=evaluation.units,
         split_plan=evaluation.split_plan,
@@ -358,7 +359,11 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                 if lhs.units != rhs.units:
                     code = "different_units" if lhs.units and rhs.units else "missing_units"
                 elif lhs.response_identity != rhs.response_identity:
-                    code = "different_response"
+                    if lhs.response_identity_is_file_digest or rhs.response_identity_is_file_digest:
+                        code = "incomplete_evidence"
+                        reason = "The retained target files differ. A common response binding cannot be verified."
+                    else:
+                        code = "different_response"
                 elif lhs.feature_receipt != rhs.feature_receipt:
                     code = "different_inputs"
                 else:

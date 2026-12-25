@@ -22,7 +22,7 @@ def output_store(tmp_path, monkeypatch):
     monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
 
 
-def saved_run(identifier, *, delta=0.1, changed_input=False, folds=None, units="wt %"):
+def saved_run(identifier, *, delta=0.1, changed_input=False, folds=None, units="wt %", target_id="casein-target"):
     node = f"different-node-{identifier}"
     y = [1.0, 2.0, 3.0, 4.0]
     record = build_out_of_fold_evidence(
@@ -54,7 +54,7 @@ def saved_run(identifier, *, delta=0.1, changed_input=False, folds=None, units="
                     X=np.asarray(y)[:, None],
                     feature_axis=FeatureAxis(labels=["casein"]),
                     units=units,
-                    dataset_id="casein-target",
+                    dataset_id=target_id,
                 )
                 if units
                 else y

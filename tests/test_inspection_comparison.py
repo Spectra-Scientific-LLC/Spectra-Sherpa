@@ -172,12 +172,12 @@ def test_effective_inactive_and_uncertain_settings_and_v2():
         }
 
     a, b = step(False, 4), step(True, 6)
-    changes, _ = explain_changes(a, b, compare_recorded_settings(a, b))
+    changes, _ = explain_changes(a, b, compare_recorded_settings(a, b), {"fit"})
     assert {row["setting"]: row["activity"] for row in changes} == {"scale": "effective", "n_components": "inactive"}
     wire = previous_response("compare_runs", {"sections": [{"reason_code": "matched"}], "setting_differences": changes})
     assert wire["sections"] == [{}] and all("activity" not in row for row in wire["setting_differences"])
     b["steps"][0]["settings_source"] = "saved"
-    changes, _ = explain_changes(a, b, compare_recorded_settings(a, b))
+    changes, _ = explain_changes(a, b, compare_recorded_settings(a, b), {"fit"})
     assert all(row.get("activity", "uncertain") == "uncertain" for row in changes)
 
 
@@ -188,3 +188,45 @@ async def test_compare_runs_with_missing_units_retains_scores_without_ranking(co
     cv = next(section for section in result["sections"] if section["role"] == "training_cv")
     assert (cv["state"], cv["reason_code"]) == ("descriptive_only", "missing_units")
     assert cv["metric_values"]["rmse"] == pytest.approx({"left": 0.1, "right": 0.2})
+
+
+async def test_target_transport_identity_is_not_a_different_response(compared_runs):
+    sessions, _, runs, _ = compared_runs
+    async with sessions() as session:
+        for run in runs[:2]:
+            retained = saved_run(run.id, target_id=None)
+            row = await session.get(type(run), run.id)
+            row.evidence_completeness = retained.evidence_completeness
+            row.diagnostics = retained.diagnostics
+        await session.commit()
+    result = await call(compared_runs, "compare_runs", {"run_ids": [r.id for r in runs[:2]]})
+    cv = next(section for section in result["sections"] if section["role"] == "training_cv")
+    assert (cv["state"], cv["reason_code"]) == ("reevaluation_needed", "incomplete_evidence")
+    assert cv["metric_values"] == {}
+
+
+@pytest.mark.parametrize(
+    "statuses", [({}, {}), ({"fit": "completed"}, {"fit": "skipped"}), ({"fit": "completed"}, {"fit": "completed"})]
+)
+async def test_setting_activity_requires_both_executions(compared_runs, statuses):
+    sessions, _, runs, _ = compared_runs
+    async with sessions() as session:
+        for index, run in enumerate(runs[:2]):
+            row = await session.get(type(run), run.id)
+            row.params_snapshot = {"fit": {"scale": bool(index)}}
+            row.node_statuses = {"loader": "completed", **statuses[index]}
+            definition = {
+                "schema_version": 1,
+                "nodes": [
+                    {"node_id": "loader", "node_type": "data.file_load"},
+                    {"node_id": "fit", "node_type": "model.fitted_pls"},
+                ],
+                "edges": [{"from_node_id": "loader", "to_node_id": "fit", "from_output": "X", "to_input": "X"}],
+            }
+            row.evidence_completeness = retention.retain_run_outputs(
+                row.user_id, {"__workflow__": {"definition": definition}}, {}
+            )
+        await session.commit()
+    result = await call(compared_runs, "compare_runs", {"run_ids": [r.id for r in runs[:2]]})
+    (change,) = result["setting_differences"]
+    assert change["activity"] == ("effective" if all(s.get("fit") == "completed" for s in statuses) else "uncertain")

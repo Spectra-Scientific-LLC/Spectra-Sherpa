@@ -36,6 +36,9 @@ class EvaluationEvidence:
     # examination, target/metric definition and ordered paired partitions.
     # Does not authorize sample plots or imply row-level retention.
     aggregate_protocol: str | None = None
+    # A transport digest can establish an exact match, but changes may be
+    # confined to the serialized dataset ID.
+    response_identity_is_file_digest: bool = False
 
 
 @dataclass(frozen=True)
