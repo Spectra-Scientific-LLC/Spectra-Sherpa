@@ -58,7 +58,17 @@ def test_pooled_gaussian_oracle_and_export(count, priors):
 
 def test_wide_spectra_fold_state_without_refitting(monkeypatch):
     x, y, new = data(70)
-    expected = LinearDiscriminantAnalysis().fit(x, y).predict_proba(new)
+    # Independent pooled Gaussian calculation on the resolved within-class subspace.
+    classes, counts = np.unique(y, return_counts=True)
+    means = np.array([x[y == c].mean(0) for c in classes])
+    residual = np.vstack([x[y == c] - mu for c, mu in zip(classes, means)])
+    std = residual.std(0)
+    standardized = residual / std
+    covariance = standardized.T @ standardized / (len(y) - len(classes))
+    weights = np.linalg.pinv(covariance) @ (means / std).T
+    logits = (new / std) @ weights - 0.5 * np.sum((means / std) * weights.T, axis=1) + np.log(counts / len(y))
+    expected = np.exp(logits - logits.max(axis=1, keepdims=True))
+    expected /= expected.sum(axis=1, keepdims=True)
     out = run(_spectra(x), y)
     assert out.diagnostics["within_class_rank"] == len(x) - 3 and out.diagnostics["warning"]
     node = LDANode("fit")

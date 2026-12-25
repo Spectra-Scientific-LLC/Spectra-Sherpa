@@ -1,7 +1,8 @@
 # SpectraSherpa SDK
 
-Install the numerical subset for Python 3.11.5 through 3.14 with
-`python -m pip install spectra-sherpa-sdk`. It uses NumPy (1.26.4 or 2.x),
+The standalone SDK is pending publication. From the root of this source
+checkout, use `python -m pip install ./sdk` in a Python 3.11.5 through 3.14
+environment. The SDK uses NumPy (1.26.4 or 2.x),
 SciPy and scikit-learn. Python 3.13 and 3.14 require a compatible NumPy 2.x.
 It can share an environment with `spectra-sherpa`.
 

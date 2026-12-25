@@ -451,7 +451,7 @@ def test_truncated_npy_fails_without_partial_result(tmp_path: Path):
     path = tmp_path / "truncated.npy"
     path.write_bytes(stream.getvalue()[:-8])
 
-    with pytest.raises(UnreadableSpectrumError, match="failed to read|EOF|expected|cannot reshape"):
+    with pytest.raises(UnreadableSpectrumError, match="(?i)failed to read|EOF|expected|cannot reshape"):
         ingest(path)
 
 

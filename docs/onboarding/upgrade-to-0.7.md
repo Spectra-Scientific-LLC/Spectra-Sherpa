@@ -13,6 +13,22 @@ upgraded, so keep your own backup if you may need to go back. For everything
 that changed, see
 [SpectraSherpa 0.7.9](../releases/0.7.9.md).
 
+## Apply a shared project
+
+Opening a shared `.sherpa` archive checks its contents. Applying its model
+also checks the numerical libraries required by its saved workflow.
+An ordinary installation with newer libraries can pass the first check
+and stop at the second. For v0.7.9, use the desktop installer or create
+a separate Python 3.11.5–3.12 environment. Once the Workbench release is
+available, install these versions there and reopen the original archive.
+
+```bash
+python -m pip install "spectra-sherpa==0.7.9" "numpy==1.26.4" "scipy==1.17.1" "scikit-learn==1.9.0"
+```
+
+Python 3.13 and 3.14 require NumPy 2. Keep those environments for local
+analysis. Saved models and shared project archives have separate checks.
+
 ## 1. Check the requirements
 
 - **Python 3.11.5 through 3.14.x.** 0.7 raises the minimum from 3.11 to

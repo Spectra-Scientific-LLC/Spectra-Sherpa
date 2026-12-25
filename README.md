@@ -101,7 +101,7 @@ before installing.
 | --- | --- |
 | Build and inspect a workflow locally | `pip install spectra-sherpa` |
 | Let an external assistant read saved evidence over local MCP (stdio) | `pip install "spectra-sherpa[mcp]"` |
-| Use numerical methods in a notebook or another application | `pip install spectra-sherpa-sdk` |
+| Use numerical methods in a notebook or another application | [Install the numerical SDK from source](sdk/README.md) |
 
 For either Workbench installation, run `spectra-sherpa` and open
 `http://localhost:8000`. Use the [workflow SDK](docs/onboarding/python-canonical-workflows.md)
@@ -111,8 +111,9 @@ as `spectra_sherpa_sdk` and runs without the Workbench or a web server.
 Python 3.11.5 through 3.14 is supported. For NumPy 1.26.4 use Python 3.11
 or 3.12. Newer interpreters require NumPy 2. Both the local Workbench and
 the numerical SDK accept SciPy 1.13 or later in the 1.x series and
-scikit-learn 1.6 or later in the 1.x series. For an exact replay, record
-the installed versions alongside your results.
+scikit-learn 1.6 or later in the 1.x series. To apply a shared `.sherpa` project,
+use the [pinned application environment](docs/onboarding/upgrade-to-0.7.md#apply-a-shared-project).
+You can inspect a verified archive on a different runtime.
 
 Optional Workbench extras
 include `scp` for EFA, MCR-ALS and SIMPLISMA, and `hitran` and `nist`

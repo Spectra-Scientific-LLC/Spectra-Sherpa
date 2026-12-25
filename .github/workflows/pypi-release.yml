@@ -2,7 +2,7 @@ name: Publish to PyPI
 
 # Manual, approval-gated stable publication from one exact public release tag.
 # The build job has no OIDC authority. It builds one wheel/sdist pair and binds
-# their hashes to the tag commit. Twelve clean jobs install those exact bytes:
+# their hashes to the tag commit. Twenty-four clean jobs install those exact bytes:
 # wheel + sdist, Python 3.11 through 3.14, Ubuntu + macOS + Windows. Only after every
 # row passes can the pypi environment reviewer authorize the separate OIDC job
 # to upload the same GitHub artifact. The publish job never checks out source,
