@@ -8,15 +8,12 @@ nav:
   - Get started:
       - onboarding/index.md
       - Choose your path: onboarding/choose-your-path.md
-      - Install:
-          - Install and first run: onboarding/local-30-minutes.md
-          - Desktop app: support/local_install.md
+      - Desktop app: support/local_install.md
       - First analysis:
           - Start from a goal: onboarding/starter.md
           - Import your first dataset: onboarding/import-first-dataset.md
           - Build a workflow on the canvas: workflows/build-a-workflow.md
           - Your first calibration: onboarding/first-calibration.md
-      - Python and notebooks: onboarding/python-canonical-workflows.md
       - Upgrade:
           - Upgrade from 0.6 to 0.7: onboarding/upgrade-to-0.7.md
           - Migrate to 0.6: onboarding/migrate-to-0.6.md
@@ -111,6 +108,8 @@ nav:
       - SpectraSherpa 0.6.0: releases/0.6.0.md
   - Developers:
       - developers/index.md
+      - Python installation: onboarding/local-30-minutes.md
+      - Python and notebooks: onboarding/python-canonical-workflows.md
       - Start:
           - Developer setup: developers/setup.md
           - Contributing: developers/contributing.md

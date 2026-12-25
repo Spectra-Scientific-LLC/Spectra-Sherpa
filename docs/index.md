@@ -1,50 +1,25 @@
-# SpectraSherpa documentation
+# Spectra Sherpa documentation
 
-!!! abstract "Summary"
-    SpectraSherpa is a local workbench and Python SDK for spectroscopy and
-    chemometrics. **New here?** [Get started](onboarding/index.md). **Know what
-    you need?** Jump straight to a task below, or search (press `/`).
+!!! abstract "Start here"
+    [Use the Workbench](onboarding/index.md) to explore spectra and build a model without writing code.
+    [Develop with Python](developers/index.md) to automate an analysis or extend Sherpa.
 
-SpectraSherpa takes FTIR, NIR, Raman and UV-Vis spectra, or feature tables,
-from import to a reviewable result. You can inspect samples and axes, build an
-analysis on a visual canvas or in Python, compare validated results and export
-a reproducible record. Local scientific work needs neither an account nor an
-AI provider.
+## Use the Workbench
 
-These guides describe **SpectraSherpa v0.7.9**. A source version alone does not
-establish availability: check [PyPI](https://pypi.org/project/spectra-sherpa/)
-for the published package and follow
-[Install and first run](onboarding/local-30-minutes.md) for the matching
-installation route. The 0.7.9 desktop release includes signed
-installers for Windows and Apple Silicon Macs, plus an unsigned Ubuntu 22.04
-AppImage with build provenance.
-[Desktop app](support/local_install.md) explains how to find, verify and
-install them.
+[Install the desktop app](support/local_install.md) or [open the Demo](https://demo.spectrascientific.ai).
+Start with a [published study](workflow-templates/publications.md) to compare
+your results with the paper, or [import your own measurements](onboarding/import-first-dataset.md).
+Local analysis needs no cloud account or AI service.
 
 <figure class="ss-hero-figure">
   <img src="assets/workflow-canvas-hero.png" alt="Connected data, analysis, plot, and table nodes in the workflow canvas." />
 </figure>
 
-## How these docs are organized
-
-Each section answers a different kind of question. Pages open with a short
-summary, so you can tell within a few lines whether you are in the right place.
-
-| Section | Read it when you want to… | Start with |
-| --- | --- | --- |
-| **[Get started](onboarding/index.md)** | Install, run a first analysis and learn the basic loop | [Install and first run](onboarding/local-30-minutes.md) |
-| **[User guide](workflows/index.md)** | Do a specific job in the Workbench: import, build, compare, report | [Projects, datasets and runs](workflows/projects-datasets-runs.md) |
-| **[Methods](chemometrics/index.md)** | Choose and interpret a chemometric method, and design its validation | [Quick reference](chemometrics/quick-reference.md) |
-| **[Templates](workflow-templates/index.md)** | Begin from a ready-made workflow, including re-run published studies | [PCA starter](workflow-templates/pca.md) |
-| **[Reference](reference/index.md)** | Look up an exact fact: a node parameter, a file format, a command, a term | [Node library](nodes/index.md) |
-| **[Releases](releases/index.md)** | See what changed and how to upgrade | [SpectraSherpa 0.7.9](releases/0.7.9.md) |
-| **[Developers](developers/index.md)** | Extend, embed or contribute to the package | [Custom nodes](developers/custom-nodes.md) |
-
 ## Common tasks
 
 | I want to… | Go to |
 | --- | --- |
-| Install the local Workbench | [Install and first run](onboarding/local-30-minutes.md) |
+| Install the local Workbench | [Desktop installation](support/local_install.md) |
 | Describe my goal and get a suggested analysis | [Start from a goal](onboarding/starter.md) |
 | Load spectra and reference values | [Import your first dataset](onboarding/import-first-dataset.md) |
 | Check whether my instrument file can be read | [Supported file types](introduction/file-types.md) |
@@ -54,9 +29,7 @@ summary, so you can tell within a few lines whether you are in the right place.
 | Compare preprocessing or model settings fairly | [Compare calibration workflows](workflows/optimize-saved-result.md) |
 | Re-run a published chemometric study | [Published studies re-run](workflow-templates/publications.md) |
 | Let Claude read my project | [Connect Claude](onboarding/connect-claude.md) |
-| Add my own Python function as a node | [Custom nodes](developers/custom-nodes.md) |
-| Share results or continue in Python | [Reports and exports](workflows/reports-exports.md) |
-| Work from a notebook or script | [Python and notebooks](onboarding/python-canonical-workflows.md) |
+| Share results | [Reports and exports](workflows/reports-exports.md) |
 | Upgrade an existing 0.6 installation | [Upgrade from 0.6 to 0.7](onboarding/upgrade-to-0.7.md) |
 
 ## What is included
@@ -82,5 +55,22 @@ performance or laboratory qualification. See
 [Validation and model application](chemometrics/validation-application.md).
 
 Cite the methods and [upstream resources](attributions/index.md) used in your
-analysis. The [developer guides](developers/index.md) describe the checked-out
-source; they do not announce released features.
+analysis.
+
+## Develop with Python
+
+[Install Python dependencies and build from source](onboarding/local-30-minutes.md) ·
+[Script a workflow](onboarding/python-canonical-workflows.md) ·
+[Create a node](developers/custom-nodes.md) · [Developer guides](developers/index.md)
+
+## Version and availability
+
+These guides describe **SpectraSherpa v0.7.9**. A source version alone does not
+establish availability. Check [PyPI](https://pypi.org/project/spectra-sherpa/)
+for the published package and follow
+[Install and first run](onboarding/local-30-minutes.md) for the matching
+installation route. The 0.7.9 desktop build includes signed
+installers for Windows and Apple Silicon Macs, plus an unsigned Ubuntu 22.04
+AppImage with build provenance.
+[Desktop app](support/local_install.md) explains how to find, verify and
+install them.

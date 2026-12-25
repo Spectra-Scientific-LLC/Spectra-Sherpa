@@ -10,8 +10,21 @@
 **Spectra Sherpa** is an open-source workbench for spectroscopy and chemometrics.
 Start with a published study or your own measurements. Inspect the spectra,
 build a model visually, and trace a prediction back to the samples, preprocessing
-and settings that produced it. The Workbench and Python SDK use the same
-scientific operations.
+and settings that produced it.
+
+[Use the Workbench](#use-the-workbench) · [Develop with Python](#develop-with-python)
+
+## Use the Workbench
+
+- **On your computer** — [Choose a desktop installer](docs/support/local_install.md)
+  for Windows, Apple Silicon Mac or Ubuntu. Local analysis needs no cloud
+  account or AI service.
+- **In your browser** — [Try the hosted Demo](https://demo.spectrascientific.ai)
+  with reference data. [See Demo limits](https://docs.spectrascientific.ai/cloud/demo-access/).
+
+This guide describes [v0.7.9](docs/releases/0.7.9.md). Check the version on
+the [download page](https://github.com/Spectra-Scientific-LLC/Spectra-Sherpa/releases)
+to see which features are available in your installer.
 
 ## Try a published study
 
@@ -42,41 +55,18 @@ several entries, such as spectra collected on different instruments.
   [obtain the files from the provider](docs/workflows/datasets-and-providers.md).
   These files are separate from the bundled pack.
 
-## Getting started
-
-- **Desktop** — [Download a published installer](https://github.com/Spectra-Scientific-LLC/Spectra-Sherpa/releases)
-  for your platform and [verify it](docs/support/local_install.md).
-- **Browser** — [Try the hosted Demo](https://demo.spectrascientific.ai) with
-  reference data. [Demo limits](https://docs.spectrascientific.ai/cloud/demo-access/) apply.
-- **Local v0.7.9** — Follow the [source setup](docs/onboarding/local-30-minutes.md)
-  for the features described above. Check the [release notes](docs/releases/0.7.9.md)
-  against your installed version. Desktop and PyPI releases can lag this branch.
-
-To install the latest [published Python package](https://pypi.org/project/spectra-sherpa/)
-in a Python 3.11 (3.11.5 or later) or 3.12 virtual environment, run
-
-```bash
-python -m pip install spectra-sherpa
-spectra-sherpa
-```
-
-Open `http://localhost:8000`. Local analysis needs no cloud account or AI service.
-Optional extras include `scp` for EFA, MCR-ALS and SIMPLISMA, and `hitran` and
-`nist` for reference-data integrations.
-
 ## Ask about a saved result
 
-For example, ask *“Which samples entered calibration, which were excluded,
-and which error was measured on held-out data?”* The project keeps the
+For the Öland study, ask *“How much of the variation do the first two
+components explain?”* For a calibration, ask *“Which samples were held out?”* The project keeps the
 scientific record when you switch assistants.
 
 - **Claude Desktop** — In **Settings → Integrations**, choose a project,
   access level and expiry. [Connect Claude Desktop](docs/onboarding/connect-claude.md)
-  and restart Claude. Local Model Context Protocol (MCP) access is read-only
-  over stdio. You edit and run the workflow in the Workbench.
+  and restart Claude. Local Model Context Protocol (MCP) access is read-only. You edit and run the workflow in the Workbench.
 - **In-app chat** — Configure a supported local model or bring your own
   provider key. External providers receive permitted context and may charge
-  for usage. [Local setup](docs/onboarding/local-30-minutes.md) covers configuration.
+  for usage. [Explore AI assistance](docs/onboarding/scientific-assistance.md).
 
 ## Chemometric toolkit
 
@@ -93,20 +83,34 @@ A **Project** holds datasets, workflows, saved runs, models, and reports.
 Sample labels are distinct from observation identities, and calibration,
 cross-validation, and held-out evaluation have different meanings.
 
-The included **Python SDK** lets you compose and run typed workflows in code
-using the same operations as the GUI. Supported workflows can be exported to
-Python or notebooks. Start with [Python workflows](docs/onboarding/python-canonical-workflows.md);
-consult the [Node Library](docs/nodes/index.md) and
-[capability boundaries](docs/introduction/capabilities.md) for supported methods.
+[Import your first dataset](docs/onboarding/import-first-dataset.md) ·
+[Build a calibration](docs/onboarding/first-calibration.md) ·
+[Inspect saved runs](docs/workflows/projects-datasets-runs.md) ·
+[Export a report](docs/workflows/reports-exports.md) ·
+[Full user guide](docs/workflows/index.md)
 
-## Documentation
+## Develop with Python
 
-Full docs at **[docs.spectrascientific.ai](https://docs.spectrascientific.ai)**.
+The [Python SDK](docs/onboarding/python-canonical-workflows.md) and the Workbench
+use the same scientific operations. Use the SDK to script repeated analyses
+or continue a supported workflow in a notebook.
 
-- **Get started:** [Demo, Pro and local OSS](docs/introduction/cloud-vs-local.md) · [Local onboarding](docs/onboarding/local-30-minutes.md) · [Import Your First Dataset](docs/onboarding/import-first-dataset.md)
-- **Workflows:** [Data Import](docs/workflows/data-import.md) · [Projects, Datasets, and Runs](docs/workflows/projects-datasets-runs.md) · [Reports and Exports](docs/workflows/reports-exports.md)
-- **Reference:** [Supported File Types](docs/introduction/file-types.md) · [Node Library](docs/nodes/index.md) · [Templates](docs/workflow-templates/index.md)
-- **Develop:** [Architecture](docs/architecture/index.md) · [Contributing](docs/developers/contributing.md) · [Developer Setup](docs/developers/setup.md)
+Follow the [Python installation guide](docs/onboarding/local-30-minutes.md)
+to build this revision from source or install a reviewed wheel.
+For the latest [published package](https://pypi.org/project/spectra-sherpa/),
+which may predate this branch, run the following in a supported virtual environment.
+
+```bash
+python -m pip install spectra-sherpa
+spectra-sherpa
+```
+
+Open `http://localhost:8000`. Optional extras include `scp` for EFA, MCR-ALS
+and SIMPLISMA, and `hitran` and `nist` for reference-data integrations.
+Local MCP clients connect over stdio.
+
+[Developer setup](docs/developers/setup.md) · [Architecture](docs/architecture/index.md) ·
+[Custom nodes](docs/developers/custom-nodes.md) · [Developer guides](docs/developers/index.md)
 
 ## Contributing and acknowledgements
 

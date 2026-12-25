@@ -9,6 +9,7 @@
 
 | I want to… | Start with | Then |
 | --- | --- | --- |
+| Automate analyses in Python | [Python installation](../onboarding/local-30-minutes.md) | [Python and notebooks](../onboarding/python-canonical-workflows.md) |
 | Add my own Python function as a node, without forking | [Custom nodes](custom-nodes.md) | [`nodes check`](../reference/cli.md#commands) |
 | Drive analyses from scripts or notebooks | [Python and notebooks](../onboarding/python-canonical-workflows.md) | [Portable workflow contract](sdk-workflow.md), [Workflow capsules](workflow-capsule.md) |
 | Rely on SDK metrics and split identities | [SDK validation contract](sdk-validation.md) | [Scientific result surface contract](scientific-result-surface-contract.md) |

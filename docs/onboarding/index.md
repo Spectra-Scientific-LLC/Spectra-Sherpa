@@ -1,32 +1,23 @@
 # Get started
 
 !!! abstract "Summary"
-    Four steps from nothing to a first validated result: install, run an
-    example, bring your own data, then calibrate. Each step links to one page;
-    follow them in order or skip to the one you need.
+    [Open the Demo](https://demo.spectrascientific.ai) to work with examples, or
+    [install the desktop app](../support/local_install.md) to work with your own data.
 
-## Your first steps
+## Run a study
 
-| Step | What you do | Page |
-| --- | --- | --- |
-| 1. Install | Install the package, or a published desktop app, and open the Workbench | [Install and first run](local-30-minutes.md) |
-| 2. Run an example | Let **Starter** pick an analysis and a practice dataset, then run it | [Start from a goal](starter.md) |
-| 3. Bring your data | Import a small, representative file and check its axis, samples and targets | [Import your first dataset](import-first-dataset.md) |
-| 4. Calibrate | Explore with PCA, build a PLS model and read its validation | [Your first calibration](first-calibration.md) |
+1. Open **New Analysis** and select the Öland grassland reflectance study.
+2. Run the workflow and compare the variance explained by the first ten
+   principal components with the [published results](../workflow-templates/publications.md).
+3. Open **Runs** to inspect the saved analysis. You can return to the same
+   result after changing the workflow.
 
-Already know the Workbench basics? Learn the canvas in
-[Build a workflow on the canvas](../workflows/build-a-workflow.md), or move on to
-the [User guide](../workflows/index.md).
+## Work with your measurements
 
-## Choose where you work
-
-The Workbench, the Python SDK and the desktop app run the same scientific
-nodes. Pick the one that suits how you work; see
-[Choose your path](choose-your-path.md) for the comparison.
-
-- **Workbench in your browser**: [Install and first run](local-30-minutes.md)
-- **Python script or notebook**: [Python and notebooks](python-canonical-workflows.md)
-- **Desktop app in its own window**: [Desktop app](../support/local_install.md)
+1. [Import a dataset](import-first-dataset.md) and check the spectral axis, sample identities and targets.
+2. [Choose an analysis](starter.md) or [build a workflow](../workflows/build-a-workflow.md).
+3. [Build a calibration](first-calibration.md) and inspect the validation results.
+4. [Export a report](../workflows/reports-exports.md) with the settings and results.
 
 ## Before you rely on a result
 
