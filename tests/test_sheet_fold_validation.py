@@ -258,3 +258,96 @@ def test_grouped_classification_keeps_more_than_twenty_specimens_together():
             target=target,
             groups=[*groups[:-1], None],
         )
+
+
+@pytest.mark.parametrize("correction", ["msc", "emsc"])
+@pytest.mark.parametrize(
+    ("method", "rule"),
+    [
+        ("contiguous", "fixed"),
+        ("venetian", "minimum"),
+        ("random", "one_standard_error"),
+        ("leave_one_out", "minimum"),
+        ("group", "fixed"),
+        ("published", "minimum"),
+    ],
+)
+async def test_visible_validation_refits_only_training_rows(tmp_path, monkeypatch, correction, method, rule):
+    from spectra_sherpa.app.lib.sherpa_dataset import SampleAxis
+    from spectra_sherpa.app.services.dag.nodes.modeling.calibration_cv_node import calibration_cv, fold_plan
+    from spectra_sherpa.app.services.dag.nodes.preprocessing.emsc_node import EMSCNode
+    from spectra_sherpa.app.services.dag.nodes.preprocessing.msc_node import MSCNode
+
+    data = _dataset(12)
+    groups = np.repeat(np.arange(6), 2)
+    labels = groups % 3
+    data.sample_axis = SampleAxis(
+        labels=[f"s{i}" for i in range(12)],
+        sample_table={"specimen": groups.tolist(), "published": labels.tolist()},
+    )
+    kind = f"preprocess.{correction}"
+    design = dict(
+        cv_method=method,
+        folds=3,
+        repeats=2 if method == "random" else 1,
+        random_seed=42,
+        selection_rule=rule,
+        max_components=3,
+    )
+    column = {"group": "specimen", "published": "published"}.get(method)
+    expected = await calibration_cv(
+        data,
+        **design,
+        group_column=column or "",
+        n_components=2,
+        scale=True,
+        preprocessing=[{"node_type": kind, "parameters": {}}],
+    )
+    seen = []
+    cls = MSCNode if correction == "msc" else EMSCNode
+    fit = cls.fit_fitted_state
+
+    def record_fit(self, source, *args, **kwargs):
+        seen.append(np.array(source.X))
+        return fit(self, source, *args, **kwargs)
+
+    monkeypatch.setattr(cls, "fit_fitted_state", record_fit)
+    if column:
+        design["fold_column" if method == "published" else "group_column"] = column
+    executor = DAGExecutor(process_pool=None, runtime=ExecutionRuntime(model_artifact_writer=ModelStore(tmp_path)))
+    executor._process_pool = None
+    for node in (
+        WorkflowNode("source", "data.file_load", {"experiment_id": 1, "file_id": 2}),
+        WorkflowNode("scale", kind, {}),
+        CHAIN[1],
+        WorkflowNode("score", "diagnostics.regression_evaluator", design),
+    ):
+        executor.add_node(node)
+    for edge in [WorkflowEdge("source", "scale"), *_edges()]:
+        executor.add_edge(edge)
+    executor.inject_result("source", data)
+    results = await executor.execute()
+    score = results["score"]["default"]
+    assert score["selected_components"] == expected["selected_components"]
+    assert score["selected"] == expected["selected"]
+    assert score["out_of_fold_predictions"] == expected["out_of_fold_predictions"]
+    assert results["model"]["fitted_state"]["state"]["n_components"] == expected["selected_components"]
+    # The visible preprocessing node also computes a full-population preview.
+    np.testing.assert_array_equal(seen.pop(0), data.X)
+    for repeat in range(design["repeats"]):
+        for train, _ in fold_plan(
+            len(data.X),
+            method=method,
+            folds=3,
+            repeat=repeat,
+            groups=groups if method == "group" else labels if method == "published" else None,
+        ):
+            np.testing.assert_array_equal(seen.pop(0), data.X[train])
+    assert not seen
+
+
+def test_published_fold_labels_cannot_split_specimens():
+    from spectra_sherpa.app.services.dag.sheet_fold_validation import study_split_plan
+
+    with pytest.raises(ValueError, match="group"):
+        study_split_plan(6, method="published", folds=2, groups=[1, 1, 2, 2, 3, 3], published_folds=[1, 2, 1, 1, 2, 2])
