@@ -14,6 +14,7 @@ from spectra_sherpa.core.contract_compatibility import (
     _RPD_READERS,
     _response_axes_inspection_reader,
     _rpd_inspection_reader,
+    _study_inspection_reader,
     previous_board_inspection_reader,
     saved_state_predecessor_is_compatible,
     stateless_application_predecessor_is_compatible,
@@ -23,7 +24,7 @@ from spectra_sherpa.core.contract_compatibility import (
 @pytest.mark.parametrize("operation", _RPD_READERS)
 def test_only_pls_admits_saved_state(operation):
     live = node_registry.get_metadata(operation).resolved_execution_contract()
-    live = _response_axes_inspection_reader(live)
+    live = _response_axes_inspection_reader(_study_inspection_reader(live))
     current, prior = _RPD_READERS[operation]
     assert live.digest == current
     assert _rpd_inspection_reader(live).digest == prior

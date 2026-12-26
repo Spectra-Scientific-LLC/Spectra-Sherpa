@@ -107,7 +107,7 @@
       }
     },
     "data.metadata_features": {
-      "consumer_digest": "1e19b187e00b10f134c84f7e2af422c0fa70294b7f26bdaa7ef5b539e6a4312b",
+      "consumer_digest": "ba0d41b01757b540f92145f22bd4af63ffd63434fff6fb9e0d22a85f422f1d53",
       "previous": {
         "digest": "33456059424449d0ec530247d2dba77eb3109f05f75ae7209b8b0bab76536021",
         "payload": {
@@ -1265,7 +1265,7 @@
       }
     },
     "selection.band_area": {
-      "consumer_digest": "fbb37c01ba2ebe37bc22766739e12c1023fb77a37688d6d36329a60d26896cda",
+      "consumer_digest": "552c3b07e9d20b58367515966047579e4319f4312dde4e2722df1c488468e77e",
       "previous": {
         "digest": "5e4bb37db54c13bb3460a64f1e3e19339a5cd99c9ce9b19b1285e4f1812a051b",
         "payload": {
@@ -1344,7 +1344,7 @@
       }
     },
     "selection.weighted_band_summary": {
-      "consumer_digest": "c3d4dc3fbfc26ecff9f9ae1ef4a5d5cb728ede63f725799226a7da8cb8653f6b",
+      "consumer_digest": "c2035a28654076a43f89ec76349ba6fa7a6d3a97f0821c74fbfba8467cd2331c",
       "previous": {
         "digest": "96147ba15419ef6023dbc93e673de37040b4777869ca9852d36911caed9ecd4f",
         "payload": {
