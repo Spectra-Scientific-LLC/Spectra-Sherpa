@@ -6,7 +6,7 @@ from sqlalchemy import select, update
 from spectra_sherpa.app.models.inspection_grant import InspectionCall
 from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.services import inspection_projects as projects
-from spectra_sherpa.app.services.inspection_bridge import OPERATIONS, InspectionBridge, InspectionRefused
+from spectra_sherpa.app.services.inspection_bridge import LOCAL_OPERATIONS, InspectionBridge, InspectionRefused
 from spectra_sherpa.app.services.inspection_grants import (
     InspectionAccessDenied,
     grant_inspection_project,
@@ -20,7 +20,7 @@ from tests.test_inspection_pairing import managed  # noqa: F401
 
 def test_managed_schema_is_explicit_and_read_only():
     registry = paired_registry()
-    assert registry.operation_names() == OPERATIONS | {"list_projects"}
+    assert registry.operation_names() == LOCAL_OPERATIONS | {"list_projects"}
     for name in registry.operation_names():
         definition, _ = registry.get(name)
         assert definition.mutation == "read" and definition.distribution == "oss"

@@ -136,6 +136,18 @@ def test_coded_alias_and_legacy_refused(monkeypatch):
         )
 
 
+def test_exact_text_alias_before_specimen_column_uses_specimen_codes(monkeypatch):
+    from spectra_sherpa.app.services import inspection_sources as sources
+
+    monkeypatch.setattr(sources, "is_local", lambda: True)
+    privacy = Disclosure(AttributePolicy.from_stored(new_policy()))
+    ids = ["S-101", "S-102"]
+    rows = sources._attributes({"alias": ids, "specimen_id": ids}, privacy)
+    alias, specimen = privacy.release(rows)
+    assert alias["values"] == specimen["values"]
+    assert all(row["value"].startswith("SPC-") for row in alias["values"])
+
+
 def test_open_numeric_alias_of_coded_column_never_releases_extrema(monkeypatch):
     from spectra_sherpa.app.services import inspection_sources as sources
 

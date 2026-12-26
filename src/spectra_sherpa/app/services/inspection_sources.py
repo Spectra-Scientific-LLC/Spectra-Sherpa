@@ -396,7 +396,13 @@ def _missing(value) -> bool:
 def _attributes(table: dict, disclosure) -> list[dict[str, Any]]:
     result = []
     protected = protected_keys(table, disclosure, _missing) if is_local() else set()
-    for name in sorted(table)[:MAX_ATTRIBUTES]:
+    names = sorted(table)[:MAX_ATTRIBUTES]
+    # Register protected spellings before an open alias, regardless of column order.
+    if protected:
+        for name in names:
+            if disclosure.kind(name) == "coded":
+                disclosure.values(name, {str(v) for v in table[name] if not _missing(v)})
+    for name in names:
         column = list(table[name])
         present = [value for value in column if not _missing(value)]
         counts = Counter(str(value) for value in present)
@@ -409,7 +415,10 @@ def _attributes(table: dict, disclosure) -> list[dict[str, Any]]:
         if is_local():
             is_numeric = bool(present) and all(numeric(v) for v in present)
             row["type"] = "numeric" if is_numeric else "text" if present else "unknown"
-            if row["kind"] == "open" and aliases_protected(present, protected):
+            # Exact text aliases are replaced by their registered codes at release.
+            # Numeric ranges and alternate spellings cannot rely on text redaction.
+            coded_text = all(isinstance(v, str) and v in disclosure.released for v in present)
+            if row["kind"] == "open" and not coded_text and aliases_protected(present, protected):
                 row["kind"] = "withheld"
                 result.append(row)
                 continue
