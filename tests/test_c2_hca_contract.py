@@ -169,3 +169,11 @@ def test_hca_fixed_local_workload_stays_inside_reviewed_ceiling() -> None:
 
     with PerformanceCeiling("model.hca", "180x40-three-clusters", 5.0).measure():
         fit_hca(dataset, parameters=_parameters())
+
+
+@pytest.mark.parametrize("count,expected", [(4, [0, 1, 2, 3]), (3, [0, 0, 1, 1]), (2, [0, 0, 1, 1])])
+def test_hca_maximum_clusters_preserves_tied_heights(count, expected):
+    matrix = np.array([[0.0], [1.0], [4.0], [5.0]])
+    state = fit_hca(matrix, parameters=_parameters(n_clusters=count, linkage="average"))
+    assert list(state["labels"]) == expected
+    np.testing.assert_array_equal(replay_hca_labels(matrix, state), expected)

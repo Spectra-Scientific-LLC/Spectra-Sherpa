@@ -86,6 +86,7 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
         _DIAGNOSTIC_REFUSAL_PREDECESSORS,
         _FEATURE_PRESENTATION_PREDECESSORS,
         _HANDOFF_PRESENTATION_PREDECESSORS,
+        _KNN_LABEL_PREDECESSORS,
         _PACK_RETENTION_APPLICATION_PREDECESSORS,
         _PCA_DISPLAY_INPUT_REUSE_PREDECESSORS,
         _PLSDA_DIAGNOSTIC_IDENTITY_PREDECESSORS,
@@ -163,6 +164,9 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
     )
     current_entries = _rpd_saved_state_compatibilities() + tuple(
         entry for entry in current_entries if entry.operation_id != "model.fitted_pls"
+    )
+    current_entries = _KNN_LABEL_PREDECESSORS + tuple(
+        entry for entry in current_entries if entry.operation_id != "classification.knn"
     )
     for entry in current_entries:
         current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()

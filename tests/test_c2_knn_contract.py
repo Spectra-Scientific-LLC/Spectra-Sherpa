@@ -9,7 +9,7 @@ import pytest
 from sklearn.metrics import confusion_matrix
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import LabelEncoder, StandardScaler
 
 import spectra_sherpa.app.services.dag.nodes  # noqa: F401 - populate built-ins
 from spectra_sherpa.app.lib.fitted_state import KNNExtract
@@ -147,10 +147,14 @@ def test_knn_matches_direct_sklearn_oracle(weights: str, metric: str, scale: boo
         n_jobs=1,
     )
     oracle = Pipeline([("scale", StandardScaler()), ("knn", estimator)]) if scale else estimator
-    oracle.fit(dataset.X, labels)
-    expected_train = oracle.predict(dataset.X)
+    # Use sklearn's label encoder independently of Sherpa. Forcing a different
+    # distance kernel here changes roundoff at zero for inverse-distance votes.
+    encoder = LabelEncoder()
+    oracle.fit(dataset.X, encoder.fit_transform(labels))
+    expected_train = encoder.inverse_transform(oracle.predict(dataset.X))
     expected_probabilities = oracle.predict_proba(dataset.X)
 
+    np.testing.assert_array_equal(actual["classes"], encoder.classes_)
     np.testing.assert_array_equal(actual["train_predictions"], expected_train)
     np.testing.assert_allclose(actual["train_probabilities"], expected_probabilities, rtol=0.0, atol=0.0)
     np.testing.assert_array_equal(

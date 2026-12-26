@@ -266,7 +266,7 @@ def bridge_canonical_plsda_artifact(
         raise CanonicalModelBridgeError("canonical model bridge requires a verified fitted artifact")
     if not isinstance(asset_id, str) or not asset_id or len(asset_id) > 255:
         raise CanonicalModelBridgeError("canonical model bridge requires an exact training asset")
-    graph = validation_graph_from_dict(graph_payload)
+    graph = validation_graph_from_dict(graph_payload, require_pinned_runtime=True)
     if graph.digest != _full_refit(artifact)["graph_digest"]:
         raise CanonicalModelBridgeError("canonical graph differs from the full-refit authority")
     model_nodes = [node for node in graph.nodes if node.operation_id == "classification.plsda"]
@@ -500,7 +500,7 @@ def validate_canonical_plsda_model_artifact(
     _require_lineage_size(lineage)
 
     try:
-        graph = validation_graph_from_dict(_mapping(lineage["graph"], "canonical graph"))
+        graph = validation_graph_from_dict(_mapping(lineage["graph"], "canonical graph"), require_pinned_runtime=True)
         artifact_manifest = _mapping(lineage["canonical_artifact_manifest"], "canonical artifact manifest")
         model_node_id = lineage["canonical_state_node_id"]
         if not isinstance(model_node_id, str):

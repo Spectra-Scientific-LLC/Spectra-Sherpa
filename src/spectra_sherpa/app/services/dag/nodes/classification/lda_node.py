@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+import sklearn
+from packaging.version import Version
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.metrics import confusion_matrix
 
@@ -109,11 +111,30 @@ def fit_lda(X: Any, y: Any, *, parameters: dict[str, Any], node_id: str) -> Node
     rank = int(np.linalg.matrix_rank(normalized, tol=params["tol"]))
     if not rank:
         raise ValueError("LDA has no resolved within-class variation")
-    estimator = LinearDiscriminantAnalysis(solver="svd", priors=priors, tol=params["tol"]).fit(matrix, labels)
-    scores = estimator.transform(matrix)
+    # sklearn 1.10 divides the within-class sum of squares by n. Keep Sherpa's
+    # pooled covariance (n - classes) for the rank cutoff, scores and logits.
+    tol = params["tol"]
+    uses_mle = Version(sklearn.__version__).release[:2] >= (1, 10)
+    factor = np.sqrt((len(matrix) - len(classes)) / len(matrix)) if uses_mle else 1.0
+    estimator = LinearDiscriminantAnalysis(solver="svd", priors=priors, tol=tol * factor).fit(matrix, labels)
+    if uses_mle:
+        # The second SVD uses a relative tolerance. Restore that cutoff before
+        # rebuilding discriminants, keeping the prior term unscaled.
+        ratios = estimator.explained_variance_ratio_
+        keep = int(np.count_nonzero(ratios > tol**2 * ratios[0])) if ratios.size else 0
+        axes = estimator.scalings_[:, :keep] * factor
+        scores = (matrix - estimator.xbar_) @ axes
+        centers = (estimator.means_ - estimator.xbar_) @ axes
+        coef = centers @ axes.T
+        intercept = np.log(estimator.priors_) - 0.5 * np.sum(centers**2, axis=1) - coef @ estimator.xbar_
+        if len(classes) == 2:
+            coef, intercept = np.diff(coef, axis=0), np.diff(intercept)
+    else:
+        scores = estimator.transform(matrix)
+        coef, intercept = estimator.coef_, estimator.intercept_
     if not scores.shape[1] or not np.isfinite(scores).all():
         raise ValueError("LDA has no resolved discriminant direction")
-    model = lda.LDAExtract(estimator.classes_.tolist(), estimator.coef_, estimator.intercept_, estimator.priors_)
+    model = lda.LDAExtract(estimator.classes_.tolist(), coef, intercept, estimator.priors_)
     basis = score_basis.score_basis(source)
     meta, arrays = model.to_artifact()
     state = {

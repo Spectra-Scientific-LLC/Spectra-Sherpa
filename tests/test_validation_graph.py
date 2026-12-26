@@ -48,31 +48,6 @@ def _profile_runtime_versions() -> dict[str, str]:
     }
 
 
-def _first_party_runtime_matches_local_environment() -> bool:
-    """Whether every operation's pinned runtime is actually installed here.
-
-    Admission (``_admit_contract``) checks the real environment against the
-    frozen profile's exact numpy/scipy/scikit-learn pins -- correctly, since
-    that is a real admission decision, not a test double. A local run, CI
-    leg, or contributor environment that lacks those exact versions cannot
-    admit the affected operation (or, for the whole-profile check below, any operation), so tests that
-    exercise real admission for it are only meaningful where the pinned
-    runtime is actually present.
-    """
-
-    try:
-        managed_optimization_profile().runtime_attestation()
-    except ManagedOptimizationProfileError:
-        return False
-    return True
-
-
-_first_party_runtime_pinned = pytest.mark.skipif(
-    not _first_party_runtime_matches_local_environment(),
-    reason="frozen first-party profile runtime (exact numpy/scipy/spectrochempy pins) is not installed here",
-)
-
-
 @pytest.fixture(autouse=True)
 def loaded_registry() -> None:
     if not type_registry.is_loaded:
@@ -311,7 +286,6 @@ def test_managed_parameter_projection_exposes_the_same_interval_only_subset() ->
     assert managed_validation_parameter_options("preprocess.scale") == {}
 
 
-@_first_party_runtime_pinned
 def test_first_party_profile_is_closed_versioned_and_binds_each_registered_contract() -> None:
     profile = managed_optimization_profile()
     assert profile.profile_id == "first_party_pls"
@@ -405,6 +379,7 @@ def test_admission_checks_the_operation_runtime_before_contract_identity(monkeyp
     def wrong_runtime(distribution: str) -> str:
         return "1.18.0" if distribution == "scipy" else _profile_runtime_versions()[distribution]
 
+    monkeypatch.setenv("APP_MODE", "enterprise")
     monkeypatch.setattr(managed_optimization_profile_module.importlib.metadata, "version", wrong_runtime)
     with pytest.raises(
         ValidationRuntimeAttestationError,
@@ -423,7 +398,7 @@ def test_admission_reports_contract_identity_separately_from_runtime(monkeypatch
         operation_ids = profile.operation_ids
 
         @staticmethod
-        def runtime_attestation(_operation_ids) -> None:
+        def execution_runtime(_operation_ids) -> None:
             return None
 
         @staticmethod
@@ -454,7 +429,7 @@ def test_admission_rejects_pls_when_its_native_numpy_runtime_drifts(monkeypatch)
     monkeypatch.setattr(managed_optimization_profile_module.importlib.metadata, "version", drifted_runtime)
     with pytest.raises(
         ValidationRuntimeAttestationError,
-        match=r"pls managed runtime attestation failed: first_party_pls requires numpy==1\.26\.4; observed 1\.27\.0",
+        match=r"local validation requires numpy.*; observed 1\.27\.0",
     ):
         _admit_contract(WorkflowNode("pls", "model.fitted_pls", {}))
 
@@ -463,3 +438,73 @@ def test_rubberband_is_admitted_for_sample_local_managed_scoring():
     graph = admit_validation_graph([WorkflowNode("rubberband", "baseline.rubberband", {})], [])
     assert graph.nodes[0].operation_id == "baseline.rubberband"
     assert graph.nodes[0].contract.payload["lifecycle_kind"] == "stateless_transform"
+
+
+def test_local_graph_can_use_numpy_two_without_attesting_a_pinned_worker(monkeypatch):
+    versions = {**_profile_runtime_versions(), "numpy": "2.4.0"}
+    monkeypatch.setenv("APP_MODE", "local")
+    monkeypatch.setattr(managed_optimization_profile_module.importlib.metadata, "version", versions.__getitem__)
+    profile = managed_optimization_profile()
+    observed = {item.distribution: item.version for item in profile.execution_runtime()}
+    assert observed == versions
+    graph = admit_validation_graph([_smooth("a", method="gaussian", sigma=1.0)], [])
+    assert validation_graph_from_dict(graph.as_dict()).digest == graph.digest
+    with pytest.raises(ManagedOptimizationProfileError, match="observed 2.4.0"):
+        profile.runtime_attestation()
+    with pytest.raises(ValidationRuntimeAttestationError, match="observed 2.4.0"):
+        validation_graph_from_dict(graph.as_dict(), require_pinned_runtime=True)
+    monkeypatch.setenv("APP_MODE", "enterprise")
+    with pytest.raises(ValidationRuntimeAttestationError, match="observed 2.4.0"):
+        validation_graph_module.assert_admitted_validation_graph(graph)
+    assert validation_graph_from_dict(graph.as_dict(), require_live_runtime=False).digest == graph.digest
+
+
+@pytest.mark.parametrize("version", ["2.7.0", "3.0.0", "2.5.1rc1", "broken"])
+def test_local_numpy_compatibility_rejects_unsupported_versions(monkeypatch, version):
+    monkeypatch.setenv("APP_MODE", "local")
+    versions = {**_profile_runtime_versions(), "numpy": version}
+    monkeypatch.setattr(managed_optimization_profile_module.importlib.metadata, "version", versions.__getitem__)
+    with pytest.raises(ManagedOptimizationProfileError, match="local validation requires numpy"):
+        managed_optimization_profile().execution_runtime()
+
+
+@pytest.mark.parametrize(
+    "python,minimum,older",
+    [
+        ((3, 11), "2.0.0", "1.27.0"),
+        ((3, 12), "2.0.0", "1.27.0"),
+        ((3, 13), "2.1.0", "2.0.2"),
+        ((3, 14), "2.3.3", "2.3.2"),
+    ],
+)
+def test_local_numpy_two_floors(python, minimum, older):
+    supported = managed_optimization_profile_module._local_numpy_specs(python)
+    assert any(minimum in spec for spec in supported)
+    assert not any(older in spec for spec in supported)
+    assert any("1.26.4" in spec for spec in supported) == (python < (3, 13))
+
+
+@pytest.mark.parametrize("name, minimum, newer", [("scipy", "1.13", "1.18.1"), ("scikit-learn", "1.6", "1.10.0")])
+def test_local_numerical_windows_keep_managed_pins(monkeypatch, name, minimum, newer):
+    profile = managed_optimization_profile()
+
+    def install(version, **overrides):
+        versions = {**_profile_runtime_versions(), name: version, **overrides}
+        monkeypatch.setattr(managed_optimization_profile_module.importlib.metadata, "version", versions.__getitem__)
+        return versions
+
+    monkeypatch.setenv("APP_MODE", "local")
+    for version in (minimum, newer):
+        versions = install(version, numpy="2.4.0")
+        assert {item.distribution: item.version for item in profile.execution_runtime()} == versions
+    for version in ("1.0", "2.0", "1.19rc1", "invalid"):
+        install(version, numpy="2.4.0")
+        with pytest.raises(ManagedOptimizationProfileError, match=f"local validation requires {name}"):
+            profile.execution_runtime()
+    install(newer)
+    with pytest.raises(ManagedOptimizationProfileError, match=f"requires {name}=="):
+        profile.runtime_attestation()
+    for mode in ("hybrid", "enterprise", "demo", "unknown"):
+        monkeypatch.setenv("APP_MODE", mode)
+        with pytest.raises(ManagedOptimizationProfileError, match=f"requires {name}=="):
+            profile.execution_runtime()

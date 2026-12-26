@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.7.9] - Unreleased
 
+### Local Python compatibility
+
+- Support Python 3.11.5 through 3.14 with NumPy 2, plus NumPy 1.26.4 on
+  Python 3.11 and 3.12. The Workbench and standalone numerical SDK support
+  SciPy 1.13–1.x and scikit-learn 1.6–1.x. The SDK builds from source.
+- Preserve the Anton 532 MSC fit across NumPy versions, KNN text labels
+  and tied hierarchical clustering cuts across older library versions,
+  and pooled LDA covariance after scikit-learn 1.10 changed its scaling.
+- Shared project application still checks the exact numerical runtime.
+  See the [upgrade guide](docs/onboarding/upgrade-to-0.7.md#apply-a-shared-project).
+
 ### Fixed
 
 - Short and all-digit identities, such as sample 7 or lot 123, no longer reach an assistant inside labels, warnings, links, errors or curation reasons. Text that contains one is withheld whole; counts and metrics sent as numbers are unchanged.

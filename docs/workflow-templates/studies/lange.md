@@ -22,6 +22,30 @@ Read each device separately. A Savitzky–Golay (SG) setting such as (11, 2) mea
 | Magnesium sulfate R² | 0.87 | 0.87099 |
 | Sodium acetate R² | 0.43 | 0.42484 |
 
+#### Why arithmetic precision matters here
+
+During 0.7.9 qualification we replayed the same 270 spectra with the same
+five publisher folds, SG settings and eight PLS factors. A change in how
+NumPy combines scalar values with arrays changed the MSC fit. The difference
+was large enough to change the interpretation of the glucose result.
+
+| Pooled out-of-fold R² | NumPy 1.26.4 reference | NumPy 2.5.5 before correction | NumPy 2.5.5 corrected |
+| --- | ---: | ---: | ---: |
+| Glucose | 0.86786 | 0.83431 | 0.86786 |
+| Magnesium sulfate | 0.87099 | 0.88545 | 0.87099 |
+| Sodium acetate | 0.42484 | 0.44223 | 0.42484 |
+
+MSC penalizes each corrected intensity below zero. Rounding near zero can
+change the penalty and send the optimizer toward a different solution.
+Sherpa now preserves the original 32-bit spectral arithmetic and adds the
+penalty in double precision. The regression checks cover the MSC calculation
+and the retained R² for all three responses.
+
+Glucose moved from 0.03569 below the paper to 0.00214 below it, back
+inside Sherpa’s ±0.03 comparison criterion. Sodium acetate still rounds to
+0.42 versus the published 0.43. Numerical agreement on these folds does
+not establish performance on independent cultivations.
+
 ### Lange 2025 · Glucose on Anton Paar 785 nm (MSC + SG + PLS)
 
 **Comparison differs** · [Bioprocess analytes · Anton Paar 785 nm](https://huggingface.co/datasets/chlange/RamanSpectraBioprocessAnalystesAnton785/tree/ad5a3c7de8d4009e74d4d4623e53906daec8839c) · 270 bundled rows before selection

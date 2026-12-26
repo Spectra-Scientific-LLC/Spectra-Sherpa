@@ -36,6 +36,8 @@ from spectra_sherpa.execution_contract_vocabulary import (
     WorkerCapability,
 )
 
+_trapezoid = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+
 _TYPE = "spectrasherpa://types/SpectralDataset/1.0"
 MAX_WINDOWS = 64
 MAX_METADATA_COLUMNS = 32
@@ -165,7 +167,7 @@ def band_area_values(
         if baseline == "linear":
             slope = (y[:, -1] - y[:, 0]) / (x[-1] - x[0])
             y = y - (y[:, :1] + slope[:, None] * (x - x[0]))
-        areas[:, column] = np.trapz(y, x, axis=1)
+        areas[:, column] = _trapezoid(y, x, axis=1)
     if not np.isfinite(areas).all():
         raise ValueError("band-area produced a non-finite area")
     return areas
@@ -314,15 +316,15 @@ def weighted_band_summary(
         weight = w_on_r[inside]
         if not np.isfinite(weight).all():
             raise ValueError(f"weights do not cover window [{lower:g}, {upper:g}]")
-        denominator = float(np.trapz(weight, x))
+        denominator = float(_trapezoid(weight, x))
         if denominator <= 0.0:
             raise ValueError(f"weights integrate to zero over window [{lower:g}, {upper:g}]")
-        r_mean = np.trapz(r_matrix[:, inside] * weight, x, axis=1) / denominator
+        r_mean = _trapezoid(r_matrix[:, inside] * weight, x, axis=1) / denominator
         label = f"{lower:g}-{upper:g}"
         columns.append(r_mean)
         names.append(f"reflectivity {label}")
         if t_matrix is not None:
-            t_mean = np.trapz(t_matrix[:, inside] * weight, x, axis=1) / denominator
+            t_mean = _trapezoid(t_matrix[:, inside] * weight, x, axis=1) / denominator
             columns += [t_mean, factor - r_mean - t_mean]
             names += [f"transmissivity {label}", f"absorptivity {label}"]
     detail = {

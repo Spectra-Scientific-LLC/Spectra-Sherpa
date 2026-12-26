@@ -83,7 +83,7 @@ def test_custody_capabilities_bind_the_current_registered_execution_contracts() 
     # Exact pack-retention consumers; older custody assertions remain below.
     expected.update(
         {
-            "spectrasherpa.model-artifact.knn/2": "afa3c39e6b993820de1d95d74275e38cedc5fcec25f3eac319ceb963124443a3",
+            "spectrasherpa.model-artifact.knn/2": "7df6b279185349417a81ed8f20c3b7c78432b9af68970978f13bf5b39537ece4",
             "spectrasherpa.sherpa-plsda-state/5": "8409cc148280932c5dfbde40f68477b834aceb92f268acc682b23162b9d6a9e2",
             "spectrasherpa.model-artifact.simca/2": "ab489af8b627c076387254ee39e9a6c1d5657522712452b0f60ada486eccf6dd",
             "spectrasherpa.model.fitted_linear_regression/1": (

@@ -35,15 +35,18 @@ def publisher_msc(signals: np.ndarray, reference: np.ndarray) -> np.ndarray:
             offset, slope = parameters
             if slope <= 0 or not np.isfinite(parameters).all():
                 return np.inf
+            # Keep the published float32 array arithmetic across NumPy's
+            # scalar promotion change. Add the penalty in double precision.
+            offset, slope = float(offset), float(slope)
             residual = spectrum - (offset + slope * reference)
             corrected = (spectrum - offset) / slope
-            return float(np.mean(residual**2) + 1e6 * np.count_nonzero(corrected < 0))
+            return float(np.mean(residual**2)) + 1e6 * np.count_nonzero(corrected < 0)
 
         result = minimize(objective, [0.0, 1.0], method="Nelder-Mead", options={"maxiter": 3000, "maxfev": 6000})
         offset, slope = result.x
         if not result.success or not np.isfinite([offset, slope, result.fun]).all() or slope <= 0:
             raise ValueError("Anton 532 MSC did not converge to a finite fit with positive slope")
-        corrected = (spectrum - offset) / slope
+        corrected = (spectrum - float(offset)) / float(slope)
         if not np.isfinite(corrected).all():
             raise ValueError("Anton 532 MSC produced non-finite corrected intensities")
         return corrected

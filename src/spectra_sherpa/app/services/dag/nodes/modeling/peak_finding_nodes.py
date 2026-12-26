@@ -38,6 +38,8 @@ from .core_utils import (
     to_numpy_1d_any as _to_numpy_1d_any,
 )
 
+_trapezoid = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
+
 logger = logging.getLogger(__name__)
 
 
@@ -533,7 +535,9 @@ class PeakFindingNode(Node):
                     left = int(max(0, np.floor(left_ips[peak_idx])))
                     right = int(min(len(spectrum), np.ceil(right_ips[peak_idx]) + 1))
                     if right - left >= 2:
-                        absolute_window_integrals.append(float(abs(np.trapz(spectrum[left:right], x_axis[left:right]))))
+                        absolute_window_integrals.append(
+                            float(abs(_trapezoid(spectrum[left:right], x_axis[left:right])))
+                        )
                     else:
                         absolute_window_integrals.append(float("nan"))
                 else:

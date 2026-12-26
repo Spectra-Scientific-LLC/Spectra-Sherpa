@@ -224,7 +224,9 @@ def _metrics(run, digest, steps=None):
             definition = reader.read(run.user_id, evidence.outputs.get("__workflow__", {}).get("definition"))
         except (ValueError, OSError):
             definition = None
-        summary = validation_summary(run, definition, population_definition_read=reader)
+        summary = validation_summary(
+            run, definition, population_definition_read=reader, collapse_repeated_calibration=True
+        )
         records = []
         for record in summary["regression_results"]:
             # Report records may contain future fields or raw observations.

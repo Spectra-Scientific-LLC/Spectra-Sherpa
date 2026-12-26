@@ -320,7 +320,9 @@ def _validate_admitted_request(
         graph = (
             historical_context.graph(graph_payload)
             if historical_context is not None
-            else validation_graph_from_dict(graph_payload, require_live_runtime=require_live_runtime)
+            else validation_graph_from_dict(
+                graph_payload, require_live_runtime=require_live_runtime, require_pinned_runtime=require_live_runtime
+            )
         )
     except ValidationGraphError as exc:
         raise CanonicalWorkflowCapsuleError("admitted canonical request graph failed local re-admission") from exc

@@ -255,8 +255,10 @@ def _knn_scientific_core(
         raise ValueError("KNN n_neighbors must not exceed the number of training rows")
 
     model = _knn_estimator(params)
-    model.fit(matrix, target)
-    train_predictions = np.asarray(model.predict(matrix), dtype=object)
+    # Use the same integer coding as artifact replay. Some sklearn brute-force
+    # kernels cast the class labels to integers for uniform Manhattan votes.
+    model.fit(matrix, np.searchsorted(classes, target))
+    train_predictions = np.asarray(classes[model.predict(matrix)], dtype=object)
     train_probabilities = np.asarray(model.predict_proba(matrix), dtype=np.float64)
     if bool(params["scale"]):
         model_matrix = np.asarray(model.named_steps["scale"].transform(matrix), dtype=np.float64)

@@ -45,7 +45,7 @@ def test_exact_artifact_id_crosses_all_supported_qualification_rows() -> None:
     assert "artifact-ids: ${{ needs.build.outputs.artifact_id }}" in qualify
     assert "merge-multiple: true" in qualify
     assert "os: [ubuntu-22.04, macos-latest, windows-latest]" in qualify
-    assert 'python: ["3.11", "3.12"]' in qualify
+    assert 'python: ["3.11", "3.12", "3.13", "3.14"]' in qualify
     assert "kind: [wheel, sdist]" in qualify
     assert "verify-manifest" in qualify
     assert "pip check" in qualify

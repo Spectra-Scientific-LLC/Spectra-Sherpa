@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from scipy.integrate import trapezoid
 
 import spectra_sherpa.app.services.dag.nodes  # noqa: F401
 import spectra_sherpa.sdk.data as sd
@@ -39,11 +40,11 @@ def test_band_area_matches_trapezoid_and_linear_baseline_removes_a_sloped_backgr
     raw = band_area(dataset, windows=[[715, 750]], baseline="none")
     inside = (AXIS >= 715) & (AXIS <= 750)
     np.testing.assert_allclose(
-        raw.X[:, 0], np.trapz((np.vstack([peak, 2 * peak]) + background)[:, inside], AXIS[inside])
+        raw.X[:, 0], trapezoid((np.vstack([peak, 2 * peak]) + background)[:, inside], AXIS[inside])
     )
     corrected = band_area(dataset, windows=[[715, 750]], baseline="linear")
     # The linear background is removed exactly; the tiny peak tails at the window edges remain.
-    expected_peak = np.trapz(peak[inside], AXIS[inside])
+    expected_peak = trapezoid(peak[inside], AXIS[inside])
     np.testing.assert_allclose(corrected.X[:, 0], [expected_peak, 2 * expected_peak], rtol=2e-3)
     assert corrected.feature_axis.labels == ["area 715-750 cm-1"]
     assert corrected.data_role == "X_features"

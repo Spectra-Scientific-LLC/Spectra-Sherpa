@@ -138,7 +138,7 @@ pip install "spectra-sherpa[scp]"
 This enables the three [SpectroChemPy](https://www.spectrochempy.fr/)-backed
 operations retained by SpectraSherpa—EFA, MCR-ALS, and SIMPLISMA. It does not
 install a SpectraSherpa reference-data catalog. SpectraSherpa itself currently
-supports Python `>=3.11,<3.13`; the optional dependency is pinned to exactly
+supports Python `>=3.11.5,<3.15`; the optional dependency is pinned to exactly
 [SpectroChemPy 0.8.1](https://www.spectrochempy.fr/0.8.1/). Installing this
 extra does not add source-file readers.
 
