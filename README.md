@@ -101,7 +101,7 @@ before installing.
 | --- | --- |
 | Build and inspect a workflow locally | `pip install spectra-sherpa` |
 | Let an external assistant read saved evidence over local MCP (stdio) | `pip install "spectra-sherpa[mcp]"` |
-| Use numerical methods in a notebook or another application | [Install the numerical SDK from source](sdk/README.md) |
+| Use numerical methods in a notebook or another application | `pip install spectra-sherpa-sdk` · [Source installation and example](sdk/README.md) |
 
 For either Workbench installation, run `spectra-sherpa` and open
 `http://localhost:8000`. Use the [workflow SDK](docs/onboarding/python-canonical-workflows.md)

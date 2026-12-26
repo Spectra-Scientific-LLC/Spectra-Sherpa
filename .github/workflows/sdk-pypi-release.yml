@@ -1,0 +1,320 @@
+name: Qualify and publish standalone SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Exact stable Workbench tag shared by the SDK
+        required: true
+        type: string
+      operation:
+        description: Qualify only or request protected PyPI approval
+        type: choice
+        options: [qualify, publish]
+        default: qualify
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-pypi-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build exact public-tag artifacts
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      source_commit: ${{ steps.release.outputs.source_commit }}
+      version: ${{ steps.release.outputs.version }}
+      helper_sha256: ${{ steps.helpers.outputs.helper_sha256 }}
+      gate_sha256: ${{ steps.helpers.outputs.gate_sha256 }}
+      manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
+    steps:
+      - name: Require protected main and a stable tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$TAG" =~ ^spectra-sherpa-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+      - uses: actions/checkout@v7
+        with:
+          # An older release tag must remain provably reachable from main.
+          # Fetching that tag later does not remove a depth-one boundary.
+          fetch-depth: 0
+          lfs: false
+          persist-credentials: false
+
+      - name: Set up release-build Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # Qualification belongs to this protected workflow revision. Preserve it
+      # before checkout so an older immutable product tag can be requalified.
+      - name: Preserve protected-main qualification helper
+        id: helpers
+        run: |
+          set -euo pipefail
+          cp scripts/verify_release_ci.py "$RUNNER_TEMP/verify_release_ci.py"
+          cp scripts/qualify_sdk_release.py "$RUNNER_TEMP/qualify_sdk_release.py"
+          echo "Qualification workflow commit: $GITHUB_SHA"
+          {
+            echo "helper_sha256=$(sha256sum "$RUNNER_TEMP/qualify_sdk_release.py" | cut -d' ' -f1)"
+            echo "gate_sha256=$(sha256sum "$RUNNER_TEMP/verify_release_ci.py" | cut -d' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Resolve and check out the exact tag ref
+        id: release
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin \
+            "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
+          git fetch --no-tags origin \
+            "+refs/heads/main:refs/remotes/origin/main"
+          source_commit="$(git rev-parse "refs/tags/${RELEASE_TAG}^{commit}")"
+          if ! git merge-base --is-ancestor "$source_commit" refs/remotes/origin/main; then
+            echo "::error::Release tag must be an ancestor of protected public main."
+            exit 1
+          fi
+          GIT_LFS_SKIP_SMUDGE=1 git checkout --detach "$source_commit"
+          version="${RELEASE_TAG#spectra-sherpa-v}"
+          package_version="$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['tool']['poetry']['version'])")"
+          package_version="${package_version%$'\r'}"
+          if [ "$version" != "$package_version" ]; then
+            echo "::error::Tag version ($version) does not match pyproject version ($package_version)."
+            exit 1
+          fi
+          if [ "$(git rev-parse HEAD)" != "$source_commit" ]; then
+            echo "::error::Checkout does not equal the resolved release tag commit."
+            exit 1
+          fi
+          sdk_version="$(python -c "import tomllib; print(tomllib.load(open('sdk/pyproject.toml','rb'))['project']['version'])")"
+          test "$version" = "$sdk_version"
+          echo "source_commit=$source_commit" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Require exact-tag public-main qualification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SOURCE_COMMIT: ${{ steps.release.outputs.source_commit }}
+        run: python "$RUNNER_TEMP/verify_release_ci.py" --repository "$REPOSITORY" --sha "$SOURCE_COMMIT"
+
+
+      - name: Build the SDK wheel from its standalone source distribution
+        env:
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ steps.release.outputs.source_commit }}
+        run: |
+          set -euo pipefail
+          python -m pip install "build==1.4.4" "twine==6.2.0"
+          mkdir release
+          python -m build sdk --outdir "$PWD/release/dist"
+          python -m twine check --strict release/dist/*
+          cp "$RUNNER_TEMP/qualify_sdk_release.py" "$RUNNER_TEMP/verify_release_ci.py" sdk/tests/test_sdk.py release/
+          python -I release/qualify_sdk_release.py create release "$TAG" "$SHA"
+      - name: Record the manifest digest independently of the download
+        id: manifest
+        run: |
+          set -euo pipefail
+          echo "manifest_sha256=$(sha256sum release/manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the only artifact eligible for qualification and publication
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: spectra-sherpa-sdk-${{ inputs.tag }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+  qualify:
+    name: Qualify ${{ matrix.kind }} (${{ matrix.os }} / Python ${{ matrix.python }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+        python: ["3.11", "3.12", "3.13", "3.14"]
+        kind: [wheel, sdist]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download the build job's exact immutable artifact
+        uses: actions/download-artifact@v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: release
+          merge-multiple: true
+
+      - name: Set up supported Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+
+      - name: Install one verified artifact into an empty environment
+        env:
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ needs.build.outputs.source_commit }}
+          KIND: ${{ matrix.kind }}
+          VERSION: ${{ needs.build.outputs.version }}
+          MANIFEST: ${{ needs.build.outputs.manifest_sha256 }}
+          HELPER: ${{ needs.build.outputs.helper_sha256 }}
+        run: |
+          set -euo pipefail
+          python -I - <<'PYTHON'
+          import hashlib, os
+          from pathlib import Path
+          for file, key in (("manifest.json", "MANIFEST"), ("qualify_sdk_release.py", "HELPER")):
+              if hashlib.sha256(Path("release", file).read_bytes()).hexdigest() != os.environ[key]:
+                  raise SystemExit(f"SDK qualification input changed: {file}")
+          PYTHON
+          python -I release/qualify_sdk_release.py verify release "$TAG" "$SHA"
+          python -m venv clean
+          py=clean/bin/python
+          if [[ "$RUNNER_OS" == Windows ]]; then py=clean/Scripts/python.exe; fi
+          if [[ "$KIND" == wheel ]]; then file=(release/dist/*.whl); else file=(release/dist/*.tar.gz); fi
+          "$py" -m pip install --no-cache-dir "${file[0]}"
+          "$py" -m pip check
+          "$py" -I -c 'import os,importlib.metadata as m; assert m.version("spectra-sherpa-sdk")==os.environ["VERSION"]'
+          "$py" -I -m unittest discover -s release -p test_sdk.py -v
+
+  publish:
+    name: Publish the qualified bytes with Trusted Publishing
+    needs: [build, qualify]
+    if: inputs.operation == 'publish'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/p/spectra-sherpa-sdk
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    steps:
+      - name: Refuse if the public tag moved after qualification
+        env:
+          EXPECTED_COMMIT: ${{ needs.build.outputs.source_commit }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          remote_refs="$(git ls-remote \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
+            "refs/tags/${RELEASE_TAG}" \
+            "refs/tags/${RELEASE_TAG}^{}")"
+          direct="$(printf '%s\n' "$remote_refs" | awk '$2 !~ /\^\{\}$/ {print $1}')"
+          peeled="$(printf '%s\n' "$remote_refs" | awk '$2 ~ /\^\{\}$/ {print $1}')"
+          current="${peeled:-$direct}"
+          if [ -z "$current" ] || [ "$current" != "$EXPECTED_COMMIT" ]; then
+            echo "::error::Public release tag no longer resolves to the qualified commit."
+            exit 1
+          fi
+
+      - name: Download the exact artifact that passed all 24 qualification rows
+        uses: actions/download-artifact@v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: release
+          merge-multiple: true
+
+      - name: Verify approved inputs before executing downloaded helpers
+        env:
+          HELPER_SHA256: ${{ needs.build.outputs.helper_sha256 }}
+          GATE_SHA256: ${{ needs.build.outputs.gate_sha256 }}
+          MANIFEST_SHA256: ${{ needs.build.outputs.manifest_sha256 }}
+          EXPECTED_COMMIT: ${{ needs.build.outputs.source_commit }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PYTHON'
+          import hashlib, json, os
+          from pathlib import Path
+
+          root = Path("release")
+          for name, key in (
+              ("qualify_sdk_release.py", "HELPER_SHA256"),
+              ("verify_release_ci.py", "GATE_SHA256"),
+              ("manifest.json", "MANIFEST_SHA256"),
+          ):
+              path = root / name
+              if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != os.environ[key]:
+                  raise SystemExit(f"Unexpected release input: {name}")
+          manifest = json.loads((root / "manifest.json").read_bytes())
+          if manifest["release_tag"] != os.environ["RELEASE_TAG"] or manifest["source_commit"] != os.environ["EXPECTED_COMMIT"]:
+              raise SystemExit("Manifest differs from the qualified tag or commit")
+          PYTHON
+          python3 -I release/qualify_sdk_release.py verify release "$RELEASE_TAG" "$EXPECTED_COMMIT"
+
+      - name: Recheck exact-commit CI after approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SOURCE_COMMIT: ${{ needs.build.outputs.source_commit }}
+        run: python3 -I release/verify_release_ci.py --repository "$REPOSITORY" --sha "$SOURCE_COMMIT"
+
+      - name: Publish to PyPI with attestations (fail loudly on duplicates)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: release/dist/
+          attestations: true
+          print-hash: true
+
+  index:
+    name: Check the published SDK in a clean environment
+    needs: [build, publish]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: release
+          merge-multiple: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - env:
+          VERSION: ${{ needs.build.outputs.version }}
+          MANIFEST: ${{ needs.build.outputs.manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          echo "$MANIFEST  release/manifest.json" | sha256sum -c -
+          python -m venv clean
+          for i in {1..12}; do
+            if clean/bin/python -m pip --isolated install --no-cache-dir --index-url https://pypi.org/simple \
+              --report install.json "spectra-sherpa-sdk==$VERSION"; then break; fi
+            sleep 15
+          done
+          clean/bin/python -I - <<'PYTHON'
+          import hashlib, json
+          from pathlib import Path
+          hashes = json.loads(Path("release/manifest.json").read_bytes())["sha256"]
+          downloads = json.loads(Path("install.json").read_bytes())["install"]
+          package, = [p for p in downloads if p["requested"]]
+          expected, = [v for k, v in hashes.items() if k.endswith(".whl")]
+          assert package["download_info"]["archive_info"]["hashes"]["sha256"] == expected
+          assert hashlib.sha256(Path("release/test_sdk.py").read_bytes()).hexdigest() == hashes["test_sdk.py"]
+          PYTHON
+          clean/bin/python -m pip check
+          clean/bin/python -I -m unittest discover -s release -p test_sdk.py -v
