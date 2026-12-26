@@ -240,7 +240,25 @@ class CanonicalApplicationPlan:
             capsule,
             artifact,
         )
-        if self.payload != expected.payload:
+        if self.payload == expected.payload:
+            return
+        # A sealed predecessor plan binds the application reader present at
+        # export. Rejoin only that exact reader to its matching producer.
+        from spectra_sherpa.core.contract_compatibility import _study_bindings
+
+        rebuilt = expected.as_dict()
+        for node in rebuilt["nodes"]:
+            application = node["application_operation_id"]
+            previous = study_application_predecessor(application, node["application_contract_digest"])
+            if (
+                previous
+                and node["source_contract_digest"]
+                == _study_bindings()[node["source_operation_id"]]["previous"]["digest"]
+            ):
+                node["application_contract_digest"] = previous
+        rebuilt.pop("application_plan_digest")
+        rebuilt["application_plan_digest"] = _digest(rebuilt)
+        if self.payload != rebuilt:
             raise CanonicalApplicationPlanError("canonical application plan differs from its capsule or artifact")
 
     @classmethod
