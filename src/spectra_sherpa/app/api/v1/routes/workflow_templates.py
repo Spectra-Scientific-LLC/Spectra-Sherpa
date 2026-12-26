@@ -94,6 +94,7 @@ from spectra_sherpa.app.services.template_availability import (
 from spectra_sherpa.app.services.template_workflow_persistence import persist_template_workflow
 from spectra_sherpa.app.services.workflow_access import require_experiment_access, require_file_access
 from spectra_sherpa.app.services.workflow_data_selections import selection_from_parameters, validate_selection
+from spectra_sherpa.core.recorded_columns import recorded_columns
 from spectra_sherpa.core.specimen_independence import (
     INDEPENDENT_IDENTITY_FIELDS,
     cross_block_violations,
@@ -1922,9 +1923,8 @@ def _require_independent_classification_group(
     inclusion = getattr(dataset.sample_axis, "include_mask", None)
     if inclusion is not None and not all(inclusion):
         dataset = source_population_outputs(dataset, node_id="template_binding_validation")["default"]
-    table = dataset.sample_axis.sample_table if dataset.sample_axis is not None else None
-    if not isinstance(table, dict):
-        return
+    # Single-file starters may check independence before target attachment.
+    table = recorded_columns(dataset)
     group_values = table.get(binding.group_column) if binding.group_column else None
     violations = starter_independence_violations(
         table,

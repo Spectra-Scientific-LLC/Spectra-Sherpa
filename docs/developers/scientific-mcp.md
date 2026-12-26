@@ -53,6 +53,8 @@ in pages of at most 25 with `next_offset`.
 | Read | Returns | Consent |
 |---|---|---|
 | `list_datasets` | Datasets in the project, including ones never used | Project and designs |
+| `examine_dataset` | Local only. Repeated measurements, recorded split overlap, exact duplicate rows, scale, selected response and batch screens | Project and designs |
+| `query_dataset` | Local only. Group summaries or cross-tabs of recorded fields. No spectra or individual records | Project and designs |
 | `describe_dataset` | One dataset's parsing context, dimensions, axes and units, responses, sample-table attributes, measurement identity, coordinate summaries, missing values and source exclusions | Project and designs |
 | `list_portfolios` | Named portfolios, with their dataset, fingerprint and counts | Project and designs |
 | `get_portfolio` | One portfolio's selected files, target, group, included and excluded counts, curation decisions and whether it still matches its source | Project and designs |
@@ -122,3 +124,22 @@ and with every tick setting.
 Interactive maps, spatial analysis, portfolio creation by the assistant, live
 canvas and active-tab synchronization, reading unsaved selections, worksheet-level
 permissions and access for Spectra Scientific troubleshooting.
+
+## Local file checks
+
+Both reads require an owned dataset and file, a current attribute policy
+and project context consent. They accept at most 50,000 rows, 5 million
+spectral cells and 64 fields. Attribute coding follows the connection policy.
+The registry used by hosted clients excludes these operations.
+
+Examination respects the imported inclusion mask. It counts identical finite
+spectra and screens row RMS against one quarter and four times the median.
+The continuous target screen uses outer fences three interquartile ranges
+beyond the quartiles. Batch association reports the fraction of remaining
+variance between batches after excluding missing and extreme values.
+The 80% threshold is descriptive. None of these screens changes an exclusion
+or proves a causal relationship.
+
+Queries use complete pairs before workflow selection, at most 32 groups
+of at least three observations and at most 128 cross-tab cells. Numeric
+summaries require an open measure. Neither tool serves raw or averaged spectra.

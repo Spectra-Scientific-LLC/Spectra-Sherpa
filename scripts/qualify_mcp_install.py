@@ -36,6 +36,8 @@ FIXED_READS = frozenset(
         "validate_template_request",
         "list_datasets",
         "describe_dataset",
+        "examine_dataset",
+        "query_dataset",
         "list_portfolios",
         "get_portfolio",
         "list_workflows",

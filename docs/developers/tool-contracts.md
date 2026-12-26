@@ -338,10 +338,12 @@ control. A different environment variable name can be selected with
 HTTP loopback IP (`127.0.0.1` or `::1`), with the actual Workbench port. Proxies,
 redirects, remote hosts, URL credentials and arbitrary API paths are refused.
 
-The adapter advertises `list_node_types`, `list_datasets`, `describe_dataset`,
+The adapter advertises `list_node_types`, `describe_node_type`, `list_templates`,
+`get_template`, `validate_template_request`, `list_datasets`, `describe_dataset`,
+`examine_dataset`, `query_dataset`,
 `list_portfolios`, `get_portfolio`, `list_workflows`,
-`inspect_workflow`, `list_runs`, `get_run`, `get_run_settings`, `get_results` and
-`get_diagnostics`.
+`inspect_workflow`, `list_runs`, `get_run`, `get_run_settings`, `get_results`,
+`get_diagnostics` and `compare_runs`.
 Input and output meanings come from reviewed tool contracts
 and bounded bridge argument models. The node catalog response wraps the
 existing array as `items` plus `next_offset`; project readers return their

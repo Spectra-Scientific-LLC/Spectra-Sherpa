@@ -2301,6 +2301,32 @@ describe("DataContentsPanel", () => {
     returned.unmount();
   });
 
+  it("keeps property-only groups visible when a file finishes loading into a project", async () => {
+    const labels = ["S001", "S002", "S003", "S004"];
+    mocks.dataStore.fileInfo = {
+      dataset_id: "group-handle", n_samples: 4, n_features: 3,
+      y_axis: { labels, sample_table: { sample_id: labels } },
+      analysis_readiness: { profile: { group_fields: ["batch", "fold"], target_fields: [], identity_fields: ["sample_id"] }, decisions: [], counts: {}, diagnostics: [] },
+      metadata: {
+        source_collection: sourceCollection(4),
+        api_serialization: { mode: "full", full_dataset_handle: "group-handle" },
+      },
+    };
+    mocks.apiGet.mockResolvedValue({ data: {
+      schema_version: "spectrasherpa-collection-sample-table/1",
+      complete: true, row_count: 4, columns: ["sample_id", "batch", "fold"], labels,
+      sample_table: { sample_id: labels, batch: ["lotA", "lotA", "lotB", "lotB"], fold: [1, 1, 2, 2] },
+      source_collection: sourceCollection(4),
+    } });
+    const wrapper = mount(DataContentsPanel, { props: { scopeKey: "pending" } });
+    await flushPromises();
+    await wrapper.setProps({ scopeKey: "ready" });
+    await flushPromises();
+    expect(wrapper.get("[aria-label='Collection sample table']").text()).toContain("lotB");
+    expect(mocks.apiGet).toHaveBeenCalledWith("/datasets/group-handle/sample-table");
+    wrapper.unmount();
+  });
+
   it("retrieves native concentrations for a full preview with no annotation table", async () => {
     const labels = ["S001", "S002", "S003", "S004"];
     mocks.dataStore.fileInfo = {

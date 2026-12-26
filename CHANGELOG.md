@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.7.9] - Unreleased
 
+### Local dataset inspection
+
+- Use recorded CSV columns for grouping without losing them when selecting a response.
+- Ask a connected local assistant to check repeated specimens, fold overlap, target extremes, batch association and unusual spectra, or to compare groups without sending spectra.
+
 ### Local Python compatibility
 
 - Support Python 3.11.5 through 3.14 with NumPy 2, plus NumPy 1.26.4 on

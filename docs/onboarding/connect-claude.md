@@ -63,6 +63,27 @@ question. Sherpa does not let you delete a worksheet that fitted a saved model.
 With **Project and designs**, Claude can read worksheets but not runs. It sees
 that the number of runs is withheld.
 
+## Check the data before fitting
+
+Choose the response in **My Dataset**. If you measured each oil sample three
+times, select the specimen identifier under **Groups**. Ask Claude to examine
+the file for repeated specimens, scale differences and batches associated with
+the response. Ask which specimens cross the recorded folds. Use **Find
+observation** with a returned code to inspect a flagged row in Sherpa.
+
+For example, 60 spectra from 20 specimens give you 20 distinct specimens.
+If a specimen appears in both training and validation, a good validation
+score may reflect recognition of that specimen. Automatic PLS component
+selection uses group folds when groups are bound. To replay a paper's exact
+assignments, choose published folds in Calibration CV. Report any overlap
+separately. The current file alone cannot establish which folds an earlier
+run used.
+
+Local MCP can summarize a numeric response by batch or count observations
+by batch and fold. These summaries cover complete pairs in the file before
+workflow selection. Ask for the saved run and fitted model step separately
+when reviewing diagnostics. Claude cannot edit the file or run a model.
+
 ## Build a Data Portfolio with Claude
 
 Ask Claude to help you choose a selection, for example: “Help me save a portfolio

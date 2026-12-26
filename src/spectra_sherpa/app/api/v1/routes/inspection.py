@@ -865,7 +865,12 @@ async def project_inspection_attributes(
         except (ValueError, FileNotFoundError):
             continue
         table = loaded.dataset.sample_axis.sample_table if loaded.dataset.sample_axis is not None else None
-        names.update(table or {})
+        if is_local():
+            from spectra_sherpa.core.recorded_columns import recorded_columns
+
+            names.update(recorded_columns(loaded.dataset))
+        else:
+            names.update(table or {})
     from spectra_sherpa.app.services.inspection_sources import project_grouping
 
     connected, stored, grant_id = await _project_policy(session, user, project_id)
