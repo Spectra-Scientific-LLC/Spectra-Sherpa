@@ -230,6 +230,7 @@ def test_one_unsafe_member_refuses_the_complete_inventory() -> None:
 def test_native_response_grouping_readers_change_only_the_supervision_component():
     from spectra_sherpa.core.contract_compatibility import (
         _source_holdout_inspection_reader,
+        _study_inspection_reader,
         _v076_native_response_bindings,
     )
 
@@ -237,7 +238,7 @@ def test_native_response_grouping_readers_change_only_the_supervision_component(
     assert len(readers) == 21
     for operation, record in readers.items():
         live = node_registry.get_metadata(operation).resolved_execution_contract()
-        current = _source_holdout_inspection_reader(live)
+        current = _source_holdout_inspection_reader(_study_inspection_reader(live))
         assert current.digest == record["consumer_digest"]
         old = record["previous"]["payload"]
         ignored = {"implementation_components", "implementation_digest"}
