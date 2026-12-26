@@ -462,3 +462,48 @@ async def test_visible_study_refuses_unsafe_raw_boundary(tmp_path, design, reaso
         )
     with pytest.raises(ValueError, match=reason):
         await executor.execute()
+
+
+@pytest.mark.parametrize("columns", [("lot",), ("plant", "lot")])
+def test_campaign_plan_replays_unattached_specimens_without_changing_old_plans(monkeypatch, columns):
+    from spectra_sherpa.app.lib import local_example_pack
+    from spectra_sherpa.app.lib.sherpa_dataset import SampleAxis
+    from spectra_sherpa.app.services.dag import sheet_fold_validation as sheets
+    from spectra_sherpa.app.services.dag.spectral_capability import SpectralDatasetCapability
+
+    dataset = _dataset()
+    lots = np.repeat(np.arange(15), 2)
+    plants = ["A"] * dataset.n_samples
+    dataset.sample_axis = SampleAxis(sample_table={"lot": lots.tolist(), "plant": plants})
+    dataset.set_extra("ingestion.authority", {"source_members": [{"sha256": "a" * 64}]})
+    monkeypatch.setattr(
+        local_example_pack,
+        "_specimen_identity_manifest",
+        lambda: {"example": {"file_sha256": ["a" * 64], "columns": list(columns)}},
+    )
+    groups = lots if len(columns) == 1 else np.asarray([f"A|{lot}" for lot in lots])
+    expected = reconstruct_split_plan(
+        task_type="regression", n_samples=dataset.n_samples, outer_splits=5, target=dataset.target, groups=groups
+    )
+    original = _plan(dataset)
+    plan = _plan(
+        dataset,
+        schema_version=sheets.GROUPED_SHEET_FOLD_VALIDATION_VERSION,
+        group_column=" + ".join(columns),
+        split_digest=expected.digest,
+    )
+    assert SheetFoldValidationPlan.from_dict(plan.as_dict()) == plan
+    _, wire, split = prepare_sheet_fold_validation(plan, CHAIN, _edges(), dataset)
+    assert split.digest == expected.digest
+    np.testing.assert_array_equal(SpectralDatasetCapability.from_wire(wire).arrays["groups"], groups)
+    for fold in split.folds:
+        assert set(groups[fold.train]).isdisjoint(groups[fold.test])
+    # A historical row-wise evaluation must not acquire new grouped semantics.
+    assert "group_column" not in original.as_dict()
+    assert prepare_sheet_fold_validation(original, CHAIN, _edges(), dataset)[2].digest == original.split_digest
+    if len(columns) == 2:
+        dataset.set_extra("ingestion.authority", {"source_members": [{"sha256": "b" * 64}]})
+    else:
+        dataset.sample_axis = SampleAxis(sample_table={"plant": plants})
+    with pytest.raises(SheetFoldValidationError, match="group"):
+        prepare_sheet_fold_validation(plan, CHAIN, _edges(), dataset)

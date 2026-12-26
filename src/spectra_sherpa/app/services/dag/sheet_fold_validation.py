@@ -34,6 +34,7 @@ from spectra_sherpa.sdk.validate import (
 
 SHEET_FOLD_VALIDATION_VERSION = "spectrasherpa-sheet-fold-validation/1"
 HELD_OUT_SHEET_FOLD_VALIDATION_VERSION = "spectrasherpa-sheet-fold-validation/2"
+GROUPED_SHEET_FOLD_VALIDATION_VERSION = "spectrasherpa-sheet-fold-validation/3"
 SHEET_FOLD_VALIDATION_RESULT_VERSION = "spectrasherpa-sheet-fold-validation-result/1"
 _PLAN_FIELDS = frozenset(
     {"schema_version", "task_type", "outer_splits", "split_digest", "dataset_content_digest", "origin"}
@@ -66,16 +67,23 @@ class SheetFoldValidationPlan:
     dataset_content_digest: str | None
     origin: str
     holdout: dict[str, Any] | None = None
+    group_column: str | None = None
 
     @classmethod
     def from_dict(cls, value: object) -> "SheetFoldValidationPlan":
         if not isinstance(value, Mapping):
             raise SheetFoldValidationError("Sheet fold-validation plan must be an object")
-        held_out = value.get("schema_version") == HELD_OUT_SHEET_FOLD_VALIDATION_VERSION
-        if set(value) != (_PLAN_FIELDS | {"holdout"} if held_out else _PLAN_FIELDS):
-            raise SheetFoldValidationError("Sheet fold-validation plan fields are closed")
-        if value["schema_version"] not in {SHEET_FOLD_VALIDATION_VERSION, HELD_OUT_SHEET_FOLD_VALIDATION_VERSION}:
+        version = value.get("schema_version")
+        grouped = version == GROUPED_SHEET_FOLD_VALIDATION_VERSION
+        held_out = version == HELD_OUT_SHEET_FOLD_VALIDATION_VERSION or (grouped and "holdout" in value)
+        if not grouped and version not in (SHEET_FOLD_VALIDATION_VERSION, HELD_OUT_SHEET_FOLD_VALIDATION_VERSION):
             raise SheetFoldValidationError("Sheet fold-validation plan version is unsupported")
+        expected = _PLAN_FIELDS | ({"holdout"} if held_out else set()) | ({"group_column"} if grouped else set())
+        if set(value) != expected:
+            raise SheetFoldValidationError("Sheet fold-validation plan fields are closed")
+        column = value.get("group_column")
+        if grouped and (not isinstance(column, str) or not column or column != column.strip() or len(column) > 255):
+            raise SheetFoldValidationError("Sheet fold-validation group column is invalid")
         outer_splits = value["outer_splits"]
         content = value["dataset_content_digest"]
         origin = value["origin"]
@@ -97,13 +105,13 @@ class SheetFoldValidationPlan:
                 holdout = read_retained_holdout(value["holdout"])
             except ValueError as exc:
                 raise SheetFoldValidationError(str(exc)) from exc
-        return cls(value["task_type"], outer_splits, value["split_digest"], content, origin, holdout)
+        return cls(value["task_type"], outer_splits, value["split_digest"], content, origin, holdout, column)
 
     def as_dict(self) -> dict[str, Any]:
+        version = HELD_OUT_SHEET_FOLD_VALIDATION_VERSION if self.holdout else SHEET_FOLD_VALIDATION_VERSION
         return {
-            "schema_version": (
-                HELD_OUT_SHEET_FOLD_VALIDATION_VERSION if self.holdout else SHEET_FOLD_VALIDATION_VERSION
-            ),
+            "schema_version": GROUPED_SHEET_FOLD_VALIDATION_VERSION if self.group_column else version,
+            **({"group_column": self.group_column} if self.group_column else {}),
             **({"holdout": self.holdout} if self.holdout else {}),
             "task_type": self.task_type,
             "outer_splits": self.outer_splits,
@@ -281,6 +289,47 @@ def _supervised_inputs(dataset: SherpaDataset) -> tuple[np.ndarray, np.ndarray |
     return np.asarray(dataset.target), None, None
 
 
+def curated_specimen_groups(dataset: SherpaDataset) -> tuple[str, list[str]] | None:
+    """Identify repeated specimens only for exact, complete bundled member receipts."""
+    from spectra_sherpa.app.lib.local_example_pack import curated_specimen_columns, curated_specimen_ids
+
+    authority = dataset.get_extra("ingestion.authority")
+    members = authority.get("source_members") if isinstance(authority, dict) else None
+    if (
+        not isinstance(members, list)
+        or not members
+        or any(not isinstance(member, dict) or not isinstance(member.get("sha256"), str) for member in members)
+    ):
+        return None
+    columns = curated_specimen_columns([member["sha256"] for member in members])
+    if not columns:
+        return None
+    table = dataset.sample_axis.sample_table if dataset.sample_axis is not None else None
+    identities = curated_specimen_ids(table or {}, columns, dataset.n_samples)
+    if len(set(identities)) == len(identities):
+        return None
+    return " + ".join(columns), identities
+
+
+def _campaign_groups(dataset: SherpaDataset, column: str, attached):
+    table = dataset.sample_axis.sample_table if dataset.sample_axis is not None else None
+    # Single columns keep their native type. Only a curated composite uses
+    # joined labels, and only with matching source receipts.
+    try:
+        curated = curated_specimen_groups(dataset) if " + " in column else None
+    except ValueError as exc:
+        raise SheetFoldValidationError("The retained specimen grouping is incomplete") from exc
+    if curated and curated[0] == column:
+        labels = curated[1]
+    elif table and column in table:
+        labels = table[column]
+    else:
+        raise SheetFoldValidationError("The campaign grouping column is missing")
+    if attached is not None and not np.array_equal(attached, labels):
+        raise SheetFoldValidationError("The campaign grouping differs from the attached groups")
+    return np.asarray(labels)
+
+
 def prepare_sheet_fold_validation(
     plan: SheetFoldValidationPlan,
     chain_nodes: Sequence[WorkflowNode],
@@ -306,6 +355,8 @@ def prepare_sheet_fold_validation(
             f"This analysis chain cannot be cross-validated with the campaign folds: {exc}"
         ) from exc
     target, groups, dataset_ref_digest = _supervised_inputs(dataset)
+    if plan.group_column:
+        groups = _campaign_groups(dataset, plan.group_column, groups)
     study = evaluator_design(graph)
     if study:
         from .study_validation import require_independent_study
@@ -355,6 +406,8 @@ def prepare_sheet_fold_validation(
         )
     except ValueError as exc:
         raise SheetFoldValidationError(f"The campaign folds cannot be rebuilt from this data: {exc}") from exc
+    if plan.group_column and split.digest != plan.split_digest:
+        raise SheetFoldValidationError("The reconstructed grouped folds differ from the saved campaign plan")
     if study and split.digest != plan.split_digest:
         raise SheetFoldValidationError("The visible evaluator fold assignment differs from the saved campaign plan")
     sample_axis = dataset.sample_axis
