@@ -94,7 +94,8 @@ def test_locked_projection_comes_from_poetry_authority(tmp_path: Path) -> None:
     roots, lock_digest, projection_digest = profile._write_lock_projection(PACKAGE_ROOT / "poetry.lock", destination)
 
     constraints = set(destination.read_text(encoding="utf-8").splitlines())
-    assert roots
+    # LDA uses packaging.version to select the scikit-learn covariance convention.
+    assert any(value.startswith("packaging==") for value in roots)
     assert all("==" in value for value in roots)
     assert set(profile.CORE_ROOT_DISTRIBUTIONS) == {value.split("==", 1)[0] for value in roots}
     assert not any(value.split("==", 1)[0] in profile.FORBIDDEN_DISTRIBUTIONS for value in constraints)
