@@ -255,6 +255,33 @@ def _array_digest(name: str, array: np.ndarray) -> bytes:
     return header + payload
 
 
+# Never parse an arbitrary dtype declaration from a wire payload. The context
+# transport widens narrow numeric values but the scientific projection retains
+# their original storage width and byte order.
+_NARROW_TARGET_DTYPES = {
+    dtype.str: dtype
+    for order in ("<", ">")
+    for kind in ("i1", "u1", "i2", "u2", "i4", "u4", "f2", "f4")
+    for dtype in (np.dtype(order + kind),)
+}
+
+
+def _restore_target(array: np.ndarray, projection: object) -> np.ndarray:
+    declared = projection.get("dtype") if isinstance(projection, Mapping) else None
+    dtype = _NARROW_TARGET_DTYPES.get(declared) if isinstance(declared, str) else None
+    if dtype is None:
+        return array.copy()
+    expected = "<f8" if dtype.kind == "f" else "<i8"
+    if array.dtype.str != expected:
+        raise SpectralCapabilityError("target type differs from its scientific projection")
+    with np.errstate(over="ignore", invalid="ignore"):
+        restored = array.astype(dtype)
+    # Reject values that would round or wrap back onto an approved value.
+    if not np.array_equal(restored.astype(array.dtype), array):
+        raise SpectralCapabilityError("target cannot be restored losslessly to its scientific projection")
+    return restored
+
+
 def _array_wire(array: np.ndarray) -> Mapping[str, Any]:
     if array.dtype.kind == "U":
         return {"dtype": array.dtype.str, "shape": list(array.shape), "values": array.tolist()}
@@ -923,7 +950,11 @@ class SpectralDatasetCapability:
             feature_axis=feature if isinstance(feature, FeatureAxis) else None,
             sample_axis=sample if isinstance(sample, SampleAxis) else None,
             axes=inner or None,
-            target=self._arrays["target"].copy() if "target" in self._arrays else None,
+            target=(
+                _restore_target(self._arrays["target"], self._metadata["execution_scientific_projection"].get("target"))
+                if "target" in self._arrays
+                else None
+            ),
             target_context=TargetContext.model_validate(self._metadata["target_context"]),
             domain=DomainContext.model_validate(self._metadata["domain"]),
             descriptive=DatasetDescriptiveContext.model_validate(self._metadata["descriptive"]),

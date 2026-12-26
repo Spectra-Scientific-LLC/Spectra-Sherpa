@@ -760,7 +760,7 @@ async def test_physical_axis_transforms_readmit_and_score_each_fold(classificati
     from spectra_sherpa.sdk.validate import make_classification_split_plan
 
     axis = np.linspace(1800, 1200, 21)
-    y = np.arange(12) % 2 if classification else np.arange(12)
+    y = np.arange(12) % 2 if classification else np.arange(12, dtype=np.int32)
     dataset = SherpaDataset(
         X=(y[:, None] + 1) * axis[None, :],
         target=y.astype(str) if classification else y,

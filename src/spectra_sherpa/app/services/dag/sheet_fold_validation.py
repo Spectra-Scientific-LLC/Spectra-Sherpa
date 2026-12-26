@@ -417,6 +417,20 @@ def prepare_sheet_inputs(
             )
         dataset = _active_campaign_input(dataset)
     target, groups, dataset_ref_digest = _supervised_inputs(dataset)
+    if plan.task_type == "classification" and target.dtype.kind == "O":
+        # File selection keeps missing cells distinct from literal class names.
+        # Match campaign admission before issuing the worker's Unicode vector.
+        from spectra_sherpa.app.lib.collection_assembly import lossless_sample_table_scalar
+
+        try:
+            labels = [lossless_sample_table_scalar(value) for value in target]
+        except (TypeError, ValueError) as exc:
+            raise SheetFoldValidationError("Campaign class labels must be exact non-empty strings") from exc
+        if any(not isinstance(value, str) or not value for value in labels):
+            raise SheetFoldValidationError("Campaign class labels must be exact non-empty strings")
+        target = np.asarray(labels, dtype=str)
+        if target.tolist() != labels:
+            raise SheetFoldValidationError("Campaign class labels must round-trip exactly")
     if plan.group_column:
         groups = _campaign_groups(dataset, plan.group_column, groups)
     study = evaluator_design(graph)

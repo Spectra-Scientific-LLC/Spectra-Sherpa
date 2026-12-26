@@ -3,6 +3,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/run_public_tests.py"
 SPEC = importlib.util.spec_from_file_location("run_public_tests", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
@@ -102,3 +104,15 @@ assert os.environ.get("DATA_DIR") == before
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert sibling.is_dir()
+
+
+@pytest.mark.parametrize("payload", ["first", "second"])
+def test_fresh_database_does_not_inherit_retained_outputs(payload):
+    """Each case reuses the same numeric owner, just like fresh test databases."""
+    from spectra_sherpa.app.services.run_output_retention import read_output, retain_output, retained_results_usage
+
+    assert retained_results_usage(1)["usedBytes"] == 0
+    value = {"source": payload}
+    evidence = retain_output(1, value)
+    assert retained_results_usage(1)["usedBytes"] > 0
+    assert read_output(1, evidence) == value

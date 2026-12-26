@@ -241,6 +241,50 @@ async def test_automatic_selection_checks_source_provenance_before_fold_reductio
         prepare_sheet_fold_validation(_plan(dataset), manual, edges, dataset)
 
 
+def _file_classification_sheet():
+    from spectra_sherpa.app.lib.io import select_dataset_target
+    from spectra_sherpa.app.services.dag.managed_port_topology import managed_chain_edges
+    from spectra_sherpa.app.services.dag.spectral_capability import SpectralDatasetCapability
+
+    labels = ["α", "nan"] * 6
+    data = SherpaDataset(
+        X=np.tile([[0.0, 1.0], [1.0, 0.0]], (6, 1)),
+        feature_axis=SpectralAxis(values=[600.0, 700.0], units="cm-1"),
+        extra={"properties": {"species": labels}},
+    )
+    data = select_dataset_target(data, selected_target="species", target_type="categorical")
+    assert data.target.dtype.kind == "O"
+    worker = SherpaDataset(X=data.X, target=np.asarray(labels, dtype=str), feature_axis=data.feature_axis)
+    split = reconstruct_split_plan(
+        task_type="classification", n_samples=12, outer_splits=3, target=worker.target, groups=None
+    )
+    capability = SpectralDatasetCapability.from_dataset(worker, custody_id="campaign", split_plan_digest=split.digest)
+    plan = SheetFoldValidationPlan("classification", 3, split.digest, capability.content_digest, "candidate")
+    nodes = [
+        WorkflowNode("fit", "classification.knn", {"n_neighbors": 1}),
+        WorkflowNode("score", "diagnostics.classification_evaluator", {}),
+    ]
+    return plan, nodes, managed_chain_edges(nodes), data
+
+
+async def test_file_classification_sheet_replays_worker_labels_and_folds():
+    plan, nodes, edges, data = _file_classification_sheet()
+    graph, wire, split = prepare_sheet_fold_validation(plan, nodes, edges, data)
+    assert split.digest == plan.split_digest
+    assert wire["content_digest"] == plan.dataset_content_digest
+    assert data.target.dtype.kind == "O"
+    result = await run_sheet_fold_validation_async(graph, wire, split)
+    assert result["metrics"]["accuracy"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("invalid", [None, np.nan, "", 1, False, "label\x00"])
+def test_file_classification_sheet_never_coerces_invalid_labels(invalid):
+    plan, nodes, edges, data = _file_classification_sheet()
+    data.target[0] = invalid
+    with pytest.raises(SheetFoldValidationError, match="class labels"):
+        prepare_sheet_fold_validation(plan, nodes, edges, data)
+
+
 def test_grouped_classification_keeps_more_than_twenty_specimens_together():
     groups = np.repeat(np.arange(40), 2)
     target = np.tile(["a", "b"], 40)
