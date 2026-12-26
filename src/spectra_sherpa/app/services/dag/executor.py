@@ -1809,3 +1809,11 @@ class DAGExecutor:
             "completed_nodes": sum(1 for n in self.nodes.values() if n.status == NodeStatus.COMPLETED),
             "node_statuses": {node_id: node.status.value for node_id, node in self.nodes.items()},
         }
+
+
+async def execute_study_step(operation: str, node_id: str, parameters: dict, dataset) -> NodeResult:
+    """Dispatch only the full calibration fit and the row-local publisher derivative."""
+    if operation not in {"model.fitted_pls", "preprocess.derivative"}:
+        raise ValueError("Unsupported study execution step")
+    node = node_registry.create_node(operation, node_id, parameters)
+    return await node.run(dataset)

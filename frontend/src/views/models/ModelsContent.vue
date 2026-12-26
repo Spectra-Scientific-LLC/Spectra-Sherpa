@@ -2678,10 +2678,9 @@ function safeFilename(value: string): string {
 
 .compare-row {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(
-      0,
-      1fr
-    ) minmax(0, 1fr);
+  grid-template-columns:
+    minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr)
+    minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0.6rem 0;
   border-bottom: 1px solid var(--surface-border);

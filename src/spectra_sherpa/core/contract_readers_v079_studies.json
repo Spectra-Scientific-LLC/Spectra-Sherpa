@@ -426,7 +426,7 @@
       }
     },
     "diagnostics.regression_evaluator": {
-      "consumer_digest": "2ef955bf64640331a0580b5e1fc07bae06caeac9bb6814e3ceadfdaf3f41344c",
+      "consumer_digest": "651ddbad13589b0a638ce1f5cf08eb794e4709562a1f19600a5018c7db2ac997",
       "previous": {
         "digest": "a526994171d397bf1c261b4f5b0f0838485c87f72d43f72acd4ccd71be5e7e92",
         "payload": {

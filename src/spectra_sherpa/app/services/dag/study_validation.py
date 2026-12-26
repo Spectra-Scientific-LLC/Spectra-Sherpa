@@ -84,6 +84,7 @@ def require_independent_study(raw, groups, *, published_folds=None):
 
 
 async def fit_study(model, transformed, raw, steps, design):
+    from .executor import execute_study_step
     from .nodes.modeling.calibration_cv_node import calibration_cv
     from .sheet_fold_validation import _supervised_inputs
 
@@ -133,15 +134,16 @@ async def fit_study(model, transformed, raw, steps, design):
     )
     result.update(group_column=group_column or None, fold_column=fold_column or None)
     selected = result["selected_components"]
-    fitted = type(model)(
-        model.node_id,
-        {**model.parameters, "n_components": selected, "component_curve_max": min(design["max_components"], 20)},
-    )
     # Selection is a supervised upstream step. Record it on a private copy
     # so automatic component CV cannot silently reuse this selected population.
     calibration = transformed.copy()
     calibration.provenance.append("diagnostics.regression_evaluator", {**design, "selected_components": selected})
-    output = await fitted.run(calibration)
+    output = await execute_study_step(
+        "model.fitted_pls",
+        model.node_id,
+        {**model.parameters, "n_components": selected, "component_curve_max": min(design["max_components"], 20)},
+        calibration,
+    )
     if output.diagnostics["effective_n_components"] != selected:
         raise ValueError("The selected latent-variable count exceeds the calibration rank")
     names = output.diagnostics["response_identity"]["names"]
@@ -267,7 +269,7 @@ async def fit_publisher(model, transformed, raw, steps, design, preprocessing, p
     # derivative only, after the training-only MSC reference is frozen.
     from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
 
-    from .nodes.preprocessing.derivative_node import DerivativeNode
+    from .executor import execute_study_step
 
     graph = _validation_graph(preprocessing[:1])
     capability = _capability(raw)
@@ -276,8 +278,9 @@ async def fit_publisher(model, transformed, raw, steps, design, preprocessing, p
         training, held_out = await _fold_matrices(graph, capability, raw, fold.train, fold.test)
         corrected = np.empty(raw.shape, dtype=np.float32)
         corrected[fold.train], corrected[fold.test] = training, held_out
-        derivative = DerivativeNode(steps[1][0], steps[1][2])
-        transformed_fold = await derivative.run(SherpaDataset(X=corrected, feature_axis=raw.feature_axis))
+        transformed_fold = await execute_study_step(
+            "preprocess.derivative", steps[1][0], steps[1][2], SherpaDataset(X=corrected, feature_axis=raw.feature_axis)
+        )
         x = transformed_fold.outputs["default"].X
         matrices.append((x[fold.train], x[fold.test]))
     summary, receipt = publisher.evaluate(raw, actual, specimens, record["wells"], expected, fold_inputs=matrices)
@@ -286,8 +289,9 @@ async def fit_publisher(model, transformed, raw, steps, design, preprocessing, p
     transformed = transformed.copy()
     transformed.target = actual
     transformed.target_context = TargetContext(target_type="continuous", target_names=responses, target_units="g/L")
-    fitted = type(model)(model.node_id, {**model.parameters, "target_names": responses})
-    output = await fitted.run(transformed)
+    output = await execute_study_step(
+        "model.fitted_pls", model.node_id, {**model.parameters, "target_names": responses}, transformed
+    )
     predicted = np.empty_like(actual)
     for fold, run in zip(plan.folds, receipt["runs"], strict=True):
         predicted[fold.test] = run["validation_predictions"]
