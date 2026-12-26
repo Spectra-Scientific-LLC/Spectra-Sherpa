@@ -25,12 +25,12 @@ def recorded_columns(dataset: Any) -> dict[str, list[Any]]:
         column = _column(name, values, count)
         if column is not None:
             columns[name] = column
-    extra = getattr(dataset, "get_extra", None)
-    properties = extra("properties") if callable(extra) else None
+    get_extra = getattr(dataset, "get_extra", None)
+    properties = get_extra("properties") if callable(get_extra) else None
     if not isinstance(properties, Mapping) or not properties or count is None:
         return columns
 
-    rows = extra("source_observations")
+    rows = get_extra("source_observations")
     indices = None
     if rows is not None and "sample_id" in table:
         ids = columns.get("sample_id")
