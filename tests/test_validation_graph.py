@@ -289,7 +289,7 @@ def test_managed_parameter_projection_exposes_the_same_interval_only_subset() ->
 def test_first_party_profile_is_closed_versioned_and_binds_each_registered_contract() -> None:
     profile = managed_optimization_profile()
     assert profile.profile_id == "first_party_pls"
-    assert profile.profile_version == "10"
+    assert profile.profile_version == "11"
     assert len(profile.digest) == 64
     assert profile.operation_ids == {
         "preprocess.smooth",
@@ -314,6 +314,8 @@ def test_first_party_profile_is_closed_versioned_and_binds_each_registered_contr
         "classification.simca",
         "diagnostics.classification_evaluator",
         "selection.variable_select",
+        "selection.band_area",
+        "preprocess.resample_grid",
     }
     for operation_id in profile.operation_ids:
         contract = node_registry.get_metadata(operation_id).resolved_execution_contract()

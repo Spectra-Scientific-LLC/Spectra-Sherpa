@@ -608,6 +608,14 @@ for _node, _help in (
         resource_hints={"timeout_seconds": 30, "cpu_seconds": 30, "memory_bytes": 1073741824},
         license_id="Apache-2.0",
         help_reference=_help,
+        citations=(
+            (
+                "NumPy 1.26, numpy.trapz: composite trapezoidal integration, "
+                "https://numpy.org/doc/1.26/reference/generated/numpy.trapz.html",
+            )
+            if _node is BandAreaNode
+            else ()
+        ),
         implementation_modules=(),
         implementation_distributions=("numpy",),
         runtime_requirements=(("numpy", "1.26.4"),),
