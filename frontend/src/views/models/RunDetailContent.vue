@@ -76,7 +76,8 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
         <button type="button" @click="populationRequests.invalidate()">Close exclusions</button>
         <p v-if="populationInspection.loading" role="status">Loading saved exclusions…</p>
         <p v-else-if="populationInspection.error" role="alert">{{ populationInspection.error }}</p>
-        <RetainedPopulationMap v-else :key="populationInspection.nodeId" :value="populationInspection.value"
+        <RetainedPopulationMap
+v-else :key="populationInspection.nodeId" :value="populationInspection.value"
           :node-id="populationInspection.nodeId" :node-label="nodeLabels[populationInspection.nodeId]" />
       </section>
       <p v-if="populationDownloadError" role="status">{{ populationDownloadError }}</p>
@@ -106,7 +107,8 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
             </section>
           </template>
         </RetainedRegressionFigures>
-        <p v-if="runRole === 'Development' && modelSummary?.componentSelection?.cvStatus === 'available'
+        <p
+v-if="runRole === 'Development' && modelSummary?.componentSelection?.cvStatus === 'available'
           && !retainedPlsCv && summaryRegression?.role !== 'cross_validation'" role="note">
           Sample-level cross-validation predictions were not retained for this run.
         </p>
@@ -683,7 +685,7 @@ const studyDesign = computed(() => {
   const method = String(study.cv_method);
   const field = study.fold_column || study.group_column;
   const folds = method === 'leave_one_out' ? '' : ` · ${study.folds} folds`;
-  const repeats = Number(study.repeats) > 1 ? ` · ${study.repeats} repeats` : '';
+  const repeats = Number(study.repeats) > 1 ? ` · ${study.repeats} repeats · mean scores and predictions` : '';
   return {
     steps, rule: CV_RULES[String(study.selection_rule)],
     design: `${CV_DESIGNS[method] ?? method}${field ? ' by ' + field : ''}${folds}${repeats}`,

@@ -567,3 +567,21 @@ def test_validation_budget_skips_only_typed_intermediate_spectra():
         node["node_type"] = "historical.unknown"
     with pytest.raises(ValidationReadBudgetExceeded):
         read()
+
+
+def test_repeated_study_report_distinguishes_repeat_scores_from_mean_predictions():
+    from spectra_sherpa.app.services.run_validation_summary import _component_curve_report_rows
+
+    value = {
+        "cross_validation": {
+            "status": "available",
+            "method": "random",
+            "n_folds": 3,
+            "refitted_node_ids": ["scale", "model"],
+            "study": {"repeats": 4, "selection_rule": "one_standard_error"},
+        }
+    }
+    rows = dict(_component_curve_report_rows("model", value, labels={"scale": "MSC", "model": "PLS"}))
+    assert rows["Within each fold (model)"] == "MSC → PLS"
+    assert rows["LV selection (model)"] == "one standard error · 4 repeats"
+    assert "mean prediction" in rows["Repeated validation (model)"]

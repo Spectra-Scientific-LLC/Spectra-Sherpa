@@ -416,3 +416,29 @@ it("keeps baseline correction and band integration in the scientific method", ()
     "Penalized baseline", "SNV", "Smoothing", "Nitrate band area",
   ]);
 });
+
+it("shows the mean of repeat scores once, independently of the mean prediction plot", () => {
+  const definition: SavedDefinition = {
+    nodes: [
+      { node_id: "pls", node_type: "model.fitted_pls", parameters: {} },
+      { node_id: "cv", node_type: "diagnostics.regression_evaluator", parameters: { cv_method: "random" } },
+    ],
+    edges: [{ from_node_id: "pls", to_node_id: "cv", from_output: "default", to_input: "default" }],
+  };
+  const source = { nodeId: "pls", port: "component_curve", kind: "component_selection" };
+  const plot = comparison("cross_validation", "Moisture", { n_samples: 12, rmse: 0.6, r2: 0.91 });
+  const summary = buildModelSummary(definition, null, [
+    { source, value: {
+      schema_version: "spectrasherpa-pls-component-curve/1", selected_components: 1,
+      n_calibration: 12, response_names: ["Moisture"], response_units: ["%"],
+      calibration: [{ components: 1, rmsec: [0.5] }],
+      cross_validation: { status: "available", method: "random", repeats: 3, n_folds: 4,
+        rows: [{ components: 1, rmsecv: [0.7], q2: [0.8] }] },
+    } },
+    { source: { ...source, kind: "regression_comparison" }, value: plot },
+    { source: { nodeId: "cv", port: "comparison", kind: "regression_comparison" }, value: plot },
+  ]);
+  expect(summary.regression).toHaveLength(1);
+  expect(summary.regression[0]).toMatchObject({ rmse: 0.7, r2: 0.8, target_units: "%" });
+  expect(plot.statistics.targets[0].metrics.rmse).toBe(0.6);
+});

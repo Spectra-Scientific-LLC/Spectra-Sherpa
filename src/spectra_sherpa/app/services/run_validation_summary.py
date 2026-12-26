@@ -115,6 +115,37 @@ def _preparation_only(definition: dict | None) -> bool:
         return False
 
 
+def _add_validation_scope(add, definition, preparation_only, splits, include_row_level_plots):
+    add(
+        "Evaluation population",
+        "Per retained output; cross-validation is not external validation.",
+        summary=not preparation_only,
+    )
+    if not splits:
+        add(
+            "Groups across partitions",
+            "A group field alone does not prove separation. "
+            "Inspect the executed split record for group membership and counts.",
+        )
+    declared_cv = any(
+        step.get("node_type") == "diagnostics.regression_evaluator"
+        and (step.get("parameters") or {}).get("cv_method", "reference") != "reference"
+        for step in (definition or {}).get("nodes", [])
+    )
+    if not declared_cv:
+        add(
+            "Preprocessing within folds",
+            "Not established by this summary; inspect retained fold execution.",
+            summary=not preparation_only,
+        )
+    add(
+        "Missing and excluded observations",
+        "See retained sample selections and validation rows. Missing evidence is not a count of zero.",
+    )
+    if not include_row_level_plots:
+        add("Row-level figures", "Excluded by default; opt in to include reference, prediction and residual values.")
+
+
 def validation_summary(
     run: Any,
     definition: dict | None,
@@ -260,34 +291,7 @@ def validation_summary(
                 summary=True,
             )
 
-    add(
-        "Evaluation population",
-        "Per retained output; cross-validation is not external validation.",
-        summary=not preparation_only,
-    )
-    if not splits:
-        add(
-            "Groups across partitions",
-            "A group field alone does not prove separation. "
-            "Inspect the executed split record for group membership and counts.",
-        )
-    declared_cv = any(
-        step.get("node_type") == "diagnostics.regression_evaluator"
-        and (step.get("parameters") or {}).get("cv_method", "reference") != "reference"
-        for step in (definition or {}).get("nodes", [])
-    )
-    if not declared_cv:
-        add(
-            "Preprocessing within folds",
-            "Not established by this summary; inspect retained fold execution.",
-            summary=not preparation_only,
-        )
-    add(
-        "Missing and excluded observations",
-        "See retained sample selections and validation rows. Missing evidence is not a count of zero.",
-    )
-    if not include_row_level_plots:
-        add("Row-level figures", "Excluded by default; opt in to include reference, prediction and residual values.")
+    _add_validation_scope(add, definition, preparation_only, splits, include_row_level_plots)
     try:
         comparisons = {} if collapse_repeated_calibration else None
         details, figures, regression_results = _retained_validation_details(
@@ -560,7 +564,15 @@ def _component_curve_report_rows(node, value, context=lambda label, value, **kwa
         steps = " → ".join((labels or {}).get(str(key)) or str(key) for key in cv["refitted_node_ids"])
         rule = str(study.get("selection_rule", "")).replace("_", " ")
         repeats = study.get("repeats")
-        design = [rule, f"{repeats} repeats" if isinstance(repeats, int) and repeats > 1 else ""]
+        design = [rule]
+        if isinstance(repeats, int) and repeats > 1:
+            design.append(f"{repeats} repeats")
+            rows.append(
+                context(
+                    f"Repeated validation ({node})",
+                    "RMSECV and Q² average the repeat scores. The comparison uses each sample’s mean prediction.",
+                )
+            )
         design.append(str(study.get("fold_column") or study.get("group_column") or ""))
         rows.append(context(f"LV selection ({node})", " · ".join(x for x in design if x)))
         rows.append(context(f"Within each fold ({node})", steps))

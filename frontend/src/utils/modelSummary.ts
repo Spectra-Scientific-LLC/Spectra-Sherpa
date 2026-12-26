@@ -82,6 +82,7 @@ export interface ComponentSelectionSummary {
   cvStatus: "available" | "unavailable";
   cvReason: string | null;
   cvMethod: string | null;
+  cvRepeats?: number;
   cvFolds: number | null;
   cvGroups: number | null;
   foldAssignments?: number[];
@@ -316,6 +317,7 @@ export function componentSelectionFromRecord(value: unknown, source: string): Co
     nCalibration: count, cvStatus: cvAvailable ? "available" : "unavailable",
     cvReason: cvAvailable ? null : typeof cv.reason === "string" ? cv.reason : "Cross-validation evidence was not saved.",
     cvMethod: cvAvailable && typeof cv.method === "string" ? cv.method : null,
+    cvRepeats: cvAvailable && cv.method === "random" ? finite(cv.repeats) ?? 1 : 1,
     cvFolds: cvAvailable ? finite(cv.n_folds) : null,
     foldAssignments: cvAvailable && Array.isArray(cv.fold_assignments) && cv.fold_assignments.length === count
       && cv.fold_assignments.every(fold => Number.isInteger(fold) && fold >= 0 && fold < Number(cv.n_folds))
@@ -482,7 +484,29 @@ export function buildModelSummary(
         && row.reference === other.reference && row.predicted === other.predicted;
     });
   };
-  const qualifiedRegression = regression.filter((item) => !repeatedCalibration(item)).map((item) => {
+  // A visible study publishes the selected curve comparison again at its
+  // evaluator. Keep the exact model source, preserving unrelated evaluations.
+  const duplicatedStudySources = new Set<string>();
+  if (node && componentSelection && regression.some(row =>
+    row.role === "cross_validation" && row.source === componentSelection?.source)) {
+    for (const step of definition?.nodes ?? []) {
+      if (step.node_type === "diagnostics.regression_evaluator" && step.parameters?.cv_method
+        && step.parameters.cv_method !== "reference" && definition?.edges.some(edge =>
+          edge.from_node_id === node.node_id && edge.to_node_id === step.node_id)) {
+        duplicatedStudySources.add(`${step.node_id}/comparison`);
+      }
+    }
+  }
+  const qualifiedRegression = regression.filter(item => !repeatedCalibration(item)
+    && !(item.role === "cross_validation" && duplicatedStudySources.has(item.source))).map((item) => {
+    // The plotted prediction is a sample mean. The reported error is the
+    // mean of the independently scored repeats, as saved by the evaluator.
+    if (item.role === "cross_validation" && item.source === componentSelection?.source
+      && (componentSelection.cvRepeats ?? 1) > 1) {
+      const selected = componentSelection.responses.find(response => response.name === item.target)
+        ?.rows.find(row => row.components === componentSelection?.selectedComponents);
+      if (selected) item = { ...item, rmse: selected.rmsecv, r2: selected.q2 };
+    }
     const recorded = item.target_units;
     const matched = responseUnits.get(item.target);
     return (recorded == null || recorded === "") && matched
