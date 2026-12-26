@@ -2666,7 +2666,7 @@ def _numerical_inspection_reader(current: NodeExecutionContract) -> NodeExecutio
 def _study_bindings() -> dict:
     """Exact producer records captured before adding evaluator-defined validation."""
     raw = files("spectra_sherpa.core").joinpath("contract_readers_v079_studies.json").read_bytes()
-    if hashlib.sha256(raw).hexdigest() != "368ca056b11671086ee3057ada9418d6b9f46497ab6fe4c3c6682cf218af4da2":
+    if hashlib.sha256(raw).hexdigest() != "9b15818fa33f343aeca5f57fe535f82114254f749b4c0a8ee431df2397e0d36f":
         raise ValueError("Study inspection reader declarations differ")
     return json.loads(raw)["readers"]
 
