@@ -80,7 +80,7 @@ def _canonical_derivative_parameters(parameters: dict[str, object]) -> dict[str,
     """Enforce exact integer and method-specific derivative semantics."""
 
     method = parameters["method"]
-    if not isinstance(method, str) or method not in {"savitzky_golay", "norris_williams"}:
+    if not isinstance(method, str) or method not in {"savitzky_golay", "savitzky_golay_channel", "norris_williams"}:
         raise ValueError("derivative method is not admitted")
     if not isinstance(parameters["deriv"], str) or parameters["deriv"] not in {"1", "2"}:
         raise ValueError("derivative order must be exactly '1' or '2'")
@@ -90,7 +90,7 @@ def _canonical_derivative_parameters(parameters: dict[str, object]) -> dict[str,
         raise ValueError("derivative size, order, gap, and segment must be exact integers")
     if any(int(numeric[name]) < 1 for name in ("size", "order", "gap", "segment")):
         raise ValueError("derivative size, order, gap, and segment must be positive integers")
-    if method == "savitzky_golay":
+    if method in {"savitzky_golay", "savitzky_golay_channel"}:
         size = int(numeric["size"])
         order = int(numeric["order"])
         if int(size) % 2 == 0 or int(order) >= int(size) or deriv > int(order):
@@ -107,10 +107,10 @@ def _managed_derivative_parameters(parameters: dict[str, object]) -> dict[str, o
     """Bound hosted derivative work without changing the local algorithm."""
 
     projected = _canonical_derivative_parameters(parameters)
-    if projected["method"] == "savitzky_golay":
+    if projected["method"] in {"savitzky_golay", "savitzky_golay_channel"}:
         if not 5 <= int(projected["size"]) <= 31:
             raise ValueError("managed Savitzky-Golay window must be from 5 through 31")
-        if not 2 <= int(projected["order"]) <= 4:
+        if not (1 if projected["method"] == "savitzky_golay_channel" else 2) <= int(projected["order"]) <= 4:
             raise ValueError("managed Savitzky-Golay order must be from 2 through 4")
     else:
         if not 1 <= int(projected["gap"]) <= 15 or not 1 <= int(projected["segment"]) <= 15:
@@ -149,11 +149,15 @@ def _derivative_dispatch(
             "with preprocess.clip_range before differentiation"
         )
     deriv_order = int(str(projected["deriv"]))
-    if projected["method"] == "savitzky_golay":
+    if projected["method"] in {"savitzky_golay", "savitzky_golay_channel"}:
         size = int(projected["size"])
         order = int(projected["order"])
         if size > matrix.shape[-1]:
             raise ValueError("Savitzky-Golay window size may not exceed the feature count")
+        if projected["method"] == "savitzky_golay_channel":
+            from scipy.signal import savgol_filter
+
+            return savgol_filter(matrix.astype(np.float32), size, order, deriv=deriv_order, axis=1)
         return _savgol_derivative(matrix, size=size, order=order, deriv=deriv_order, delta=float(delta))
     if projected["method"] == "norris_williams":
         gap = int(projected["gap"])
@@ -201,11 +205,15 @@ def _execute_derivative(
 
     input_ds = coerce_to_sherpa(input_data, input_name="input_data")
     data = to_numpy_2d(input_ds, name="input_data", dtype=np.float64)
-    delta = _feature_axis_delta(input_ds)
+    per_channel = parameters["method"] == "savitzky_golay_channel"
+    delta = 1.0 if per_channel else _feature_axis_delta(input_ds)
     transformed = _derivative_dispatch(data, delta=delta, **parameters)
     result = build_dataset_like(transformed, input_ds)
     derivative_order = int(str(parameters["deriv"]))
-    _update_derivative_units(result, input_ds, derivative_order)
+    if per_channel:
+        result.units = "d/dchannel" if derivative_order == 1 else "d²/dchannel²"
+    else:
+        _update_derivative_units(result, input_ds, derivative_order)
     add_processing_step(
         result,
         "preprocess.derivative",
@@ -238,6 +246,7 @@ class DerivativeNode(RowLocalPopulationProjection, Node):
                 default="savitzky_golay",
                 options=[
                     {"label": "Savitzky-Golay", "value": "savitzky_golay"},
+                    {"label": "Savitzky-Golay per channel (float32)", "value": "savitzky_golay_channel"},
                     {"label": "Norris-Williams", "value": "norris_williams"},
                 ],
                 description="Derivative algorithm",
@@ -267,7 +276,7 @@ class DerivativeNode(RowLocalPopulationProjection, Node):
                 ),
                 required=False,
                 category="basic",
-                visible_when={"method": ["savitzky_golay"]},
+                visible_when={"method": ["savitzky_golay", "savitzky_golay_channel"]},
             ),
             NodeParameter(
                 name="order",
@@ -281,7 +290,7 @@ class DerivativeNode(RowLocalPopulationProjection, Node):
                 ),
                 required=False,
                 category="basic",
-                visible_when={"method": ["savitzky_golay"]},
+                visible_when={"method": ["savitzky_golay", "savitzky_golay_channel"]},
             ),
             NodeParameter(
                 name="gap",

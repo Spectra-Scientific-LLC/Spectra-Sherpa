@@ -86,6 +86,11 @@ defineProps<{ publication: TemplatePublication }>();
   vertical-align: top;
 }
 
+.publication-comparisons td,
+.publication-comparisons thead th {
+  overflow-wrap: normal;
+}
+
 .publication-comparisons thead th {
   color: var(--text-color-secondary);
   font-weight: 600;

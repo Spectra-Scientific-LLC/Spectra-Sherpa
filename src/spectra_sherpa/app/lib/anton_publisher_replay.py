@@ -105,7 +105,7 @@ def sherpa_pls_workflow(components: int, scale: bool):
     )
 
 
-def evaluate(prepared, actual, specimens, wells, expected, *, solver_control=None):
+def evaluate(prepared, actual, specimens, wells, expected, *, solver_control=None, fold_inputs=None):
     from spectra_sherpa.sdk.runtime import execute_workflow
 
     table = prepared.sample_axis.sample_table
@@ -129,8 +129,13 @@ def evaluate(prepared, actual, specimens, wells, expected, *, solver_control=Non
             train, np.flatnonzero(folds != fold)
         ):
             raise ValueError("Sherpa's partition does not match the exact publisher fold")
-        corrected = publisher_msc(signals, signals[train].mean(axis=0))
-        spectral_input = savgol_filter(corrected, axis=1, **expected["savgol"])
+        if fold_inputs is None:
+            corrected = publisher_msc(signals, signals[train].mean(axis=0))
+            spectral_input = savgol_filter(corrected, axis=1, **expected["savgol"])
+        else:
+            train_input, test_input = fold_inputs[fold]
+            spectral_input = np.empty_like(signals)
+            spectral_input[train], spectral_input[validate] = train_input, test_input
         # Bind the verified observation IDs to the model inputs. Fold and
         # specimen authority stays in the split proof and the retained receipt.
         axes = {
@@ -297,12 +302,9 @@ def _publisher_record():
     return json.loads(payload)
 
 
-def replay_bundled_cohort():
-    """Replay only the fixed, unfiltered reference cohort. No project files are read."""
-    from spectra_sherpa.app.lib.local_example_pack import prepared_example_view
-
+def verified_responses(data):
+    """Bind every publisher response to a validated acquisition and fold."""
     record = _publisher_record()
-    data = prepared_example_view("prepared-bioprocess-analytes-anton-532")
     if data.get_extra("reference.publisher_fold_source") != record["source"]:
         raise ValueError("Anton 532 fold provenance changed")
     table = data.sample_axis.sample_table
@@ -324,6 +326,15 @@ def replay_bundled_cohort():
             raise ValueError("Anton 532 source row differs from the verified publisher acquisition")
         actual.append(targets)
         specimens.append(specimen)
+    return np.asarray(actual, dtype=np.float32), specimens, record
+
+
+def replay_bundled_cohort():
+    """Replay only the fixed, unfiltered reference cohort. No project files are read."""
+    from spectra_sherpa.app.lib.local_example_pack import prepared_example_view
+
+    data = prepared_example_view("prepared-bioprocess-analytes-anton-532")
+    actual, specimens, record = verified_responses(data)
     summary, receipt = evaluate(
         data, np.asarray(actual, dtype=np.float32), specimens, record["wells"], record["expected"]
     )

@@ -968,6 +968,7 @@ embedded :model-value="true"
                   <PlotlyChart
                     :attention-node-id="attentionNodeId"
                     attention-plot-key="peakFindingPlotData"
+                    peak-spectra
                     :data="state.peakFindingPlotData"
                     :layout="state.peakFindingPlotLayout"
                   />

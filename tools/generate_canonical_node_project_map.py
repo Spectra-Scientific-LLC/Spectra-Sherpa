@@ -836,6 +836,18 @@ SYSTEM_PROJECTS: dict[str, dict[str, Any]] = {
         "evidence_test_path": "packages/spectra-sherpa/tests/test_c3b_missing_consumer_projects.py",
         "status": "existing_execution",
     },
+    "retained-anton-replay": {
+        "kind": "canonical_qualification_project",
+        "required_evidence": "retained_publisher_fold_report",
+        "scientific_question": "Can a previously saved Anton workflow still replay the original publisher folds?",
+        "source_paths": [
+            "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/selection/anton_publisher_replay_node.py",
+            "packages/spectra-sherpa/tests/nodes/test_anton_publisher_replay_node.py",
+        ],
+        "evidence_test_id": "tests/nodes/test_anton_publisher_replay_node.py::test_retained_anton_glucose_report",
+        "evidence_test_path": "packages/spectra-sherpa/tests/nodes/test_anton_publisher_replay_node.py",
+        "status": "existing_execution",
+    },
     "publication-reproduction-capabilities": {
         "kind": "canonical_qualification_project",
         "required_evidence": "consumer_workflows_for_publication_reproduction_operations",
@@ -985,6 +997,8 @@ EXACT_SYSTEM_BINDINGS: dict[str, tuple[str, ...]] = {
 # consumer. Assigning a node here does not certify it: the generated binding is
 # marked planned_addition or system_consumer until C3b supplies executable proof.
 UNCOVERED_BINDINGS: dict[str, str] = {
+    "diagnostics.calibration_cv": "publication-reproduction-capabilities",
+    "selection.anton_publisher_replay": "retained-anton-replay",
     "data.metadata_features": "publication-reproduction-capabilities",
     "selection.weighted_band_summary": "publication-reproduction-capabilities",
     "custom.catmull_rom_curve": "custom-mixture-design",

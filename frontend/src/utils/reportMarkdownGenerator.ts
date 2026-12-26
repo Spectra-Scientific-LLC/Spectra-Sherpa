@@ -1,3 +1,4 @@
+import { publicationLabels, templatePublication } from "@/composables/useTemplateProvenanceFilter";
 import { reproductionColumns, reproductionContext, reproductionRows } from "./reportReproduction";
 import { reportNodePlotsMarkdown } from "./reportNodePlots";
 import { predictionScopeLines } from "./predictionScope";
@@ -124,6 +125,18 @@ function buildRunsSection(runs: RunReportEntry[], nodes: ReportNode[]): string {
     lines.push(`- **Status**: ${run.status}`);
     lines.push(`- **Executed**: ${dateStr}`);
     lines.push(`- **Saved run**: ${run.id}`);
+    const paper = templatePublication({ template_data: run.saved_definition?.template_origin });
+    if (paper) {
+      lines.push("", `#### Reference preview · ${publicationLabels[paper.status]}`, "",
+        reportMarkdownText(`${paper.citation} · doi:${paper.doi}`), "", reportMarkdownText(paper.result), "");
+      if (paper.comparisons.length) {
+        lines.push("| Metric | Paper | Sherpa reference |", "| --- | --- | --- |");
+        for (const row of paper.comparisons) {
+          lines.push(`| ${[row.metric, row.paper, row.sherpa].map(reportMarkdownText).join(" | ")} |`);
+        }
+      }
+      if (paper.reason) lines.push("", reportMarkdownText(paper.reason));
+    }
     if (run.validation_summary?.schema_version === 'spectrasherpa-readable-validation/1' && run.validation_summary.run_id === run.id) {
       lines.push('\n#### Validation summary\n');
       const plain = (text: string) => text.replace(/[\\`*_{}[\]()#+.!<>|]/g, '\\$&').replace(/\r?\n/g, ' ');

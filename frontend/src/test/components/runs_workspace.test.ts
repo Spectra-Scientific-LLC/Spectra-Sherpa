@@ -38,6 +38,33 @@ describe("Runs workspace", () => {
       fetchProjectRuns: vi.fn(), clearSelection: vi.fn(), resetProjectScope: vi.fn() };
     m.get.mockImplementation(async (path: string) => ({ data: path === "/deploy/capabilities" ? { privateBatchUpload: true } : path === "/runs" ? { runs: [], total: 0 } : [] }));
   });
+  it("waits for a pending run on Inspect and refreshes History on settlement", async () => {
+    m.query = { tab: "inspect", project: "1" };
+    m.workflow.projectExecutions = 1;
+    const view = mountView();
+    await flushPromises();
+    expect(view.text()).toContain("Running workflow");
+    expect(m.get.mock.calls.some(([path]) => path === "/runs")).toBe(false);
+    m.get.mockResolvedValueOnce({ data: { runs: [{ id: 82 }] } });
+    m.workflow.projectExecutions = 0;
+    await flushPromises();
+    expect(m.runs.fetchProjectRuns).toHaveBeenCalledTimes(2);
+    expect(m.replace).toHaveBeenCalledWith(expect.objectContaining({ path: "/runs/82" }));
+    view.unmount();
+  });
+
+  it("does not redirect an explicit inspection when a different run finishes", async () => {
+    m.workflow.projectExecutions = 1;
+    const { view } = inspectionContext();
+    await flushPromises();
+    m.workflow.projectExecutions = 0;
+    await flushPromises();
+    expect(m.runs.fetchProjectRuns).toHaveBeenCalledTimes(2);
+    expect(m.replace).not.toHaveBeenCalled();
+    expect(m.push).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
   it("prompts to name a run only when its workflow definition is verified", async () => {
     const view = mountView();
     await flushPromises();

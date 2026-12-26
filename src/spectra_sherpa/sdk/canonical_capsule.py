@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -330,7 +330,9 @@ def _validate_admitted_request(
     if expected_role is None or request["dataset_role"] != expected_role:
         raise CanonicalWorkflowCapsuleError("admitted canonical request evaluation role is invalid")
     _validate_dataset_shape(request["dataset_shape"])
-    _validate_validation_plan(request["validation"])
+    _validate_validation_plan(
+        request["validation"], graph=graph, shape=request["dataset_shape"], split_digest=request["split_digest"]
+    )
     _validate_search_plan(
         request["search"],
         candidate_id=request["candidate_id"],
@@ -426,7 +428,13 @@ def _validate_dataset_shape(value: Any) -> None:
         raise CanonicalWorkflowCapsuleError("canonical dataset grouped flag must be boolean")
 
 
-def _validate_validation_plan(value: Any) -> None:
+def _validate_validation_plan(
+    value: Any, *, graph: ValidationGraph, shape: Mapping[str, Any], split_digest: str
+) -> None:
+    from spectra_sherpa.app.services.dag.sheet_fold_validation import evaluator_design, study_split_plan
+
+    design = evaluator_design(graph)
+
     plan = _mapping(value, "admitted_request.validation")
     _require_closed_mapping(
         plan,
@@ -444,7 +452,7 @@ def _validate_validation_plan(value: Any) -> None:
     task_type = plan["task_type"]
     schema_version = plan["schema_version"]
     if task_type == "regression":
-        expected_selection = "group_kfold_when_groups_else_kfold"
+        expected_selection = design or "group_kfold_when_groups_else_kfold"
         expected_metrics = {"rmse"}
         expected_registry = REGRESSION_METRIC_REGISTRY_VERSION
         supported_version = schema_version == "spectra-canonical-validation/3"
@@ -470,11 +478,31 @@ def _validate_validation_plan(value: Any) -> None:
         not supported_version
         or plan["selection"] != expected_selection
         or plan["primary_metric"] not in expected_metrics
-        or plan["shuffle"] is not False
+        or plan["shuffle"] is not (design == "random")
         or plan["metric_registry_version"] != expected_registry
     ):
         raise CanonicalWorkflowCapsuleError("canonical validation plan is unsupported")
-    _bounded_int(plan["outer_splits"], "outer_splits", 2, 20)
+    _bounded_int(plan["outer_splits"], "outer_splits", 2, 512 if design else 20)
+    if not design:
+        return
+    if task_type != "regression" or design not in {"contiguous", "venetian", "random", "group", "leave_one_out"}:
+        raise CanonicalWorkflowCapsuleError("unsupported study validation")
+    params = next(n.parameters for n in graph.nodes if n.operation_id == "diagnostics.regression_evaluator")
+    count = shape["n_samples"]
+    folds = count if design == "leave_one_out" else params.get("folds", 5)
+    if plan["outer_splits"] != folds or folds > count or params.get("repeats", 1) != 1:
+        raise CanonicalWorkflowCapsuleError("study folds differ from the evaluator")
+    if design == "group":
+        # Group labels stay in custody. The evidence binds the actual split digest.
+        if not shape["grouped"]:
+            raise CanonicalWorkflowCapsuleError("study group membership is missing")
+        return
+    split = study_split_plan(count, method=design, folds=folds, random_seed=params.get("random_seed", 42))
+    # Row designs determine the indices independently of group labels. The
+    # worker also checks attached groups for overlap and binds their presence
+    # into the split digest. The capsule contains only that flag, never labels.
+    if replace(split, grouped=shape["grouped"]).digest != split_digest:
+        raise CanonicalWorkflowCapsuleError("study split differs from the evaluator")
 
 
 def _validate_search_plan(

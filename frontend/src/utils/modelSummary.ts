@@ -82,6 +82,8 @@ export interface ComponentSelectionSummary {
   cvStatus: "available" | "unavailable";
   cvReason: string | null;
   cvMethod: string | null;
+  cvRepeats?: number;
+  repeatScores?: { rmsecv: number | null; q2: number | null };
   cvFolds: number | null;
   cvGroups: number | null;
   foldAssignments?: number[];
@@ -187,9 +189,9 @@ export function preprocessingChain(definition: SavedDefinition | null, modelNode
   };
   visit(modelNodeId, 1);
   return [...depth]
-    .filter(([id]) => byId.get(id)?.node_type.startsWith("preprocess."))
+    .filter(([id]) => /^(preprocess\.|baseline\.|selection\.|data\.filter_samples$)/.test(byId.get(id)?.node_type ?? ""))
     .sort((left, right) => right[1] - left[1])
-    .map(([id]) => byId.get(id)?.label || byId.get(id)?.node_type.replace(/^preprocess\./, "").replace(/_/g, " ") || id);
+    .map(([id]) => byId.get(id)?.label || byId.get(id)?.node_type.replace(/^[^.]+\./, "").replace(/_/g, " ") || id);
 }
 
 /** Retained outputs the summary reads: comparisons and metric records of models and evaluators. */
@@ -197,7 +199,7 @@ export function summarySources(definition: SavedDefinition | null, contracts: Pr
   if (!definition) return [];
   const sources: SummarySource[] = [];
   for (const node of definition.nodes) {
-    if (node.node_type === "selection.anton_publisher_replay") {
+    if (node.node_type === "selection.anton_publisher_replay" || (node.node_type === "diagnostics.regression_evaluator" && node.parameters?.response_set === "publisher")) {
       sources.push({ nodeId: node.node_id, port: "default", kind: "publisher_fold_replay" });
       continue;
     }
@@ -284,6 +286,9 @@ export function componentSelectionFromRecord(value: unknown, source: string): Co
   const cv = value.cross_validation;
   const cvAvailable = cv.status === "available" && Array.isArray(cv.rows);
   const cvRows = cvAvailable ? cv.rows as unknown[] : [];
+  const study = isRecord(cv.study) ? cv.study : null;
+  const score = study && study.selected_components === selected && isRecord(study.selected)
+    && study.selected.components === selected && value.response_names.length === 1 ? study.selected : null;
   const calibrationRows = value.calibration as unknown[];
   const responseUnits = value.response_units as unknown[];
   const responses = (value.response_names as unknown[]).flatMap((name, responseIndex) => {
@@ -316,6 +321,8 @@ export function componentSelectionFromRecord(value: unknown, source: string): Co
     nCalibration: count, cvStatus: cvAvailable ? "available" : "unavailable",
     cvReason: cvAvailable ? null : typeof cv.reason === "string" ? cv.reason : "Cross-validation evidence was not saved.",
     cvMethod: cvAvailable && typeof cv.method === "string" ? cv.method : null,
+    repeatScores: score ? { rmsecv: finite(score.rmsecv), q2: finite(score.q2) } : undefined,
+    cvRepeats: cvAvailable && cv.method === "random" ? finite(cv.repeats) ?? 1 : 1,
     cvFolds: cvAvailable ? finite(cv.n_folds) : null,
     foldAssignments: cvAvailable && Array.isArray(cv.fold_assignments) && cv.fold_assignments.length === count
       && cv.fold_assignments.every(fold => Number.isInteger(fold) && fold >= 0 && fold < Number(cv.n_folds))
@@ -438,7 +445,15 @@ export function buildModelSummary(
     const fittedComponents = componentSelection?.selectedComponents
       ?? pcaComponentSelection?.selectedComponents ?? plsdaComponentSelection?.selectedComponents
       ?? (Number.isSafeInteger(modelComponents) && modelComponents! > 0 ? modelComponents! : undefined);
-    const componentCountMissing = fittedComponents == null && parameters.component_fit_mode === "one_standard_error";
+    const selectsOnEvaluator = node.node_type === "model.fitted_pls" && definition?.nodes.some(step => {
+      if (step.node_type !== "diagnostics.regression_evaluator" || !definition.edges.some(edge =>
+        edge.from_node_id === node.node_id && edge.to_node_id === step.node_id && edge.to_input === "default")) return false;
+      const design = effectiveParameters?.[step.node_id] ?? step.parameters;
+      return design?.cv_method && design.cv_method !== "reference"
+        && (design.selection_rule === "minimum" || design.selection_rule === "one_standard_error");
+    });
+    const componentCountMissing = fittedComponents == null
+      && (parameters.component_fit_mode === "one_standard_error" || !!selectsOnEvaluator);
     const settings = METHOD_SETTINGS.flatMap(([key, label, format]) => {
       if (key === "n_components" && componentCountMissing) {
         return [[label, "Automatic · fitted count not saved"] as [string, string]];
@@ -482,7 +497,31 @@ export function buildModelSummary(
         && row.reference === other.reference && row.predicted === other.predicted;
     });
   };
-  const qualifiedRegression = regression.filter((item) => !repeatedCalibration(item)).map((item) => {
+  // A visible study publishes the selected curve comparison again at its
+  // evaluator. Keep the exact model source, preserving unrelated evaluations.
+  const duplicatedStudySources = new Set<string>();
+  if (node && componentSelection && regression.some(row =>
+    row.role === "cross_validation" && row.source === componentSelection?.source)) {
+    for (const step of definition?.nodes ?? []) {
+      if (step.node_type === "diagnostics.regression_evaluator" && step.parameters?.cv_method
+        && step.parameters.cv_method !== "reference" && definition?.edges.some(edge =>
+          edge.from_node_id === node.node_id && edge.to_node_id === step.node_id)) {
+        duplicatedStudySources.add(`${step.node_id}/comparison`);
+      }
+    }
+  }
+  const qualifiedRegression = regression.filter(item => !repeatedCalibration(item)
+    && !(item.role === "cross_validation" && duplicatedStudySources.has(item.source))).map((item) => {
+    // The plotted prediction is a sample mean. The reported error is the
+    // mean of the independently scored repeats, as saved by the evaluator.
+    if (item.role === "cross_validation" && item.source === componentSelection?.source
+      && (componentSelection.cvRepeats ?? 1) > 1) {
+      const response = componentSelection.responses.find(response => response.name === item.target);
+      // The study can select up to 30 LVs while calibration plots stop at 20.
+      const selected = response && (componentSelection.repeatScores
+        ?? response.rows.find(row => row.components === componentSelection?.selectedComponents));
+      item = { ...item, rmse: selected?.rmsecv ?? null, r2: selected?.q2 ?? null };
+    }
     const recorded = item.target_units;
     const matched = responseUnits.get(item.target);
     return (recorded == null || recorded === "") && matched

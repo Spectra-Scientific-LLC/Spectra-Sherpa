@@ -33,6 +33,22 @@ EXPECTED_HEADLINES = {
 }
 
 
+# Selected LV count and full-precision scores from the original paper workflows.
+STUDY_RESULTS = {
+    "pub-agussabti-2020-cocoa-moisture": (7, 0.7112360099969961, 0.6854128255955145),
+    "pub-erasmus-2021-turmeric-lead-chromate": (2, 1.0083582765313952, 0.9114675274031222),
+    "pub-klaverdijk-2025-yeast-ethanol": (2, 4.15029277653886, 0.9949675948476966),
+    "pub-lange-2025-glucose-anton-785": (2, 2.3773308721981556, 0.7066948186197395),
+    "pub-lange-2025-glucose-kaiser": (6, 1.2503120766791445, 0.9078273190703855),
+    "pub-lange-2025-glucose-metrohm": (6, 0.7446046725213028, 0.9626609077281931),
+    "pub-lange-2025-glucose-mettler-toledo": (6, 2.4517169339590734, 0.5461591634546783),
+    "pub-lange-2025-glucose-tec5": (8, 1.265859702712578, 0.8264268239953881),
+    "pub-lange-2025-glucose-timegate": (6, 1.4166882165411323, 0.8599905176026477),
+    "pub-lange-2025-glucose-tornado": (4, 1.2685071018287186, 0.8283819497522023),
+    "pub-munawar-2020-soil-nitrogen": (7, 0.16035108417782634, -0.27781032671349926),
+}
+
+
 # R² and Q² values that the cards print beside the headline error.
 CARD_R2 = {
     "pub-erasmus-2021-turmeric-lead-chromate": ("q2", 0.911468),
@@ -161,6 +177,23 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
     )
     run = await request("POST", f"workflows/{workflow['id']}/execute", json={})
     assert run["status"] == "completed", run.get("error")
+    report = await request(
+        "GET", f"workflows/{workflow['id']}/export/report-data", params={"run_ids": str(run["run_id"])}
+    )
+    assert (
+        report["runs"][0]["saved_definition"]["template_origin"]["publication"]
+        == template["template_data"]["publication"]
+    )
+    if template_data["slug"] == "pub-lange-2025-glucose-kaiser":
+        context = {item["label"]: item["value"] for item in report["runs"][0]["validation_summary"]["summary_rows"]}
+        assert context["Within each fold (calibration_fit)"] == "MSC → Savitzky–Golay smoothing → PLS regression"
+        assert context["LV selection (calibration_fit)"] == "minimum"
+    if template_data["slug"].startswith("pub-flanagan"):
+        from spectra_sherpa.app.models.execution_run import ExecutionRun
+        from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+
+        obj = await test_session.get(ExecutionRun, run["run_id"])
+        assert RunEvidence.model_validate(obj.evidence_completeness).gaps() == []
     if template_data["slug"] in {"pub-munawar-2020-soil-nitrogen", "anton-532-publisher-fold-pls"}:
         from types import SimpleNamespace
 
@@ -191,6 +224,47 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
                 }
             obj.integrity_hash = "0" * 64
             assert not _metrics(obj, digest)["publication_claims"]
+    if template_data["slug"] in STUDY_RESULTS:
+        from types import SimpleNamespace
+
+        from spectra_sherpa.app.models.execution_run import ExecutionRun
+        from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+        from spectra_sherpa.app.services.dag.canonical_workbench_baseline import (
+            CanonicalWorkbenchBaseline,
+            canonical_workbench_baseline_from_records,
+        )
+        from spectra_sherpa.app.services.retained_study_metrics import retained_study_metrics
+        from spectra_sherpa.app.services.run_output_retention import read_output
+
+        stored = await test_session.get(ExecutionRun, run["run_id"])
+        outputs = RunEvidence.model_validate(stored.evidence_completeness).outputs
+
+        def retained(node, port="default"):
+            return read_output(stored.user_id, outputs[node][port])
+
+        definition = retained("__workflow__", "definition")
+        result = retained("cv_1")
+        count, error, score = STUDY_RESULTS[template_data["slug"]]
+        assert result["selected_components"] == count
+        assert result["selected"]["rmsecv"] == pytest.approx(error, rel=1e-9)
+        assert result["selected"]["q2"] == pytest.approx(score, rel=1e-9)
+        assert "diagnostics.calibration_cv" not in [n["node_type"] for n in definition["nodes"]]
+        assert retained("calibration_fit", "fitted_state")["state"]["n_components"] == count
+        assert retained("calibration_fit", "component_curve")["cross_validation"]["n_folds"] == result["folds"]
+        assert retained("cv_1", "comparison")
+        facts = retained_study_metrics(stored, definition)
+        assert [f["value"] for f in facts] == [result["rmse"], result["r2"]]
+        assert all(f["target"] for f in facts)
+        baseline = canonical_workbench_baseline_from_records(
+            workflow_id=stored.workflow_id,
+            stored_integrity_hash=stored.integrity_hash,
+            nodes=[SimpleNamespace(**n) for n in definition["nodes"]],
+            edges=[SimpleNamespace(**e) for e in definition["edges"]],
+            selected_components=count,
+        )
+        assert baseline.graph.nodes[-2].parameters["n_components"] == count
+        assert baseline.graph.nodes[-1].parameters["cv_method"] == result["cv_method"]
+        assert CanonicalWorkbenchBaseline.from_dict(baseline.as_dict()).digest == baseline.digest
     expected = EXPECTED_HEADLINES.get(template_data["slug"])
     if expected is not None:
         node_id, field, target, tolerance = expected

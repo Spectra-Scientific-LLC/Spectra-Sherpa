@@ -1878,6 +1878,7 @@ def saved_state_predecessor_is_compatible(
             *_v076_native_response_saved_state_compatibilities(),
             *_v071_merge_saved_state_compatibilities(),
             *_rpd_saved_state_compatibilities(),
+            *_study_msc_application_pairs(),
         )
         if entry.predecessor_digest == predecessor
         and entry.consumer_digest == consumer
@@ -2025,6 +2026,9 @@ def stateless_application_predecessor_is_compatible(operation: str, predecessor:
         return predecessor == previous or stateless_application_predecessor_is_compatible(
             operation, predecessor, previous
         )
+    prior = study_application_predecessor(operation, consumer)
+    if prior is not None:
+        return predecessor == prior or stateless_application_predecessor_is_compatible(operation, predecessor, prior)
     prior = projection_application_predecessor(operation, consumer)
     if prior is not None:
         # Same predictions and outputs, plus projected scores: read everything its predecessor read.
@@ -2658,8 +2662,54 @@ def _numerical_inspection_reader(current: NodeExecutionContract) -> NodeExecutio
     return previous
 
 
+@lru_cache(maxsize=1)
+def _study_bindings() -> dict:
+    """Exact producer records captured before adding evaluator-defined validation."""
+    raw = files("spectra_sherpa.core").joinpath("contract_readers_v079_studies.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "147c0533c2ef7c7d6b41e4bb9fa09a56ea251c2acc6d87887729f983d0518fb6":
+        raise ValueError("Study inspection reader declarations differ")
+    return json.loads(raw)["readers"]
+
+
+def _study_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    record = _study_bindings().get(current.payload["operation_id"])
+    if record is None or record["consumer_digest"] != current.digest:
+        return current
+    previous = NodeExecutionContract.from_dict(record["previous"]["payload"])
+    if previous.digest != record["previous"]["digest"]:
+        raise ValueError("Invalid study inspection predecessor")
+    return previous
+
+
+def study_application_predecessor(operation: str, consumer: str) -> str | None:
+    """The existing derivative paths and the v2 MSC application algorithm are unchanged."""
+    if operation not in ("preprocess.derivative", "preprocess.apply_fitted_msc"):
+        return None
+    record = _study_bindings()[operation]
+    return record["previous"]["digest"] if record["consumer_digest"] == consumer else None
+
+
+def _study_msc_application_pairs() -> tuple[SavedStateCompatibility, ...]:
+    # The new reference method is opt-in. Existing v2 states preserve their method,
+    # reference, axis and units. Enumerate producers without relaxing the serializer.
+    operation = "preprocess.msc"
+    record = _study_bindings()[operation]
+    serializer = "spectra.msc-reference-json.v2"
+    previous = record["previous"]["digest"]
+    producers = [
+        entry.predecessor_digest
+        for entry in _v076_native_response_saved_state_compatibilities()
+        if entry.operation_id == operation and entry.consumer_digest == previous and entry.serializer == serializer
+    ]
+    return tuple(
+        SavedStateCompatibility(operation, source, record["consumer_digest"], serializer)
+        for source in [*producers, previous]
+    )
+
+
 def _rpd_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     # The newest layers are read first: each live node becomes its contract before v0.7.9.
+    current = _study_inspection_reader(current)
     current = _numerical_inspection_reader(current)
     current = _projection_inspection_reader(current)
     current = _variable_select_binding_inspection_reader(current)

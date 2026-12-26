@@ -458,16 +458,20 @@ async def get_report_data(
                 "prediction_context": retained_prediction_context(r.source_metadata),
                 "evidence_gaps": [item.model_dump() for item in _run_evidence_gaps(r)],
                 "evidence_notice": (
-                    (
-                        "Saved run has incomplete durable evidence. Review the named node outputs and recovery actions."
-                        if _run_evidence_gaps(r)
-                        # A scoped run can omit source maps without declaring a retention gap.
-                        else "Saved summary, not the complete live session."
-                    )
-                    if definition is not None
+                    None
+                    if r.status in {"pending", "running"}
                     else (
-                        "Saved workflow evidence is unavailable or unverified. "
-                        "Current workflow details were not substituted."
+                        (
+                            "Saved run has incomplete durable evidence. Review the named outputs and recovery actions."
+                            if _run_evidence_gaps(r)
+                            # A scoped run can omit source maps without declaring a retention gap.
+                            else "Saved summary, not the complete live session."
+                        )
+                        if definition is not None
+                        else (
+                            "Saved workflow evidence is unavailable or unverified. "
+                            "Current workflow details were not substituted."
+                        )
                     )
                 ),
             }
@@ -522,6 +526,8 @@ def _build_comparison(runs: list[ExecutionRun]) -> dict[str, Any]:
 def _run_evidence_gaps(run: ExecutionRun) -> list[EvidenceGap]:
     """Project supported retained evidence without trusting legacy JSON."""
 
+    if run.status in {"pending", "running"}:
+        return []
     try:
         return RunEvidence.model_validate(run.evidence_completeness or {}).gaps()
     except (ValueError, TypeError):

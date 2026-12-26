@@ -1064,7 +1064,11 @@ class NodeRegistry:
         """List the scientist-facing projection of every registered node."""
         from .catalog_presentation import project_catalog_metadata
 
-        return [project_catalog_metadata(metadata) for metadata in self.list_nodes()]
+        return [
+            project_catalog_metadata(metadata)
+            for metadata in self.list_nodes()
+            if metadata.node_type != "diagnostics.calibration_cv"
+        ]
 
     def list_by_category(self, category: str) -> List[NodeMetadata]:
         """List nodes in a specific category."""

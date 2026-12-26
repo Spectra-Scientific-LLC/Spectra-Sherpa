@@ -5,6 +5,13 @@
 
 Selection and validation nodes help choose variables, split samples, and estimate model reliability.
 
+## Cross-validation in saved workflows
+
+Older workflows may contain a single calibration step (`diagnostics.calibration_cv`).
+Open it to replay the saved method. For a new analysis, connect preprocessing,
+a fitted regression model and the regression evaluator. Choose the fold design
+on the evaluator. Sherpa refits the preprocessing and model inside each fold.
+
 ## Sample Partitioning
 
 - [`data.train_test_split`](data.md#registry-reference): You need one explicit statistical or chemometric calibration/test design.
@@ -99,7 +106,7 @@ The visible `max_selector_fits` budget limits selector calls; its current defaul
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/selection-validation.md", "node_types": ["data.merge_features", "data.metadata_features", "diagnostics.calibration_cv", "diagnostics.classification_evaluator", "diagnostics.cross_validation", "diagnostics.labeled_regression_evaluator", "diagnostics.outliers", "diagnostics.regression_evaluator", "selection.anton_publisher_replay", "selection.audit", "selection.band_area", "selection.cars", "selection.compare", "selection.dimension_project", "selection.ipls", "selection.mcuve", "selection.nested_cv", "selection.select_columns", "selection.spa", "selection.stability", "selection.variable_select", "selection.weighted_band_summary"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/selection-validation.md", "node_types": ["data.merge_features", "data.metadata_features", "diagnostics.classification_evaluator", "diagnostics.cross_validation", "diagnostics.labeled_regression_evaluator", "diagnostics.outliers", "diagnostics.regression_evaluator", "selection.anton_publisher_replay", "selection.audit", "selection.band_area", "selection.cars", "selection.compare", "selection.dimension_project", "selection.ipls", "selection.mcuve", "selection.nested_cv", "selection.select_columns", "selection.spa", "selection.stability", "selection.variable_select", "selection.weighted_band_summary"]} -->
 
 ## Registry reference
 
@@ -112,7 +119,6 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | --- | --- |
 | Merge Features | <code>data.merge_features</code> |
 | Metadata Covariates | <code>data.metadata_features</code> |
-| Cross-Validated Calibration Curve | <code>diagnostics.calibration_cv</code> |
 | Reference Classification Evaluator (v2) | <code>diagnostics.classification_evaluator</code> |
 | Evaluate Out-of-Fold Predictions | <code>diagnostics.cross_validation</code> |
 | Held-out Regression with Source Labels | <code>diagnostics.labeled_regression_evaluator</code> |
@@ -166,31 +172,6 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | <code>degree</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;max_value&quot;: 3, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Add powers up to this degree for each column. Higher powers of raw covariates are numerically ill-conditioned without scaling. |
 | <code>interactions</code> | <code>boolean</code> | <code>true</code> | <code>false</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Add the product of every pair of selected columns. |
 
-### Cross-Validated Calibration Curve (`diagnostics.calibration_cv`)
-
-#### Ports
-
-| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
-| --- | --- | --- | --- | --- | --- |
-| input | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;, &quot;X_features&quot;]</code> |
-| output | <code>default</code> | <code>spectrasherpa://types/ValidationResult/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
-
-#### Parameters
-
-| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| <code>preprocessing</code> | <code>json</code> | <code>true</code> | <code>[]</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Ordered list of {node_type, parameters}; admitted: MSC, EMSC and sample-local steps. |
-| <code>cv_method</code> | <code>select</code> | <code>true</code> | <code>&quot;contiguous&quot;</code> | <code>[{&quot;label&quot;: &quot;Contiguous blocks&quot;, &quot;value&quot;: &quot;contiguous&quot;}, {&quot;label&quot;: &quot;Venetian blinds&quot;, &quot;value&quot;: &quot;venetian&quot;}, {&quot;label&quot;: &quot;Random (seeded)&quot;, &quot;value&quot;: &quot;random&quot;}, {&quot;label&quot;: &quot;Leave-one-out&quot;, &quot;value&quot;: &quot;leave_one_out&quot;}, {&quot;label&quot;: &quot;Whole groups&quot;, &quot;value&quot;: &quot;group&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | How held-out folds are formed. |
-| <code>folds</code> | <code>number</code> | <code>true</code> | <code>5</code> | — | <code>{&quot;min_value&quot;: 2}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;contiguous&quot;, &quot;venetian&quot;, &quot;random&quot;, &quot;group&quot;]}}</code> | Number of folds (ignored for leave-one-out). |
-| <code>repeats</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;max_value&quot;: 50, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;random&quot;]}}</code> | Random fold assignments averaged (random design only). Each repeat refits every fold; fifty repeats already bound Monte-Carlo error. |
-| <code>random_seed</code> | <code>number</code> | <code>true</code> | <code>42</code> | — | <code>{&quot;max_value&quot;: 4294967295, &quot;min_value&quot;: 0}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;random&quot;]}}</code> | Seed of the first random repeat. NumPy seeds are unsigned 32-bit integers. |
-| <code>group_column</code> | <code>text</code> | <code>false</code> | <code>&quot;&quot;</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;group&quot;]}}</code> | Sample-table column whose values are held out together. |
-| <code>max_components</code> | <code>number</code> | <code>true</code> | <code>10</code> | — | <code>{&quot;max_value&quot;: 30, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Largest latent-variable count evaluated. Thirty latent variables exceed practical calibration rank for bundled data. |
-| <code>selection_rule</code> | <code>select</code> | <code>true</code> | <code>&quot;one_standard_error&quot;</code> | <code>[{&quot;label&quot;: &quot;One standard error&quot;, &quot;value&quot;: &quot;one_standard_error&quot;}, {&quot;label&quot;: &quot;Minimum RMSECV&quot;, &quot;value&quot;: &quot;minimum&quot;}, {&quot;label&quot;: &quot;Fixed&quot;, &quot;value&quot;: &quot;fixed&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Rule used to report one LV count. |
-| <code>n_components</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;max_value&quot;: 30, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;selection_rule&quot;: [&quot;fixed&quot;]}}</code> | LV count reported when the rule is Fixed. Bounded by the maximum LV count. |
-| <code>scale</code> | <code>boolean</code> | <code>true</code> | <code>false</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Scale every wavelength to unit variance inside each training fold. |
-| <code>work_limit</code> | <code>number</code> | <code>true</code> | <code>2000000000</code> | — | <code>{&quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;advanced&quot;}</code> | Upper bound on samples × features × LVs × folds × repeats; refused above it. |
-
 ### Reference Classification Evaluator (v2) (`diagnostics.classification_evaluator`)
 
 #### Ports
@@ -240,6 +221,16 @@ No parameters.
 
 | Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>cv_method</code> | <code>select</code> | <code>true</code> | <code>&quot;reference&quot;</code> | <code>[{&quot;label&quot;: &quot;Reference values&quot;, &quot;value&quot;: &quot;reference&quot;}, {&quot;label&quot;: &quot;Contiguous blocks&quot;, &quot;value&quot;: &quot;contiguous&quot;}, {&quot;label&quot;: &quot;Venetian blinds&quot;, &quot;value&quot;: &quot;venetian&quot;}, {&quot;label&quot;: &quot;Random (seeded)&quot;, &quot;value&quot;: &quot;random&quot;}, {&quot;label&quot;: &quot;Leave-one-out&quot;, &quot;value&quot;: &quot;leave_one_out&quot;}, {&quot;label&quot;: &quot;Whole groups&quot;, &quot;value&quot;: &quot;group&quot;}, {&quot;label&quot;: &quot;Published folds&quot;, &quot;value&quot;: &quot;published&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | How held-out folds are formed. |
+| <code>folds</code> | <code>number</code> | <code>true</code> | <code>5</code> | — | <code>{&quot;min_value&quot;: 2}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;contiguous&quot;, &quot;venetian&quot;, &quot;random&quot;, &quot;group&quot;, &quot;published&quot;]}}</code> | Number of folds (ignored for leave-one-out). |
+| <code>repeats</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;max_value&quot;: 50, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;random&quot;]}}</code> | Random fold assignments averaged (random design only). Each repeat refits every fold; fifty repeats already bound Monte-Carlo error. |
+| <code>random_seed</code> | <code>number</code> | <code>true</code> | <code>42</code> | — | <code>{&quot;max_value&quot;: 4294967295, &quot;min_value&quot;: 0}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;random&quot;]}}</code> | Seed of the first random repeat. NumPy seeds are unsigned 32-bit integers. |
+| <code>fold_column</code> | <code>text</code> | <code>false</code> | <code>&quot;&quot;</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;published&quot;]}}</code> | Sample-table column whose values are held out together. |
+| <code>group_column</code> | <code>text</code> | <code>false</code> | <code>&quot;&quot;</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;group&quot;]}}</code> | Sample-table column whose values are held out together. |
+| <code>max_components</code> | <code>number</code> | <code>true</code> | <code>10</code> | — | <code>{&quot;max_value&quot;: 30, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;contiguous&quot;, &quot;venetian&quot;, &quot;random&quot;, &quot;leave_one_out&quot;, &quot;group&quot;, &quot;published&quot;]}}</code> | Largest latent-variable count evaluated. Thirty latent variables exceed practical calibration rank for bundled data. |
+| <code>selection_rule</code> | <code>select</code> | <code>true</code> | <code>&quot;one_standard_error&quot;</code> | <code>[{&quot;label&quot;: &quot;One standard error&quot;, &quot;value&quot;: &quot;one_standard_error&quot;}, {&quot;label&quot;: &quot;Minimum RMSECV&quot;, &quot;value&quot;: &quot;minimum&quot;}, {&quot;label&quot;: &quot;Fixed&quot;, &quot;value&quot;: &quot;fixed&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;contiguous&quot;, &quot;venetian&quot;, &quot;random&quot;, &quot;leave_one_out&quot;, &quot;group&quot;, &quot;published&quot;]}}</code> | Rule used to report one LV count. |
+| <code>work_limit</code> | <code>number</code> | <code>true</code> | <code>2000000000</code> | — | <code>{&quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;advanced&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;contiguous&quot;, &quot;venetian&quot;, &quot;random&quot;, &quot;leave_one_out&quot;, &quot;group&quot;, &quot;published&quot;]}}</code> | Upper bound on samples × features × LVs × folds × repeats; refused above it. |
+| <code>response_set</code> | <code>select</code> | <code>true</code> | <code>&quot;selected&quot;</code> | <code>[{&quot;label&quot;: &quot;Selected response&quot;, &quot;value&quot;: &quot;selected&quot;}, {&quot;label&quot;: &quot;Publisher companion · PLS2&quot;, &quot;value&quot;: &quot;publisher&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;published&quot;]}}</code> | — |
 | <code>target_names</code> | <code>string_list</code> | <code>false</code> | <code>[]</code> | — | — | <code>{&quot;category&quot;: &quot;internal&quot;}</code> | Exact response labels inherited from the selected dataset target. |
 
 ### Detect Outliers (`diagnostics.outliers`)
@@ -275,6 +266,16 @@ No parameters.
 
 | Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>cv_method</code> | <code>select</code> | <code>true</code> | <code>&quot;reference&quot;</code> | <code>[{&quot;label&quot;: &quot;Reference values&quot;, &quot;value&quot;: &quot;reference&quot;}, {&quot;label&quot;: &quot;Contiguous blocks&quot;, &quot;value&quot;: &quot;contiguous&quot;}, {&quot;label&quot;: &quot;Venetian blinds&quot;, &quot;value&quot;: &quot;venetian&quot;}, {&quot;label&quot;: &quot;Random (seeded)&quot;, &quot;value&quot;: &quot;random&quot;}, {&quot;label&quot;: &quot;Leave-one-out&quot;, &quot;value&quot;: &quot;leave_one_out&quot;}, {&quot;label&quot;: &quot;Whole groups&quot;, &quot;value&quot;: &quot;group&quot;}, {&quot;label&quot;: &quot;Published folds&quot;, &quot;value&quot;: &quot;published&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | How held-out folds are formed. |
+| <code>folds</code> | <code>number</code> | <code>true</code> | <code>5</code> | — | <code>{&quot;min_value&quot;: 2}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;contiguous&quot;, &quot;venetian&quot;, &quot;random&quot;, &quot;group&quot;, &quot;published&quot;]}}</code> | Number of folds (ignored for leave-one-out). |
+| <code>repeats</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;max_value&quot;: 50, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;random&quot;]}}</code> | Random fold assignments averaged (random design only). Each repeat refits every fold; fifty repeats already bound Monte-Carlo error. |
+| <code>random_seed</code> | <code>number</code> | <code>true</code> | <code>42</code> | — | <code>{&quot;max_value&quot;: 4294967295, &quot;min_value&quot;: 0}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;random&quot;]}}</code> | Seed of the first random repeat. NumPy seeds are unsigned 32-bit integers. |
+| <code>fold_column</code> | <code>text</code> | <code>false</code> | <code>&quot;&quot;</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;published&quot;]}}</code> | Sample-table column whose values are held out together. |
+| <code>group_column</code> | <code>text</code> | <code>false</code> | <code>&quot;&quot;</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;group&quot;]}}</code> | Sample-table column whose values are held out together. |
+| <code>max_components</code> | <code>number</code> | <code>true</code> | <code>10</code> | — | <code>{&quot;max_value&quot;: 30, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;contiguous&quot;, &quot;venetian&quot;, &quot;random&quot;, &quot;leave_one_out&quot;, &quot;group&quot;, &quot;published&quot;]}}</code> | Largest latent-variable count evaluated. Thirty latent variables exceed practical calibration rank for bundled data. |
+| <code>selection_rule</code> | <code>select</code> | <code>true</code> | <code>&quot;one_standard_error&quot;</code> | <code>[{&quot;label&quot;: &quot;One standard error&quot;, &quot;value&quot;: &quot;one_standard_error&quot;}, {&quot;label&quot;: &quot;Minimum RMSECV&quot;, &quot;value&quot;: &quot;minimum&quot;}, {&quot;label&quot;: &quot;Fixed&quot;, &quot;value&quot;: &quot;fixed&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;contiguous&quot;, &quot;venetian&quot;, &quot;random&quot;, &quot;leave_one_out&quot;, &quot;group&quot;, &quot;published&quot;]}}</code> | Rule used to report one LV count. |
+| <code>work_limit</code> | <code>number</code> | <code>true</code> | <code>2000000000</code> | — | <code>{&quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;advanced&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;contiguous&quot;, &quot;venetian&quot;, &quot;random&quot;, &quot;leave_one_out&quot;, &quot;group&quot;, &quot;published&quot;]}}</code> | Upper bound on samples × features × LVs × folds × repeats; refused above it. |
+| <code>response_set</code> | <code>select</code> | <code>true</code> | <code>&quot;selected&quot;</code> | <code>[{&quot;label&quot;: &quot;Selected response&quot;, &quot;value&quot;: &quot;selected&quot;}, {&quot;label&quot;: &quot;Publisher companion · PLS2&quot;, &quot;value&quot;: &quot;publisher&quot;}]</code> | — | <code>{&quot;category&quot;: &quot;basic&quot;, &quot;visible_when&quot;: {&quot;cv_method&quot;: [&quot;published&quot;]}}</code> | — |
 | <code>target_names</code> | <code>string_list</code> | <code>false</code> | <code>[]</code> | — | — | <code>{&quot;category&quot;: &quot;internal&quot;}</code> | Exact response labels inherited from the selected dataset target. |
 
 ### Anton 532 publisher-fold PLS (`selection.anton_publisher_replay`)

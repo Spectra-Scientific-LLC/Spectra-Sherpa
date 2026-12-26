@@ -217,8 +217,18 @@ export const useProjectStore = defineStore("project", () => {
   const versionsRead = useScopedRequest(() => [useAuthStore().user?.id, useAuthStore().sessionRevision, currentProjectId.value]);
   // These are account-wide inventories, not children of the active project.
   // Selecting a deep-linked project must not cancel the selector's own list.
-  const projectListRead = useScopedRequest(() => [useAuthStore().user?.id, useAuthStore().sessionRevision]);
-  const archiveListRead = useScopedRequest(() => [useAuthStore().user?.id, useAuthStore().sessionRevision]);
+  const projectListLoading = ref(false);
+  const projectListError = ref<string | null>(null);
+  const projectListRead = useScopedRequest(
+    () => [useAuthStore().user?.id, useAuthStore().sessionRevision],
+    () => { projectListLoading.value = false; projectListError.value = null; },
+  );
+  const archiveListLoading = ref(false);
+  const archiveListError = ref<string | null>(null);
+  const archiveListRead = useScopedRequest(
+    () => [useAuthStore().user?.id, useAuthStore().sessionRevision],
+    () => { archiveListLoading.value = false; archiveListError.value = null; },
+  );
   watch(currentProjectId, (id) => {
     if (currentProject.value?.id !== id) currentProject.value = null;
     versions.value = [];
@@ -256,6 +266,8 @@ export const useProjectStore = defineStore("project", () => {
   async function fetchProjects(includeTargetProgress = false): Promise<void> {
     const request = projectListRead.begin();
     beginLoading(request);
+    projectListLoading.value = true;
+    projectListError.value = null;
     error.value = null;
     try {
       const { data } = await api.get<components["schemas"]["ProjectSummary"][]>("/projects", {
@@ -265,21 +277,28 @@ export const useProjectStore = defineStore("project", () => {
       if (!request.isCurrent()) return;
       projects.value = data.map(projectSummary);
     } catch (e) {
-      if (request.isCurrent()) error.value = getErrorMessage(e);
+      if (request.isCurrent()) projectListError.value = error.value = getErrorMessage(e);
     } finally {
-      if (request.isCurrent()) finishLoading(request);
+      if (request.isCurrent()) {
+        projectListLoading.value = false;
+        finishLoading(request);
+      }
     }
   }
 
   async function fetchArchivedProjects(): Promise<void> {
     const request = archiveListRead.begin();
+    archiveListLoading.value = true;
+    archiveListError.value = null;
     error.value = null;
     try {
       const { data } = await api.get<components["schemas"]["ProjectSummary"][]>("/projects", { params: { archived: true }, signal: request.signal });
       if (!request.isCurrent()) return;
       archivedProjects.value = data.map(projectSummary);
     } catch (e) {
-      if (request.isCurrent()) error.value = getErrorMessage(e);
+      if (request.isCurrent()) archiveListError.value = error.value = getErrorMessage(e);
+    } finally {
+      if (request.isCurrent()) archiveListLoading.value = false;
     }
   }
 
@@ -829,6 +848,10 @@ export const useProjectStore = defineStore("project", () => {
   return {
     // State
     projects,
+    projectListLoading,
+    projectListError,
+    archiveListLoading,
+    archiveListError,
     archivedProjects,
     currentProjectId,
     currentProject,

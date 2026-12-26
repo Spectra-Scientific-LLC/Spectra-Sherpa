@@ -9,6 +9,7 @@ import importlib
 import json
 from copy import deepcopy
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -183,7 +184,10 @@ def test_capsule_admits_current_classification_validation_authority(primary_metr
             "shuffle": False,
             "metric_registry_version": "2",
             "primary_metric": primary_metric,
-        }
+        },
+        graph=SimpleNamespace(nodes=()),
+        shape={"n_samples": 12, "grouped": False},
+        split_digest="a" * 64,
     )
 
 
@@ -198,7 +202,10 @@ def test_capsule_rejects_current_classification_plan_with_legacy_metric_registry
                 "shuffle": False,
                 "metric_registry_version": "1",
                 "primary_metric": "balanced_accuracy",
-            }
+            },
+            graph=SimpleNamespace(nodes=()),
+            shape={"n_samples": 12, "grouped": False},
+            split_digest="a" * 64,
         )
 
 

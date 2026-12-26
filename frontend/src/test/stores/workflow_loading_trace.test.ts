@@ -52,9 +52,12 @@ function pendingResponse() {
 }
 it("correlates the real store's response, application and authorized clearing without altering results", async () => {
   const store = setup(); const held = pendingResponse(); const pending = store.executeWorkflow();
+  expect(store.projectExecutions).toBe(1); // validating before HTTP admission
   await vi.waitFor(() => expect(store.isLoading).toBe(true));
   expect(store.nodes[0].executionState?.status).toBe("pending");
+  expect(store.projectExecutions).toBe(1);
   held.resolve({ data: response }); await pending;
+  expect(store.projectExecutions).toBe(0);
   expect(store.isLoading).toBe(false);
   expect(store.nodes[0].executionState?.status).toBe("completed");
   expect(store.lastExecutionResults).toEqual(response.results);
@@ -139,6 +142,7 @@ it.each([false, true])("does not emit old owner IDs after a session change (trac
   await vi.waitFor(() => expect(store.isLoading).toBe(true));
   await events(); send.mockClear();
   useAuthStore().user = { id: 8, username: "replacement" };
+  expect(store.projectExecutions).toBe(0);
   if (reset) { resetGuiTrace(); enableGuiTrace(send); }
   held.resolve({ data: response }); expect((await pending).name).toBe("AbortError");
   expect(await events()).toEqual([]); expect(store.restoredRunId).toBeNull();

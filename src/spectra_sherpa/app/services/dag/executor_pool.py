@@ -573,7 +573,11 @@ def _run_node_in_worker(
     node = _worker_node(node_type, node_id, parameters, worker_context)
     execution_started = perf_counter()
     with use_admitted_pack_replay(worker_context.admitted_model_replay if worker_context is not None else ()):
-        if kwargs:
+        if node_type == "model.fitted_pls" and "_study" in kwargs:
+            from .study_validation import fit_study
+
+            result = asyncio.run(fit_study(node, kwargs["default"], *kwargs["_study"]))
+        elif kwargs:
             if list(kwargs.keys()) == ["default"]:
                 result = asyncio.run(node.run(kwargs["default"]))
             else:

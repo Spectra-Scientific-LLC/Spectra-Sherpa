@@ -21,15 +21,6 @@ template_data:
       target_type: continuous
     position_x: 175
     position_y: 50
-  - node_id: clip_1
-    node_type: preprocess.clip_range
-    label: Fingerprint 450–1800 cm⁻¹
-    parameters:
-      minimum: 450.0
-      maximum: 1800.0
-      exclude_range: false
-    position_x: 175
-    position_y: 250
   - node_id: batches_1
     node_type: data.filter_samples
     label: Calibration batches B1–B3
@@ -41,33 +32,60 @@ template_data:
       case_sensitive: true
       invert: false
     position_x: 175
-    position_y: 450
-  - node_id: cv_1
-    node_type: diagnostics.calibration_cv
-    label: Venetian-Blind CV with Fold-Local EMSC
+    position_y: 250
+  - node_id: clip_1
+    node_type: preprocess.clip_range
+    label: Fingerprint 450–1800 cm⁻¹
     parameters:
-      preprocessing:
-      - node_type: preprocess.emsc
-        parameters:
-          reference_method: mean
-          poly_order: 2
+      minimum: 450.0
+      maximum: 1800.0
+      exclude_range: false
+    position_x: 175
+    position_y: 450
+  - node_id: emsc_1
+    node_type: preprocess.emsc
+    label: EMSC
+    parameters:
+      reference_method: mean
+      poly_order: 2
+    position_x: 175
+    position_y: 650
+  - node_id: calibration_fit
+    node_type: model.fitted_pls
+    label: PLS regression
+    parameters:
+      n_components: 2
+      scale: false
+    position_x: 175
+    position_y: 850
+  - node_id: cv_1
+    node_type: diagnostics.regression_evaluator
+    label: Cross-validation
+    parameters:
       cv_method: venetian
       folds: 7
       max_components: 4
       selection_rule: fixed
-      n_components: 2
     position_x: 175
-    position_y: 650
+    position_y: 1050
   edges:
   - from_node_id: data_1
-    to_node_id: clip_1
-    from_output: default
-    to_input: default
-  - from_node_id: clip_1
     to_node_id: batches_1
     from_output: default
     to_input: default
   - from_node_id: batches_1
+    to_node_id: clip_1
+    from_output: default
+    to_input: default
+  - from_node_id: clip_1
+    to_node_id: emsc_1
+    from_output: default
+    to_input: default
+  - from_node_id: emsc_1
+    to_node_id: calibration_fit
+    from_output: default
+    to_input: default
+  - from_node_id: calibration_fit
     to_node_id: cv_1
     from_output: default
     to_input: default

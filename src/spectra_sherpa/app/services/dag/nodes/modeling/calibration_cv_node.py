@@ -43,7 +43,7 @@ from spectra_sherpa.execution_contract_vocabulary import (
 from . import pls_core
 from .pls_core import fit_simpls_exact
 
-CV_METHODS = ("contiguous", "venetian", "random", "leave_one_out", "group")
+CV_METHODS = ("contiguous", "venetian", "random", "leave_one_out", "group", "published")
 SELECTION_RULES = ("fixed", "minimum", "one_standard_error")
 MAX_COMPONENTS = 30
 MAX_REPEATS = 50
@@ -126,7 +126,7 @@ def canonical_calibration_cv_parameters(parameters: dict[str, object]) -> dict[s
     group_column = parameters.get("group_column", "")
     if not isinstance(group_column, str):
         raise ValueError("group_column must be a sample-table column name")
-    if method == "group" and not group_column:
+    if method in {"group", "published"} and not group_column:
         raise ValueError("group cross-validation requires group_column")
     scale = parameters.get("scale", False)
     if not isinstance(scale, bool):
@@ -169,7 +169,7 @@ def iter_fold_plan(
         for row in range(n_samples):
             yield np.delete(indices, row), indices[row : row + 1]
         return
-    if method == "group":
+    if method in {"group", "published"}:
         if groups is None:
             raise ValueError("group cross-validation requires group labels")
         # Validate before string conversion can turn missing IDs into apparently real groups.
@@ -185,6 +185,12 @@ def iter_fold_plan(
         distinct = len(labels)
         if folds > distinct:
             raise ValueError(f"folds ({folds}) exceeds the number of distinct groups ({distinct})")
+        if method == "published":
+            if distinct != folds:
+                raise ValueError("The published fold column must have exactly one label per declared fold")
+            for key in range(distinct):
+                yield np.flatnonzero(groups != key), np.flatnonzero(groups == key)
+            return
         for a, b in GroupKFold(n_splits=folds).split(indices, groups=groups):
             yield np.asarray(a), np.asarray(b)
         return
@@ -332,7 +338,7 @@ async def calibration_cv(dataset: Any, **parameters: Any) -> dict[str, Any]:
         raise ValueError("calibration CV response values must be finite")
     n_samples = int(dataset.n_samples)
     groups = None
-    if resolved["cv_method"] == "group":
+    if resolved["cv_method"] in {"group", "published"}:
         table = dataset.sample_axis.sample_table if dataset.sample_axis is not None else None
         column = str(resolved["group_column"])
         if not table or column not in table:
@@ -459,6 +465,7 @@ async def calibration_cv(dataset: Any, **parameters: Any) -> dict[str, Any]:
         "minimum_rmsecv_components": minimum,
         "selected": rows[selected - 1],
         "curve": rows,
+        "fold_rmse": per_fold.tolist(),
         "out_of_fold_predictions": (prediction_sum[:, selected - 1] / repeats).tolist(),
         "observations": y.tolist(),
         "caution": "Cross-validation tunes the model; it is not an independent estimate of prediction error.",

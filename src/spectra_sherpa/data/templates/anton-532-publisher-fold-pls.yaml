@@ -7,26 +7,87 @@ is_active: true
 status: ready
 template_data:
   nodes:
-  - node_id: evaluation
-    node_type: selection.anton_publisher_replay
-    label: Anton 532 · five publisher folds
+  - node_id: data_1
+    node_type: data.file_load
+    label: Anton Paar 532 nm bioprocess Raman spectra
     parameters: {}
     example_binding:
       source: builtin
       dataset_name: prepared-bioprocess-analytes-anton-532
+      selected_target: Glucose
+      target_type: continuous
     position_x: 175
     position_y: 50
-  edges: []
+  - node_id: msc_1
+    node_type: preprocess.msc
+    label: MSC
+    parameters:
+      reference_method: publisher
+    position_x: 175
+    position_y: 250
+  - node_id: derivative_2
+    node_type: preprocess.derivative
+    label: Savitzky–Golay derivative
+    parameters:
+      method: savitzky_golay_channel
+      size: 25
+      order: 1
+      deriv: '1'
+    position_x: 175
+    position_y: 450
+  - node_id: calibration_fit
+    node_type: model.fitted_pls
+    label: PLS regression
+    parameters:
+      n_components: 8
+      scale: true
+    position_x: 175
+    position_y: 650
+  - node_id: evaluation
+    node_type: diagnostics.regression_evaluator
+    label: Cross-validation
+    parameters:
+      cv_method: published
+      fold_column: source_fold
+      response_set: publisher
+      folds: 5
+      max_components: 8
+      selection_rule: fixed
+    position_x: 175
+    position_y: 850
+  edges:
+  - from_node_id: data_1
+    to_node_id: msc_1
+    from_output: default
+    to_input: default
+  - from_node_id: msc_1
+    to_node_id: derivative_2
+    from_output: default
+    to_input: default
+  - from_node_id: derivative_2
+    to_node_id: calibration_fit
+    from_output: default
+    to_input: default
+  - from_node_id: calibration_fit
+    to_node_id: evaluation
+    from_output: default
+    to_input: default
   data_roles:
     X_spectra:
       role_type: X_spectra
-      node_binding: evaluation
-      description: Fixed bundled Anton 532 spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled anton paar 532 nm bioprocess raman spectra
+      accepted_data_roles:
+      - X_spectra
     Y_reference:
       role_type: Y_reference
-      node_binding: evaluation
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
       target_type: continuous
-      description: Three publisher responses pinned by acquisition identity
+      description: Published Glucose values in the bundled dataset
   certified_datasets:
   - source: builtin
     name: prepared-bioprocess-analytes-anton-532

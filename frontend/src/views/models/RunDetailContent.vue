@@ -64,6 +64,11 @@
         :show-method="!summaryRegression || !expandedSections.includes('Summary') || route.query.view === 'provenance'"
         :development-run="runRole === 'Development'"
         :can-edit-selection="Boolean(detail.run.workflow_id && detail.run.project_id)" @edit-selection="openWorkflow" />
+      <p v-if="studyDesign" class="study-design">
+        {{ studyDesign.design }} · {{ studyDesign.rule }}<br>
+        <strong>Within each fold</strong> {{ studyDesign.steps.join(' → ') }}
+      </p>
+      <TemplatePublicationSummary v-if="publication" :publication="publication" />
       <RetainedPopulationSummary
 ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.run.id"
         :labels="nodeLabels" @inspect="inspectPopulationSource" @download="downloadPopulationMap" />
@@ -71,7 +76,8 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
         <button type="button" @click="populationRequests.invalidate()">Close exclusions</button>
         <p v-if="populationInspection.loading" role="status">Loading saved exclusions…</p>
         <p v-else-if="populationInspection.error" role="alert">{{ populationInspection.error }}</p>
-        <RetainedPopulationMap v-else :key="populationInspection.nodeId" :value="populationInspection.value"
+        <RetainedPopulationMap
+v-else :key="populationInspection.nodeId" :value="populationInspection.value"
           :node-id="populationInspection.nodeId" :node-label="nodeLabels[populationInspection.nodeId]" />
       </section>
       <p v-if="populationDownloadError" role="status">{{ populationDownloadError }}</p>
@@ -101,7 +107,8 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
             </section>
           </template>
         </RetainedRegressionFigures>
-        <p v-if="runRole === 'Development' && modelSummary?.componentSelection?.cvStatus === 'available'
+        <p
+v-if="runRole === 'Development' && modelSummary?.componentSelection?.cvStatus === 'available'
           && !retainedPlsCv && summaryRegression?.role !== 'cross_validation'" role="note">
           Sample-level cross-validation predictions were not retained for this run.
         </p>
@@ -212,7 +219,7 @@ ref="retainedSummaryAnchor" :value="detail.population_summary" :run-id="detail.r
           </ul>
           <Button
             v-if="detail.run.workflow_id && detail.run.project_id"
-            label="Open workflow to re-run"
+            label="Open workflow"
             icon="pi pi-refresh"
             class="p-button-outlined p-button-sm"
             @click="openWorkflow"
@@ -394,6 +401,8 @@ import ApplicabilityPlot from '@/components/ApplicabilityPlot.vue';
 import RetainedApplicationFigures from '@/components/RetainedApplicationFigures.vue';
 import RetainedRegressionFigures from '@/components/RetainedRegressionFigures.vue';
 import { buildPlsComponentCurvePlot } from '@/utils/scientificPlots';
+import TemplatePublicationSummary from '@/components/TemplatePublicationSummary.vue';
+import { templatePublication } from '@/composables/useTemplateProvenanceFilter';
 import ModelSummaryCard from '@/components/ModelSummaryCard.vue';
 import RunModelsTable from '@/components/results/RunModelsTable.vue';
 import { modelResultSteps, runModelNames, type RunModel } from '@/utils/runModels';
@@ -413,6 +422,7 @@ interface Evidence {
   sha256?: string;
 }
 interface Definition {
+  template_origin?: unknown;
   nodes: Array<{
     node_id: string;
     node_type: string;
@@ -512,6 +522,7 @@ const runNameDraft = ref('');
 const runNameSaving = ref(false);
 const runNameError = ref('');
 const definition = ref<Definition | null>(null);
+const publication = computed(() => templatePublication({template_data: definition.value?.template_origin}));
 const definitionError = ref('');
 const loading = ref(false);
 const nodeLoading = ref(false);
@@ -662,9 +673,24 @@ const publisherFoldResults = computed(() => {
       published: String(row.published_r2), sherpa: row.sherpa_r2 as number }] : []);
 });
 const CV_DESIGNS: Record<string, string> = {
-  contiguous: 'contiguous blocks', venetian: 'venetian blinds', random: 'random', leave_one_out: 'leave-one-out', group: 'whole groups',
+  contiguous: 'contiguous blocks', venetian: 'venetian blinds', random: 'random', leave_one_out: 'leave-one-out', group: 'whole groups', published: 'published folds',
 };
 const CV_RULES: Record<string, string> = { fixed: 'fixed', minimum: 'minimum RMSECV', one_standard_error: 'one-standard-error rule' };
+const studyDesign = computed(() => {
+  const curve = retainedPlsCurve.value as { cross_validation?: { study?: Record<string, unknown>; refitted_node_ids?: unknown } } | undefined;
+  const cv = curve?.cross_validation;
+  const study = cv?.study;
+  if (!study || !Array.isArray(cv?.refitted_node_ids)) return null;
+  const steps = cv.refitted_node_ids.flatMap(id => typeof id === 'string' ? [nodeLabels.value[id] || id] : []);
+  const method = String(study.cv_method);
+  const field = study.fold_column || study.group_column;
+  const folds = method === 'leave_one_out' ? '' : ` · ${study.folds} folds`;
+  const repeats = Number(study.repeats) > 1 ? ` · ${study.repeats} repeats · mean scores and predictions` : '';
+  return {
+    steps, rule: CV_RULES[String(study.selection_rule)],
+    design: `${CV_DESIGNS[method] ?? method}${field ? ' by ' + field : ''}${folds}${repeats}`,
+  };
+});
 const calibrationCvResults = computed(() => retainedSummaryRecords.value.flatMap(record => {
   const value = record.value as Record<string, unknown> | null;
   if (record.source.kind !== 'calibration_cv' || !value || value.schema_version !== 'spectrasherpa-calibration-cv/1') return [];
@@ -730,10 +756,6 @@ const heldOutEvidence = computed(() =>
 );
 const hasHeldOutEvidence = computed(() => heldOutEvidence.value.length > 0);
 const evaluationNodeType = /^diagnostics\.(labeled_)?(regression|classification)_evaluator(?:_v2)?$/;
-const heldOutSampleNode = computed(() => {
-  const sources = new Set(heldOutEvidence.value.map(row => row.source.split("/", 1)[0]));
-  return definition.value?.nodes.find(node => sources.has(node.node_id) && evaluationNodeType.test(node.node_type))?.node_id;
-});
 const runRole = computed(() => {
   const saved = detail.value;
   if (!saved) return undefined;
@@ -1406,6 +1428,8 @@ details { border-top: 1px solid var(--surface-border); padding: .75rem 0; }
 .application-trust table { border-collapse: collapse; min-width: 100%; text-align: left; }
 .application-trust th, .application-trust td { padding: .45rem .6rem; border-bottom: 1px solid var(--surface-border); vertical-align: top; }
 @container (max-width: 40rem) {
+  .run-detail :deep(.p-panel-content) { padding-inline: .25rem; }
+  .result :deep(.p-dropdown) { max-width: 100%; }
   .inspection { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .evidence-gaps li { grid-template-columns: minmax(0, 1fr); }
   dl { grid-template-columns: minmax(0, 1fr); gap: .4rem; }

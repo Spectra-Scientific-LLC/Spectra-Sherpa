@@ -181,8 +181,8 @@ _LIFECYCLE_CALLSITE_ALLOWLIST = {
         ("apply_fitted_state", 528, 17),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/preprocessing/msc_node.py": (
-        ("fit_fitted_state", 423, 16),
-        ("apply_fitted_state", 424, 17),
+        ("fit_fitted_state", 431, 16),
+        ("apply_fitted_state", 432, 17),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/preprocessing/osc_node.py": (
         ("fit_fitted_state", 590, 16),

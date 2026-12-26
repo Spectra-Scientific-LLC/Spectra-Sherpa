@@ -94,3 +94,29 @@ The prohibited-copy baseline remains empty. The broader per-file ceilings in
 `boundary-files.json` are unchanged. These counts include legitimate view models;
 they do not assert complete transport migration or passing release qualification.
 The named remaining boundaries retain their existing migration obligations.
+
+## Standalone numerical SDK
+
+The numerical SDK and Workbench share a stable public tag. Their uploads are
+independent. A successful Workbench publication does not certify the SDK.
+
+1. For the first upload, the intended PyPI owner registers a
+   [pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+   for `spectra-sherpa-sdk`, owner `Spectra-Scientific-LLC`, repository
+   `Spectra-Sherpa`, workflow `sdk-pypi-release.yml`, environment `pypi`.
+   Verify required reviewers and protected branches on that GitHub environment.
+   Keep the SDK publisher separate from the Workbench publisher.
+2. After tag approval, dispatch **Qualify and publish standalone SDK** on
+   protected main with the exact tag, for example `spectra-sherpa-v0.7.9`.
+   The tag, SDK and Workbench versions must agree. The tag must resolve to
+   a qualified public main commit. The default `qualify` stops before upload.
+3. When publication is authorized, use `publish`. This run builds its own
+   wheel from the sdist and qualifies both in 24 clean installs across
+   Python 3.11–3.14, Ubuntu, macOS and Windows. To avoid duplicate runs,
+   use a single publish run with environment approval held for review.
+   Review the immutable artifact ID, manifest, tag SHA and checks before approval.
+   The upload job checks the tag again and publishes those exact bytes.
+4. Record the post-upload index installation, downloaded wheel hash, dependency
+   check and installed numerical tests. Only then advertise availability.
+   If that check fails, inspect the index and rerun only the verification job.
+   Never overwrite an existing version or use an API token as a fallback.

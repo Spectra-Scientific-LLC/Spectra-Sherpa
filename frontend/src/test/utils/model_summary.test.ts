@@ -398,3 +398,73 @@ it("collapses a generic calibration alias only for the identical full population
   expect(summary("a").regression.map((r) => r.target)).toEqual(["Glucose"]);
   expect(summary("b").regression).toHaveLength(2);
 });
+
+it("keeps baseline correction and band integration in the scientific method", () => {
+  const nodes = [
+    ["data.file_load", "Nitrate spectra"],
+    ["baseline.penalized_ls", "Penalized baseline"],
+    ["preprocess.normalize", "SNV"],
+    ["preprocess.smooth", "Smoothing"],
+    ["selection.band_area", "Nitrate band area"],
+    ["data.train_test_split", "Split"],
+    ["model.fitted_linear_regression", "Fit"],
+  ].map(([node_type, label], i) => ({ node_id: String(i), node_type, label, parameters: {} }));
+  const edges = nodes.slice(1).map(({ node_id }, i) => ({
+    from_node_id: String(i), to_node_id: node_id, from_output: "default", to_input: "default",
+  }));
+  expect(preprocessingChain({ nodes, edges }, "6")).toEqual([
+    "Penalized baseline", "SNV", "Smoothing", "Nitrate band area",
+  ]);
+});
+
+it("shows the mean of repeat scores once, independently of the mean prediction plot", () => {
+  const definition: SavedDefinition = {
+    nodes: [
+      { node_id: "pls", node_type: "model.fitted_pls", parameters: {} },
+      { node_id: "cv", node_type: "diagnostics.regression_evaluator", parameters: { cv_method: "random" } },
+    ],
+    edges: [{ from_node_id: "pls", to_node_id: "cv", from_output: "default", to_input: "default" }],
+  };
+  const source = { nodeId: "pls", port: "component_curve", kind: "component_selection" };
+  const plot = comparison("cross_validation", "Moisture", { n_samples: 12, rmse: 0.6, r2: 0.91 });
+  const summary = buildModelSummary(definition, null, [
+    { source, value: {
+      schema_version: "spectrasherpa-pls-component-curve/1", selected_components: 1,
+      n_calibration: 12, response_names: ["Moisture"], response_units: ["%"],
+      calibration: [{ components: 1, rmsec: [0.5] }],
+      cross_validation: { status: "available", method: "random", repeats: 3, n_folds: 4,
+        rows: [{ components: 1, rmsecv: [0.7], q2: [0.8] }] },
+    } },
+    { source: { ...source, kind: "regression_comparison" }, value: plot },
+    { source: { nodeId: "cv", port: "comparison", kind: "regression_comparison" }, value: plot },
+  ]);
+  expect(summary.regression).toHaveLength(1);
+  expect(summary.regression[0]).toMatchObject({ rmse: 0.7, r2: 0.8, target_units: "%" });
+  expect(plot.statistics.targets[0].metrics.rmse).toBe(0.6);
+});
+
+it.each(["minimum", "one_standard_error"])("uses %s study scores beyond the calibration plot", (rule) => {
+  const definition: SavedDefinition = {
+    nodes: [
+      { node_id: "pls", node_type: "model.fitted_pls", parameters: { n_components: 2, component_fit_mode: "manual" } },
+      { node_id: "cv", node_type: "diagnostics.regression_evaluator", parameters: { cv_method: "random", selection_rule: rule } },
+    ],
+    edges: [{ from_node_id: "pls", to_node_id: "cv", from_output: "default", to_input: "default" }],
+  };
+  expect(buildModelSummary(definition, null, []).model?.settings)
+    .toEqual([["Components", "Automatic · fitted count not saved"]]);
+  const source = { nodeId: "pls", port: "component_curve", kind: "component_selection" };
+  const summary = buildModelSummary(definition, null, [
+    { source, value: {
+      schema_version: "spectrasherpa-pls-component-curve/1", selected_components: 23,
+      n_calibration: 80, response_names: ["Moisture"], response_units: ["%"],
+      calibration: Array.from({ length: 20 }, (_, i) => ({ components: i + 1, rmsec: [0.4] })),
+      cross_validation: { status: "available", method: "random", repeats: 3, n_folds: 4, rows: [],
+        study: { selected_components: 23, selected: { components: 23, rmsecv: 0.7, q2: 0.8 } } },
+    } },
+    { source: { ...source, kind: "regression_comparison" },
+      value: comparison("cross_validation", "Moisture", { n_samples: 80, rmse: 0.6, r2: 0.91 }) },
+  ]);
+  expect(summary.regression[0]).toMatchObject({ rmse: 0.7, r2: 0.8 });
+  expect(summary.model?.settings).toEqual([["Components", "23 latent variables"]]);
+});

@@ -323,6 +323,16 @@ class DAGExecutor:
                     (edge.from_node, edge.from_output, edge.to_input) for edge in self.edges if edge.to_node == node_id
                 ),
             }
+            if node.metadata and node.metadata.node_type == "model.fitted_pls":
+                from .study_validation import study_evaluator
+
+                evaluator = study_evaluator(self.nodes, self.edges, node_id)
+                if evaluator:
+                    definition["study"] = (evaluator.node_id, evaluator.parameters)
+            # A plan can change which rows and variables feed the first
+            # transform, so invalidate the entire downstream fit with it.
+            if self.fold_validation_plan is not None and definition["inputs"]:
+                definition["campaign"] = self.fold_validation_plan.as_dict()
             param_str = json.dumps(definition, sort_keys=True, default=str)
             return hashlib.md5(param_str.encode(), usedforsecurity=False).hexdigest()
         except Exception:
@@ -1037,6 +1047,38 @@ class DAGExecutor:
         reject_spectrochempy_transport(value, boundary="process-pool submission")
         return value
 
+    def _prepare_sheet_inputs(self, node_types, chain):
+        from .sheet_fold_validation import prepare_sheet_inputs
+
+        boundary_id, chain_ids = chain
+        boundary = self.results.get(boundary_id)
+        boundary_port = "X_train" if node_types[boundary_id] == "data.train_test_split" else "default"
+        dataset = boundary.get(boundary_port) if isinstance(boundary, dict) else boundary
+        members = set(chain_ids)
+        chain_nodes = [WorkflowNode(nid, node_types[nid], dict(self.nodes[nid].parameters)) for nid in chain_ids]
+        chain_edges = [edge for edge in self.edges if edge.from_node in members and edge.to_node in members]
+        return prepare_sheet_inputs(self.fold_validation_plan, chain_nodes, chain_edges, dataset)
+
+    def _campaign_boundary_input(self, edge: WorkflowEdge, data: Any) -> Any:
+        """Verify masked data before the first visible numerical fit consumes it."""
+        from .sheet_fold_validation import fold_validation_chain, has_campaign_exclusions, selected_holdout_features
+
+        if not has_campaign_exclusions(data):
+            return data
+        node_types = {nid: item.metadata.node_type for nid, item in self.nodes.items() if item.metadata}
+        for evaluator_id in node_types:
+            chain = fold_validation_chain(
+                node_types, self.edges, evaluator_id, holdout=self.fold_validation_plan.holdout
+            )
+            if not chain or chain[0] != edge.from_node:
+                continue
+            if chain[1][0] == edge.to_node:
+                return self._prepare_sheet_inputs(node_types, chain)[3]
+            if self.fold_validation_plan.holdout and edge.from_output == "X_test":
+                self._prepare_sheet_inputs(node_types, chain)
+                return selected_holdout_features(self.results[edge.from_node]["X_train"], data)
+        return data
+
     async def _run_fold_validated_evaluator(self, node: Node, timeout: float) -> NodeResult | None:
         """Score a sheet's terminal evaluator with its recorded campaign folds.
 
@@ -1045,7 +1087,6 @@ class DAGExecutor:
         """
         from .sheet_fold_validation import (
             fold_validation_chain,
-            prepare_sheet_fold_validation,
             run_sheet_fold_validation,
             run_sheet_fold_validation_async,
             sheet_fold_validation_result,
@@ -1055,15 +1096,8 @@ class DAGExecutor:
         chain = fold_validation_chain(node_types, self.edges, node.node_id, holdout=self.fold_validation_plan.holdout)
         if chain is None:
             return None
-        boundary_id, chain_ids = chain
-        boundary = self.results.get(boundary_id)
-        boundary_port = "X_train" if node_types[boundary_id] == "data.train_test_split" else "default"
-        dataset = boundary.get(boundary_port) if isinstance(boundary, dict) else boundary
-        members = set(chain_ids)
-        chain_nodes = [WorkflowNode(nid, node_types[nid], dict(self.nodes[nid].parameters)) for nid in chain_ids]
-        chain_edges = [edge for edge in self.edges if edge.from_node in members and edge.to_node in members]
         plan = self.fold_validation_plan
-        graph_wire, capability_wire, split = prepare_sheet_fold_validation(plan, chain_nodes, chain_edges, dataset)
+        graph_wire, capability_wire, split, dataset = self._prepare_sheet_inputs(node_types, chain)
         if isinstance(self._process_pool, IsolatedWorkerPool):
             execution = await self._run_owned_worker(
                 run_sheet_fold_validation, graph_wire, capability_wire, split, timeout=timeout
@@ -1077,7 +1111,7 @@ class DAGExecutor:
             execution = await asyncio.wait_for(
                 run_sheet_fold_validation_async(graph_wire, capability_wire, split), timeout=timeout
             )
-        return sheet_fold_validation_result(plan, execution, split=split)
+        return sheet_fold_validation_result(plan, execution, split=split, dataset=dataset)
 
     async def _admit_model_replay(
         self, node: Node, runtime: ExecutionRuntime, positional_inputs: List[Any], named_inputs: Dict[str, Any]
@@ -1129,6 +1163,24 @@ class DAGExecutor:
         if population_issues:
             raise ValueError("\n".join(issue.message for issue in population_issues))
         receipt = receipts.get(node.node_id)
+        from .study_validation import is_study, study_evaluator, study_inputs, study_result
+
+        if node.metadata and node.metadata.node_type == "model.fitted_pls":
+            evaluator = study_evaluator(self.nodes, self.edges, node.node_id)
+            if evaluator and self.fold_validation_plan is None:
+                named_inputs = {**named_inputs, "_study": study_inputs(self.nodes, self.edges, self.results, evaluator)}
+            elif evaluator and node.parameters.get("component_fit_mode", "manual") == "manual":
+                # Keep the campaign candidate's LV count. Suppress the unrelated
+                # default component CV on the full-data preview of this fit.
+                calibration = named_inputs["default"].copy()
+                calibration.provenance.append(
+                    "diagnostics.regression_evaluator", {"split_digest": self.fold_validation_plan.split_digest}
+                )
+                named_inputs = {**named_inputs, "default": calibration}
+        if self.fold_validation_plan is None and node.metadata and is_study(node):
+            study_inputs(self.nodes, self.edges, self.results, node)
+            (model_id,) = (edge.from_node for edge in self.edges if edge.to_node == node.node_id)
+            return study_result(self.results[model_id])
         if self.fold_validation_plan is not None:
             holdout = self.fold_validation_plan.holdout
             if holdout is not None and node.node_id == holdout["split_node_id"]:
@@ -1155,6 +1207,8 @@ class DAGExecutor:
             fold_result = await self._run_fold_validated_evaluator(node, timeout)
             if fold_result is not None:
                 return fold_result
+            if node.metadata and is_study(node):
+                raise ValueError("A campaign study needs a fold-validated evaluator without an external reference")
         capabilities = resolved_runtime_worker_capabilities(node)
         offload = self._should_offload(node)
         runtime = self.runtime.for_worker(capabilities) if offload else self.runtime
@@ -1189,7 +1243,13 @@ class DAGExecutor:
         # In-process nodes use the same Node.run transport guard as workers.
         node.bind_execution_runtime(runtime)
         with use_admitted_pack_replay(admitted_model_replay):
-            if named_inputs:
+            if node.metadata and node.metadata.node_type == "model.fitted_pls" and "_study" in named_inputs:
+                from .study_validation import fit_study
+
+                result = await asyncio.wait_for(
+                    fit_study(node, named_inputs["default"], *named_inputs["_study"]), timeout=timeout
+                )
+            elif named_inputs:
                 result = await asyncio.wait_for(node.run(**named_inputs), timeout=timeout)
             else:
                 result = await asyncio.wait_for(node.run(*positional_inputs), timeout=timeout)
@@ -1342,6 +1402,9 @@ class DAGExecutor:
                     # Single-output node
                     data = result
 
+                if self.fold_validation_plan is not None:
+                    data = self._campaign_boundary_input(edge, data)
+
                 # Validate port type if enabled
                 if validate_types and port_name in port_types:
                     _validate_port_type(
@@ -1409,6 +1472,8 @@ class DAGExecutor:
                     # Single-output node
                     data = result
 
+                if self.fold_validation_plan is not None:
+                    data = self._campaign_boundary_input(edge, data)
                 positional_inputs.append(data)
 
             return positional_inputs, {}
@@ -1744,3 +1809,11 @@ class DAGExecutor:
             "completed_nodes": sum(1 for n in self.nodes.values() if n.status == NodeStatus.COMPLETED),
             "node_statuses": {node_id: node.status.value for node_id, node in self.nodes.items()},
         }
+
+
+async def execute_study_step(operation: str, node_id: str, parameters: dict, dataset) -> NodeResult:
+    """Dispatch only the full calibration fit and the row-local publisher derivative."""
+    if operation not in {"model.fitted_pls", "preprocess.derivative"}:
+        raise ValueError("Unsupported study execution step")
+    node = node_registry.create_node(operation, node_id, parameters)
+    return await node.run(dataset)

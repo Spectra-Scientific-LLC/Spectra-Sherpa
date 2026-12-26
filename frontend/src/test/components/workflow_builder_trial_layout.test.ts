@@ -371,6 +371,33 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     }
   });
 
+  it("waits for sheet ownership, shows a pending run and links only current results", async () => {
+    workbookStore.activeIndex = 0;
+    const wrapper = await mountBuilder();
+    await flushPromises();
+    const run = () => wrapper.get('[data-action="run_workflow"]');
+    try {
+      workflowStore.workflowId = 999;
+      await nextTick();
+      expect(run().attributes("disabled")).toBeDefined();
+      Object.assign(workflowStore, { workflowId: 101, isExecuting: true });
+      await nextTick();
+      expect(run().text()).toContain("Running");
+      expect(run().attributes("disabled")).toBeDefined();
+      Object.assign(workflowStore, { isExecuting: false, restoredRunId: 74 });
+      await nextTick();
+      expect(wrapper.get('[data-action="inspect_run"]').text()).toBe("Inspect");
+      expect(run().element.closest(".responsive-header-actions__primary")).not.toBeNull();
+      expect(wrapper.get('[data-action="inspect_run"]').element.closest(".responsive-header-actions__after")).not.toBeNull();
+      workflowStore.isWorkflowStale = true;
+      await nextTick();
+      expect(wrapper.find('[data-action="inspect_run"]').exists()).toBe(false);
+    } finally {
+      Object.assign(workflowStore, { workflowId: 101, isExecuting: false, restoredRunId: null, isWorkflowStale: false });
+      wrapper.unmount();
+    }
+  });
+
   it("refreshes project availability when a run returns", async () => {
     workbookStore.activeIndex = 0;
     const wrapper = await mountBuilder();

@@ -59,7 +59,7 @@ def test_builtin_catalog_uses_coherent_scientist_families() -> None:
         "synthesis": 14,
         "time_series": 2,
         "transfer": 4,
-        "validation": 8,
+        "validation": 7,
     }
     assert set(counts) == CANONICAL_CATALOG_FAMILIES
     assert not ({"custom", "diagnostics", "modeling"} & counts.keys())
@@ -207,13 +207,15 @@ def test_census_classifies_the_entire_catalog_against_the_managed_optimization_p
     assert eligible == profile.operation_ids
     assert census["aggregates"]["managed_optimization_profile_eligible"] == len(eligible)
     assert census["aggregates"]["outside_managed_optimization_profile"] == len(rows) - len(eligible)
-    assert census["aggregates"]["managed_optimization_profile_eligible"] == 22
-    assert census["aggregates"]["outside_managed_optimization_profile"] == 92
+    assert census["aggregates"]["managed_optimization_profile_eligible"] == 24
+    assert census["aggregates"]["outside_managed_optimization_profile"] == 90
     assert {
         "preprocess.clip_range",
         "baseline.rubberband",
         "preprocess.cosmic_ray",
         "preprocess.clip_floor",
+        "preprocess.resample_grid",
+        "selection.band_area",
     } <= eligible
     assert "diagnostics.labeled_regression_evaluator" in rows.keys() - eligible
     assert census["aggregates"]["managed_optimization_profile_contract_drift"] == 0
@@ -407,7 +409,8 @@ async def test_node_library_catalog_projection_is_exactly_the_live_census() -> N
     census = build_node_contract_census(node_registry.list_nodes())
     rows = {row["node_type"]: row for row in census["nodes"]}
 
-    assert {node.node_type for node in response.nodes} == set(rows)
+    assert "diagnostics.calibration_cv" in rows
+    assert {node.node_type for node in response.nodes} == set(rows) - {"diagnostics.calibration_cv"}
     for node in response.nodes:
         row = rows[node.node_type]
         assert node.requires_scp is row["requires_scp"]

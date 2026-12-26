@@ -115,6 +115,37 @@ def _preparation_only(definition: dict | None) -> bool:
         return False
 
 
+def _add_validation_scope(add, definition, preparation_only, splits, include_row_level_plots):
+    add(
+        "Evaluation population",
+        "Per retained output; cross-validation is not external validation.",
+        summary=not preparation_only,
+    )
+    if not splits:
+        add(
+            "Groups across partitions",
+            "A group field alone does not prove separation. "
+            "Inspect the executed split record for group membership and counts.",
+        )
+    declared_cv = any(
+        step.get("node_type") == "diagnostics.regression_evaluator"
+        and (step.get("parameters") or {}).get("cv_method", "reference") != "reference"
+        for step in (definition or {}).get("nodes", [])
+    )
+    if not declared_cv:
+        add(
+            "Preprocessing within folds",
+            "Not established by this summary; inspect retained fold execution.",
+            summary=not preparation_only,
+        )
+    add(
+        "Missing and excluded observations",
+        "See retained sample selections and validation rows. Missing evidence is not a count of zero.",
+    )
+    if not include_row_level_plots:
+        add("Row-level figures", "Excluded by default; opt in to include reference, prediction and residual values.")
+
+
 def validation_summary(
     run: Any,
     definition: dict | None,
@@ -260,28 +291,7 @@ def validation_summary(
                 summary=True,
             )
 
-    add(
-        "Evaluation population",
-        "Per retained output; cross-validation is not external validation.",
-        summary=not preparation_only,
-    )
-    if not splits:
-        add(
-            "Groups across partitions",
-            "A group field alone does not prove separation. "
-            "Inspect the executed split record for group membership and counts.",
-        )
-    add(
-        "Preprocessing within folds",
-        "Not established by this summary; inspect retained fold execution.",
-        summary=not preparation_only,
-    )
-    add(
-        "Missing and excluded observations",
-        "See retained sample selections and validation rows. Missing evidence is not a count of zero.",
-    )
-    if not include_row_level_plots:
-        add("Row-level figures", "Excluded by default; opt in to include reference, prediction and residual values.")
+    _add_validation_scope(add, definition, preparation_only, splits, include_row_level_plots)
     try:
         comparisons = {} if collapse_repeated_calibration else None
         details, figures, regression_results = _retained_validation_details(
@@ -445,14 +455,15 @@ def _add_study_rows(metrics, add):
         target = f" · {metric['target']}" if metric["target"] else ""
         add(
             f"{metric['metric']}{target} ({metric['node_id']})",
-            f"{metric['value']}{_unit_suffix(metric['units'])} · {metric['count']} {metric['population']}",
+            f"{metric['value']}{_unit_suffix(metric['metric'], metric['units'])} · "
+            f"{metric['count']} {metric['population']}",
             summary=True,
         )
 
 
-def _unit_suffix(units):
+def _unit_suffix(metric, units):
     # The normalized RMSEP label already carries its percent sign.
-    return f" {units}" if units and units != "%" else ""
+    return f" {units}" if units and not metric.endswith(f"({units})") else ""
 
 
 def _intermediate_spectral_defaults(definition):
@@ -512,7 +523,7 @@ def _validation_output_values(run, evidence, *, definition=None, on_read_error=N
             yield node, port, value
 
 
-def _component_curve_report_rows(node, value, context=lambda label, value, **kwargs: (label, value)):
+def _component_curve_report_rows(node, value, context=lambda label, value, **kwargs: (label, value), *, labels=None):
     rows = [
         (f"Selected components ({node})", value.get("selected_components", "Not recorded")),
         (f"Requested components ({node})", value.get("requested_components", "Not recorded")),
@@ -523,6 +534,11 @@ def _component_curve_report_rows(node, value, context=lambda label, value, **kwa
         reason = cv.get("reason", "Not recorded") if isinstance(cv, dict) else "Not recorded"
         rows.append(context(f"Component CV unavailable ({node})", reason))
         return rows
+    population = "row folds"
+    if cv.get("n_groups") is not None:
+        population = f"{cv['n_groups']} groups"
+    elif cv.get("method") in {"group", "published"}:
+        population = "whole groups" if cv["method"] == "group" else "published assignments"
     rows.append(
         context(
             f"Component CV design ({node})",
@@ -539,11 +555,27 @@ def _component_curve_report_rows(node, value, context=lambda label, value, **kwa
             ),
             short=(
                 f"{cv.get('n_folds')} folds; {cv.get('method')}; "
-                + (f"{cv.get('n_groups')} groups; " if cv.get("n_groups") is not None else "row folds; ")
-                + "development tuning, not an independent test."
+                f"{population}; development tuning, not an independent test."
             ),
         )
     )
+    study = cv.get("study")
+    if isinstance(study, dict) and isinstance(cv.get("refitted_node_ids"), list):
+        steps = " → ".join((labels or {}).get(str(key)) or str(key) for key in cv["refitted_node_ids"])
+        rule = str(study.get("selection_rule", "")).replace("_", " ")
+        repeats = study.get("repeats")
+        design = [rule]
+        if isinstance(repeats, int) and repeats > 1:
+            design.append(f"{repeats} repeats")
+            rows.append(
+                context(
+                    f"Repeated validation ({node})",
+                    "RMSECV and Q² average the repeat scores. The comparison uses each sample’s mean prediction.",
+                )
+            )
+        design.append(str(study.get("fold_column") or study.get("group_column") or ""))
+        rows.append(context(f"LV selection ({node})", " · ".join(x for x in design if x)))
+        rows.append(context(f"Within each fold ({node})", steps))
     suggestions = cv.get("suggestions") or []
     for index, name in enumerate((value.get("response_names") or [])[:5]):
         if index < len(suggestions):
@@ -732,7 +764,8 @@ def _retained_validation_details(
             "spectrasherpa-pca-component-curve/1",
             "spectrasherpa-plsda-component-curve/1",
         }:
-            rows.extend(_component_curve_report_rows(node, value, context))
+            labels = {n["node_id"]: n.get("label") for n in (definition or {}).get("nodes", [])}
+            rows.extend(_component_curve_report_rows(node, value, context, labels=labels))
             continue
         if port == "default" and value.get("schema_version") == "spectrasherpa-plsda-response-permutation/1":
             rows.extend(_permutation_report_rows(node, value))

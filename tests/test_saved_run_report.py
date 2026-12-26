@@ -189,3 +189,11 @@ async def test_fresh_report_without_source_outputs_never_infers_age_or_a_viewabl
         assert "in Runs" not in str(values)
         assert ("Soil NIR" in values) == exact_selection
         assert ("current selections were not substituted" in str(values)) != exact_selection
+
+
+@pytest.mark.parametrize("status", ["pending", "running"])
+def test_report_waits_until_retention_has_finished(status):
+    run = ExecutionRun(status=status, evidence_completeness=None)
+    assert workflow_export._run_evidence_gaps(run) == []
+    run.status = "completed"
+    assert workflow_export._run_evidence_gaps(run)[0].category == "unverified"

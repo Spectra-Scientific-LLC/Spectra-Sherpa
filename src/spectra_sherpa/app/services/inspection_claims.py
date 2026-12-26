@@ -71,11 +71,13 @@ def _claim(publication: TemplatePublication, metric, observed, node_id, role, ta
 def _soil(definition, exact, records):
     # Bind to the qualified graph and the original recorded file, not mutable titles or node names alone.
     nodes = {n["node_id"]: n for n in definition["nodes"]}
+    visible = nodes.get("cv_1", {}).get("node_type") == "diagnostics.regression_evaluator"
+    evaluation = "diagnostics.regression_evaluator" if visible else "diagnostics.calibration_cv"
     if (
         len(nodes) != 3
         or len(definition["nodes"]) != 3
         or {k: n["node_type"] for k, n in nodes.items()}
-        != {"data_1": "data.file_load", "cv_1": "diagnostics.calibration_cv", "calibration_fit": "model.fitted_pls"}
+        != {"data_1": "data.file_load", "cv_1": evaluation, "calibration_fit": "model.fitted_pls"}
     ):
         return []
     binding = nodes["data_1"]["parameters"]
@@ -89,16 +91,18 @@ def _soil(definition, exact, records):
         != {"n_components": 7, "scale": False, "target_names": ["Soil nitrogen"]}
         or nodes["cv_1"]["parameters"]
         != {
-            "preprocessing": [],
+            **({"target_names": ["Soil nitrogen"]} if visible else {"preprocessing": [], "n_components": 7}),
             "cv_method": "contiguous",
             "folds": 10,
             "max_components": 10,
             "selection_rule": "fixed",
-            "n_components": 7,
         }
         or len(definition["edges"]) != 2
         or {(e["from_node_id"], e["from_output"], e["to_node_id"], e["to_input"]) for e in definition["edges"]}
-        != {("data_1", "default", "calibration_fit", "default"), ("data_1", "default", "cv_1", "default")}
+        != {
+            ("data_1", "default", "calibration_fit", "default"),
+            ("calibration_fit" if visible else "data_1", "default", "cv_1", "default"),
+        }
     ):
         return []
     ds = exact("data_1", "default")
@@ -160,11 +164,19 @@ def retained_claims(run, definition, evidence, records, metrics, reproduction):
         exact = _BoundedOutputReader(run, evidence)
         if len(definition["nodes"]) == 3:
             return _soil(definition, exact, records)
-        if len(definition["nodes"]) != 1 or definition["edges"]:
-            return []
-        node = definition["nodes"][0]
-        if node["node_type"] != "selection.anton_publisher_replay" or node["parameters"]:
-            return []
+        if len(definition["nodes"]) == 1 and not definition["edges"]:
+            node = definition["nodes"][0]
+            if node["node_type"] != "selection.anton_publisher_replay" or node["parameters"]:
+                return []
+        else:
+            (node,) = [
+                n
+                for n in definition["nodes"]
+                if n["node_type"] == "diagnostics.regression_evaluator"
+                and n["parameters"].get("response_set") == "publisher"
+            ]
+            if any(m["node_id"] != node["node_id"] for m in metrics):
+                return []
         publication = _protocol(ANTON)
         labels = {"glucose": "Glucose R²", "Mg_SO4": "Magnesium sulfate R²", "Na_acetate": "Sodium acetate R²"}
         # retained_study_metrics already checks exact outputs and publisher fold membership.

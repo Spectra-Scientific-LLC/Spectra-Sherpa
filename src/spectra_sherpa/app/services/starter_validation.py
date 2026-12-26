@@ -177,6 +177,14 @@ async def _plan_starter_split(source: Any, node: dict[str, Any], *, has_pls: boo
         groups=groups,
         held_out_groups=p["held_out_groups"],
     )
+    if p["validation_goal"] == "source_assignment":
+        # The outer plan is keyed by publisher assignment, which can conflict
+        # with the scientist's separate grouping authority on the same rows.
+        selected_groups = bind_split_groups(ds)
+        if selected_groups is not None:
+            train_groups = set(selected_groups[plan.train_indices])
+            if not train_groups.isdisjoint(selected_groups[plan.test_indices]):
+                raise ValueError("The source assignment places a selected group in both training and test sets")
     if p["validation_goal"] == "known_specimen_cross_block":
         require_known_specimen_cross_block_plan(ds, plan, labels, context)
     return ds, matrix, labels, context, source_indices, groups, plan

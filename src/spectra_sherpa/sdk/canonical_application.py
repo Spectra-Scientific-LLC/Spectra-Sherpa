@@ -22,7 +22,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from spectra_sherpa.core.contract_compatibility import projection_application_predecessor
+from spectra_sherpa.core.contract_compatibility import projection_application_predecessor, study_application_predecessor
 from spectra_sherpa.core.node_identity import canonical_node_type, node_contract_digest_is_compatible
 from spectra_sherpa.execution_contract_vocabulary import (
     LifecycleKind,
@@ -240,7 +240,25 @@ class CanonicalApplicationPlan:
             capsule,
             artifact,
         )
-        if self.payload != expected.payload:
+        if self.payload == expected.payload:
+            return
+        # A sealed predecessor plan binds the application reader present at
+        # export. Rejoin only that exact reader to its matching producer.
+        from spectra_sherpa.core.contract_compatibility import _study_bindings
+
+        rebuilt = expected.as_dict()
+        for node in rebuilt["nodes"]:
+            application = node["application_operation_id"]
+            previous = study_application_predecessor(application, node["application_contract_digest"])
+            if (
+                previous
+                and node["source_contract_digest"]
+                == _study_bindings()[node["source_operation_id"]]["previous"]["digest"]
+            ):
+                node["application_contract_digest"] = previous
+        rebuilt.pop("application_plan_digest")
+        rebuilt["application_plan_digest"] = _digest(rebuilt)
+        if self.payload != rebuilt:
             raise CanonicalApplicationPlanError("canonical application plan differs from its capsule or artifact")
 
     @classmethod
@@ -346,6 +364,7 @@ class CanonicalApplicationPlan:
             if application_contract_digest != admitted_digest and application_contract_digest != (
                 # A plan saved before projected PLS scores keeps its exact earlier application contract.
                 projection_application_predecessor(application_operation, admitted_digest)
+                or study_application_predecessor(application_operation, admitted_digest)
             ):
                 raise CanonicalApplicationPlanError(
                     "application operation differs from its admitted execution contract"

@@ -44,6 +44,21 @@ describe("Project Store", () => {
     localStorage.clear();
   });
 
+  it("keeps project list failures separate from archive loading until retry", async () => {
+    const store = useProjectStore();
+    vi.mocked(api.get).mockRejectedValueOnce(new Error("Access expired")).mockResolvedValueOnce({ data: [] });
+    const pending = store.fetchProjects();
+    expect(store.projectListLoading).toBe(true);
+    await pending;
+    await store.fetchArchivedProjects();
+    expect(store.projectListLoading).toBe(false);
+    expect(store.projectListError).toBe("Access expired");
+    expect(store.archiveListError).toBeNull();
+    vi.mocked(api.get).mockResolvedValueOnce({ data: [] });
+    await store.fetchProjects();
+    expect(store.projectListError).toBeNull();
+  });
+
   it.each(["Experiment", "Workflow"] as const)("passes an explicit destination when unlinking %s", async (kind) => {
     vi.mocked(api.delete).mockResolvedValueOnce({ data: { ...mockProject, experiments: [], workflows: [] } });
     vi.mocked(api.get).mockResolvedValueOnce({ data: [mockProject] });

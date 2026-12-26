@@ -1070,7 +1070,13 @@ export const useWorkflowStore = defineStore("workflow", () => {
       throw new Error("This retained workflow is read-only because its recorded operations are unavailable. Saved results remain readable in Runs.");
     }
   }
-  const pendingExecutions = ref(new Map<string, symbol>());
+  const pendingExecutions = ref(new Map<string, { operation: symbol; workspace: string }>());
+  // Follow admitted requests across sheet changes, never across users or projects.
+  const projectExecutions = computed(() => {
+    const workspace = JSON.stringify(workspaceIdentity());
+    const admitted = [...pendingExecutions.value.values()].filter(entry => entry.workspace === workspace).length;
+    return admitted + Number(preparingExecution.value);
+  });
   const executionKey = () => JSON.stringify([...workspaceIdentity(), workflowId.value]);
   const isExecuting = computed(() => preparingExecution.value || pendingExecutions.value.has(executionKey()));
   async function withExecutionOwnership(action: (begin: () => void, signal: AbortSignal) => Promise<WorkflowExecuteResponse>) {
@@ -1086,7 +1092,8 @@ export const useWorkflowStore = defineStore("workflow", () => {
       if (!request.isCurrent()) throw new DOMException("Execution belongs to a previously active workflow.", "AbortError");
       admittedKey = executionKey();
       if (pendingExecutions.value.has(admittedKey)) throw new Error("An execution is already in progress. Wait for it to finish.");
-      pendingExecutions.value.set(admittedKey, operation);
+      pendingExecutions.value.set(admittedKey, { operation, workspace: JSON.stringify(workspaceIdentity()) });
+      preparingExecution.value = false;
       evidenceClaimed = true;
       // Only an admitted attempt replaces the current scientific evidence.
       lastExecutionResults.value = null;
@@ -1107,7 +1114,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
       if (evidenceClaimed && ownership.isCurrent()) restoredEvidenceNotice.value = "Execution did not finish. No current execution evidence is available; inspect History or rerun.";
       throw error;
     } finally {
-      if (admittedKey && pendingExecutions.value.get(admittedKey) === operation) pendingExecutions.value.delete(admittedKey);
+      if (admittedKey && pendingExecutions.value.get(admittedKey)?.operation === operation) pendingExecutions.value.delete(admittedKey);
       if (request.isCurrent()) preparingExecution.value = false;
     }
   }
@@ -2476,6 +2483,7 @@ export const useWorkflowStore = defineStore("workflow", () => {
     restoredEvidenceGaps,
     executionEvidenceScope,
     isExecuting,
+    projectExecutions,
     lastExecutionDiagnostics,
     lastExecutionResultDescriptors,
     lastExecutionPresentations,

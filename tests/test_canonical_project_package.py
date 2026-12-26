@@ -79,6 +79,7 @@ async def _build_package(
     include_local_only_trend: bool = False,
     preprocessing_node_id: str = "scale",
     model_family: str = "pls",
+    design: str | None = None,
 ) -> CanonicalProjectPackage:
     """Build a sealed first-party package with an optional local-only transform.
 
@@ -89,7 +90,15 @@ async def _build_package(
 
     X = np.arange(96, dtype=float).reshape(12, 8)
     y = X[:, 0] * 0.3 + X[:, 1] * 0.1
-    split = make_split_plan(len(X), n_splits=3)
+    from spectra_sherpa.app.services.dag.sheet_fold_validation import study_split_plan
+
+    # Four adjacent rows per specimen block stay intact in a contiguous design.
+    groups = np.repeat(np.arange(3), 4) if design == "contiguous" else None
+    split = (
+        study_split_plan(len(X), method=design, folds=3, random_seed=19, groups=groups)
+        if design
+        else make_split_plan(len(X), n_splits=3)
+    )
     capability = SpectralDatasetCapability.from_dataset(
         SherpaDataset(
             X=X,
@@ -99,6 +108,7 @@ async def _build_package(
             target_context=TargetContext(target_type="continuous", target_units="percent"),
         ),
         custody_id="public-fixture",
+        groups=groups,
         dataset_ref_digest="a" * 64,
         split_plan_digest=split.digest,
     )
@@ -114,7 +124,11 @@ async def _build_package(
             f"model.fitted_{model_family}",
             {"n_components": 2, "scale": True} if model_family in {"pls", "pcr"} else {},
         ),
-        WorkflowNode("score", "diagnostics.regression_evaluator", {}),
+        WorkflowNode(
+            "score",
+            "diagnostics.regression_evaluator",
+            {"cv_method": design, "folds": 3, "random_seed": 19} if design else {},
+        ),
     ]
     graph = admit_validation_graph(nodes, [WorkflowEdge(a.node_id, b.node_id) for a, b in zip(nodes, nodes[1:])])
     validation = await execute_candidate_validation(graph, capability, split)
@@ -146,14 +160,14 @@ async def _build_package(
         "capability_digest": capability.envelope_digest,
         "dataset_content_digest": capability.content_digest,
         "dataset_ref_digest": "a" * 64,
-        "dataset_shape": {"n_samples": 12, "n_features": 8, "grouped": False},
+        "dataset_shape": {"n_samples": 12, "n_features": 8, "grouped": split.grouped},
         "split_digest": split.digest,
         "validation": {
             "schema_version": "spectra-canonical-validation/3",
             "task_type": "regression",
-            "selection": "group_kfold_when_groups_else_kfold",
+            "selection": design or "group_kfold_when_groups_else_kfold",
             "outer_splits": 3,
-            "shuffle": False,
+            "shuffle": design == "random",
             "metric_registry_version": "2",
             "primary_metric": "rmse",
         },
@@ -1124,3 +1138,51 @@ def test_manual_local_model_matcher_uses_settlement_and_declared_ordinal_with_fa
     else:
         with pytest.raises(LocalModelRecordError):
             verified.require_matches_campaign_evidence(evidence)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("design", ["random", "venetian", "contiguous"])
+async def test_evaluator_design_survives_project_import(design):
+    package = await _build_package(design=design)
+    restored = CanonicalProjectPackage.from_archive(package.archive)
+    assert restored.archive_sha256 == package.archive_sha256
+
+
+def test_study_capsule_requires_exact_split_and_seed():
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.services.dag.sheet_fold_validation import study_split_plan
+    from spectra_sherpa.sdk.canonical_capsule import CanonicalWorkflowCapsuleError, _validate_validation_plan
+
+    for design, folds in [("leave_one_out", 70), ("random", 5)]:
+        node = SimpleNamespace(
+            operation_id="diagnostics.regression_evaluator",
+            parameters={
+                "cv_method": design,
+                "random_seed": 26,
+                "folds": 5,
+            },
+        )
+        plan = {
+            "task_type": "regression",
+            "schema_version": "spectra-canonical-validation/3",
+            "selection": design,
+            "outer_splits": folds,
+            "primary_metric": "rmse",
+            "metric_registry_version": "2",
+            "shuffle": design == "random",
+        }
+        split = study_split_plan(70, method=design, folds=folds, random_seed=26)
+        args = dict(
+            graph=SimpleNamespace(nodes=(node,)), shape={"n_samples": 70, "grouped": False}, split_digest=split.digest
+        )
+        _validate_validation_plan(plan, **args)
+        with pytest.raises(CanonicalWorkflowCapsuleError, match="split"):
+            _validate_validation_plan(plan, **{**args, "shape": {"n_samples": 70, "grouped": True}})
+        for field, value in [("selection", "venetian"), ("outer_splits", 4), ("shuffle", not plan["shuffle"])]:
+            with pytest.raises(CanonicalWorkflowCapsuleError):
+                _validate_validation_plan({**plan, field: value}, **args)
+        if design == "random":
+            node.parameters["random_seed"] = 27
+            with pytest.raises(CanonicalWorkflowCapsuleError, match="split"):
+                _validate_validation_plan(plan, **args)

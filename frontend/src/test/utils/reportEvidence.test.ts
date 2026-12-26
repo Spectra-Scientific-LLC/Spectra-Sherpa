@@ -245,3 +245,20 @@ describe("Saved report evidence", () => {
     expect(markdown).toContain("1-2, 5-6");
   });
 });
+
+it("reports the saved paper comparison separately from executed metrics", () => {
+  const report = data();
+  report.runs![0].saved_definition = { nodes: [], template_origin: { publication: {
+    status: "partly_reproduced", citation: "A. Author", doi: "10.1234/test", result: "Different cohort",
+    comparisons: [{ metric: "RMSECV", paper: "1.23 g/L", sherpa: "1.25 g/L" }], reason: "Excluded spectra",
+  } } };
+  const summary = { ...report, reportMode: "summary" as const };
+  for (const text of [generateProvenanceReport(report), generateMarkdownReport(report),
+    generateProvenanceReport(summary), generateMarkdownReport(summary)]) {
+    expect(text).toContain("Partially reproduced");
+    expect(text).toContain("Sherpa reference");
+    expect(text).toContain("1.23 g/L");
+    expect(text).toContain("1.25 g/L");
+    expect(text).toContain("Excluded spectra");
+  }
+});

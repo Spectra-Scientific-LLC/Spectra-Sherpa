@@ -30,7 +30,7 @@ def test_reader_covers_exactly_the_six_application_operations():
 @pytest.mark.parametrize("operation", _OPERATIONS)
 def test_live_contract_reads_through_to_its_exact_predecessor(operation):
     live = node_registry.get_metadata(operation).resolved_execution_contract()
-    live = authority._numerical_inspection_reader(live)
+    live = authority._numerical_inspection_reader(authority._study_inspection_reader(live))
     record = _READERS[operation]
     assert live.digest == record["consumer_digest"]
     previous = authority._projection_inspection_reader(live)
@@ -60,6 +60,7 @@ def test_load_apply_still_reaches_its_contract_before_variable_selection_binding
 def test_numerical_readers_preserve_only_exact_predecessors():
     for op, (live, old, *_) in authority._NUMERICAL_READERS.items():
         current = node_registry.get_metadata(op).resolved_execution_contract()
+        current = authority._study_inspection_reader(current)
         assert current.digest == live
         assert authority._numerical_inspection_reader(current).digest == old
         if op == "classification.apply_knn":

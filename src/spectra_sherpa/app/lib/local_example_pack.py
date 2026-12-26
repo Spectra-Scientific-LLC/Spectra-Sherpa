@@ -238,6 +238,16 @@ def _with_publisher_folds(filename: str, content: bytes, file: ExampleFile) -> b
     table["source_fold"] = [folds.by_sample_id[sample_id] for sample_id in sample_ids]
     dataset.sample_axis = axis.model_copy(update={"sample_table": table})
     dataset.set_extra(PUBLISHER_FOLD_SOURCE_EXTRA_KEY, fold_source.model_dump())
+    # The pinned five-fold benchmark uses the full publisher acquisition.
+    # Only the original fixed validation partition may change its role here. This
+    # happens on fresh materialization, before any project or user exclusions.
+    from .anton_publisher_replay import _publisher_record, verified_responses
+
+    if fold_source.model_dump() == _publisher_record()["source"]:
+        verified_responses(dataset)
+        if list(axis.include_mask) != [role != "val" for role in table["source_partition"]]:
+            raise ValueError("Publisher cohort does not match the original source partition")
+        dataset.sample_axis = dataset.sample_axis.model_copy(update={"include_mask": None})
     exported = build_export_artifact(dataset, filename=filename, format="portable_csv")
     return exported["content"].encode("utf-8")
 

@@ -481,6 +481,15 @@ class PeakFindingNode(Node):
         if len(sample_labels) != n_samples:
             sample_labels = [f"Sample {i + 1}" for i in range(n_samples)]
 
+        # Compound names are display labels only. The matrix still carries
+        # the original sample IDs and membership is keyed by row index.
+        names = (getattr(_y_coord, "sample_table", None) or {}).get("source_compound", [])
+        label_title = getattr(_y_coord, "title", None) or "Sample"
+        if len(names) == n_samples and all(isinstance(name, str) and name.strip() for name in names):
+            if len(set(names)) == n_samples:
+                sample_labels = list(names)
+                label_title = "Compound"
+
         # ---- Run peak finding on every spectrum ----
         all_positions: list[float] = []
         all_sample_indices: list[int] = []
@@ -491,10 +500,9 @@ class PeakFindingNode(Node):
         plotly_traces: list[dict[str, Any]] = []
 
         # Build display labels (matching plotLabels.ts buildAxisLabel logic)
-        spectral_kw = ("wavenumber", "wavelength", "raman", "cm-1", "cm⁻¹", "nm", "shift", "frequency")
-        is_wavenumber = any(kw in x_title.lower() for kw in spectral_kw) or (
-            x_units.lower() in ("cm⁻¹", "cm-1", "1/cm")
-        )
+        from ..output._helpers import get_axis_display_info
+
+        reverse_axis = get_axis_display_info(_x_coord)["should_reverse"]
         x_label = f"{x_title} ({x_units})" if x_units else x_title
         y_label = y_title or y_units or "Response"
 
@@ -669,7 +677,7 @@ class PeakFindingNode(Node):
                 "gridcolor": "#334155",
                 "zerolinecolor": "#475569",
                 "title": x_label,
-                "autorange": "reversed" if is_wavenumber else True,
+                "autorange": "reversed" if reverse_axis else True,
             },
             "yaxis": {
                 "gridcolor": "#334155",
@@ -795,7 +803,7 @@ class PeakFindingNode(Node):
                     "technique": technique,
                     "x_title": x_title,
                     "x_units": x_units,
-                    "sample_label_title": getattr(_y_coord, "title", None) or "Sample",
+                    "sample_label_title": label_title,
                     "membership_complete": sum(len(row["constituent_detections"]) for row in consensus_rows)
                     == total_peaks,
                     "quality_summary": {

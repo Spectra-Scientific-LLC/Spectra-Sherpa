@@ -16,6 +16,7 @@ from typing import Any, TypeAlias, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from spectra_sherpa.app.lib import anton_publisher_replay
 from spectra_sherpa.app.lib.sherpa_dataset import EFFECT_SCATTER_CORRECTED, SherpaDataset
 from spectra_sherpa.app.services.dag import supervision_binding
 from spectra_sherpa.app.services.dag.export_helpers import header_line
@@ -49,7 +50,7 @@ from . import _shared
 FloatArray: TypeAlias = NDArray[np.float64]
 
 _STATE_SERIALIZER = "spectra.msc-reference-json.v2"
-_REFERENCE_METHODS = frozenset({"mean", "median", "first"})
+_REFERENCE_METHODS = frozenset({"mean", "median", "first", "publisher"})
 _MAX_DESIGN_CONDITION = 1.0e12
 _MIN_RELATIVE_SLOPE = 1.0e-12
 
@@ -59,7 +60,7 @@ def _canonical_msc_parameters(parameters: dict[str, object]) -> dict[str, object
 
     reference_method = parameters["reference_method"]
     if not isinstance(reference_method, str) or reference_method not in _REFERENCE_METHODS:
-        raise ValueError("MSC reference_method must be mean, median, or first")
+        raise ValueError("MSC reference_method must be mean, median, first, or publisher")
     return {"reference_method": reference_method}
 
 
@@ -211,6 +212,8 @@ def _fit_msc_state(
         raise ValueError("MSC fit cannot declare feature-axis units without coordinates")
     if projected["reference_method"] == "mean":
         reference = np.mean(matrix, axis=0, dtype=np.float64)
+    elif projected["reference_method"] == "publisher":
+        reference = matrix.astype(np.float32).mean(axis=0)
     elif projected["reference_method"] == "median":
         reference = np.median(matrix, axis=0)
     else:
@@ -261,6 +264,10 @@ def _apply_msc_state(
         state["input_identity"],
         features=matrix.shape[1],
     )
+    if state["reference_method"] == "publisher":
+        return anton_publisher_replay.publisher_msc(matrix.astype(np.float32), reference.astype(np.float32)).astype(
+            np.float64
+        )
     design = np.column_stack((reference, np.ones(reference.shape[0], dtype=np.float64)))
     coefficients, _, _, _ = np.linalg.lstsq(design, matrix.T, rcond=None)
     slopes = coefficients[0]
@@ -324,13 +331,14 @@ class MSCNode(RetainedTransformPopulationProjection, Node):
                 default="mean",
                 options=[
                     {"label": "Mean of reference rows", "value": "mean"},
+                    {"label": "Publisher mean · negative intensity penalty", "value": "publisher"},
                     {"label": "Median of reference rows", "value": "median"},
                     {"label": "First reference row (order-sensitive)", "value": "first"},
                 ],
                 description=(
                     "Rule used to fit the reference spectrum. 'First' is row-order sensitive; "
                     "connect an explicit one-row reference when that spectrum is intentional. "
-                    "Hosted managed execution admits mean or median only; use mean with an "
+                    "Use mean with an "
                     "explicit one-row reference to apply that exact spectrum."
                 ),
                 required=True,
@@ -472,9 +480,9 @@ bind_stable_execution_contract(
     resource_hints={"timeout_seconds": 30, "cpu_seconds": 30, "memory_bytes": 1_073_741_824},
     license_id="Apache-2.0",
     help_reference="docs/nodes/preprocessing.md",
-    implementation_modules=(_shared, supervision_binding),
-    implementation_distributions=("numpy",),
-    runtime_requirements=(("numpy", "1.26.4"),),
+    implementation_modules=(_shared, supervision_binding, anton_publisher_replay),
+    implementation_distributions=("numpy", "scipy", "scikit-learn"),
+    runtime_requirements=(("numpy", "1.26.4"), ("scipy", "1.17.1"), ("scikit-learn", "1.9.0")),
     managed_optimization_profiles=("first_party_pls",),
     fitted_state_serializer=_STATE_SERIALIZER,
     citations=(

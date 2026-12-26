@@ -750,3 +750,44 @@ def test_graph_authority_rejects_a_forged_nonterminal_aggregating_evaluator() ->
         from spectra_sherpa.app.services.dag.validation_graph import assert_admitted_validation_graph
 
         assert_admitted_validation_graph(forged)
+
+
+@pytest.mark.parametrize("classification", [False, True])
+async def test_physical_axis_transforms_readmit_and_score_each_fold(classification):
+    from spectra_sherpa.app.lib.sherpa_dataset import TargetContext
+    from spectra_sherpa.app.services.dag.managed_port_topology import managed_chain_edges
+    from spectra_sherpa.app.services.dag.validation_graph import validation_graph_from_dict
+    from spectra_sherpa.sdk.validate import make_classification_split_plan
+
+    axis = np.linspace(1800, 1200, 21)
+    y = np.arange(12) % 2 if classification else np.arange(12)
+    dataset = SherpaDataset(
+        X=(y[:, None] + 1) * axis[None, :],
+        target=y.astype(str) if classification else y,
+        target_context=TargetContext(target_type="categorical" if classification else "continuous"),
+        feature_axis=SpectralAxis(values=axis, units="cm-1", title="Wavenumber"),
+    )
+    if classification:
+        nodes = [
+            WorkflowNode(
+                "grid", "preprocess.resample_grid", {"start": 1200, "stop": 1800, "step": 20, "method": "linear"}
+            ),
+            WorkflowNode("fit", "classification.knn", {"n_neighbors": 1}),
+            WorkflowNode("score", "diagnostics.classification_evaluator", {}),
+        ]
+        plan = make_classification_split_plan(dataset.target, n_splits=3)
+    else:
+        nodes = [
+            WorkflowNode("area", "selection.band_area", {"windows": [[1310, 1490], [1500, 1700]], "baseline": "none"}),
+            WorkflowNode("fit", "model.fitted_pls", {"n_components": 1, "scale": False}),
+            WorkflowNode("score", "diagnostics.regression_evaluator", {}),
+        ]
+        plan = make_split_plan(len(y), n_splits=3)
+    graph = admit_validation_graph(nodes, managed_chain_edges(nodes))
+    restored = validation_graph_from_dict(graph.as_dict())
+    assert graph.as_dict() == restored.as_dict()
+    capability = SpectralDatasetCapability.from_dataset(dataset, custody_id="physical-axis")
+    result = await execute_candidate_validation(restored, capability, plan)
+    assert len(result.folds) == 3
+    assert result.metrics.n_samples == 12
+    assert (result.metrics.accuracy if classification else result.metrics.r2) == pytest.approx(1.0)

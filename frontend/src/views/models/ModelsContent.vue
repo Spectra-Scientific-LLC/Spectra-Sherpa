@@ -19,6 +19,9 @@
     </WorkspaceState>
 
     <template v-else>
+      <p v-if="workflowStore.projectExecutions && (activeTab === TAB_INSPECT || activeTab === TAB_RUN_HISTORY)" role="status">
+        <i class="pi pi-spin pi-spinner" aria-hidden="true" /> Running workflow…
+      </p>
       <WorkspaceContext v-if="activeTab !== TAB_INSPECT && activeTab !== TAB_RUN_HISTORY && activeTab !== TAB_MODELS && activeTab !== TAB_BATCH && !(activeTab === TAB_COMPARE && runsStore.comparison)" label="Runs context">
         <WorkspaceContextItem :label="activeSubtabLabel" :value="activeSubtabValue">{{ activeSubtabDetail }}</WorkspaceContextItem>
       </WorkspaceContext>
@@ -34,7 +37,7 @@
             <Button label="Retry" @click="refreshRuns" />
           </WorkspaceState>
           <WorkspaceState
-            v-if="runsStore.runsLoading && runsStore.runs.length === 0"
+            v-else-if="(runsStore.runsLoading || workflowStore.projectExecutions) && runsStore.runs.length === 0"
             kind="loading"
             variant="page"
             message="Loading runs…"
@@ -196,7 +199,7 @@
             </template>
           </RunDetailContent>
           <WorkspaceState v-else-if="latestInspectionLoading" kind="loading" variant="page" message="Opening the latest run…" />
-          <WorkspaceState v-else :kind="latestInspectionError ? 'error' : 'empty'" variant="page" :message="latestInspectionError || 'Choose a run in History.'">
+          <WorkspaceState v-else-if="!workflowStore.projectExecutions" :kind="latestInspectionError ? 'error' : 'empty'" variant="page" :message="latestInspectionError || 'Choose a run in History.'">
             <Button label="Open History" icon="pi pi-arrow-left" class="p-button-text" @click="activeTabId = 'run_history'" />
           </WorkspaceState>
         </TabPanel>
@@ -1037,6 +1040,10 @@ async function openLatestInspection(
 ): Promise<void> {
   const projectId = projectStore.currentProjectId;
   if (projectId == null || route.params?.runId || inspectedRunId.value) return;
+  if (workflowStore.projectExecutions) {
+    if (!replace) await router.push({ path: "/runs", query });
+    return;
+  }
   const request = latestInspectionScope.begin();
   latestInspectionLoading.value = true;
   latestInspectionError.value = null;
@@ -1225,6 +1232,17 @@ watch(
     if (workflowId) {
       runsStore.clearSelection();
       await refreshRuns();
+    }
+  },
+);
+
+watch(
+  () => [authStore.user?.id, authStore.sessionRevision, projectStore.currentProjectId, workflowStore.projectExecutions] as const,
+  ([actor, session, project, pending], [oldActor, oldSession, oldProject, previous]) => {
+    if (!projectContextReady || actor !== oldActor || session !== oldSession || project !== oldProject || pending >= previous) return;
+    void refreshRuns();
+    if (!pending && activeTab.value === TAB_INSPECT && !route.params?.runId && !inspectedRunId.value) {
+      void openLatestInspection(route.query, true);
     }
   },
 );

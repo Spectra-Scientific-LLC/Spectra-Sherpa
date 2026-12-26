@@ -42,7 +42,11 @@
           </div>
 
           <!-- Has projects + matches filter -->
-          <div v-if="filteredProjects.length" class="projects-grid">
+          <WorkspaceState v-if="projectStore.projectListLoading" kind="loading" variant="page" message="Loading projects…" />
+          <WorkspaceState v-else-if="projectStore.projectListError" kind="error" variant="page" :message="projectStore.projectListError">
+            <Button label="Retry" @click="projectStore.fetchProjects()" />
+          </WorkspaceState>
+          <div v-else-if="filteredProjects.length" class="projects-grid">
             <article
               v-for="project in filteredProjects"
               :key="project.id"
@@ -103,7 +107,11 @@ type="button" class="project-open"
         <div class="projects-section archived-section">
           <div class="section-header">
           </div>
-          <WorkspaceState v-if="!projectStore.archivedProjects.length" kind="empty" variant="page" message="No archived projects." />
+          <WorkspaceState v-if="projectStore.archiveListLoading" kind="loading" variant="page" message="Loading archived projects…" />
+          <WorkspaceState v-else-if="projectStore.archiveListError" kind="error" variant="page" :message="projectStore.archiveListError">
+            <Button label="Retry" @click="projectStore.fetchArchivedProjects()" />
+          </WorkspaceState>
+          <WorkspaceState v-else-if="!projectStore.archivedProjects.length" kind="empty" variant="page" message="No archived projects." />
           <div v-else class="projects-grid">
             <div
               v-for="project in projectStore.archivedProjects"
@@ -333,7 +341,11 @@ const dashboardIdentity = computed(() => {
     const goal = activeGoalProject.value;
     return goal ? `${goal.name} · ${goal.goal_plan?.intent_label ?? ""}`.replace(/ · $/, "") : "Choose a goal to start an analysis";
   }
-  if (activeDashboardTab.value === "archive") return plural(projectStore.archivedProjects.length, "archived project");
+  if (activeDashboardTab.value === "archive") {
+    if (projectStore.archiveListLoading || projectStore.archiveListError) return "";
+    return plural(projectStore.archivedProjects.length, "archived project");
+  }
+  if (projectStore.projectListLoading || projectStore.projectListError) return "";
   const current = projectStore.currentProject;
   return [plural(projectStore.projects.length, "project"), current ? `${current.name} open` : ""].filter(Boolean).join(" · ");
 });

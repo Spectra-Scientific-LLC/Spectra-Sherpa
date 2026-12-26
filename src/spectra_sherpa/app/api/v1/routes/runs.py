@@ -1038,7 +1038,9 @@ async def inspect_run_evidence(
         "held_out_history": source.get("held_out_history"),
         "run": _run_navigation(run, workflow_name).model_dump(mode="json"),
         "evidence": evidence.model_dump(),
-        "evidence_gaps": [item.model_dump() for item in evidence.gaps()],
+        "evidence_gaps": (
+            [] if run.status in {"pending", "running"} else [item.model_dump() for item in evidence.gaps()]
+        ),
         "population_summary": await to_thread(retained_population_summary, population_input),
         "node_statuses": run.node_statuses or {},
         "integrity_hash": run.integrity_hash,
