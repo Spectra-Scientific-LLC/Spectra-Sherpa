@@ -6,14 +6,19 @@
       :role="isManagedCandidateAuthority ? 'Campaign candidate' : undefined" :identity="workflowIdentity" :actions="actionMenuItems">
       <template #primary>
         <Button
-          label="Run"
+          :label="runPending ? 'Running…' : 'Run'"
+          :aria-busy="runPending"
           icon="pi pi-play"
           data-action="run_workflow"
           class="p-button-sm"
-          :loading="isExecuting || isBatchExecuting || Boolean(contextualRunning)"
+          :loading="runPending"
           :disabled="runDisabled"
           @click="onRunClick"
           :title="runButtonTitle"
+        />
+        <Button
+          v-if="inspectableRun" label="Inspect" data-action="inspect_run"
+          class="p-button-sm p-button-outlined" @click="router.push(inspectableRun)"
         />
       </template>
         <template #after>
@@ -97,7 +102,7 @@
     </p>
     <PromotionFitContext v-if="route.query.promotion_artifact && workflowStore.workflowId" :artifact-uid="String(route.query.promotion_artifact)" :workflow-id="workflowStore.workflowId" :source-run-id="Number(route.query.promotion_source_run) || null" />
 
-    <p v-if="workflowContextLoading" role="status" aria-label="Loading workflow">Loading workflow…</p>
+    <p v-if="workflowContextLoading && !runPending" role="status" aria-label="Loading workflow">Loading workflow…</p>
     <div v-if="workbookLoadError" role="alert" class="workflow-selection-unavailable">
       <span>{{ workbookLoadError }}</span>
       <Button label="Reload workbook" class="p-button-sm" @click="initializeWorkbook(false)" />
@@ -2310,10 +2315,22 @@ const workflowIdentity = computed(() => {
     lastExecutionTime.value ? `Last run ${lastExecutionTime.value}` : null,
   ].filter(Boolean).join(" · ");
 });
+const runPending = computed(() => Boolean(
+  isExecuting.value || isBatchExecuting.value || workflowStore.isExecuting || contextualRunning.value,
+));
+const sheetReady = computed(() => !workflowContextLoading.value && !workbookLoadError.value
+  && workbookStore.projectId === projectStore.currentProjectId
+  && workbookStore.activeSheet?.workflowId === workflowStore.workflowId);
+const inspectableRun = computed(() => {
+  const id = workflowStore.restoredRunId;
+  if (!id || !sheetReady.value || runPending.value || isTrialTabActive.value ||
+      workflowStore.isWorkflowStale || workflowStore.restoredDefinitionUnverified) return null;
+  return { path: `/runs/${id}`, query: { project: projectStore.currentProjectId, tab: "inspect" } };
+});
 const runDisabled = computed(() => Boolean(
-  workflowRunAction.value?.disabled || workflowContextLoading.value || isTrialTabActive.value
+  workflowRunAction.value?.disabled || !sheetReady.value || isTrialTabActive.value
   || isManagedCandidateAuthority.value || retainedReadOnly.value || pendingDataSelection.value
-  || !nodes.value.length || workflowParameterErrors.value.length || isExecuting.value || isBatchExecuting.value,
+  || !nodes.value.length || workflowParameterErrors.value.length || runPending.value,
 ));
 
 const actionMenuItems = computed(() => [
@@ -2468,6 +2485,8 @@ const onRunClick = async () => {
     return;
   }
   if (focusFirstWorkflowParameterError()) return;
+  if (runDisabled.value) return;
+  clearPendingAutoExecute();
   if (workflowRunAction.value) {
     await executeContextualAction(workflowRunAction.value.key);
     return;
@@ -2792,6 +2811,12 @@ const onDeleteNode = (nodeId: string) => {
   as everything else. The canvas, Add-Nodes toolbar, sheet tabs, and
   inspector live in their own components and own their internal styling.
 */
+
+.workflow-builder-content :deep(.responsive-header-actions),
+.workflow-builder-content :deep(.responsive-header-actions__primary),
+.workflow-builder-content :deep(.responsive-header-actions__after) {
+  gap: 12px;
+}
 
 .workflow-builder-content {
   display: flex;

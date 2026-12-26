@@ -256,6 +256,16 @@ describe("SimplifiedDashboard analysis starters", () => {
       await tabs[2].trigger("click");
       await tabs[1].trigger("click");
       expect(mocks.routerReplace).toHaveBeenLastCalledWith({ hash: "" });
+      projectStore.projectListLoading = true;
+      await flushPromises();
+      expect(wrapper.text()).toContain("Loading projects");
+      expect(wrapper.text()).not.toContain("0 projects");
+      projectStore.projectListLoading = false;
+      projectStore.projectListError = "Access expired";
+      await flushPromises();
+      expect(wrapper.text()).toContain("Access expired");
+      expect(wrapper.text()).not.toContain("No projects yet.");
+      projectStore.projectListError = null;
       projectStore.projects = [{ ...createdProject(), version_count: 0 }];
       projectStore.currentProjectId = 99;
       await flushPromises();
