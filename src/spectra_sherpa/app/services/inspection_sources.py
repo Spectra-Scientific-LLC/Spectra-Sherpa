@@ -27,7 +27,7 @@ from spectra_sherpa.app.services import inspection_disclosure
 from spectra_sherpa.app.services.inspection_dataset_queries import aliases_protected, numeric, protected_keys, summary
 from spectra_sherpa.app.services.inspection_navigation import PAGE_SIZE
 from spectra_sherpa.app.services.inspection_readers import authorize_policy
-from spectra_sherpa.app.services.recorded_columns import recorded_columns
+from spectra_sherpa.core.recorded_columns import recorded_columns
 
 MAX_ATTRIBUTES = 64
 MAX_LISTED_VALUES = 20

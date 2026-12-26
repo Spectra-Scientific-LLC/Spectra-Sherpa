@@ -21,8 +21,8 @@ from spectra_sherpa.app.services.dag.nodes.data.sample_preparation import attach
 from spectra_sherpa.app.services.dag.nodes.data.split_planner import bind_split_groups
 from spectra_sherpa.app.services.dag.nodes.modeling.calibration_cv_node import calibration_cv
 from spectra_sherpa.app.services.dag.supervision_binding import admit_attached_sample_table_supervision
-from spectra_sherpa.app.services.recorded_columns import recorded_columns
 from spectra_sherpa.core.execution_runtime import ResolvedExperimentCollection, ResolvedExperimentFile
+from spectra_sherpa.core.recorded_columns import recorded_columns
 
 
 async def _load(path):

@@ -866,7 +866,7 @@ async def project_inspection_attributes(
             continue
         table = loaded.dataset.sample_axis.sample_table if loaded.dataset.sample_axis is not None else None
         if is_local():
-            from spectra_sherpa.app.services.recorded_columns import recorded_columns
+            from spectra_sherpa.core.recorded_columns import recorded_columns
 
             names.update(recorded_columns(loaded.dataset))
         else:

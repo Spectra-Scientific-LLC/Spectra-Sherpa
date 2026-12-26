@@ -15,7 +15,7 @@ from typing import Any, Literal, TypedDict, get_args
 
 from spectra_sherpa.app.lib.data_roles import DATA_ROLES, ROLE_TO_MODALITY, get_dataset_data_role
 from spectra_sherpa.app.schemas.template_schema import TemplateStatus
-from spectra_sherpa.app.services.recorded_columns import numeric_column, recorded_columns
+from spectra_sherpa.core.recorded_columns import numeric_column, recorded_columns
 from spectra_sherpa.core.specimen_independence import INDEPENDENT_IDENTITY_FIELDS
 
 logger = logging.getLogger(__name__)

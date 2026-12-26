@@ -28,8 +28,8 @@ from spectra_sherpa.app.services.dag.io_contracts import (
 )
 from spectra_sherpa.app.services.dag.meta_helpers import add_processing_step
 from spectra_sherpa.app.services.dag.supervision_binding import attach_sample_table_supervision
-from spectra_sherpa.app.services.recorded_columns import recorded_columns
 from spectra_sherpa.core.group_identity import valid_group
+from spectra_sherpa.core.recorded_columns import recorded_columns
 from spectra_sherpa.core.specimen_independence import INDEPENDENT_IDENTITY_FIELDS
 from spectra_sherpa.core.target_authority import TargetAuthority
 

@@ -368,7 +368,7 @@ def _complete_collection_sample_table(dataset) -> dict[str, object]:
         or len(set(labels)) != row_count
     ):
         raise ValueError("collection sample labels must be unique non-empty strings")
-    from spectra_sherpa.app.services.recorded_columns import recorded_columns
+    from spectra_sherpa.core.recorded_columns import recorded_columns
 
     retained_table = {**recorded_columns(dataset), **(axis.sample_table or {})}
     # The typed sample-axis labels are already the row-identity authority.  A

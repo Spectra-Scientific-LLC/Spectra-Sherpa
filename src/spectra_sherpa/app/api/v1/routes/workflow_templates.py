@@ -82,7 +82,6 @@ from spectra_sherpa.app.services.prepared_data import (
     apply_dataset_prepared_data_overrides,
     load_prepared_data_overrides_strict,
 )
-from spectra_sherpa.app.services.recorded_columns import recorded_columns
 from spectra_sherpa.app.services.starter_validation import preview_starter_validation, starter_independence_violations
 from spectra_sherpa.app.services.template_availability import (
     active_templates,
@@ -95,6 +94,7 @@ from spectra_sherpa.app.services.template_availability import (
 from spectra_sherpa.app.services.template_workflow_persistence import persist_template_workflow
 from spectra_sherpa.app.services.workflow_access import require_experiment_access, require_file_access
 from spectra_sherpa.app.services.workflow_data_selections import selection_from_parameters, validate_selection
+from spectra_sherpa.core.recorded_columns import recorded_columns
 from spectra_sherpa.core.specimen_independence import (
     INDEPENDENT_IDENTITY_FIELDS,
     cross_block_violations,
