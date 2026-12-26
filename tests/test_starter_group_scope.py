@@ -189,3 +189,175 @@ def test_response_source_cannot_overwrite_predictor_partition():
             source_node_id=source,
         )
     assert nodes[0]["parameters"]["held_out_groups"] == ["x-validation"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scope", ["file_ids", "file_id"])
+async def test_grouped_coffee_starter_holds_out_whole_lots_and_fits_every_fold_by_lot(
+    auth_client, test_session, test_user, scope
+):
+    import hashlib
+    from pathlib import Path
+
+    import numpy as np
+    from sqlalchemy import select
+
+    from spectra_sherpa.app.lib.target_authority import issue_target_authority
+    from spectra_sherpa.app.models.project import Project
+    from spectra_sherpa.app.models.workflow import Workflow
+    from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+    from spectra_sherpa.app.services.dag.nodes.data.transforms import TrainTestSplitNode
+    from spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node import FittedPLSV2Node
+    from tests.test_canonical_template_project_corpus import _bound_source, _template_record
+
+    ensure_type_registry_loaded()
+    fixtures = Path(__file__).parents[1] / "src/spectra_sherpa/data/release_reference_datasets"
+    coffee = next(fixtures.glob("prepared-mendeley-coffee-drying-ftnir-moisture-*.csv"))
+    project = Project(user_id=test_user.id, name="Coffee moisture")
+    template = WorkflowTemplate(**_template_record("pls_calibration"))
+    test_session.add_all([project, template])
+    await test_session.flush()
+    experiment, member = await _bound_source(
+        session=test_session, user=test_user, project=project, node_id="coffee", fixture=coffee
+    )
+    await test_session.commit()
+    loaded = await routes.load_project_dataset(
+        test_session, user_id=test_user.id, experiment_id=experiment.id, file_ids=[member.id]
+    )
+    authority = issue_target_authority(
+        loaded.dataset,
+        column="Wet-basis moisture",
+        target_type="continuous",
+        source_digest=hashlib.sha256(coffee.read_bytes()).hexdigest() if scope == "file_id" else None,
+    )
+    binding = {
+        "source": "experiment",
+        "stage": "raw",
+        "experiment_id": experiment.id,
+        scope: member.id if scope == "file_id" else [member.id],
+        "target_authority": authority.canonical_dict(),
+        "group_column": "analysis_group",
+    }
+    if scope == "file_id":
+        stale = deepcopy(binding)
+        stale["target_authority"]["source_digest"] = "0" * 64
+        refusal = await auth_client.post(
+            "/api/v1/workflow-templates/binding-compatibility-preview",
+            json={"project_id": project.id, "binding": stale},
+        )
+        assert refusal.status_code == 400
+    preview = await auth_client.post(
+        "/api/v1/workflow-templates/binding-compatibility-preview", json={"project_id": project.id, "binding": binding}
+    )
+    assert preview.status_code == 200, preview.text
+    decision = next(d for d in preview.json()["decisions"] if d["template_slug"] == "pls_calibration")
+    assert decision["validation_preview"]["status"] == "feasible", decision["validation_preview"]
+    created = await auth_client.post(
+        f"/api/v1/workflow-templates/{template.id}/instantiate",
+        json={"workflow_name": "Coffee PLS", "project_id": project.id, "data_bindings": {"data_1": binding}},
+    )
+    assert created.status_code == 201, created.text
+    # A companion file-only sheet would silently discard the lot selection.
+    purposes = await test_session.scalars(select(Workflow.purpose).where(Workflow.project_id == project.id))
+    assert purposes.all() == ["analysis"]
+    nodes = {n["node_type"]: n for n in created.json()["nodes"]}
+    source = nodes["data.collection_load"]["parameters"]
+    assert source["selected_file_ids"] == [str(member.id)]
+    assert source["group_column"] == "analysis_group"
+    selected = await routes.validate_selection(
+        test_session,
+        selection=routes.selection_from_parameters(source, dataset_name="Coffee"),
+        user_id=test_user.id,
+        workflow_project_id=project.id,
+    )
+    dataset = routes.attach_selected_target_dataset(
+        selected.dataset,
+        target_type="continuous",
+        target_column=authority.column,
+        group_column=source["group_column"],
+        node_id="data_1",
+        target_authority=routes.TargetAuthority.model_validate(source["target_authority"]),
+    )
+    split = nodes["data.train_test_split"]
+    result = await TrainTestSplitNode(split["node_id"], split["parameters"]).execute(X=dataset)
+    train, test = result["X_train"], result["X_test"]
+    groups = np.asarray(train.sample_axis.sample_table["analysis_group"])
+    held = set(test.sample_axis.sample_table["analysis_group"])
+    assert train.n_samples + test.n_samples == 73
+    assert set(groups).isdisjoint(held)
+    assert (len(set(groups)), len(held)) == (15, 5)
+    preview_split = decision["validation_preview"]["splits"][0]
+    assert (train.n_samples, test.n_samples) == (preview_split["training_count"], preview_split["held_out_count"])
+    model = nodes["model.fitted_pls"]
+    fitted = await FittedPLSV2Node(model["node_id"], model["parameters"]).execute(input_data=train)
+    cv = fitted.outputs["component_curve"]["cross_validation"]
+    assert cv["n_groups"] == 15
+    assignments = np.asarray(cv["fold_assignments"])
+    assert len(assignments) == train.n_samples and len(set(assignments)) == cv["n_folds"]
+    for fold in set(assignments):
+        assert set(groups[assignments == fold]).isdisjoint(groups[assignments != fold])
+
+
+@pytest.mark.parametrize("method", ["kennard_stone", "duplex", "spxy"])
+def test_grouped_starter_switches_only_outer_space_filling_defaults(method):
+    nodes = [
+        {
+            "node_id": key,
+            "node_type": "data.train_test_split",
+            "parameters": {"split_method": method, "test_size": 0.25},
+        }
+        for key in ("outer", "inner", "other")
+    ]
+    edges = [
+        {"from_node_id": "x", "to_node_id": "outer", "to_input": "X"},
+        {"from_node_id": "outer", "to_node_id": "inner"},
+        {"from_node_id": "x", "to_node_id": "other", "from_output": "target", "to_input": "y"},
+    ]
+    routes._adapt_starter_to_source_assignment(
+        analysis_profile={}, nodes=nodes, edges=edges, source_node_id="x", group_column="lot"
+    )
+    assert nodes[0]["parameters"] == {"split_method": "random", "test_size": 0.25}
+    assert nodes[1]["parameters"]["split_method"] == nodes[2]["parameters"]["split_method"] == method
+    routes._adapt_starter_to_source_assignment(
+        analysis_profile={"source_assignment": {"validation_label": "Test"}},
+        nodes=nodes,
+        edges=edges,
+        source_node_id="x",
+        group_column="lot",
+    )
+    assert nodes[0]["parameters"]["split_method"] == "group_holdout"
+    assert nodes[0]["parameters"]["held_out_groups"] == ["Test"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("overlap", [False, True])
+async def test_grouped_starter_preserves_or_refuses_original_assignment(overlap):
+    from spectra_sherpa.app.services.dag.nodes.data.sample_preparation import attach_target_dataset
+    from spectra_sherpa.app.services.starter_validation import preview_starter_validation
+    from tests.test_starter_validation import categorical_source, graph
+
+    dataset = categorical_source(["A", "B"] * 12)
+    axis = dataset.sample_axis
+    axis.sample_table["assignment"] = ["Training"] * 16 + ["Test"] * 8
+    axis.sample_table["lot"] = [f"lot-{i % (16 if overlap else 24)}" for i in range(24)]
+    dataset.sample_axis = axis
+    dataset.meta["csv.assignment_column"] = "assignment"
+    dataset = attach_target_dataset(
+        dataset,
+        None,
+        target_type="categorical",
+        target_source="sample_table_column",
+        target_column="class",
+        group_column="lot",
+        node_id="target",
+    )
+    nodes, edges = graph(
+        {"split_method": "group_holdout", "held_out_groups": ["Test"], "validation_goal": "source_assignment"}
+    )
+    preview = await preview_starter_validation(nodes, edges, {"source": dataset})
+    if overlap:
+        assert preview["status"] == "refused"
+        assert "group" in preview["reason"]
+    else:
+        assert preview["status"] == "feasible"
+        assert preview["splits"][0]["held_out_count"] == 8

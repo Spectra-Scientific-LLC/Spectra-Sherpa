@@ -659,12 +659,15 @@ async def _persist_managed_candidate(
     # impossible to begin.
     if (
         source_binding.target_binding is not None
+        # A managed file source cannot retain collection supervision. Keep the
+        # ordinary grouped workflow as the authoritative saved-run source.
+        or source_binding.group_column is not None
         or source_binding.all_files
         or (source_binding.file_ids is not None and len(source_binding.file_ids) != 1)
     ):
         logger.info(
             "Skipping the managed candidate sheet for template %r: the scientist source binds a "
-            "collection subset or separate response asset, which managed starters do not admit yet. "
+            "grouped collection, subset or separate response asset unsupported by managed starters. "
             "The ordinary analysis workflow is unaffected.",
             template.name,
         )
@@ -1296,6 +1299,22 @@ def _binding_with_saved_selection(binding, dataset, selection, *, source_digest=
     return binding.model_copy(update={"target_authority": authority, "group_column": selection.group_column})
 
 
+def _grouped_member_binding(binding, selection, loaded, members):
+    """Bind an exact selected file to the same single-member collection."""
+    if len(members) != 1 or loaded.collection_definition_sha256 is not None:
+        raise ValueError("Select the grouped dataset and target in My Dataset")
+    member = members[0]
+    selected = _binding_with_saved_selection(binding, member.dataset, selection, source_digest=member.sha256)
+    authority = selected.target_authority
+    if authority is None:
+        raise ValueError("A validation group requires an explicit selected target")
+    verify_target_authority(member.dataset, authority, source_digest=member.sha256)
+    collection_authority = issue_target_authority(
+        loaded.dataset, column=authority.column, target_type=authority.target_type
+    )
+    return selected.model_copy(update={"target_authority": collection_authority})
+
+
 def _starter_group_binding_refusal(nodes, edges, bindings):
     """A native file cannot serialize a selected group; refuse only its consumers.
 
@@ -1465,10 +1484,20 @@ async def _validate_binding(
             raise HTTPException(
                 status_code=400, detail="Saved target could not be read. Select the target again in My Dataset."
             ) from exc
+    # Native Load Data cannot carry validation groups. Bind the same exact
+    # member through the collection reader before either preview or creation.
+    grouped_file = binding.file_id is not None and bool(
+        saved_selection.group_column if saved_selection is not None else binding.group_column
+    )
+    if grouped_file:
+        assert binding.file_id is not None
+        await require_file_access(session, binding.experiment_id, binding.file_id, user_id)
+        binding = binding.model_copy(update={"file_ids": [binding.file_id], "file_id": None})
     if binding.file_ids is not None or binding.all_files:
         if bounded_preview:
             raise ValueError("Collection data admission is unavailable in bounded template preview")
         try:
+            members = []
             loaded = await load_project_dataset(
                 session,
                 user_id=user_id,
@@ -1476,8 +1505,13 @@ async def _validate_binding(
                 stage=cast(Literal["raw", "preprocessed", "synthetic"], binding.stage),
                 file_ids=binding.file_ids,
                 asset_id=binding.asset_id,
+                inspect_source=members.append if grouped_file else None,
+                strict_prepared_data=grouped_file,
             )
             dataset = loaded.dataset
+            if grouped_file:
+                binding = _grouped_member_binding(binding, saved_selection, loaded, members)
+                saved_selection = None
             if binding.dataset_view_id is not None:
                 # Resolve the saved definition through the same admission path
                 # as workflow Data selections, before profiling the cohort.
@@ -1936,14 +1970,15 @@ def _adapt_starter_to_source_assignment(
     nodes: list[dict[str, Any]],
     edges: list[dict[str, Any]],
     source_node_id: str,
+    group_column: str | None = None,
 ) -> None:
-    """Preserve an explicit source partition at its first downstream splits.
+    """Adapt only the first downstream splits to a source assignment or selected groups.
 
     Never apply another source's assignment, or replace partitions downstream
     of the outer split (which may define inner validation).
     """
     assignment = analysis_profile.get("source_assignment")
-    if not isinstance(assignment, dict):
+    if not isinstance(assignment, dict) and not group_column:
         return
     by_id = {str(node["node_id"]): node for node in nodes}
     outgoing = {}
@@ -1967,6 +2002,18 @@ def _adapt_starter_to_source_assignment(
         if node is None:
             continue
         if node.get("node_type") == "data.train_test_split":
+            if not isinstance(assignment, dict):
+                from spectra_sherpa.app.services.dag.nodes.data.split_planner import _SPACE_FILLING_METHODS
+
+                params = node.get("parameters", {})
+                if params.get("split_method") in _SPACE_FILLING_METHODS:
+                    # Space-filling algorithms select rows. Only adapt starter
+                    # defaults, leaving deliberate manual splits untouched.
+                    node["parameters"] = {
+                        **{k: v for k, v in params.items() if k not in {"distance_metric", "n_components"}},
+                        "split_method": "random",
+                    }
+                continue
             node["parameters"] = {
                 **node.get("parameters", {}),
                 "split_method": "group_holdout",
@@ -2370,7 +2417,11 @@ async def preview_bound_source_compatibility(
             source_node = next(node for node in nodes if str(node["node_id"]) == source_ids[0])
             _apply_binding_to_template_source(source_node, binding)
             _adapt_starter_to_source_assignment(
-                analysis_profile=analysis_profile, nodes=nodes, edges=edges, source_node_id=source_ids[0]
+                analysis_profile=analysis_profile,
+                nodes=nodes,
+                edges=edges,
+                source_node_id=source_ids[0],
+                group_column=binding.group_column,
             )
             if payload.validation_goal == "known_specimen_cross_block":
                 _adapt_starter_cross_block_holdout(nodes, payload.held_out_groups)
@@ -3011,6 +3062,7 @@ async def _prepare_template_bindings(
             nodes=nodes_data,
             edges=edges_data,
             source_node_id=node_id,
+            group_column=normalized_binding.group_column,
         )
         if payload.validation_goal == "known_specimen_cross_block":
             _adapt_starter_cross_block_holdout(nodes_data, payload.held_out_groups)
