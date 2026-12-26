@@ -602,3 +602,27 @@ async def test_trial_response_preserves_target_scipy_execution_evidence(monkeypa
     assert restored.diagnostics["scipy_find_peaks_arguments"]["distance"] is None
     assert restored.diagnostics["scipy_find_peaks_arguments"]["prominence"] == 0.5
     assert "other-node" not in restored.diagnostics
+
+
+def test_peak_display_labels_preserve_sample_identity_and_only_nondetections_are_exact():
+    from spectra_sherpa.app.services.dag.serialize import _retained_dataset_projection
+
+    dataset = _dataset()
+    dataset.sample_axis = SampleAxis(
+        labels=["sample-a", "sample-b"], sample_table={"source_compound": ["Acetone", "Acetic acid"]}
+    )
+    dataset.feature_axis = SpectralAxis(values=dataset.feature_axis.values, title="Raman shift", units="cm-1")
+    dataset.X[1] = 0
+    result = execute_peak_finding(dataset, parameters=_parameters(), node_id="peaks")
+    plot = result.outputs["plots"]["peak_finding"]
+    assert [trace["name"] for trace in plot["data"] if trace["mode"] == "lines"] == ["Acetone", "Acetic acid"]
+    assert plot["layout"]["xaxis"]["autorange"] is True
+    assert result.outputs["peaks"]["data"][0]["member_sample_labels"] == ["Acetone"]
+    matrix = result.outputs["per_spectrum"]
+    assert list(matrix.sample_axis.labels) == ["sample-a", "sample-b"]
+    assert _retained_dataset_projection(matrix)["null_meaning"] == "peak_not_detected"
+    matrix.X[1, 0] = 10
+    assert _retained_dataset_projection(matrix)["retention_nonfinite_values"]
+    matrix.X[1, 0] = np.nan
+    matrix.X[1, 3] = np.inf
+    assert _retained_dataset_projection(matrix)["retention_nonfinite_values"]

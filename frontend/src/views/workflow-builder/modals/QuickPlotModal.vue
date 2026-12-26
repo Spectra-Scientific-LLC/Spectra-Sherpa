@@ -216,6 +216,7 @@ v-model:scale-value="selectedFeatureScale"
         <PlotlyChart
           ref="plotChart"
           v-if="displayPlotData.length > 0"
+          :peak-spectra="nodeType === 'analysis.peak_finding'"
           :data="displayPlotData"
           :layout="displayPlotLayout"
           :config="PLOT_CONFIG"

@@ -694,7 +694,26 @@ def _retained_dataset_projection(dataset: SherpaDataset, limits: tuple[int, int]
     result["scientific_projection"] = dataset.scientific_projection(include_data=False, include_sample_table=False)
     result["manifest"] = dataset.manifest.model_dump(mode="json")
     if not np.isfinite(dataset.X).all():
-        result["retention_nonfinite_values"] = True
+        # Paired nulls in the per-spectrum peak matrix encode nondetection.
+        # Every position, magnitude, and group coordinate survives JSON exactly.
+        # Unexpected NaNs and infinities remain reductions on every port.
+        matrix = dataset.X
+        groups = dataset.meta.get("peak_groups")
+        absent = np.isnan(matrix)
+        if (
+            dataset.provenance
+            and dataset.provenance[-1].op_id == "analysis.peak_finding"
+            and matrix.ndim == 2
+            and isinstance(groups, list)
+            and matrix.shape[1] == 4 * len(groups)
+            and not np.isinf(matrix).any()
+            and not absent[:, 2::4].any()
+            and not absent[:, 3::4].any()
+            and np.array_equal(absent[:, ::4], absent[:, 1::4])
+        ):
+            result["null_meaning"] = "peak_not_detected"
+        else:
+            result["retention_nonfinite_values"] = True
     return result
 
 

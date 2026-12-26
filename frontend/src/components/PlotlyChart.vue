@@ -19,6 +19,13 @@
       <Button label="Clear selection" size="small" text @click="selectedObservations = []" />
       <span v-if="populationError" role="alert">{{ populationError }}</span>
     </div>
+    <label v-if="spectra.length" class="peak-picker">
+      Spectrum
+      <select v-model="selectedSpectrum">
+        <option v-for="label in spectra" :key="label" :value="label">{{ label }}</option>
+        <option value="">All spectra</option>
+      </select>
+    </label>
     <div v-show="!isEmpty" ref="chartEl" class="plotly-canvas"></div>
   </div>
 </template>
@@ -66,6 +73,7 @@ interface PlotlyHoverEvent {
 
 const props = defineProps<{
   data: PlotlyData[];
+  peakSpectra?: boolean;
   selectedPointIds?: string[];
   linkLineSelection?: boolean;
   layout?: PlotlyLayout;
@@ -102,7 +110,25 @@ const canExclude = computed(() => selectedObservations.value.some(ref => {
   return state?.restorable && !state.excluded;
 }));
 const canRestore = computed(() => selectedObservations.value.some(ref => populationActions.value?.resolve(ref)?.excluded));
-const observationData = computed(() => displayObservationTraces(props.data || [], populationActions.value, new Set(selectedObservations.value)));
+// Pick existing line/marker pairs only. Consensus guides belong to the
+// complete overlay and the retained table remains available independently.
+const spectra = computed(() => {
+  if (!props.peakSpectra) return [];
+  const names = props.data.flatMap(trace => trace.mode === "lines" && typeof trace.legendgroup === "string"
+    ? [trace.legendgroup] : []);
+  return names.length >= 2 && names.every(Boolean) && new Set(names).size === names.length ? names : [];
+});
+const selectedSpectrum = ref("");
+watch(spectra, names => {
+  selectedSpectrum.value = names.length > 12 ? names[0] : "";
+}, { immediate: true });
+const visibleTraces = computed(() => selectedSpectrum.value
+  ? props.data.filter(trace => trace.legendgroup === selectedSpectrum.value)
+  : props.data || []);
+const visibleLayout = computed(() => selectedSpectrum.value
+  ? { ...props.layout, annotations: [], shapes: [], showlegend: false }
+  : props.layout || {});
+const observationData = computed(() => displayObservationTraces(visibleTraces.value, populationActions.value, new Set(selectedObservations.value)));
 const observationConfig = computed(() => ({ ...props.config,
   ...(populationActions.value && props.data.some(trace => traceObservationRefs(trace).length) ? {
     modeBarButtonsToRemove: ((props.config?.modeBarButtonsToRemove ?? []) as string[]).filter(name => !["lasso2d", "select2d"].includes(name)),
@@ -130,7 +156,7 @@ const observationEvent = (event: unknown, toggle = false) => {
   selectedObservations.value = [...selected];
 };
 const displayed = computed(() => displayPlot(
-  observationData.value, props.layout || {}, displayPreferences,
+  observationData.value, visibleLayout.value, displayPreferences,
   new Set(props.selectedPointIds || []),
   plotSurface,
 ));
@@ -452,6 +478,24 @@ onBeforeUnmount(() => {
   gap: 0.5rem;
   padding: 0.5rem;
   color: var(--ss-text);
+}
+.peak-picker {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  flex-wrap: wrap;
+  padding-block: .25rem;
+}
+.peak-picker select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.25rem;
+  color: var(--ss-text);
+  background: var(--surface-ground);
+  border: 1px solid var(--surface-border);
+  border-radius: .35rem;
+  padding-inline: .5rem;
+  font: inherit;
 }
 .plotly-chart {
   position: relative;
