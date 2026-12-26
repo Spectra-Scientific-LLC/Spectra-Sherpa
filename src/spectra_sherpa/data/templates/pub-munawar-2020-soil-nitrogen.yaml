@@ -20,32 +20,30 @@ template_data:
       target_type: continuous
     position_x: 175
     position_y: 50
-  - node_id: cv_1
-    node_type: diagnostics.calibration_cv
-    label: Cross-Validated Calibration Curve
+  - node_id: calibration_fit
+    node_type: model.fitted_pls
+    label: PLS regression
     parameters:
-      preprocessing: []
+      n_components: 7
+      scale: false
+    position_x: 175
+    position_y: 250
+  - node_id: cv_1
+    node_type: diagnostics.regression_evaluator
+    label: Cross-validation
+    parameters:
       cv_method: contiguous
       folds: 10
       max_components: 10
       selection_rule: fixed
-      n_components: 7
     position_x: 175
-    position_y: 250
-  - node_id: calibration_fit
-    node_type: model.fitted_pls
-    label: Calibration fit (7 components)
-    parameters:
-      n_components: 7
-      scale: false
-    position_x: 475
-    position_y: 250
+    position_y: 450
   edges:
   - from_node_id: data_1
     to_node_id: calibration_fit
     from_output: default
     to_input: default
-  - from_node_id: data_1
+  - from_node_id: calibration_fit
     to_node_id: cv_1
     from_output: default
     to_input: default

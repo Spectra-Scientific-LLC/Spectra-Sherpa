@@ -444,6 +444,7 @@ def canonical_workbench_baseline_from_records(
     stored_integrity_hash: str | None,
     nodes: Sequence[Any],
     edges: Sequence[Any],
+    selected_components: int | None = None,
 ) -> CanonicalWorkbenchBaseline:
     """Validate persisted workflow records without trusting a mutable canvas.
 
@@ -529,6 +530,50 @@ def canonical_workbench_baseline_from_records(
         boundary_node_id = supervision.node_id
     else:
         dataset = _dataset_selection(source)
+
+    studies = [
+        node
+        for node in workflow_nodes
+        if node.node_type == "diagnostics.regression_evaluator"
+        and node.parameters.get("cv_method", "reference") != "reference"
+    ]
+    if studies:
+        from .sheet_fold_validation import fold_validation_chain
+
+        if len(studies) != 1:
+            raise CanonicalWorkbenchBaselineError("Choose one cross-validated analysis for optimization")
+        evaluator = studies[0]
+        by_id = {node.node_id: node for node in workflow_nodes}
+        chain = fold_validation_chain({k: v.node_type for k, v in by_id.items()}, workflow_edges, evaluator.node_id)
+        if not chain or len(chain[1]) < 2 or by_id[chain[1][-2]].node_type != "model.fitted_pls":
+            raise CanonicalWorkbenchBaselineError("Study validation requires one PLS model and embedded response")
+        boundary, ids = chain
+        if boundary != boundary_node_id:
+            # The caller supplies the retained, filtered rows. Keep the original
+            # source authority and bind the filter through the saved workflow hash.
+            if by_id[boundary].node_type != "data.filter_samples" or [
+                e for e in workflow_edges if e.from_node == boundary_node_id or e.to_node == boundary
+            ] != [WorkflowEdge(boundary_node_id, boundary)]:
+                raise CanonicalWorkbenchBaselineError("Study rows require a single filter directly after the source")
+            excluded_node_ids.add(boundary)
+            boundary_node_id = boundary
+        if set(ids) != set(by_id) - excluded_node_ids:
+            raise CanonicalWorkbenchBaselineError("Study optimization requires an unbranched analysis")
+        model = by_id[ids[-2]]
+        fixed = evaluator.parameters.get("selection_rule") == "fixed"
+        if selected_components is None and fixed:
+            selected_components = model.parameters.get("n_components", 2)
+        if (
+            type(selected_components) is not int
+            or selected_components < 1
+            or selected_components > evaluator.parameters.get("max_components", 10)
+            or (fixed and selected_components != model.parameters.get("n_components", 2))
+        ):
+            raise CanonicalWorkbenchBaselineError("Use the saved study's selected latent-variable count")
+        model.parameters["n_components"] = selected_components
+        model.parameters["component_fit_mode"] = "manual"
+    elif selected_components is not None:
+        raise CanonicalWorkbenchBaselineError("Only a declared study accepts a retained component selection")
 
     incoming = {node.node_id: 0 for node in workflow_nodes if node.node_id not in excluded_node_ids}
     boundary_edges = []

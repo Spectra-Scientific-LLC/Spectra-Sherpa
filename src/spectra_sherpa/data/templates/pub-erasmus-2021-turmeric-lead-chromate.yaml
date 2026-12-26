@@ -21,29 +21,63 @@ template_data:
       target_type: continuous
     position_x: 175
     position_y: 50
-  - node_id: cv_1
-    node_type: diagnostics.calibration_cv
-    label: Cross-Validated Calibration Curve
+  - node_id: clip_range_1
+    node_type: preprocess.clip_range
+    label: Spectral range
     parameters:
-      preprocessing:
-      - node_type: preprocess.clip_range
-        parameters:
-          minimum: 200.0
-          maximum: 1750.0
-          exclude_range: false
-      - node_type: baseline.rubberband
-        parameters: {}
-      - node_type: preprocess.normalize
-        parameters:
-          method: snv
+      minimum: 200.0
+      maximum: 1750.0
+      exclude_range: false
+    position_x: 175
+    position_y: 250
+  - node_id: rubberband_2
+    node_type: baseline.rubberband
+    label: Rubberband baseline
+    parameters: {}
+    position_x: 175
+    position_y: 450
+  - node_id: normalize_3
+    node_type: preprocess.normalize
+    label: SNV
+    parameters:
+      method: snv
+    position_x: 175
+    position_y: 650
+  - node_id: calibration_fit
+    node_type: model.fitted_pls
+    label: PLS regression
+    parameters:
+      n_components: 2
+      scale: false
+    position_x: 175
+    position_y: 850
+  - node_id: cv_1
+    node_type: diagnostics.regression_evaluator
+    label: Cross-validation
+    parameters:
       cv_method: leave_one_out
       max_components: 4
       selection_rule: fixed
-      n_components: 2
     position_x: 175
-    position_y: 250
+    position_y: 1050
   edges:
   - from_node_id: data_1
+    to_node_id: clip_range_1
+    from_output: default
+    to_input: default
+  - from_node_id: clip_range_1
+    to_node_id: rubberband_2
+    from_output: default
+    to_input: default
+  - from_node_id: rubberband_2
+    to_node_id: normalize_3
+    from_output: default
+    to_input: default
+  - from_node_id: normalize_3
+    to_node_id: calibration_fit
+    from_output: default
+    to_input: default
+  - from_node_id: calibration_fit
     to_node_id: cv_1
     from_output: default
     to_input: default

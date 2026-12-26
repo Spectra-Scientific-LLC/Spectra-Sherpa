@@ -323,6 +323,12 @@ class DAGExecutor:
                     (edge.from_node, edge.from_output, edge.to_input) for edge in self.edges if edge.to_node == node_id
                 ),
             }
+            if node.metadata and node.metadata.node_type == "model.fitted_pls":
+                from .study_validation import study_evaluator
+
+                evaluator = study_evaluator(self.nodes, self.edges, node_id)
+                if evaluator:
+                    definition["study"] = (evaluator.node_id, evaluator.parameters)
             param_str = json.dumps(definition, sort_keys=True, default=str)
             return hashlib.md5(param_str.encode(), usedforsecurity=False).hexdigest()
         except Exception:
@@ -1129,6 +1135,18 @@ class DAGExecutor:
         if population_issues:
             raise ValueError("\n".join(issue.message for issue in population_issues))
         receipt = receipts.get(node.node_id)
+        from .study_validation import is_study, study_evaluator, study_inputs, study_result
+
+        if node.metadata and node.metadata.node_type == "model.fitted_pls":
+            evaluator = study_evaluator(self.nodes, self.edges, node.node_id)
+            if evaluator:
+                if self.fold_validation_plan is not None:
+                    raise ValueError("Use either evaluator folds or campaign folds")
+                named_inputs = {**named_inputs, "_study": study_inputs(self.nodes, self.edges, self.results, evaluator)}
+        if node.metadata and is_study(node):
+            study_inputs(self.nodes, self.edges, self.results, node)
+            (model_id,) = (edge.from_node for edge in self.edges if edge.to_node == node.node_id)
+            return study_result(self.results[model_id])
         if self.fold_validation_plan is not None:
             holdout = self.fold_validation_plan.holdout
             if holdout is not None and node.node_id == holdout["split_node_id"]:

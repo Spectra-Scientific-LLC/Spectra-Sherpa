@@ -20,29 +20,55 @@ template_data:
       target_type: continuous
     position_x: 175
     position_y: 50
-  - node_id: cv_1
-    node_type: diagnostics.calibration_cv
-    label: Cross-Validated Calibration Curve
+  - node_id: msc_1
+    node_type: preprocess.msc
+    label: MSC
     parameters:
-      preprocessing:
-      - node_type: preprocess.msc
-        parameters:
-          reference_method: mean
-      - node_type: preprocess.derivative
-        parameters:
-          method: savitzky_golay
-          size: 21
-          order: 2
-          deriv: '1'
+      reference_method: mean
+    position_x: 175
+    position_y: 250
+  - node_id: derivative_2
+    node_type: preprocess.derivative
+    label: Savitzky–Golay derivative
+    parameters:
+      method: savitzky_golay
+      size: 21
+      order: 2
+      deriv: '1'
+    position_x: 175
+    position_y: 450
+  - node_id: calibration_fit
+    node_type: model.fitted_pls
+    label: PLS regression
+    parameters:
+      n_components: 1
+      scale: true
+    position_x: 175
+    position_y: 650
+  - node_id: cv_1
+    node_type: diagnostics.regression_evaluator
+    label: Cross-validation
+    parameters:
       cv_method: contiguous
       folds: 5
       max_components: 12
       selection_rule: minimum
-      scale: true
     position_x: 175
-    position_y: 250
+    position_y: 850
   edges:
   - from_node_id: data_1
+    to_node_id: msc_1
+    from_output: default
+    to_input: default
+  - from_node_id: msc_1
+    to_node_id: derivative_2
+    from_output: default
+    to_input: default
+  - from_node_id: derivative_2
+    to_node_id: calibration_fit
+    from_output: default
+    to_input: default
+  - from_node_id: calibration_fit
     to_node_id: cv_1
     from_output: default
     to_input: default

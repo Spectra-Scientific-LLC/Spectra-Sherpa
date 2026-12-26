@@ -38,7 +38,16 @@ SHEET_FOLD_VALIDATION_RESULT_VERSION = "spectrasherpa-sheet-fold-validation-resu
 _PLAN_FIELDS = frozenset(
     {"schema_version", "task_type", "outer_splits", "split_digest", "dataset_content_digest", "origin"}
 )
-_BOUNDARY_TYPES = frozenset({"data.file_load", "data.load_group", "data.collection_load", "data.attach_target"})
+_BOUNDARY_TYPES = frozenset(
+    {
+        "data.file_load",
+        "data.load_group",
+        "data.collection_load",
+        "data.attach_target",
+        "data.filter_samples",
+        "deploy.input",
+    }
+)
 _EVALUATOR_TYPES = frozenset({"diagnostics.regression_evaluator", "diagnostics.classification_evaluator"})
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 
@@ -102,6 +111,43 @@ class SheetFoldValidationPlan:
             "dataset_content_digest": self.dataset_content_digest,
             "origin": self.origin,
         }
+
+
+def study_split_plan(
+    n_samples: int,
+    *,
+    method: str,
+    folds: int,
+    repeat: int = 0,
+    random_seed: int = 42,
+    groups: Sequence[Any] | None = None,
+    published_folds: Sequence[Any] | None = None,
+) -> SplitPlan:
+    """Materialize one study repeat for managed scoring, preserving its original row order."""
+    from spectra_sherpa.sdk.validate import Fold
+
+    from .nodes.modeling.calibration_cv_node import CV_METHODS, iter_fold_plan
+
+    if method not in CV_METHODS or (method == "published") != (published_folds is not None):
+        raise ValueError("Choose a supported fold design and supply a fold column only for published folds")
+    if method == "leave_one_out":
+        folds = n_samples
+    if not 2 <= folds <= n_samples or folds * n_samples > 10_000_000:
+        raise ValueError("Study fold count exceeds the materialized split limit")
+    labels = published_folds if method == "published" else groups
+    pairs = iter_fold_plan(
+        n_samples,
+        method=method,
+        folds=folds,
+        repeat=repeat,
+        random_seed=random_seed,
+        groups=np.asarray(labels, dtype=object) if labels is not None else None,
+    )
+    plan = SplitPlan(
+        method=method, n_samples=n_samples, folds=tuple(Fold(a, b) for a, b in pairs), grouped=groups is not None
+    )
+    plan.validate(groups)
+    return plan
 
 
 def reconstruct_split_plan(

@@ -14,7 +14,7 @@ class StudyMetric(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
     node_id: str = Field(min_length=1, max_length=256)
     metric: Literal["RMSECV", "Q²", "Normalized RMSEP (%)", "Pooled out-of-fold R²"]
-    target: Literal["glucose", "Na_acetate", "Mg_SO4"] | None = None
+    target: str | None = Field(default=None, min_length=1, max_length=256)
     units: str | None = Field(default=None, min_length=1, max_length=128)
     value: float
     count: int = Field(gt=0)
@@ -33,6 +33,11 @@ def _cv_units(definition, key, observations, exact):
     from spectra_sherpa.core.target_units import resolve_target_units
 
     (edge,) = (e for e in definition.get("edges", []) if e["to_node_id"] == key and e["to_input"] == "default")
+    source = next(n for n in definition["nodes"] if n["node_id"] == edge["from_node_id"])
+    if source["node_type"] == "model.fitted_pls":
+        (edge,) = (
+            e for e in definition["edges"] if e["to_node_id"] == source["node_id"] and e["to_input"] == "default"
+        )
     dataset = exact(edge["from_node_id"], edge["from_output"])
     targets = [v[0] if isinstance(v, list) and len(v) == 1 else v for v in dataset["target"]]
     if targets != observations or any(type(v) not in (int, float) for v in targets):
@@ -187,11 +192,11 @@ def _facts(node, kind, data, *, response_units=None):
             units=response_units if metric == "RMSECV" else "%" if metric == "Normalized RMSEP (%)" else None,
         ).model_dump()
 
-    if kind == "diagnostics.calibration_cv":
+    if kind in {"diagnostics.calibration_cv", "diagnostics.regression_evaluator"}:
         _check_cv(data)
         row = data["selected"]
         return [
-            fact(label, row[key], data["n_samples"], "calibration samples")
+            fact(label, row[key], data["n_samples"], "calibration samples", (data.get("response_names") or [None])[0])
             for label, key in (("RMSECV", "rmsecv"), ("Q²", "q2"))
             if row.get(key) is not None
         ]
@@ -218,7 +223,15 @@ def retained_study_metrics(run, definition, *, publisher_folds=None, read_gaps=N
     nodes = [
         n
         for n in (definition.get("nodes") or [])
-        if isinstance(n, dict) and isinstance(n.get("node_type"), str) and n["node_type"] in kinds
+        if isinstance(n, dict)
+        and isinstance(n.get("node_type"), str)
+        and (
+            n["node_type"] in kinds
+            or (
+                n["node_type"] == "diagnostics.regression_evaluator"
+                and n.get("parameters", {}).get("cv_method", "reference") != "reference"
+            )
+        )
     ]
 
     def gap(key=None, *, units=False):
@@ -264,7 +277,7 @@ def retained_study_metrics(run, definition, *, publisher_folds=None, read_gaps=N
             if node["node_type"] == "diagnostics.group_normalized_rmsep":
                 _check_panel(definition, node, data, exact)
             units = None
-            if node["node_type"] == "diagnostics.calibration_cv":
+            if node["node_type"] in {"diagnostics.calibration_cv", "diagnostics.regression_evaluator"}:
                 try:
                     units = _cv_units(definition, key, data["observations"], exact)
                 except (AttributeError, KeyError, TypeError, ValueError, OverflowError, OSError):
@@ -272,7 +285,10 @@ def retained_study_metrics(run, definition, *, publisher_folds=None, read_gaps=N
             values = _facts(key, node["node_type"], data, response_units=units)
             if not values:
                 raise ValueError("No verified metrics")
-            if node["node_type"] == "diagnostics.calibration_cv" and units is None:
+            if (
+                node["node_type"] in {"diagnostics.calibration_cv", "diagnostics.regression_evaluator"}
+                and units is None
+            ):
                 gap(key, units=True)
             if values and node["node_type"] == "selection.anton_publisher_replay" and publisher_folds is not None:
                 publisher_folds[key] = len(data["fold_evidence"])

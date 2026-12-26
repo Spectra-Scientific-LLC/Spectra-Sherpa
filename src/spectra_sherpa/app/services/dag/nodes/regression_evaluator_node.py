@@ -72,6 +72,35 @@ def _target_names(count: int, supplied: Sequence[str] | None) -> list[str]:
     return [name.strip() for name in names]
 
 
+def _study_parameters() -> list[NodeParameter]:
+    from dataclasses import replace
+
+    from .modeling.calibration_cv_node import CV_METHODS, CalibrationCVNode
+
+    parameters = []
+    for item in CalibrationCVNode.metadata.parameters:
+        if item.name in {"preprocessing", "scale", "n_components"}:
+            continue
+        if item.name == "cv_method":
+            item = replace(
+                item,
+                default="reference",
+                options=[
+                    {"label": "Reference values", "value": "reference"},
+                    *item.options,
+                    {"label": "Published folds", "value": "published"},
+                ],
+            )
+        elif item.name == "group_column":
+            parameters.append(
+                replace(item, name="fold_column", label="Fold column", visible_when={"cv_method": ["published"]})
+            )
+        elif not item.visible_when:
+            item = replace(item, visible_when={"cv_method": list(CV_METHODS)})
+        parameters.append(item)
+    return parameters
+
+
 @register_node
 class RegressionEvaluatorV2Node(Node):
     """Score quantitative predictions under the SDK metric registry."""
@@ -88,6 +117,7 @@ class RegressionEvaluatorV2Node(Node):
             "only from the canonical fold authority."
         ),
         parameters=[
+            *_study_parameters(),
             NodeParameter(
                 name="target_names",
                 label="Response Labels",
@@ -96,7 +126,7 @@ class RegressionEvaluatorV2Node(Node):
                 description="Exact response labels inherited from the selected dataset target.",
                 required=False,
                 category="internal",
-            )
+            ),
         ],
         input_ports=[
             PortMetadata(
