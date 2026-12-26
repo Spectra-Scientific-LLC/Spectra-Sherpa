@@ -471,7 +471,12 @@ def test_campaign_plan_replays_unattached_specimens_without_changing_old_plans(m
     from spectra_sherpa.app.services.dag import sheet_fold_validation as sheets
     from spectra_sherpa.app.services.dag.spectral_capability import SpectralDatasetCapability
 
-    dataset = _dataset()
+    original_data = _dataset()
+    dataset = SherpaDataset(
+        X=original_data.X.astype(np.float32),
+        target=original_data.target.astype(np.float32),
+        feature_axis=original_data.feature_axis,
+    )
     lots = np.repeat(np.arange(15), 2)
     plants = ["A"] * dataset.n_samples
     dataset.sample_axis = SampleAxis(sample_table={"lot": lots.tolist(), "plant": plants})
@@ -495,6 +500,14 @@ def test_campaign_plan_replays_unattached_specimens_without_changing_old_plans(m
     assert SheetFoldValidationPlan.from_dict(plan.as_dict()) == plan
     _, wire, split = prepare_sheet_fold_validation(plan, CHAIN, _edges(), dataset)
     assert split.digest == expected.digest
+    worker = SpectralDatasetCapability.from_dataset(
+        SherpaDataset(
+            X=dataset.X.astype(float), target=dataset.target.astype(float), feature_axis=dataset.feature_axis
+        ),
+        groups=groups,
+        custody_id="worker",
+    )
+    assert wire["content_digest"] == worker.content_digest
     np.testing.assert_array_equal(SpectralDatasetCapability.from_wire(wire).arrays["groups"], groups)
     for fold in split.folds:
         assert set(groups[fold.train]).isdisjoint(groups[fold.test])

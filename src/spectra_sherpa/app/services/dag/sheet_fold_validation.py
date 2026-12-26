@@ -420,7 +420,15 @@ def prepare_sheet_fold_validation(
         )
     # The same minimal projection a campaign dispatch scores: spectra, target and
     # feature axis. Sample-table columns never become fold inputs.
-    fold_dataset = SherpaDataset(X=np.asarray(dataset.X), target=target, feature_axis=feature_axis)
+    features = np.asarray(dataset.X)
+    if plan.group_column:
+        # The grouped plan records the worker's numeric projection. Preserve
+        # the exact prior projection for historical /1 and /2 plans.
+        features = features.astype(np.float64, copy=False)
+        target = np.asarray(target, dtype=np.float64 if plan.task_type == "regression" else None)
+        if target.shape == (dataset.n_samples, 1):
+            target = target[:, 0]
+    fold_dataset = SherpaDataset(X=features, target=target, feature_axis=feature_axis)
     capability = SpectralDatasetCapability.from_dataset(
         fold_dataset,
         custody_id="workbench-sheet-fold-validation",
