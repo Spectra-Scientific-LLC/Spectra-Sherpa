@@ -83,6 +83,7 @@ export interface ComponentSelectionSummary {
   cvReason: string | null;
   cvMethod: string | null;
   cvRepeats?: number;
+  repeatScores?: { rmsecv: number | null; q2: number | null };
   cvFolds: number | null;
   cvGroups: number | null;
   foldAssignments?: number[];
@@ -285,6 +286,9 @@ export function componentSelectionFromRecord(value: unknown, source: string): Co
   const cv = value.cross_validation;
   const cvAvailable = cv.status === "available" && Array.isArray(cv.rows);
   const cvRows = cvAvailable ? cv.rows as unknown[] : [];
+  const study = isRecord(cv.study) ? cv.study : null;
+  const score = study && study.selected_components === selected && isRecord(study.selected)
+    && study.selected.components === selected && value.response_names.length === 1 ? study.selected : null;
   const calibrationRows = value.calibration as unknown[];
   const responseUnits = value.response_units as unknown[];
   const responses = (value.response_names as unknown[]).flatMap((name, responseIndex) => {
@@ -317,6 +321,7 @@ export function componentSelectionFromRecord(value: unknown, source: string): Co
     nCalibration: count, cvStatus: cvAvailable ? "available" : "unavailable",
     cvReason: cvAvailable ? null : typeof cv.reason === "string" ? cv.reason : "Cross-validation evidence was not saved.",
     cvMethod: cvAvailable && typeof cv.method === "string" ? cv.method : null,
+    repeatScores: score ? { rmsecv: finite(score.rmsecv), q2: finite(score.q2) } : undefined,
     cvRepeats: cvAvailable && cv.method === "random" ? finite(cv.repeats) ?? 1 : 1,
     cvFolds: cvAvailable ? finite(cv.n_folds) : null,
     foldAssignments: cvAvailable && Array.isArray(cv.fold_assignments) && cv.fold_assignments.length === count
@@ -440,7 +445,15 @@ export function buildModelSummary(
     const fittedComponents = componentSelection?.selectedComponents
       ?? pcaComponentSelection?.selectedComponents ?? plsdaComponentSelection?.selectedComponents
       ?? (Number.isSafeInteger(modelComponents) && modelComponents! > 0 ? modelComponents! : undefined);
-    const componentCountMissing = fittedComponents == null && parameters.component_fit_mode === "one_standard_error";
+    const selectsOnEvaluator = node.node_type === "model.fitted_pls" && definition?.nodes.some(step => {
+      if (step.node_type !== "diagnostics.regression_evaluator" || !definition.edges.some(edge =>
+        edge.from_node_id === node.node_id && edge.to_node_id === step.node_id && edge.to_input === "default")) return false;
+      const design = effectiveParameters?.[step.node_id] ?? step.parameters;
+      return design?.cv_method && design.cv_method !== "reference"
+        && (design.selection_rule === "minimum" || design.selection_rule === "one_standard_error");
+    });
+    const componentCountMissing = fittedComponents == null
+      && (parameters.component_fit_mode === "one_standard_error" || !!selectsOnEvaluator);
     const settings = METHOD_SETTINGS.flatMap(([key, label, format]) => {
       if (key === "n_components" && componentCountMissing) {
         return [[label, "Automatic · fitted count not saved"] as [string, string]];
@@ -503,9 +516,11 @@ export function buildModelSummary(
     // mean of the independently scored repeats, as saved by the evaluator.
     if (item.role === "cross_validation" && item.source === componentSelection?.source
       && (componentSelection.cvRepeats ?? 1) > 1) {
-      const selected = componentSelection.responses.find(response => response.name === item.target)
-        ?.rows.find(row => row.components === componentSelection?.selectedComponents);
-      if (selected) item = { ...item, rmse: selected.rmsecv, r2: selected.q2 };
+      const response = componentSelection.responses.find(response => response.name === item.target);
+      // The study can select up to 30 LVs while calibration plots stop at 20.
+      const selected = response && (componentSelection.repeatScores
+        ?? response.rows.find(row => row.components === componentSelection?.selectedComponents));
+      item = { ...item, rmse: selected?.rmsecv ?? null, r2: selected?.q2 ?? null };
     }
     const recorded = item.target_units;
     const matched = responseUnits.get(item.target);
