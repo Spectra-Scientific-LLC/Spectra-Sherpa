@@ -1,32 +1,14 @@
 <template>
   <section class="models-content">
     <WorkspacePageHeader
-      :title="
-        inspectedHeader?.title ||
-        compareTitle ||
-        (activeTab === TAB_MODELS ? 'Models' : activeTab === TAB_BATCH ? 'Batch' : 'Runs')
-      "
-      :role="inspectedHeader?.role"
-      :identity="
-        inspectedHeader?.identity ||
-        runsIdentity ||
-        modelsIdentity ||
-        (activeTab === TAB_BATCH ? batchTab?.summary : undefined)
-      "
-      :actions="headerActionItems"
-      :primary="runsPrimary"
-    >
+      :title="inspectedHeader?.title || compareTitle || (activeTab === TAB_MODELS ? 'Models' : activeTab === TAB_BATCH ? 'Batch' : 'Runs')" :role="inspectedHeader?.role" :identity="inspectedHeader?.identity || runsIdentity || modelsIdentity || (activeTab === TAB_BATCH ? batchTab?.summary : undefined)"
+      :actions="headerActionItems" :primary="runsPrimary">
       <template v-if="activeTab === TAB_INSPECT" #primary>
         <div ref="inspectPrimaryActionsTarget" />
       </template>
     </WorkspacePageHeader>
 
-    <WorkspaceState
-      v-if="!projectStore.currentProjectId"
-      kind="empty"
-      variant="page"
-      message="No project selected."
-    >
+    <WorkspaceState v-if="!projectStore.currentProjectId" kind="empty" variant="page" message="No project selected.">
       <Button
         label="Go to Dashboard"
         icon="pi pi-arrow-right"
@@ -37,35 +19,16 @@
     </WorkspaceState>
 
     <template v-else>
-      <p
-        v-if="
-          workflowStore.projectExecutions &&
-          (activeTab === TAB_INSPECT || activeTab === TAB_RUN_HISTORY)
-        "
-        role="status"
-      >
+      <p v-if="workflowStore.projectExecutions && (activeTab === TAB_INSPECT || activeTab === TAB_RUN_HISTORY)" role="status">
         <i class="pi pi-spin pi-spinner" aria-hidden="true" /> Running workflow…
       </p>
-      <WorkspaceContext
-        v-if="
-          activeTab !== TAB_INSPECT &&
-          activeTab !== TAB_RUN_HISTORY &&
-          activeTab !== TAB_MODELS &&
-          activeTab !== TAB_BATCH &&
-          !(activeTab === TAB_COMPARE && runsStore.comparison)
-        "
-        label="Runs context"
-      >
-        <WorkspaceContextItem :label="activeSubtabLabel" :value="activeSubtabValue">{{
-          activeSubtabDetail
-        }}</WorkspaceContextItem>
+      <WorkspaceContext v-if="activeTab !== TAB_INSPECT && activeTab !== TAB_RUN_HISTORY && activeTab !== TAB_MODELS && activeTab !== TAB_BATCH && !(activeTab === TAB_COMPARE && runsStore.comparison)" label="Runs context">
+        <WorkspaceContextItem :label="activeSubtabLabel" :value="activeSubtabValue">{{ activeSubtabDetail }}</WorkspaceContextItem>
       </WorkspaceContext>
       <label class="runs-section-picker">
         Runs section
         <select v-model="activeTabId">
-          <option v-for="id in MODEL_SUBSCOPES" :key="id" :value="id">
-            {{ MODEL_SUBSCOPE_TITLES[id] }}
-          </option>
+          <option v-for="id in MODEL_SUBSCOPES" :key="id" :value="id">{{ MODEL_SUBSCOPE_TITLES[id] }}</option>
         </select>
       </label>
       <WorkspaceTabs v-model="activeTabId" :tab-ids="MODEL_SUBSCOPES">
@@ -74,10 +37,7 @@
             <Button label="Retry" @click="refreshRuns" />
           </WorkspaceState>
           <WorkspaceState
-            v-else-if="
-              (runsStore.runsLoading || workflowStore.projectExecutions) &&
-              runsStore.runs.length === 0
-            "
+            v-else-if="(runsStore.runsLoading || workflowStore.projectExecutions) && runsStore.runs.length === 0"
             kind="loading"
             variant="page"
             message="Loading runs…"
@@ -107,13 +67,7 @@
               <span v-if="filteredRuns.length !== runsStore.total" class="run-history-count">
                 {{ filteredRuns.length }} of {{ runsStore.total }} runs
               </span>
-              <Button
-                v-if="usedModelFilter"
-                :label="`Using ${usedModelFilter}`"
-                icon="pi pi-times"
-                class="p-button-text"
-                @click="clearModelFilter"
-              />
+              <Button v-if="usedModelFilter" :label="`Using ${usedModelFilter}`" icon="pi pi-times" class="p-button-text" @click="clearModelFilter" />
               <Button
                 v-if="runsStore.selectedCount"
                 label="Download project with runs"
@@ -145,24 +99,13 @@
               <template #empty>
                 <div class="object-empty">No runs match this filter.</div>
               </template>
-              <Column
-                selectionMode="multiple"
-                headerStyle="width: 3rem"
-                :pt="{ rowCheckbox: runSelectionAccessibility }"
-              />
+              <Column selectionMode="multiple" headerStyle="width: 3rem" :pt="{ rowCheckbox: runSelectionAccessibility }" />
 
               <Column field="name" header="Name" sortable style="min-width: 220px">
                 <template #body="{ data }">
                   <div class="run-name-cell">
-                    <Button
-                      :label="runIdentityLabel(data)"
-                      class="p-button-link p-button-sm"
-                      @click="inspectRun(data.id)"
-                    />
-                    <RetainedRunMapLink
-                      :run-id="data.id"
-                      :project-id="projectStore.currentProjectId"
-                    />
+                    <Button :label="runIdentityLabel(data)" class="p-button-link p-button-sm" @click="inspectRun(data.id)" />
+                    <RetainedRunMapLink :run-id="data.id" :project-id="projectStore.currentProjectId" />
                   </div>
                 </template>
               </Column>
@@ -190,9 +133,7 @@
               <Column header="Produces" style="width: 105px">
                 <template #body="{ data }">
                   <Tag
-                    v-if="
-                      data.run_kind === 'training' && (data.produced_artifact_uids?.length || 0) > 0
-                    "
+                    v-if="data.run_kind === 'training' && (data.produced_artifact_uids?.length || 0) > 0"
                     :value="`${data.produced_artifact_uids.length} ${data.produced_artifact_uids.length === 1 ? 'model' : 'models'}`"
                     severity="success"
                     class="artifact-produced-tag"
@@ -218,16 +159,9 @@
                 </template>
               </Column>
 
-              <Column
-                v-if="runsStore.runs.some((run) => run.attempted_artifact_uids?.length)"
-                header="Uses"
-                style="min-width: 100px"
-              >
+              <Column v-if="runsStore.runs.some(run => run.attempted_artifact_uids?.length)" header="Uses" style="min-width: 100px">
                 <template #body="{ data }">
-                  <span v-if="data.attempted_artifact_uids?.length"
-                    >{{ data.attempted_artifact_uids.length }}
-                    {{ data.attempted_artifact_uids.length === 1 ? "model" : "models" }}</span
-                  >
+                  <span v-if="data.attempted_artifact_uids?.length">{{ data.attempted_artifact_uids.length }} {{ data.attempted_artifact_uids.length === 1 ? 'model' : 'models' }}</span>
                   <span v-else class="muted-dash">—</span>
                 </template>
               </Column>
@@ -236,14 +170,7 @@
                 <template #body="{ data }">
                   <RowActions
                     :subject="runIdentityLabel(data)"
-                    :actions="[
-                      {
-                        label: 'Delete run',
-                        icon: 'pi pi-trash',
-                        danger: true,
-                        command: () => confirmDelete(data),
-                      },
-                    ]"
+                    :actions="[{ label: 'Delete run', icon: 'pi pi-trash', danger: true, command: () => confirmDelete(data) }]"
                   />
                 </template>
               </Column>
@@ -252,72 +179,33 @@
         </TabPanel>
 
         <TabPanel header="Inspect">
-          <RunDetailContent
-            v-if="activeTab === TAB_INSPECT && route.params?.runId"
-            ref="inspectContent"
-            actions-in-menu
-            :primary-actions-target="inspectPrimaryActionsTarget"
-            @renamed="refreshRuns"
-          >
+          <RunDetailContent v-if="activeTab === TAB_INSPECT && route.params?.runId" ref="inspectContent" actions-in-menu :primary-actions-target="inspectPrimaryActionsTarget" @renamed="refreshRuns">
             <template #provenance>
-              <WorkspaceContextItem
-                v-if="inspectedIdentity"
-                label="Run identity"
-                :value="`Workflow SHA ${inspectedIdentity.workflowSha?.slice(0, 12) || 'Not recorded'}`"
-                :detail="`Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}`"
-                :aria-label="`Run #${inspectedIdentity.runId}; Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}; Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`"
-              >
-                <span class="run-identity-build">
-                  <span
-                    :title="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`"
-                    :aria-label="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`"
-                    >Build SHA
-                    {{ inspectedIdentity.buildSha?.slice(0, 12) || "Not recorded" }}</span
-                  >
-                  <Button
-                    icon="pi pi-copy"
-                    class="p-button-text p-button-sm"
-                    title="Copy run identity"
-                    :aria-label="`Copy run identity for Run #${inspectedIdentity.runId}`"
-                    :disabled="!inspectedIdentity.workflowSha && !inspectedIdentity.buildSha"
-                    @click="copyRunIdentity"
-                  />
-                </span>
-              </WorkspaceContextItem>
+            <WorkspaceContextItem
+              v-if="inspectedIdentity"
+              label="Run identity"
+              :value="`Workflow SHA ${inspectedIdentity.workflowSha?.slice(0, 12) || 'Not recorded'}`"
+              :detail="`Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}`"
+              :aria-label="`Run #${inspectedIdentity.runId}; Workflow SHA-256: ${inspectedIdentity.workflowSha || 'Not recorded'}; Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`"
+            >
+              <span class="run-identity-build">
+                <span :title="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`" :aria-label="`Build SHA-1: ${inspectedIdentity.buildSha || 'Not recorded'}`">Build SHA {{ inspectedIdentity.buildSha?.slice(0, 12) || 'Not recorded' }}</span>
+                <Button
+                  icon="pi pi-copy" class="p-button-text p-button-sm" title="Copy run identity"
+                  :aria-label="`Copy run identity for Run #${inspectedIdentity.runId}`"
+                  :disabled="!inspectedIdentity.workflowSha && !inspectedIdentity.buildSha" @click="copyRunIdentity" />
+              </span>
+            </WorkspaceContextItem>
             </template>
           </RunDetailContent>
-          <WorkspaceState
-            v-else-if="latestInspectionLoading"
-            kind="loading"
-            variant="page"
-            message="Opening the latest run…"
-          />
-          <WorkspaceState
-            v-else-if="!workflowStore.projectExecutions"
-            :kind="latestInspectionError ? 'error' : 'empty'"
-            variant="page"
-            :message="latestInspectionError || 'Choose a run in History.'"
-          >
-            <Button
-              label="Open History"
-              icon="pi pi-arrow-left"
-              class="p-button-text"
-              @click="activeTabId = 'run_history'"
-            />
+          <WorkspaceState v-else-if="latestInspectionLoading" kind="loading" variant="page" message="Opening the latest run…" />
+          <WorkspaceState v-else-if="!workflowStore.projectExecutions" :kind="latestInspectionError ? 'error' : 'empty'" variant="page" :message="latestInspectionError || 'Choose a run in History.'">
+            <Button label="Open History" icon="pi pi-arrow-left" class="p-button-text" @click="activeTabId = 'run_history'" />
           </WorkspaceState>
         </TabPanel>
         <TabPanel header="Compare">
-          <WorkspaceState
-            v-if="runsStore.comparisonLoading"
-            kind="loading"
-            variant="page"
-            message="Reading retained runs and checking comparable samples, validation roles and units…"
-          />
-          <EvidenceComparisonView
-            v-else-if="typeof route.query.evidence === 'string' && projectStore.currentProjectId"
-            :project-id="projectStore.currentProjectId"
-            :encoded-references="route.query.evidence"
-          />
+          <WorkspaceState v-if="runsStore.comparisonLoading" kind="loading" variant="page" message="Reading retained runs and checking comparable samples, validation roles and units…" />
+          <EvidenceComparisonView v-else-if="typeof route.query.evidence === 'string' && projectStore.currentProjectId" :project-id="projectStore.currentProjectId" :encoded-references="route.query.evidence" />
           <ComparisonPanel
             v-else-if="runsStore.comparison"
             :runs="runsStore.comparison.runs"
@@ -328,285 +216,199 @@
             :show-toolbar="false"
             @back="activeTab = TAB_RUN_HISTORY"
           />
-          <WorkspaceState
-            v-else
-            kind="empty"
-            variant="page"
-            message="Select 2–10 runs in History to compare."
-          >
-            <Button
-              label="Open History"
-              icon="pi pi-arrow-left"
-              class="p-button-text"
-              @click="activeTab = TAB_RUN_HISTORY"
-            />
+          <WorkspaceState v-else kind="empty" variant="page" message="Select 2–10 runs in History to compare.">
+            <Button label="Open History" icon="pi pi-arrow-left" class="p-button-text" @click="activeTab = TAB_RUN_HISTORY" />
           </WorkspaceState>
         </TabPanel>
 
         <TabPanel header="Models">
           <WorkspaceState v-if="loading" kind="loading" message="Loading models…" />
-          <WorkspaceState v-if="error" kind="error" :message="error"
-            ><Button label="Retry" @click="loadModels"
-          /></WorkspaceState>
-          <Panel
-            v-model:collapsed="localModelsCollapsed"
-            header="Local Model History"
-            toggleable
-            class="model-section"
-          >
-            <div class="artifact-toolbar">
-              <InputText
-                v-model="artifactSearch"
-                placeholder="Search models"
-                class="artifact-search"
-              />
-              <span class="artifact-count"> {{ selectedArtifactUidList.length }} selected </span>
-              <Button
-                icon="pi pi-chevron-left"
-                class="p-button-text p-button-sm"
-                aria-label="Previous models"
-                :disabled="modelOffset === 0 || loading"
-                @click="changeModelPage(-50)"
-              />
-              <Button
-                icon="pi pi-chevron-right"
-                class="p-button-text p-button-sm"
-                aria-label="Next models"
-                :disabled="!moreModels || loading"
-                @click="changeModelPage(50)"
-              />
-              <Button
-                v-if="!isDemoMode || privatePredictionAllowed"
-                :label="isLocalApplication ? 'Make Application' : 'Review for promotion'"
-                icon="pi pi-check"
-                class="p-button-text p-button-sm"
-                :disabled="selectedArtifactUidList.length === 0 || makingApplication"
-                @click="markSelectedDeployReady"
-              />
-            </div>
+          <WorkspaceState v-if="error" kind="error" :message="error"><Button label="Retry" @click="loadModels" /></WorkspaceState>
+          <Panel v-model:collapsed="localModelsCollapsed" header="Local Model History" toggleable class="model-section">
+          <div class="artifact-toolbar">
+            <InputText
+              v-model="artifactSearch"
+              placeholder="Search models"
+              class="artifact-search"
+            />
+            <span class="artifact-count">
+              {{ selectedArtifactUidList.length }} selected
+            </span>
+            <Button icon="pi pi-chevron-left" class="p-button-text p-button-sm" aria-label="Previous models" :disabled="modelOffset === 0 || loading" @click="changeModelPage(-50)" />
+            <Button icon="pi pi-chevron-right" class="p-button-text p-button-sm" aria-label="Next models" :disabled="!moreModels || loading" @click="changeModelPage(50)" />
+            <Button
+              v-if="!isDemoMode || privatePredictionAllowed"
+              :label="isLocalApplication ? 'Make Application' : 'Review for promotion'"
+              icon="pi pi-check"
+              class="p-button-text p-button-sm"
+              :disabled="selectedArtifactUidList.length === 0 || makingApplication"
+              @click="markSelectedDeployReady"
+            />
+          </div>
 
-            <div class="models-board">
-              <div v-if="filteredModels.length" class="object-list">
-                <div
-                  v-for="model in filteredModels"
-                  :key="model.artifact_uid"
-                  class="object-row"
-                  :class="{ active: selectedModel?.artifact_uid === model.artifact_uid }"
-                  @click="toggleSelect(model)"
-                >
-                  <input
-                    type="checkbox"
-                    class="artifact-checkbox"
-                    :checked="selectedArtifactUids.has(model.artifact_uid)"
-                    :aria-label="`Select ${model.display_name || model.name}`"
-                    @click.stop="toggleArtifactSelection(model.artifact_uid)"
-                    @keydown.stop
-                  />
-                  <span class="dot ready"></span>
-                  <div class="object-row__main">
-                    <Button
-                      :label="model.display_name || model.name"
-                      class="p-button-link p-button-sm"
-                      @click.stop="toggleSelect(model)"
-                    />
-                    <small>{{ modelSubtitle(model) }}</small>
-                  </div>
-                  <span class="object-row__time" :title="absoluteTimestamp(model.updated_at)">
-                    <RelativeTime :value="model.updated_at" />
-                  </span>
-                </div>
+          <div class="models-board">
+          <div v-if="filteredModels.length" class="object-list">
+            <div
+              v-for="model in filteredModels"
+              :key="model.artifact_uid"
+              class="object-row"
+              :class="{ active: selectedModel?.artifact_uid === model.artifact_uid }"
+              @click="toggleSelect(model)"
+            >
+              <input
+                type="checkbox"
+                class="artifact-checkbox"
+                :checked="selectedArtifactUids.has(model.artifact_uid)"
+                :aria-label="`Select ${model.display_name || model.name}`"
+                @click.stop="toggleArtifactSelection(model.artifact_uid)"
+                @keydown.stop
+              />
+              <span class="dot ready"></span>
+              <div class="object-row__main">
+                <Button :label="model.display_name || model.name" class="p-button-link p-button-sm" @click.stop="toggleSelect(model)" />
+                <small>{{ modelSubtitle(model) }}</small>
               </div>
+              <span class="object-row__time" :title="absoluteTimestamp(model.updated_at)">
+                <RelativeTime :value="model.updated_at" />
+              </span>
+            </div>
+          </div>
 
-              <p v-else-if="!loading && !error" class="object-empty">
-                No saved models match this project/search.
-              </p>
+          <p v-else-if="!loading && !error" class="object-empty">No saved models match this project/search.</p>
 
-              <!-- Selected model detail panel — appears inline under the
+          <!-- Selected model detail panel — appears inline under the
                list once a row is clicked. Same vocabulary as Data's
                inspect view: small dl of stats. -->
-              <section
-                v-if="selectedModel"
-                id="selected-model-detail"
-                class="detail-section"
-                aria-label="Selected model"
-                tabindex="-1"
-              >
-                <header class="detail-head">
-                  <div class="detail-title">
-                    <span class="eyebrow">Selected model</span>
-                    <div class="artifact-name-edit">
-                      <InputText
-                        v-model="selectedModelNameDraft"
-                        class="artifact-name-input"
-                        aria-label="Model name"
-                        :disabled="isDemoMode"
-                      />
-                      <Button
-                        v-if="!isDemoMode"
-                        label="Rename"
-                        class="p-button-sm p-button-text"
-                        :disabled="!selectedModelNameDraft.trim()"
-                        @click="renameSelectedModel"
-                      />
-                    </div>
-                  </div>
-                  <div class="detail-actions">
-                    <ContextualActions
-                      v-if="activeTab === TAB_MODELS && selectedModelActionContext"
-                      :context="selectedModelActionContext"
-                    />
-                    <Button
-                      v-if="!isDemoMode || privatePredictionAllowed"
-                      :label="
-                        selectedModel.is_deploy_ready
-                          ? 'Withdraw deploy-ready'
-                          : isLocalApplication
-                            ? 'Make Application'
-                            : 'Review for promotion'
-                      "
-                      :icon="selectedModel.is_deploy_ready ? 'pi pi-check' : 'pi pi-circle'"
-                      class="p-button-sm p-button-text"
-                      :disabled="makingApplication"
-                      @click="toggleSelectedDeployReady"
-                    />
-                  </div>
-                </header>
-
-                <dl class="detail-grid" aria-label="Summary">
-                  <div>
-                    <dt>Type</dt>
-                    <dd>{{ selectedModel.model_type }}</dd>
-                  </div>
-                  <div>
-                    <dt>Features</dt>
-                    <dd>{{ selectedModel.n_features }}</dd>
-                  </div>
-                  <div>
-                    <dt>Components</dt>
-                    <dd>{{ selectedModel.n_components ?? "—" }}</dd>
-                  </div>
-                  <div>
-                    <dt>Produced by</dt>
-                    <dd>
-                      <Button
-                        v-if="selectedModel.source_run_id != null"
-                        class="p-button-link p-button-sm"
-                        :label="`Run #${selectedModel.source_run_id}`"
-                        @click="inspectRun(selectedModel.source_run_id)"
-                      />
-                      <span v-else>Source run not recorded</span>
-                      <RetainedRunMapLink
-                        v-if="selectedModel.source_run_id != null"
-                        :run-id="selectedModel.source_run_id"
-                        :project-id="projectStore.currentProjectId"
-                      />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Source node</dt>
-                    <dd>{{ selectedModel.node_id ?? "—" }}</dd>
-                  </div>
-                  <div>
-                    <dt>Used by</dt>
-                    <dd>
-                      <Button
-                        label="Application runs"
-                        class="p-button-link p-button-sm"
-                        @click="showModelApplications(selectedModel.artifact_uid)"
-                      />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Created</dt>
-                    <dd><RelativeTime :value="selectedModel.created_at" /></dd>
-                  </div>
-                  <div>
-                    <dt>Updated</dt>
-                    <dd><RelativeTime :value="selectedModel.updated_at" /></dd>
-                  </div>
-                </dl>
-
-                <div
-                  v-if="selectedModelMetricRows.length"
-                  class="detail-metrics"
-                  role="group"
-                  aria-label="Performance"
-                >
-                  <span class="detail-subhead">Performance</span>
-                  <div class="detail-metrics__chips">
-                    <span v-for="row in selectedModelMetricRows" :key="row.key" class="metric-chip">
-                      <span class="metric-chip__label">{{ row.label }}</span>
-                      <span
-                        class="metric-chip__value"
-                        :title="row.exact === undefined ? undefined : String(row.exact)"
-                        >{{ row.value }}</span
-                      >
-                    </span>
-                  </div>
-                </div>
-                <ReferenceQualityCard
-                  v-if="['pls', 'plsda'].includes(selectedModel.model_type)"
-                  :evidence="selectedReferenceEvidence"
-                  :calibration-rows="selectedReferenceFitRows"
-                  :unavailable-reason="selectedReferenceError"
-                />
-                <section
-                  v-if="artifactComponentSummary"
-                  aria-label="Saved model component evidence"
-                >
-                  <ModelSummaryCard
-                    :summary="artifactComponentSummary"
-                    :can-edit-selection="Boolean(selectedModel.workflow_id)"
-                    evidence-subset
-                    @edit-selection="openSelectedModelWorkflow"
+          <section v-if="selectedModel" id="selected-model-detail" class="detail-section" aria-label="Selected model" tabindex="-1">
+            <header class="detail-head">
+              <div class="detail-title">
+                <span class="eyebrow">Selected model</span>
+                <div class="artifact-name-edit">
+                  <InputText v-model="selectedModelNameDraft" class="artifact-name-input" aria-label="Model name" :disabled="isDemoMode" />
+                  <Button
+                    v-if="!isDemoMode"
+                    label="Rename"
+                    class="p-button-sm p-button-text"
+                    :disabled="!selectedModelNameDraft.trim()"
+                    @click="renameSelectedModel"
                   />
-                  <p class="detail-note">
-                    Exact component evidence retained by source run #{{
-                      selectedModel.source_run_id
-                    }}.
-                  </p>
-                </section>
-                <p v-else-if="artifactComponentMessage" class="detail-note" role="note">
-                  {{ artifactComponentMessage }}
-                </p>
+                </div>
+              </div>
+              <div class="detail-actions">
+                <ContextualActions v-if="activeTab === TAB_MODELS && selectedModelActionContext" :context="selectedModelActionContext" />
+                <Button
+                  v-if="!isDemoMode || privatePredictionAllowed"
+                  :label="selectedModel.is_deploy_ready ? 'Withdraw deploy-ready' : isLocalApplication ? 'Make Application' : 'Review for promotion'"
+                  :icon="selectedModel.is_deploy_ready ? 'pi pi-check' : 'pi pi-circle'"
+                  class="p-button-sm p-button-text"
+                  :disabled="makingApplication"
+                  @click="toggleSelectedDeployReady"
+                />
+              </div>
+            </header>
 
-                <SavedModelDiagnostics
-                  v-if="
-                    projectStore.currentProjectId &&
-                    selectedModel.node_id &&
-                    ['pca', 'pls'].includes(selectedModel.model_type)
-                  "
-                  :artifact-uid="selectedModel.artifact_uid"
-                  :project-id="projectStore.currentProjectId"
-                  :workflow-id="selectedModel.workflow_id"
-                  :node-id="selectedModel.node_id"
-                  @open-workflow="openSelectedModelWorkflow"
-                />
-                <SavedPlsdaDiagnostics
-                  v-if="
-                    projectStore.currentProjectId &&
-                    selectedModel.node_id &&
-                    selectedModel.model_type === 'plsda'
-                  "
-                  :artifact-uid="selectedModel.artifact_uid"
-                  :project-id="projectStore.currentProjectId"
-                  :workflow-id="selectedModel.workflow_id"
-                  :node-id="selectedModel.node_id"
-                  @open-workflow="openSelectedModelWorkflow"
-                />
+            <dl class="detail-grid" aria-label="Summary">
+              <div>
+                <dt>Type</dt>
+                <dd>{{ selectedModel.model_type }}</dd>
+              </div>
+              <div>
+                <dt>Features</dt>
+                <dd>{{ selectedModel.n_features }}</dd>
+              </div>
+              <div>
+                <dt>Components</dt>
+                <dd>{{ selectedModel.n_components ?? "—" }}</dd>
+              </div>
+              <div>
+                <dt>Produced by</dt>
+                <dd>
+                  <Button
+                    v-if="selectedModel.source_run_id != null"
+                    class="p-button-link p-button-sm"
+                    :label="`Run #${selectedModel.source_run_id}`"
+                    @click="inspectRun(selectedModel.source_run_id)"
+                  />
+                  <span v-else>Source run not recorded</span>
+                  <RetainedRunMapLink v-if="selectedModel.source_run_id != null"
+                    :run-id="selectedModel.source_run_id" :project-id="projectStore.currentProjectId" />
+                </dd>
+              </div>
+              <div>
+                <dt>Source node</dt>
+                <dd>{{ selectedModel.node_id ?? "—" }}</dd>
+              </div>
+              <div>
+                <dt>Used by</dt>
+                <dd>
+                  <Button label="Application runs" class="p-button-link p-button-sm" @click="showModelApplications(selectedModel.artifact_uid)" />
+                </dd>
+              </div>
+              <div>
+                <dt>Created</dt>
+                <dd><RelativeTime :value="selectedModel.created_at" /></dd>
+              </div>
+              <div>
+                <dt>Updated</dt>
+                <dd><RelativeTime :value="selectedModel.updated_at" /></dd>
+              </div>
+            </dl>
 
-                <SavedModelQualification
-                  v-if="projectStore.currentProjectId && selectedModel.model_type === 'pls'"
-                  :key="selectedModel.artifact_uid"
-                  :artifact-uid="selectedModel.artifact_uid"
-                  :project-id="projectStore.currentProjectId"
-                  :workflow-id="selectedModel.workflow_id"
-                  :run-id="selectedModel.source_run_id"
-                  @changed="modelOverviewRevision++"
-                />
-                <MethodHelp v-else topic="qualification" label="Model qualification" />
-              </section>
+            <div v-if="selectedModelMetricRows.length" class="detail-metrics" role="group" aria-label="Performance">
+              <span class="detail-subhead">Performance</span>
+              <div class="detail-metrics__chips">
+                <span
+                  v-for="row in selectedModelMetricRows"
+                  :key="row.key"
+                  class="metric-chip"
+                >
+                  <span class="metric-chip__label">{{ row.label }}</span>
+                  <span class="metric-chip__value" :title="row.exact === undefined ? undefined : String(row.exact)">{{ row.value }}</span>
+                </span>
+              </div>
             </div>
+            <ReferenceQualityCard
+              v-if="['pls', 'plsda'].includes(selectedModel.model_type)"
+              :evidence="selectedReferenceEvidence"
+              :calibration-rows="selectedReferenceFitRows"
+              :unavailable-reason="selectedReferenceError"
+            />
+            <section v-if="artifactComponentSummary" aria-label="Saved model component evidence">
+              <ModelSummaryCard :summary="artifactComponentSummary" :can-edit-selection="Boolean(selectedModel.workflow_id)" evidence-subset
+                @edit-selection="openSelectedModelWorkflow" />
+              <p class="detail-note">Exact component evidence retained by source run #{{ selectedModel.source_run_id }}.</p>
+            </section>
+            <p v-else-if="artifactComponentMessage" class="detail-note" role="note">{{ artifactComponentMessage }}</p>
+
+            <SavedModelDiagnostics
+              v-if="projectStore.currentProjectId && selectedModel.node_id && ['pca', 'pls'].includes(selectedModel.model_type)"
+              :artifact-uid="selectedModel.artifact_uid"
+              :project-id="projectStore.currentProjectId"
+              :workflow-id="selectedModel.workflow_id"
+              :node-id="selectedModel.node_id"
+              @open-workflow="openSelectedModelWorkflow"
+            />
+            <SavedPlsdaDiagnostics
+              v-if="projectStore.currentProjectId && selectedModel.node_id && selectedModel.model_type === 'plsda'"
+              :artifact-uid="selectedModel.artifact_uid"
+              :project-id="projectStore.currentProjectId"
+              :workflow-id="selectedModel.workflow_id"
+              :node-id="selectedModel.node_id"
+              @open-workflow="openSelectedModelWorkflow"
+            />
+
+            <SavedModelQualification
+              v-if="projectStore.currentProjectId && selectedModel.model_type === 'pls'"
+              :key="selectedModel.artifact_uid"
+              :artifact-uid="selectedModel.artifact_uid"
+              :project-id="projectStore.currentProjectId"
+              :workflow-id="selectedModel.workflow_id"
+              :run-id="selectedModel.source_run_id"
+              @changed="modelOverviewRevision++"
+            />
+            <MethodHelp v-else topic="qualification" label="Model qualification" />
+          </section>
+          </div>
           </Panel>
           <Panel header="Saved Models" toggleable collapsed class="model-section">
             <SavedModelProjectTable
@@ -672,7 +474,11 @@
         </div>
       </div>
       <template #footer>
-        <Button label="Cancel" class="p-button-text" @click="showSaveDialog = false" />
+        <Button
+          label="Cancel"
+          class="p-button-text"
+          @click="showSaveDialog = false"
+        />
         <Button
           label="Save Run"
           icon="pi pi-check"
@@ -690,11 +496,15 @@
       :style="{ width: '400px' }"
     >
       <p>
-        Delete <strong>{{ deleteTarget?.name }}</strong>? This cannot be undone. Unreferenced output
-        files can then be reclaimed after their 24-hour finalization grace period.
+        Delete <strong>{{ deleteTarget?.name }}</strong>? This cannot be undone.
+        Unreferenced output files can then be reclaimed after their 24-hour finalization grace period.
       </p>
       <template #footer>
-        <Button label="Cancel" class="p-button-text" @click="showDeleteDialog = false" />
+        <Button
+          label="Cancel"
+          class="p-button-text"
+          @click="showDeleteDialog = false"
+        />
         <Button
           label="Delete"
           icon="pi pi-trash"
@@ -714,10 +524,7 @@ import { formatMetricValue } from "@/utils/format";
 import { readRememberedTab, writeRememberedTab } from "@/utils/rememberedTab";
 import { metricDisplayName, regressionLabels } from "@/utils/metricNames";
 import QualificationApplications from "../deploy/QualificationApplications.vue";
-import {
-  regressionMetricPresentation,
-  regressionMetricQualification,
-} from "@/utils/regressionMetricPresentation";
+import { regressionMetricPresentation, regressionMetricQualification } from "@/utils/regressionMetricPresentation";
 /* eslint-disable @typescript-eslint/no-explicit-any -- run history payloads contain flexible backend metric snapshots. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -740,9 +547,7 @@ import LabelChips from "@/components/LabelChips.vue";
 import WorkspaceState from "@/components/workspace/WorkspaceState.vue";
 import ContextualActions from "@/components/ContextualActions.vue";
 import type { HostActionContext } from "@/extension-contract/v1";
-import WorkspacePageHeader, {
-  type PagePrimaryAction,
-} from "@/components/workspace/WorkspacePageHeader.vue";
+import WorkspacePageHeader, { type PagePrimaryAction } from "@/components/workspace/WorkspacePageHeader.vue";
 import RowActions from "@/components/RowActions.vue";
 import { runIdentityLabel } from "@/utils/runIdentityLabel";
 import { focusSection } from "@/lib/sherpaAttention";
@@ -763,10 +568,7 @@ import ModelPromotionReview from "@/components/ModelPromotionReview.vue";
 import SavedModelProjectTable from "@/components/SavedModelProjectTable.vue";
 import SavedModelQualification from "@/components/SavedModelQualification.vue";
 import ReferenceQualityCard from "@/components/ReferenceQualityCard.vue";
-import {
-  buildModelSummary,
-  type ModelSummary as ScientificModelSummary,
-} from "@/utils/modelSummary";
+import { buildModelSummary, type ModelSummary as ScientificModelSummary } from "@/utils/modelSummary";
 import { readReferenceEvidence } from "@/utils/referenceQuality";
 import EvidenceComparisonView from "@/components/EvidenceComparisonView.vue";
 import ComparisonPanel from "@/views/experiments/ComparisonPanel.vue";
@@ -815,12 +617,9 @@ watch(
     const controller = new AbortController();
     onCleanup(() => controller.abort());
     try {
-      const { data } = await api.get("/deploy/capabilities", { signal: controller.signal });
-      if (!controller.signal.aborted)
-        privatePredictionAllowed.value = data.privateBatchUpload === true;
-    } catch {
-      /* A missing capability keeps model mutation closed in demo. */
-    }
+      const { data } = await api.get('/deploy/capabilities', { signal: controller.signal });
+      if (!controller.signal.aborted) privatePredictionAllowed.value = data.privateBatchUpload === true;
+    } catch { /* A missing capability keeps model mutation closed in demo. */ }
   },
   { immediate: true },
 );
@@ -828,130 +627,64 @@ const inspectPrimaryActionsTarget = ref<HTMLElement | null>(null);
 const inspectContent = ref<InstanceType<typeof RunDetailContent> | null>(null);
 const inspectedIdentity = computed(() => {
   const identity = inspectContent.value?.retainedIdentity;
-  return activeTab.value === TAB_INSPECT &&
-    identity &&
-    identity.runId === Number(route.params.runId) &&
-    identity.projectId === projectStore.currentProjectId &&
-    (route.query.project == null || Number(route.query.project) === projectStore.currentProjectId)
-    ? identity
-    : null;
+  return activeTab.value === TAB_INSPECT && identity
+    && identity.runId === Number(route.params.runId)
+    && identity.projectId === projectStore.currentProjectId
+    && (route.query.project == null || Number(route.query.project) === projectStore.currentProjectId)
+    ? identity : null;
 });
 // History's one decision is comparing the runs ticked below.
 const batchTab = ref<InstanceType<typeof BatchRunTab> | null>(null);
-const runsPrimary = computed<PagePrimaryAction | null>(() =>
-  activeTab.value === TAB_BATCH
-    ? (batchTab.value?.primary ?? null)
-    : activeTab.value === TAB_MODELS
-      ? modelsPrimary.value
-      : activeTab.value !== TAB_RUN_HISTORY
-        ? null
-        : {
-            label:
-              runsStore.selectedCount >= 2
-                ? `Compare ${runsStore.selectedCount} runs`
-                : "Compare runs",
-            icon: "pi pi-chart-bar",
-            title:
-              runsStore.selectedCount > 10
-                ? "Choose at most 10 runs."
-                : runsStore.selectedCount < 2
-                  ? "Tick 2 to 10 runs to compare."
-                  : undefined,
-            disabled: runsStore.selectedCount < 2 || runsStore.selectedCount > 10,
-            loading: runsStore.comparisonLoading,
-            run: () => handleCompareRuns(),
-          },
-);
+const runsPrimary = computed<PagePrimaryAction | null>(() => activeTab.value === TAB_BATCH ? batchTab.value?.primary ?? null
+  : activeTab.value === TAB_MODELS ? modelsPrimary.value : activeTab.value !== TAB_RUN_HISTORY ? null : {
+  label: runsStore.selectedCount >= 2 ? `Compare ${runsStore.selectedCount} runs` : "Compare runs",
+  icon: "pi pi-chart-bar",
+  title: runsStore.selectedCount > 10 ? "Choose at most 10 runs." : runsStore.selectedCount < 2 ? "Tick 2 to 10 runs to compare." : undefined,
+  disabled: runsStore.selectedCount < 2 || runsStore.selectedCount > 10,
+  loading: runsStore.comparisonLoading,
+  run: () => handleCompareRuns(),
+});
 // Models' one decision is applying the chosen application model in Deploy.
 const modelsPrimary = computed<PagePrimaryAction | null>(() => {
   const model = selectedModel.value;
   if (!model?.is_deploy_ready || !model.workflow_version_id) return null;
-  return {
-    label: "Apply model",
-    icon: "pi pi-send",
-    title: "Open this application model in Deploy.",
-    run: () => openSelectedModelDeploy(),
-  };
+  return { label: "Apply model", icon: "pi pi-send", title: "Open this application model in Deploy.", run: () => openSelectedModelDeploy() };
 });
 const modelsIdentity = computed(() => {
   if (activeTab.value !== TAB_MODELS || !models.value.length) return undefined;
-  const ready = models.value.filter((model) => model.is_deploy_ready).length;
-  return [
-    `${models.value.length} saved`,
-    ready ? `${ready} application${ready === 1 ? "" : "s"}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const ready = models.value.filter(model => model.is_deploy_ready).length;
+  return [`${models.value.length} saved`, ready ? `${ready} application${ready === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
 });
 // Compare names what is compared: the shared response and how many runs.
 const compareTitle = computed(() => {
   const comparison = activeTab.value === TAB_COMPARE ? runsStore.comparison : null;
   if (!comparison?.runs.length) return undefined;
-  const items =
-    (
-      comparison.scientific_comparison as {
-        items?: Array<{ population?: { response?: string | null } }>;
-      } | null
-    )?.items ?? [];
-  const responses = [
-    ...new Set(
-      items
-        .map((item) => item.population?.response)
-        .filter((value): value is string => Boolean(value)),
-    ),
-  ];
-  return [responses.length === 1 ? responses[0] : null, `${comparison.runs.length} runs`]
-    .filter(Boolean)
-    .join(" · ");
+  const items = (comparison.scientific_comparison as { items?: Array<{ population?: { response?: string | null } }> } | null)?.items ?? [];
+  const responses = [...new Set(items.map(item => item.population?.response).filter((value): value is string => Boolean(value)))];
+  return [responses.length === 1 ? responses[0] : null, `${comparison.runs.length} runs`].filter(Boolean).join(" · ");
 });
-const runsIdentity = computed(() =>
-  activeTab.value !== TAB_RUN_HISTORY || !runsStore.total
-    ? undefined
-    : [
-        `${runsStore.total} run${runsStore.total === 1 ? "" : "s"}`,
-        models.value.length
-          ? `${models.value.length} model${models.value.length === 1 ? "" : "s"}`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-);
-const inspectedHeader = computed(() =>
-  activeTab.value === TAB_INSPECT && inspectedIdentity.value
-    ? inspectContent.value?.retainedHeader
-    : undefined,
-);
+const runsIdentity = computed(() => activeTab.value !== TAB_RUN_HISTORY || !runsStore.total ? undefined
+  : [`${runsStore.total} run${runsStore.total === 1 ? "" : "s"}`,
+    models.value.length ? `${models.value.length} model${models.value.length === 1 ? "" : "s"}` : null].filter(Boolean).join(" · "));
+const inspectedHeader = computed(() => activeTab.value === TAB_INSPECT && inspectedIdentity.value ? inspectContent.value?.retainedHeader : undefined);
 async function copyRunIdentity() {
   const identity = inspectedIdentity.value;
   if (!identity || (!identity.workflowSha && !identity.buildSha)) return;
   try {
-    await navigator.clipboard.writeText(
-      [
-        `Run #${identity.runId}`,
-        `Workflow SHA-256: ${identity.workflowSha || "Not recorded"}`,
-        `Build SHA-1: ${identity.buildSha || "Not recorded"}`,
-      ].join("\n"),
-    );
-    if (inspectedIdentity.value === identity)
-      toast.add({ severity: "success", summary: "Run identity copied", life: 2500 });
+    await navigator.clipboard.writeText([
+      `Run #${identity.runId}`,
+      `Workflow SHA-256: ${identity.workflowSha || 'Not recorded'}`,
+      `Build SHA-1: ${identity.buildSha || 'Not recorded'}`,
+    ].join('\n'));
+    if (inspectedIdentity.value === identity) toast.add({ severity: 'success', summary: 'Run identity copied', life: 2500 });
   } catch {
-    if (inspectedIdentity.value === identity)
-      toast.add({ severity: "error", summary: "Copy failed", life: 2500 });
+    if (inspectedIdentity.value === identity) toast.add({ severity: 'error', summary: 'Copy failed', life: 2500 });
   }
 }
 const headerActionItems = computed(() => [
   ...(activeTab.value === TAB_INSPECT ? inspectContent.value?.headerActions || [] : []),
   ...(activeTab.value === TAB_COMPARE && runsStore.comparison
-    ? [
-        {
-          label: "Change runs",
-          icon: "pi pi-arrow-left",
-          command: () => {
-            activeTab.value = TAB_RUN_HISTORY;
-          },
-        },
-      ]
-    : []),
+    ? [{ label: "Change runs", icon: "pi pi-arrow-left", command: () => { activeTab.value = TAB_RUN_HISTORY; } }] : []),
   {
     label: activeTab.value === TAB_MODELS ? "Copy model metadata" : "Export",
     icon: activeTab.value === TAB_MODELS ? "pi pi-copy" : "pi pi-download",
@@ -967,12 +700,7 @@ const selectedModelActionContext = computed<HostActionContext | null>(() => {
   const model = selectedModel.value;
   const projectId = projectStore.currentProjectId;
   if (!model?.source_run_id || projectId == null) return null;
-  return {
-    surface: "model",
-    projectId,
-    runId: model.source_run_id,
-    artifactUid: model.artifact_uid,
-  };
+  return { surface: "model", projectId, runId: model.source_run_id, artifactUid: model.artifact_uid };
 });
 const localModelsCollapsed = ref(false);
 const selectedReferenceEvidence = ref<ReferenceValueEvidence | null>(null);
@@ -988,27 +716,19 @@ watch(
     selectedReferenceError.value = null;
     const uid = selectedModel.value?.artifact_uid;
     const projectId = projectStore.currentProjectId;
-    if (!uid || !projectId || !["pls", "plsda"].includes(selectedModel.value?.model_type ?? ""))
-      return;
+    if (!uid || !projectId || !['pls', 'plsda'].includes(selectedModel.value?.model_type ?? '')) return;
     try {
       const { data } = await api.get<{ manifest: Record<string, unknown> }>(
         `/models/${encodeURIComponent(uid)}/inspect`,
       );
-      if (request !== referenceEvidenceRequest || projectId !== projectStore.currentProjectId)
-        return;
-      selectedReferenceEvidence.value = readReferenceEvidence(
-        data.manifest.reference_value_evidence,
-      );
+      if (request !== referenceEvidenceRequest || projectId !== projectStore.currentProjectId) return;
+      selectedReferenceEvidence.value = readReferenceEvidence(data.manifest.reference_value_evidence);
       const context = data.manifest.reference_fit_context;
-      const rows =
-        context && typeof context === "object" && !Array.isArray(context)
-          ? (context as Record<string, unknown>).calibration_rows
-          : null;
-      selectedReferenceFitRows.value =
-        typeof rows === "number" && Number.isSafeInteger(rows) && rows >= 0 ? rows : null;
+      const rows = context && typeof context === 'object' && !Array.isArray(context)
+        ? (context as Record<string, unknown>).calibration_rows : null;
+      selectedReferenceFitRows.value = typeof rows === 'number' && Number.isSafeInteger(rows) && rows >= 0 ? rows : null;
     } catch {
-      if (request === referenceEvidenceRequest)
-        selectedReferenceError.value = "Saved model reference evidence could not be verified.";
+      if (request === referenceEvidenceRequest) selectedReferenceError.value = 'Saved model reference evidence could not be verified.';
     }
   },
   { immediate: true },
@@ -1017,13 +737,8 @@ const artifactComponentSummary = ref<ScientificModelSummary | null>(null);
 const artifactComponentMessage = ref("");
 let artifactEvidenceRequest = 0;
 watch(
-  () =>
-    [
-      selectedModel.value?.artifact_uid,
-      selectedModel.value?.source_run_id,
-      selectedModel.value?.node_id,
-      projectStore.currentProjectId,
-    ] as const,
+  () => [selectedModel.value?.artifact_uid, selectedModel.value?.source_run_id, selectedModel.value?.node_id,
+    projectStore.currentProjectId] as const,
   async () => {
     const request = ++artifactEvidenceRequest;
     artifactComponentSummary.value = null;
@@ -1032,14 +747,13 @@ watch(
     const projectId = projectStore.currentProjectId;
     if (!model || !projectId || !model.source_run_id || !model.node_id) return;
     try {
-      const run = await api.get<{
-        evidence: { outputs: Record<string, Record<string, { state?: string; storage?: string }>> };
-      }>(`/runs/${model.source_run_id}/evidence`, { params: { project_id: projectId } });
+      const run = await api.get<{ evidence: { outputs: Record<string, Record<string, { state?: string; storage?: string }>> } }>(
+        `/runs/${model.source_run_id}/evidence`, { params: { project_id: projectId } },
+      );
       if (request !== artifactEvidenceRequest) return;
       const entry = run.data.evidence.outputs[model.node_id]?.component_curve;
       if (entry?.state !== "exact" || !entry.storage) {
-        artifactComponentMessage.value =
-          "This model predates retained component-selection evidence; inspect or rerun its source workflow.";
+        artifactComponentMessage.value = "This model predates retained component-selection evidence; inspect or rerun its source workflow.";
         return;
       }
       const curvePort = "component_curve";
@@ -1049,54 +763,31 @@ watch(
       );
       if (request !== artifactEvidenceRequest) return;
       const value = response.data.value;
-      const schema =
-        typeof value === "object" && value != null && "schema_version" in value
-          ? (value as { schema_version: unknown }).schema_version
-          : null;
-      const nodeType =
-        schema === "spectrasherpa-pls-component-curve/1"
-          ? "model.fitted_pls"
-          : schema === "spectrasherpa-pca-component-curve/1"
-            ? "model.pca"
-            : schema === "spectrasherpa-plsda-component-curve/1"
-              ? "classification.plsda"
-              : null;
+      const schema = typeof value === "object" && value != null && "schema_version" in value
+        ? (value as { schema_version: unknown }).schema_version : null;
+      const nodeType = schema === "spectrasherpa-pls-component-curve/1" ? "model.fitted_pls"
+        : schema === "spectrasherpa-pca-component-curve/1" ? "model.pca"
+        : schema === "spectrasherpa-plsda-component-curve/1" ? "classification.plsda" : null;
       if (!nodeType) throw new Error("Unsupported component evidence schema");
       const built = buildModelSummary(
-        { nodes: [{ node_id: model.node_id, node_type: nodeType, parameters: {} }], edges: [] },
-        null,
-        [
-          {
-            source: { nodeId: model.node_id, port: "component_curve", kind: "component_selection" },
-            value,
-          },
-        ],
+        { nodes: [{ node_id: model.node_id, node_type: nodeType, parameters: {} }], edges: [] }, null,
+        [{ source: { nodeId: model.node_id, port: "component_curve", kind: "component_selection" }, value }],
       );
-      if (
-        !built.componentSelection &&
-        !built.pcaComponentSelection &&
-        !built.plsdaComponentSelection
-      ) {
+      if (!built.componentSelection && !built.pcaComponentSelection && !built.plsdaComponentSelection) {
         throw new Error("Retained component evidence is malformed");
       }
       artifactComponentSummary.value = built;
     } catch {
-      if (request === artifactEvidenceRequest)
-        artifactComponentMessage.value =
-          "Component evidence could not be read from the source run.";
+      if (request === artifactEvidenceRequest) artifactComponentMessage.value = "Component evidence could not be read from the source run.";
     }
   },
   { immediate: true },
 );
 function openSelectedModelWorkflow() {
   if (!selectedModel.value?.workflow_id || !projectStore.currentProjectId) return;
-  void router.push({
-    path: "/workflow",
-    query: {
-      project_id: projectStore.currentProjectId,
-      workflow_id: selectedModel.value.workflow_id,
-    },
-  });
+  void router.push({ path: "/workflow", query: {
+    project_id: projectStore.currentProjectId, workflow_id: selectedModel.value.workflow_id,
+  } });
 }
 async function openSelectedModelDeploy(): Promise<void> {
   // Capture what was chosen; a project, session or selection change while waiting cancels the hand-off.
@@ -1112,21 +803,14 @@ async function openSelectedModelDeploy(): Promise<void> {
         "/deploy/applications",
         { params: { project_id: projectId } },
       );
-      applicationHandle = data.find(
-        (item) => item.model_artifact_uid === model.artifact_uid,
-      )?.handle;
+      applicationHandle = data.find((item) => item.model_artifact_uid === model.artifact_uid)?.handle;
     } catch {
       // Older Workbenches do not expose the release registry; Deploy resolves
       // the legacy artifact query during the rolling-upgrade window.
     }
   }
-  if (
-    selectedModel.value?.artifact_uid !== model.artifact_uid ||
-    projectStore.currentProjectId !== projectId ||
-    authStore.user?.id !== actor ||
-    authStore.sessionRevision !== revision
-  )
-    return;
+  if (selectedModel.value?.artifact_uid !== model.artifact_uid || projectStore.currentProjectId !== projectId
+    || authStore.user?.id !== actor || authStore.sessionRevision !== revision) return;
   await router.push({
     path: "/deploy",
     query: {
@@ -1172,7 +856,7 @@ const inspectedRunId = ref<string | null>(null);
 const activeTabId = computed({
   get: () => MODEL_SUBSCOPES[activeTab.value] ?? "run_history",
   set: (id: string) => {
-    const index = MODEL_SUBSCOPES.indexOf(id as (typeof MODEL_SUBSCOPES)[number]);
+    const index = MODEL_SUBSCOPES.indexOf(id as typeof MODEL_SUBSCOPES[number]);
     if (index < 0) return;
     activeTab.value = index;
     const query = { ...route.query };
@@ -1185,10 +869,7 @@ const activeTabId = computed({
       void openLatestInspection(query);
       return;
     }
-    void router.push({
-      path: id === "inspect" && inspectedRunId.value ? `/runs/${inspectedRunId.value}` : "/runs",
-      query,
-    });
+    void router.push({ path: id === 'inspect' && inspectedRunId.value ? `/runs/${inspectedRunId.value}` : '/runs', query });
   },
 });
 const runOffset = ref(0);
@@ -1209,11 +890,7 @@ function runsActiveTabStorageKey(): string {
 // A link's ?tab= or run is applied afterwards (applyRunDeepLink) and wins.
 // Inspect needs a chosen run, so it is never reopened from memory.
 function restoreActiveRunsTab(): void {
-  const remembered = readRememberedTab(
-    runsActiveTabStorageKey(),
-    MODEL_SUBSCOPES,
-    (id) => id !== "inspect",
-  );
+  const remembered = readRememberedTab(runsActiveTabStorageKey(), MODEL_SUBSCOPES, (id) => id !== "inspect");
   activeTab.value = remembered ? MODEL_SUBSCOPES.indexOf(remembered) : TAB_RUN_HISTORY;
 }
 
@@ -1227,11 +904,9 @@ const activeProjectName = computed(() => projectStore.currentProject?.name ?? "�
 
 function runSelectionAccessibility(options: { parent?: { props?: { value?: RunListItem } } }) {
   const run = options.parent?.props?.value;
-  return {
-    input: {
-      "aria-label": run ? `Select run ${run.id}: ${run.display_name || run.name}` : "Select run",
-    },
-  };
+  return { input: { "aria-label": run
+    ? `Select run ${run.id}: ${run.display_name || run.name}`
+    : "Select run" } };
 }
 
 const selectedRows = computed({
@@ -1247,29 +922,17 @@ const selectedRows = computed({
 });
 
 const canSaveRun = computed(
-  () =>
-    workflowStore.workflowId != null &&
-    workflowStore.lastExecutionResults != null &&
-    workflowStore.restoredRunId != null &&
-    !workflowStore.isExecuting &&
-    !workflowStore.isWorkflowStale &&
-    !workflowStore.restoredDefinitionUnverified,
+  () => workflowStore.workflowId != null && workflowStore.lastExecutionResults != null &&
+    workflowStore.restoredRunId != null && !workflowStore.isExecuting &&
+    !workflowStore.isWorkflowStale && !workflowStore.restoredDefinitionUnverified,
 );
 
 const selectedArtifactUidList = computed(() => [...selectedArtifactUids.value]);
 const makingApplication = ref(false);
 const applicationActions = useScopedRequest(
-  () => [
-    authStore.user?.id,
-    authStore.sessionRevision,
-    projectStore.currentProjectId,
-    appMode?.value,
-    selectedModel.value?.artifact_uid,
-    selectedArtifactUidList.value.join("|"),
-  ],
-  () => {
-    makingApplication.value = false;
-  },
+  () => [authStore.user?.id, authStore.sessionRevision, projectStore.currentProjectId, appMode?.value,
+    selectedModel.value?.artifact_uid, selectedArtifactUidList.value.join("|")],
+  () => { makingApplication.value = false; },
   { abortOnInvalidate: false },
 );
 
@@ -1298,29 +961,21 @@ const canExportActiveTab = computed(() => {
 
 const activeSubtabLabel = computed(() => {
   switch (activeTab.value) {
-    case TAB_RUN_HISTORY:
-      return "History";
-    case TAB_INSPECT:
-      return "Inspect";
-    case TAB_COMPARE:
-      return "Compare";
-    case TAB_MODELS:
-      return "Models";
-    case TAB_BATCH:
-      return "Batch";
-    default:
-      return "—";
+    case TAB_RUN_HISTORY: return "History";
+    case TAB_INSPECT: return "Inspect";
+    case TAB_COMPARE: return "Compare";
+    case TAB_MODELS: return "Models";
+    case TAB_BATCH: return "Batch";
+    default: return "—";
   }
 });
 
 const activeSubtabValue = computed(() => {
-  if (activeTab.value === TAB_INSPECT)
-    return inspectedRunId.value ? `Run #${inspectedRunId.value}` : "Choose a saved run";
+  if (activeTab.value === TAB_INSPECT) return inspectedRunId.value ? `Run #${inspectedRunId.value}` : "Choose a saved run";
   if (activeTab.value === TAB_RUN_HISTORY) {
     return `${filteredRuns.value.length} saved run${filteredRuns.value.length === 1 ? "" : "s"}`;
   }
-  if (activeTab.value === TAB_COMPARE)
-    return runsStore.comparison ? `${runsStore.comparison.runs.length} runs` : "No comparison";
+  if (activeTab.value === TAB_COMPARE) return runsStore.comparison ? `${runsStore.comparison.runs.length} runs` : "No comparison";
   if (activeTab.value === TAB_BATCH) return "Apply fitted models";
   return selectedModel.value?.display_name || selectedModel.value?.name || "Pick a model";
 });
@@ -1328,13 +983,17 @@ const activeSubtabValue = computed(() => {
 const activeSubtabDetail = computed(() => {
   switch (activeTab.value) {
     case TAB_RUN_HISTORY:
-      return runsStore.runs.length ? "" : "Run a workflow to build history";
+      return runsStore.runs.length
+        ? ""
+        : "Run a workflow to build history";
     case TAB_COMPARE:
       return "";
     case TAB_INSPECT:
       return "";
     case TAB_MODELS:
-      return selectedModel.value ? modelSubtitle(selectedModel.value) : "";
+      return selectedModel.value
+        ? modelSubtitle(selectedModel.value)
+        : "";
     case TAB_BATCH:
       return "";
     default:
@@ -1372,17 +1031,8 @@ const route = useRoute();
 const latestInspectionLoading = ref(false);
 const latestInspectionError = ref<string | null>(null);
 const latestInspectionScope = useScopedRequest(
-  () => [
-    authStore.user?.id,
-    authStore.sessionRevision,
-    projectStore.currentProjectId,
-    activeTab.value,
-    route.fullPath,
-  ],
-  () => {
-    latestInspectionLoading.value = false;
-    latestInspectionError.value = null;
-  },
+  () => [authStore.user?.id, authStore.sessionRevision, projectStore.currentProjectId, activeTab.value, route.fullPath],
+  () => { latestInspectionLoading.value = false; latestInspectionError.value = null; },
 );
 async function openLatestInspection(
   query: typeof route.query = { ...route.query, tab: "inspect" },
@@ -1400,13 +1050,7 @@ async function openLatestInspection(
   try {
     const { data } = await api.get<{ runs: Array<{ id: number }> }>("/runs", {
       signal: request.signal,
-      params: {
-        project_id: projectId,
-        offset: 0,
-        limit: 1,
-        sort_by: "executed_at",
-        sort_order: "desc",
-      },
+      params: { project_id: projectId, offset: 0, limit: 1, sort_by: "executed_at", sort_order: "desc" },
     });
     if (!request.isCurrent()) return;
     const id = data.runs[0]?.id;
@@ -1415,8 +1059,7 @@ async function openLatestInspection(
     const destination = { path: id == null ? "/runs" : `/runs/${id}`, query };
     await (replace ? router.replace(destination) : router.push(destination));
   } catch {
-    if (request.isCurrent())
-      latestInspectionError.value = "The latest run could not be loaded. Open History to retry.";
+    if (request.isCurrent()) latestInspectionError.value = "The latest run could not be loaded. Open History to retry.";
   } finally {
     if (request.isCurrent()) latestInspectionLoading.value = false;
   }
@@ -1432,6 +1075,7 @@ async function applyArtifactDeepLink(): Promise<void> {
   await selectOverviewModel(uid);
 }
 
+
 /** The Runs tab an address names; v0.7.0 links called it `section`. */
 function runsTabQuery(): string | undefined {
   const value = route.query.tab ?? route.query.section;
@@ -1445,7 +1089,7 @@ function applyRunDeepLink(): void {
     activeTab.value = TAB_INSPECT;
     return;
   }
-  const linkedTab = MODEL_SUBSCOPES.indexOf(runsTabQuery() as (typeof MODEL_SUBSCOPES)[number]);
+  const linkedTab = MODEL_SUBSCOPES.indexOf(runsTabQuery() as typeof MODEL_SUBSCOPES[number]);
   if (linkedTab >= 0) activeTab.value = linkedTab;
   // Back from a run lands on a run-free address, which cannot show Inspect
   // content. Return to the workspace tab instead of an empty Inspect page.
@@ -1471,11 +1115,8 @@ function applyRunDeepLink(): void {
 let projectContextReady = false;
 onMounted(async () => {
   const linkedProjectId = Number(route.query.project);
-  if (
-    Number.isSafeInteger(linkedProjectId) &&
-    linkedProjectId > 0 &&
-    linkedProjectId !== projectStore.currentProjectId
-  ) {
+  if (Number.isSafeInteger(linkedProjectId) && linkedProjectId > 0
+    && linkedProjectId !== projectStore.currentProjectId) {
     await projectStore.selectProject(linkedProjectId);
   } else {
     await projectStore.ensureProjectForBrowserTab();
@@ -1488,7 +1129,7 @@ onMounted(async () => {
   if (runsTabQuery() === "run_history") activeTab.value = TAB_RUN_HISTORY;
   // Earlier links named the development role directly.
   const kind = route.query.kind === "development" ? "training" : String(route.query.kind || "all");
-  if (runKindOptions.some((option) => option.value === kind)) runKindFilter.value = kind;
+  if (runKindOptions.some(option => option.value === kind)) runKindFilter.value = kind;
   const offset = Number(route.query.offset);
   if (Number.isSafeInteger(offset) && offset >= 0) runOffset.value = offset;
   const sortBy = String(route.query.sort_by || "executed_at");
@@ -1500,8 +1141,7 @@ onMounted(async () => {
   // A /runs/<id> link names its run exactly, and Inspect loads that run by ID.
   // Open it now; the run and model lists finish loading behind it.
   if (route.params?.runId || runsTabQuery() === "inspect" || route.query.run) applyRunDeepLink();
-  else if (typeof route.query.artifact === "string" && route.query.artifact)
-    activeTab.value = TAB_MODELS;
+  else if (typeof route.query.artifact === "string" && route.query.artifact) activeTab.value = TAB_MODELS;
   await Promise.all([loadModels(), refreshRuns()]);
   restoringRunList = false;
   applyArtifactDeepLink();
@@ -1541,10 +1181,7 @@ watch(
       if (activeTab.value === TAB_INSPECT) activeTab.value = TAB_RUN_HISTORY;
       await router.replace({
         path: "/runs",
-        query: {
-          project: String(projectId),
-          tab: MODEL_SUBSCOPES[activeTab.value] ?? "run_history",
-        },
+        query: { project: String(projectId), tab: MODEL_SUBSCOPES[activeTab.value] ?? "run_history" },
       });
     }
     await Promise.all([loadModels(), refreshRuns()]);
@@ -1557,12 +1194,9 @@ watch(
 // Batch loads every dataset definition on mount. Keep the tab alive after its
 // first visit for selections and running jobs, but only within this project.
 const batchOpened = ref(false);
-watch(
-  [activeTab, () => projectStore.currentProjectId],
-  ([tab, projectId], [, previousProjectId]) => {
-    batchOpened.value = tab === TAB_BATCH || (batchOpened.value && projectId === previousProjectId);
-  },
-);
+watch([activeTab, () => projectStore.currentProjectId], ([tab, projectId], [, previousProjectId]) => {
+  batchOpened.value = tab === TAB_BATCH || (batchOpened.value && projectId === previousProjectId);
+});
 
 watch(artifactSearch, () => {
   ++modelsRequest;
@@ -1581,8 +1215,7 @@ watch(activeTab, () => {
   persistActiveRunsTab();
   // Inspecting one run is a detour from History/Compare: keep their selection
   // and comparison so Back returns the user to the same place.
-  if (![TAB_COMPARE, TAB_RUN_HISTORY, TAB_INSPECT].includes(activeTab.value))
-    runsStore.clearSelection();
+  if (![TAB_COMPARE, TAB_RUN_HISTORY, TAB_INSPECT].includes(activeTab.value)) runsStore.clearSelection();
   if (activeTab.value !== TAB_MODELS) selectedArtifactUids.value = new Set();
   void syncAdvisorForModelsTab();
 });
@@ -1604,29 +1237,11 @@ watch(
 );
 
 watch(
-  () =>
-    [
-      authStore.user?.id,
-      authStore.sessionRevision,
-      projectStore.currentProjectId,
-      workflowStore.projectExecutions,
-    ] as const,
+  () => [authStore.user?.id, authStore.sessionRevision, projectStore.currentProjectId, workflowStore.projectExecutions] as const,
   ([actor, session, project, pending], [oldActor, oldSession, oldProject, previous]) => {
-    if (
-      !projectContextReady ||
-      actor !== oldActor ||
-      session !== oldSession ||
-      project !== oldProject ||
-      pending >= previous
-    )
-      return;
+    if (!projectContextReady || actor !== oldActor || session !== oldSession || project !== oldProject || pending >= previous) return;
     void refreshRuns();
-    if (
-      !pending &&
-      activeTab.value === TAB_INSPECT &&
-      !route.params?.runId &&
-      !inspectedRunId.value
-    ) {
+    if (!pending && activeTab.value === TAB_INSPECT && !route.params?.runId && !inspectedRunId.value) {
       void openLatestInspection(route.query, true);
     }
   },
@@ -1687,9 +1302,7 @@ async function loadModels(): Promise<void> {
     }
     if (!isSearching) {
       const available = new Set(models.value.map((model) => model.artifact_uid));
-      selectedArtifactUids.value = new Set(
-        [...selectedArtifactUids.value].filter((uid) => available.has(uid)),
-      );
+      selectedArtifactUids.value = new Set([...selectedArtifactUids.value].filter((uid) => available.has(uid)));
     }
   } catch (err) {
     if (request !== modelsRequest) return;
@@ -1742,14 +1355,8 @@ function changeRunPage(event: { first: number }): void {
   void refreshRuns();
 }
 
-function changeRunSort(event: {
-  sortField?: string | ((item: unknown) => string);
-  sortOrder?: number | null;
-}): void {
-  if (
-    typeof event.sortField !== "string" ||
-    !["name", "status", "run_kind", "executed_at"].includes(event.sortField)
-  )
+function changeRunSort(event: { sortField?: string | ((item: unknown) => string); sortOrder?: number | null }): void {
+  if (typeof event.sortField !== "string" || !["name", "status", "run_kind", "executed_at"].includes(event.sortField))
     return;
   runSortField.value = event.sortField as RunSortField;
   runSortOrder.value = event.sortOrder === 1 ? "asc" : "desc";
@@ -1806,30 +1413,18 @@ onBeforeUnmount(() => {
   runsStore.clearSelection();
 });
 
+
+
 async function handleSaveRun(): Promise<void> {
-  if (
-    !canSaveRun.value ||
-    !workflowStore.workflowId ||
-    !workflowStore.restoredRunId ||
-    saveDialogRunId.value !== workflowStore.restoredRunId
-  ) {
-    toast.add({
-      severity: "error",
-      summary: "Run identity unavailable",
-      detail:
-        "The displayed run changed or is unavailable. Reopen Save Run for the current completed execution.",
-      life: 5000,
-    });
+  if (!canSaveRun.value || !workflowStore.workflowId || !workflowStore.restoredRunId || saveDialogRunId.value !== workflowStore.restoredRunId) {
+    toast.add({severity:"error", summary:"Run identity unavailable", detail:"The displayed run changed or is unavailable. Reopen Save Run for the current completed execution.", life:5000});
     return;
   }
 
   saving.value = true;
   try {
     const results = workflowStore.lastExecutionResults as Record<string, unknown>;
-    const diagnostics = workflowStore.lastExecutionDiagnostics as Record<
-      string,
-      Record<string, unknown>
-    >;
+    const diagnostics = workflowStore.lastExecutionDiagnostics as Record<string, Record<string, unknown>>;
     const nodeStatuses: Record<string, string> = {};
 
     for (const node of workflowStore.nodes) {
@@ -1880,12 +1475,7 @@ async function downloadProjectWithRuns(): Promise<void> {
   if (projectId == null || !runsStore.selectedCount) return;
   await projectStore.exportProject(projectId, [...runsStore.selectedRunIds]);
   if (projectStore.currentProjectId === projectId && projectStore.error) {
-    toast.add({
-      severity: "error",
-      summary: "Could not download the selected runs",
-      detail: projectStore.error,
-      life: 4000,
-    });
+    toast.add({ severity: "error", summary: "Could not download the selected runs", detail: projectStore.error, life: 4000 });
   }
 }
 
@@ -1896,13 +1486,9 @@ async function handleCompareRuns(): Promise<void> {
   const origin = route.fullPath;
   try {
     await runsStore.compareProjectRuns(projectId, [...runsStore.selectedRunIds]);
-    if (
-      projectStore.currentProjectId === projectId &&
-      route.fullPath === origin &&
-      runsStore.comparison
-    ) {
+    if (projectStore.currentProjectId === projectId && route.fullPath === origin && runsStore.comparison) {
       const query = { ...route.query };
-      query.tab = "compare";
+      query.tab = 'compare';
       delete query.evidence;
       await router.replace({ query });
       activeTab.value = TAB_COMPARE;
@@ -1917,6 +1503,7 @@ async function handleCompareRuns(): Promise<void> {
     });
   }
 }
+
 
 async function handleUpdateLabels(runId: number, labels: string[]): Promise<void> {
   try {
@@ -1940,11 +1527,7 @@ async function handleDelete(): Promise<void> {
   const projectId = projectStore.currentProjectId;
   const target = deleteTarget.value;
   // Only a run of the open project can be deleted from this list.
-  if (
-    projectId == null ||
-    !target ||
-    (target.project_id != null && target.project_id !== projectId)
-  ) {
+  if (projectId == null || !target || (target.project_id != null && target.project_id !== projectId)) {
     showDeleteDialog.value = false;
     return;
   }
@@ -1977,12 +1560,7 @@ async function exportActiveTab(): Promise<void> {
       await navigator.clipboard.writeText(JSON.stringify(selectedModel.value, null, 2));
       toast.add({ severity: "success", summary: "Model metadata copied", life: 2500 });
     } catch {
-      toast.add({
-        severity: "warn",
-        summary: "Copy unavailable",
-        detail: "Your browser did not allow clipboard access.",
-        life: 3500,
-      });
+      toast.add({ severity: "warn", summary: "Copy unavailable", detail: "Your browser did not allow clipboard access.", life: 3500 });
     }
     return;
   }
@@ -2004,43 +1582,35 @@ async function selectOverviewModel(uid: string): Promise<void> {
   const request = ++overviewSelectionRequest;
   const projectId = projectStore.currentProjectId;
   selectedModel.value = null;
-  selectedModelNameDraft.value = "";
+  selectedModelNameDraft.value = '';
   if (projectId == null) return;
-  const model = models.value.find((item) => item.artifact_uid === uid);
+  const model = models.value.find(item => item.artifact_uid === uid);
   if (model) {
     localModelsCollapsed.value = false;
     selectedModel.value = model;
     selectedModelNameDraft.value = model.display_name || model.name;
     await nextTick();
-    if (request === overviewSelectionRequest && projectId === projectStore.currentProjectId)
-      focusSelectedModelDetail();
+    if (request === overviewSelectionRequest && projectId === projectStore.currentProjectId) focusSelectedModelDetail();
     return;
   }
   try {
     const response = await api.get<ModelSummary>(`/models/${encodeURIComponent(uid)}`);
     if (request !== overviewSelectionRequest || projectId !== projectStore.currentProjectId) return;
-    if (response.data.project_id !== projectId || response.data.artifact_uid !== uid)
-      throw new Error("Model identity changed");
+    if (response.data.project_id !== projectId || response.data.artifact_uid !== uid) throw new Error('Model identity changed');
     localModelsCollapsed.value = false;
     selectedModel.value = response.data;
     selectedModelNameDraft.value = response.data.display_name || response.data.name;
     await nextTick();
-    if (request === overviewSelectionRequest && projectId === projectStore.currentProjectId)
-      focusSelectedModelDetail();
+    if (request === overviewSelectionRequest && projectId === projectStore.currentProjectId) focusSelectedModelDetail();
   } catch {
     if (request !== overviewSelectionRequest || projectId !== projectStore.currentProjectId) return;
-    toast.add({
-      severity: "error",
-      summary: "Model unavailable",
-      detail: "The selected model could not be verified.",
-      life: 5000,
-    });
+    toast.add({severity: 'error', summary: 'Model unavailable', detail: 'The selected model could not be verified.', life: 5000});
   }
 }
 
 function focusSelectedModelDetail(): void {
-  const detail = document.getElementById("selected-model-detail");
-  detail?.scrollIntoView?.({ block: "start" });
+  const detail = document.getElementById('selected-model-detail');
+  detail?.scrollIntoView?.({block: 'start'});
   detail?.focus();
 }
 
@@ -2061,10 +1631,7 @@ async function handleBatchCompleted(run: ExecutionRunSummary): Promise<void> {
   await inspectRun(run.id);
 }
 
-async function patchModel(
-  uid: string,
-  payload: Record<string, unknown>,
-): Promise<ModelSummary | null> {
+async function patchModel(uid: string, payload: Record<string, unknown>): Promise<ModelSummary | null> {
   try {
     const response = await api.patch<ModelSummary>(`/models/${uid}`, payload);
     const idx = models.value.findIndex((model) => model.artifact_uid === uid);
@@ -2109,8 +1676,7 @@ async function markSelectedDeployReady(): Promise<void> {
 }
 async function makeLocalApplications(uids: string[]): Promise<void> {
   const projectId = projectStore.currentProjectId;
-  if (!isLocalApplication.value || makingApplication.value || projectId == null || !uids.length)
-    return;
+  if (!isLocalApplication.value || makingApplication.value || projectId == null || !uids.length) return;
   const ticket = applicationActions.begin();
   makingApplication.value = true;
   try {
@@ -2120,48 +1686,26 @@ async function makeLocalApplications(uids: string[]): Promise<void> {
       if (!ticket.isCurrent()) return;
       if (data.artifact_uid !== uid || data.project_id !== projectId || !data.is_deploy_ready)
         throw new Error("The application response does not match the selected model.");
-      const index = models.value.findIndex((model) => model.artifact_uid === uid);
+      const index = models.value.findIndex(model => model.artifact_uid === uid);
       if (index !== -1) models.value[index] = { ...models.value[index], ...data };
-      if (selectedModel.value?.artifact_uid === uid)
-        selectedModel.value = { ...selectedModel.value, ...data };
+      if (selectedModel.value?.artifact_uid === uid) selectedModel.value = { ...selectedModel.value, ...data };
     }
-    const { data } = await api.get<
-      Array<{ handle: string; model_artifact_uid?: string; workflow_id: number }>
-    >("/deploy/applications", { params: { project_id: projectId }, signal: ticket.signal });
+    const { data } = await api.get<Array<{ handle: string; model_artifact_uid?: string; workflow_id: number }>>(
+      "/deploy/applications", { params: { project_id: projectId }, signal: ticket.signal });
     if (!ticket.isCurrent()) return;
-    const requestedModel =
-      uids.length === 1
-        ? (models.value.find((model) => model.artifact_uid === uids[0]) ??
-          (selectedModel.value?.artifact_uid === uids[0] ? selectedModel.value : undefined))
-        : undefined;
-    const application =
-      uids.length === 1
-        ? data.find(
-            (item) =>
-              item.model_artifact_uid === uids[0] &&
-              item.workflow_id === requestedModel?.workflow_id,
-          )
-        : undefined;
-    if (uids.length === 1 && !application?.handle)
-      throw new Error("The selected application is not available in Deploy.");
-    await router.push({
-      path: "/deploy",
-      query: {
-        project: projectId,
-        ...(application ? { artifact: uids[0], application: application.handle } : {}),
-      },
-    });
+    const requestedModel = uids.length === 1
+      ? models.value.find(model => model.artifact_uid === uids[0])
+        ?? (selectedModel.value?.artifact_uid === uids[0] ? selectedModel.value : undefined)
+      : undefined;
+    const application = uids.length === 1 ? data.find(item => item.model_artifact_uid === uids[0]
+      && item.workflow_id === requestedModel?.workflow_id) : undefined;
+    if (uids.length === 1 && !application?.handle) throw new Error("The selected application is not available in Deploy.");
+    await router.push({ path: "/deploy", query: { project: projectId,
+      ...(application ? { artifact: uids[0], application: application.handle } : {}) } });
   } catch (err) {
-    if (ticket.isCurrent())
-      toast.add({
-        severity: "error",
-        summary: "Application unavailable",
-        detail: getErrorMessage(err, "The fitted application could not be opened."),
-        life: 5000,
-      });
-  } finally {
-    if (ticket.isCurrent()) makingApplication.value = false;
-  }
+    if (ticket.isCurrent()) toast.add({ severity: "error", summary: "Application unavailable",
+      detail: getErrorMessage(err, "The fitted application could not be opened."), life: 5000 });
+  } finally { if (ticket.isCurrent()) makingApplication.value = false; }
 }
 async function promotionConfirmed(): Promise<void> {
   promotionQueue.value = promotionQueue.value.slice(1);
@@ -2173,8 +1717,7 @@ function modelSubtitle(model: ModelSummary): string {
   // Method, size and result first; node and workflow IDs stay in the model's record.
   const parts: string[] = [String(model.model_type ?? "model").toUpperCase()];
   if (model.n_components != null) parts.push(`${model.n_components} LV`);
-  if (typeof model.n_features === "number")
-    parts.push(`${model.n_features.toLocaleString()} features`);
+  if (typeof model.n_features === "number") parts.push(`${model.n_features.toLocaleString()} features`);
   const metric = modelMetricSummary(model.metrics ?? null);
   if (metric) parts.push(metric);
   if (model.source_run_id != null) parts.push(`from Run #${model.source_run_id}`);
@@ -2206,7 +1749,9 @@ const METRIC_PRIORITY: Array<{ key: string; label: string }> = [
   { key: "mae", label: "mae" },
 ];
 
-function modelMetricSummary(metrics: Record<string, unknown> | null): string | null {
+function modelMetricSummary(
+  metrics: Record<string, unknown> | null,
+): string | null {
   if (!metrics) return null;
   const qualification = regressionMetricQualification(metrics);
   if (qualification) return qualification;
@@ -2301,14 +1846,7 @@ const METRIC_KEYS = [
 ];
 
 const METRIC_KEY_SET = new Set(METRIC_KEYS);
-const METRIC_NESTED_KEYS = new Set([
-  "default",
-  "diagnostics",
-  "meta",
-  "metadata",
-  "metrics",
-  "quality_summary",
-]);
+const METRIC_NESTED_KEYS = new Set(["default", "diagnostics", "meta", "metadata", "metrics", "quality_summary"]);
 const CLASSIFICATION_METRIC_NAMES = [
   "accuracy",
   "balanced_accuracy",
@@ -2349,8 +1887,7 @@ const STRUCTURAL_RESULT_KEYS = new Set([
 function flattenClassificationMetricsContract(value: unknown): Record<string, number> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Record<string, unknown>;
-  if (record.task_type !== "classification" || !record.splits || typeof record.splits !== "object")
-    return null;
+  if (record.task_type !== "classification" || !record.splits || typeof record.splits !== "object") return null;
 
   const out: Record<string, number> = {};
   const splits = record.splits as Record<string, unknown>;
@@ -2369,7 +1906,11 @@ function flattenClassificationMetricsContract(value: unknown): Record<string, nu
   return Object.keys(out).length > 0 ? out : null;
 }
 
-function collectMetricScalars(value: unknown, out: Record<string, number>, depth = 0): void {
+function collectMetricScalars(
+  value: unknown,
+  out: Record<string, number>,
+  depth = 0,
+): void {
   if (depth > 5 || !value || typeof value !== "object" || Array.isArray(value)) return;
   const record = regressionMetricPresentation(value as Record<string, unknown>);
   const canonical = flattenClassificationMetricsContract(record);
@@ -2396,13 +1937,17 @@ function collectMetricScalars(value: unknown, out: Record<string, number>, depth
   }
 }
 
-function extractMetrics(results: Record<string, unknown>): Record<string, Record<string, unknown>> {
+function extractMetrics(
+  results: Record<string, unknown>,
+): Record<string, Record<string, unknown>> {
   const summary: Record<string, Record<string, unknown>> = {};
   for (const [nodeId, result] of Object.entries(results)) {
     if (!result || typeof result !== "object") continue;
     const r = result as Record<string, unknown>;
     const rawPrimary =
-      r.default && typeof r.default === "object" ? (r.default as Record<string, unknown>) : r;
+      r.default && typeof r.default === "object"
+        ? (r.default as Record<string, unknown>)
+        : r;
     const primary = regressionMetricPresentation(rawPrimary);
     const metrics: Record<string, unknown> = {};
     if (primary.metric_summary_scope) metrics.metric_summary_scope = primary.metric_summary_scope;
@@ -2441,8 +1986,9 @@ function compactResultStructure(value: unknown): Record<string, unknown> {
     }
     if (Array.isArray(record.data)) {
       const data = record.data;
-      compact.shape =
-        data.length > 0 && Array.isArray(data[0]) ? [data.length, data[0].length] : [data.length];
+      compact.shape = data.length > 0 && Array.isArray(data[0])
+        ? [data.length, data[0].length]
+        : [data.length];
       compact.n_samples ??= data.length;
       if (data.length > 0 && Array.isArray(data[0])) compact.n_features ??= data[0].length;
     }
@@ -2473,15 +2019,17 @@ function formatRunKind(kind: string | null | undefined): string {
   }
 }
 
+
+
+
+
 function safeFilename(value: string): string {
-  return (
-    value
-      .trim()
-      .replace(/[^A-Za-z0-9._-]+/g, "-")
-      .replace(/-+/g, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 80) || "runs"
-  );
+  return value
+    .trim()
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 80) || "runs";
 }
 </script>
 
@@ -2604,6 +2152,7 @@ function safeFilename(value: string): string {
   text-transform: uppercase;
 }
 
+
 .compare-workspace {
   display: flex;
   flex-direction: column;
@@ -2678,9 +2227,7 @@ function safeFilename(value: string): string {
 
 .compare-row {
   display: grid;
-  grid-template-columns:
-    minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr)
-    minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 0.75rem;
   padding: 0.6rem 0;
   border-bottom: 1px solid var(--surface-border);
@@ -2689,10 +2236,7 @@ function safeFilename(value: string): string {
 }
 
 .compare-row--result {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(
-      0,
-      1.6fr
-    );
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1.6fr);
 }
 
 .compare-row:last-child {
@@ -2757,37 +2301,17 @@ function safeFilename(value: string): string {
 .run-kind-filter {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: .75rem;
   min-width: 0;
 }
 
 .run-kind-filter label,
 /* Run names read as links, as in the History board, not as outlined buttons. */
-.run-name-cell :deep(.p-button-link) {
-  border: 0;
-  padding: 0;
-  background: none;
-  font-weight: 600;
-  text-align: left;
-}
+.run-name-cell :deep(.p-button-link) { border: 0; padding: 0; background: none; font-weight: 600; text-align: left; }
 /* Models list beside the chosen model's detail, as the Models board lays them out. */
-.models-board {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: flex-start;
-}
-.models-board > .object-list,
-.models-board > .object-empty {
-  flex: 1 1 20rem;
-  min-width: 0;
-  max-width: 100%;
-}
-.models-board > #selected-model-detail {
-  flex: 999 1 32rem;
-  min-width: 0;
-  margin-top: 0;
-}
+.models-board { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+.models-board > .object-list, .models-board > .object-empty { flex: 1 1 20rem; min-width: 0; max-width: 100%; }
+.models-board > #selected-model-detail { flex: 999 1 32rem; min-width: 0; margin-top: 0; }
 .run-history-count {
   color: var(--text-color-secondary);
   font-size: 0.8125rem;
@@ -3228,7 +2752,7 @@ function safeFilename(value: string): string {
   .runs-section-picker {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: .75rem;
     margin-bottom: 0.75rem;
   }
 

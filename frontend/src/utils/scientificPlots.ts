@@ -8,12 +8,7 @@ import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
 
 import { refusedScientificPlot, scientificPlotRefusal } from "@/utils/scientificPlotState";
 import { normalizeSampleLabel } from "@/utils/sampleLabels";
-import {
-  evaluationRoleLabel,
-  scientificMetricContext,
-  scientificResponseUnit,
-  scientificTargetMetricContext,
-} from "@/utils/scientificDisplay";
+import { evaluationRoleLabel, scientificMetricContext, scientificResponseUnit, scientificTargetMetricContext } from "@/utils/scientificDisplay";
 import { observationTraceMetadata } from "@/utils/workflowPopulation";
 
 // Plotly accepts a broad, renderer-defined payload. Keep scientific inputs
@@ -30,11 +25,9 @@ export interface ScientificPlot {
 export function scientificLabelSequence(raw: unknown): unknown[] {
   if (Array.isArray(raw)) return raw;
   if (
-    raw &&
-    typeof raw === "object" &&
-    !Array.isArray(raw) &&
-    (raw as Record<string, unknown>)._truncated_sequence === true &&
-    Array.isArray((raw as Record<string, unknown>).preview)
+    raw && typeof raw === "object" && !Array.isArray(raw)
+    && (raw as Record<string, unknown>)._truncated_sequence === true
+    && Array.isArray((raw as Record<string, unknown>).preview)
   ) {
     return (raw as Record<string, unknown>).preview as unknown[];
   }
@@ -56,10 +49,9 @@ export function definedScientificMetadata(metadata: unknown): PlotRecord {
 export function scientificPortMetadata(port: unknown): PlotRecord {
   if (!port || typeof port !== "object" || Array.isArray(port)) return {};
   const record = port as PlotRecord;
-  const payload =
-    record.value && typeof record.value === "object" && !Array.isArray(record.value)
-      ? (record.value as PlotRecord)
-      : record;
+  const payload = record.value && typeof record.value === "object" && !Array.isArray(record.value)
+    ? record.value as PlotRecord
+    : record;
   const wrapperMetadata = definedScientificMetadata(record.metadata);
   const payloadMetadata = definedScientificMetadata(payload.metadata);
   const axis = payload.x_axis || payload.feature_axis || {};
@@ -88,14 +80,9 @@ export function exactScientificFeatureLabels(
   return normalized.every((label) => label.length > 0) ? normalized : null;
 }
 
-export function scientificFeatureCoordinates(
-  metadata: PlotRecord,
-  count: number,
-  payload: PlotRecord = {},
-): unknown[] | null {
+export function scientificFeatureCoordinates(metadata: PlotRecord, count: number, payload: PlotRecord = {}): unknown[] | null {
   const axis = payload.x_axis || payload.feature_axis || {};
-  const coordinates =
-    axis.data || axis.values || metadata.spectral_wavenumbers || metadata.wavenumbers;
+  const coordinates = axis.data || axis.values || metadata.spectral_wavenumbers || metadata.wavenumbers;
   const role = metadata["sherpa.data_role"] || metadata.data_role || payload.data_role;
   const validCoordinates = Array.isArray(coordinates) && coordinates.length === count;
   if (role !== "X_features" && validCoordinates) return coordinates;
@@ -184,21 +171,17 @@ export function numericMatrix(value: unknown): number[][] | null {
 }
 
 export function buildComponentConcentrationHeatmap(value: unknown): ScientificPlot {
-  const output =
-    value && typeof value === "object" && !Array.isArray(value) ? (value as PlotRecord) : {};
+  const output = value && typeof value === "object" && !Array.isArray(value)
+    ? value as PlotRecord
+    : {};
   const matrix = numericMatrix(output);
-  if (!matrix)
-    return refusedScientificPlot(
-      "Component concentrations require a nonempty rectangular finite matrix.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+  if (!matrix) return refusedScientificPlot("Component concentrations require a nonempty rectangular finite matrix.", SCIENTIFIC_PLOT_LAYOUT);
   const metadata = definedScientificMetadata(output.metadata);
-  const presentation =
-    output.presentation_value &&
-    typeof output.presentation_value === "object" &&
-    !Array.isArray(output.presentation_value)
-      ? (output.presentation_value as PlotRecord)
-      : output;
+  const presentation = output.presentation_value
+    && typeof output.presentation_value === "object"
+    && !Array.isArray(output.presentation_value)
+    ? output.presentation_value as PlotRecord
+    : output;
   const sampleAxis = presentation.y_axis ?? presentation.sample_axis ?? {};
   const componentAxis = presentation.x_axis ?? presentation.feature_axis ?? {};
   const sampleCount = matrix.length;
@@ -207,45 +190,38 @@ export function buildComponentConcentrationHeatmap(value: unknown): ScientificPl
   const sampleLabels = scientificLabelSequence(
     sampleAxis.labels ?? metadata.sample_labels ?? metadata.labels,
   );
-  const x =
-    componentLabels.length === componentCount
-      ? componentLabels.map(String)
-      : Array.from({ length: componentCount }, (_, index) => `Component ${index + 1}`);
-  const y =
-    sampleLabels.length === sampleCount
-      ? sampleLabels.map(String)
-      : Array.from({ length: sampleCount }, (_, index) => index + 1);
+  const x = componentLabels.length === componentCount
+    ? componentLabels.map(String)
+    : Array.from({ length: componentCount }, (_, index) => `Component ${index + 1}`);
+  const y = sampleLabels.length === sampleCount
+    ? sampleLabels.map(String)
+    : Array.from({ length: sampleCount }, (_, index) => index + 1);
   const units = presentation.units || metadata.value_units || "Relative concentration";
 
   return {
-    data: [
-      {
-        type: "heatmap",
-        z: matrix,
-        x,
-        y,
-        colorscale: "Viridis",
-        colorbar: { title: units },
-        hovertemplate: `Component: %{x}<br>Sample: %{y}<br>${units}: %{z:.15g}<extra></extra>`,
+    data: [{
+      type: "heatmap",
+      z: matrix,
+      x,
+      y,
+      colorscale: "Viridis",
+      colorbar: { title: units },
+      hovertemplate: `Component: %{x}<br>Sample: %{y}<br>${units}: %{z:.15g}<extra></extra>`,
+    }],
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      margin: { ...(SCIENTIFIC_PLOT_LAYOUT.margin as PlotRecord), b: 100, l: 160 },
+      xaxis: {
+        ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord),
+        title: { text: componentAxis.title || "Component", standoff: 20 },
+        automargin: true,
       },
-    ],
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        margin: { ...(SCIENTIFIC_PLOT_LAYOUT.margin as PlotRecord), b: 100, l: 160 },
-        xaxis: {
-          ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord),
-          title: { text: componentAxis.title || "Component", standoff: 20 },
-          automargin: true,
-        },
-        yaxis: {
-          ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord),
-          title: sampleAxis.title || "Sample",
-          automargin: true,
-        },
+      yaxis: {
+        ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord),
+        title: sampleAxis.title || "Sample",
+        automargin: true,
       },
-      false,
-    ),
+    }, false),
   };
 }
 
@@ -262,18 +238,14 @@ export function buildPredictedVsActualPlot(options: {
   const predicted = numericMatrix(options.predicted);
   const targetIndex = options.targetIndex ?? 0;
   if (
-    !Number.isInteger(targetIndex) ||
-    targetIndex < 0 ||
+    !Number.isInteger(targetIndex) || targetIndex < 0 ||
     !actual ||
     !predicted ||
     actual.length !== predicted.length ||
     actual.some((row) => targetIndex >= row.length) ||
     predicted.some((row) => targetIndex >= row.length)
   ) {
-    return refusedScientificPlot(
-      "Predicted versus reference requires matching finite rows and a valid target column.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot("Predicted versus reference requires matching finite rows and a valid target column.", SCIENTIFIC_PLOT_LAYOUT);
   }
   const actualValues = actual.map((row) => row[targetIndex]);
   const predictedValues = predicted.map((row) => row[targetIndex]);
@@ -307,23 +279,20 @@ export function buildPredictedVsActualPlot(options: {
         hoverinfo: "skip",
       },
     ],
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        meta: { regression_metrics: { r2: options.r2 ?? null, rmse: options.rmse ?? null } },
-        height: options.height,
-        title: { text: title, font: { size: 14, color: SCIENTIFIC_COLORS.ink } },
-        xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Actual" },
-        yaxis: {
-          ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord),
-          title: "Predicted",
-          scaleanchor: "x",
-          scaleratio: 1,
-        },
-        showlegend: false,
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      meta: { regression_metrics: { r2: options.r2 ?? null, rmse: options.rmse ?? null } },
+      height: options.height,
+      title: { text: title, font: { size: 14, color: SCIENTIFIC_COLORS.ink } },
+      xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Actual" },
+      yaxis: {
+        ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord),
+        title: "Predicted",
+        scaleanchor: "x",
+        scaleratio: 1,
       },
-      false,
-    ),
+      showlegend: false,
+    }, false),
   };
 }
 
@@ -371,42 +340,28 @@ const ROLE_COLORS: Record<string, string> = {
 
 export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
   const rows = regressionComparisonRows(value);
-  const retained =
-    value && typeof value === "object" && !Array.isArray(value)
-      ? (value as { data?: unknown }).data
-      : value;
+  const retained = value && typeof value === "object" && !Array.isArray(value) ? (value as {data?:unknown}).data : value;
   if (Array.isArray(retained) && rows.length !== retained.length)
-    return refusedScientificPlot(
-      `Regression comparison refused: ${retained.length - rows.length} of ${retained.length} records are invalid or missing; no partial-exclusion policy is declared.`,
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
-  if (rows.length === 0)
-    return refusedScientificPlot(
-      "Regression comparison has no valid sample, target, role and finite response rows.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot(`Regression comparison refused: ${retained.length - rows.length} of ${retained.length} records are invalid or missing; no partial-exclusion policy is declared.`, SCIENTIFIC_PLOT_LAYOUT);
+  if (rows.length === 0) return refusedScientificPlot("Regression comparison has no valid sample, target, role and finite response rows.", SCIENTIFIC_PLOT_LAYOUT);
   const targets = Array.from(new Set(rows.map((row) => row.target)));
   const roles = Array.from(new Set(rows.map((row) => row.role)));
   const context = scientificMetricContext(value);
   const names = context.target_names;
   const units = context.target_units;
-  const named =
-    Array.isArray(names) &&
-    Array.isArray(units) &&
-    names.length === units.length &&
-    names.every((name) => typeof name === "string" && name) &&
-    new Set(names).size === names.length;
+  const named = Array.isArray(names) && Array.isArray(units) && names.length === units.length
+    && names.every(name => typeof name === "string" && name) && new Set(names).size === names.length;
   const axes: PlotRecord = {};
   const traces: PlotRecord[] = [];
   const multi = targets.length > 1;
   let compactAxes: { x: string; y: string } | undefined;
   targets.forEach((target, index) => {
-    const panel = rows.filter((row) => row.target === target);
+    const panel = rows.filter(row => row.target === target);
     const suffix = index ? String(index + 1) : "";
     const binding = multi ? { xaxis: `x${suffix}`, yaxis: `y${suffix}` } : {};
     // A calibration row must never inherit a held-out claim from the first row.
     for (const role of roles) {
-      const selected = panel.filter((row) => row.role === role);
+      const selected = panel.filter(row => row.role === role);
       if (!selected.length) continue;
       traces.push({
         ...binding,
@@ -416,11 +371,7 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
         y: selected.map((row) => row.predicted),
         text: selected.map((row) => row.sample),
         customdata: selected.map((row) => [row.residual, row.role]),
-        marker: {
-          size: 8,
-          opacity: 0.8,
-          color: ROLE_COLORS[role] ?? SCIENTIFIC_COLORS.observationStrong,
-        },
+        marker: { size: 8, opacity: 0.8, color: ROLE_COLORS[role] ?? SCIENTIFIC_COLORS.observationStrong },
         name: roles.length > 1 ? `${target} · ${evaluationRoleLabel(role).toLowerCase()}` : target,
         hovertemplate:
           "Sample %{text}<br>Reference: %{x:.15g}<br>Predicted: %{y:.15g}<br>Residual: %{customdata[0]:.15g}<br>Role: %{customdata[1]}<extra>%{fullData.name}</extra>",
@@ -436,21 +387,13 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
     const pad = (max - min) * 0.05 || 0.1;
     const range = [min - pad, max + pad];
     traces.push({
-      ...binding,
-      type: "scatter",
-      mode: "lines",
-      x: range,
-      y: range,
+      ...binding, type: "scatter", mode: "lines", x: range, y: range,
       line: { color: SCIENTIFIC_COLORS.reference, dash: "dash", width: 1.5 },
-      name: "1:1 Line",
-      showlegend: false,
-      hoverinfo: "skip",
+      name: "1:1 Line", showlegend: false, hoverinfo: "skip",
     });
     let unit: string | null = null;
     if (named && names.includes(target)) {
-      unit = scientificResponseUnit(
-        scientificTargetMetricContext(context, names.indexOf(target), target),
-      );
+      unit = scientificResponseUnit(scientificTargetMetricContext(context, names.indexOf(target), target));
     } else if (!multi && names === undefined && (!Array.isArray(units) || units.length === 1)) {
       unit = scientificResponseUnit(context);
     }
@@ -463,57 +406,36 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
     const label = unit ? `${target} (${unit})` : target;
     const step = 1 / (targets.length - 0.25);
     axes[`xaxis${suffix}`] = {
-      ...SCIENTIFIC_PLOT_LAYOUT.xaxis,
-      title: `Reference — ${label}`,
-      range,
-      constrain: "domain",
+      ...SCIENTIFIC_PLOT_LAYOUT.xaxis, title: `Reference — ${label}`, range, constrain: "domain",
       ...(multi ? { anchor: binding.yaxis, automargin: true } : {}),
     };
     axes[`yaxis${suffix}`] = {
-      ...SCIENTIFIC_PLOT_LAYOUT.yaxis,
-      title: `Predicted — ${label}`,
-      range,
-      constrain: "domain",
-      scaleanchor: `x${suffix}`,
-      scaleratio: 1,
-      ...(multi
-        ? {
-            anchor: binding.xaxis,
-            automargin: true,
-            domain: [(targets.length - index - 1) * step, 1 - index * step],
-          }
-        : {}),
+      ...SCIENTIFIC_PLOT_LAYOUT.yaxis, title: `Predicted — ${label}`, range, constrain: "domain",
+      scaleanchor: `x${suffix}`, scaleratio: 1,
+      ...(multi ? {
+        anchor: binding.xaxis, automargin: true, domain: [(targets.length - index - 1) * step, 1 - index * step],
+      } : {}),
     };
   });
-  const role =
-    roles.length === 1 ? evaluationRoleLabel(roles[0]).toLowerCase() : "multiple populations";
+  const role = roles.length === 1 ? evaluationRoleLabel(roles[0]).toLowerCase() : "multiple populations";
   const targetContext = targets.length === 1 ? `${targets[0]} · ${role}` : role;
   return {
     data: traces,
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        meta:
-          value && typeof value === "object" && !Array.isArray(value)
-            ? {
-                producer_statistics: (value as { statistics?: unknown }).statistics ?? null,
-                compactAxes,
-              }
-            : undefined,
-        title: {
-          text: multi
-            ? `Predicted vs Reference<br>${role}`
-            : `Predicted vs Reference — ${targetContext}`,
-          font: { size: 14, color: SCIENTIFIC_COLORS.ink },
-        },
-        ...axes,
-        ...(multi ? { height: 360 * targets.length } : {}),
-        showlegend: roles.length > 1,
-        // Beneath the square plot area, so the populations' key does not shrink it.
-        legend: { orientation: "h", x: 0, xanchor: "left", y: -0.22, yanchor: "top" },
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      meta: value && typeof value === "object" && !Array.isArray(value)
+        ? { producer_statistics: (value as { statistics?: unknown }).statistics ?? null, compactAxes }
+        : undefined,
+      title: {
+        text: multi ? `Predicted vs Reference<br>${role}` : `Predicted vs Reference — ${targetContext}`,
+        font: { size: 14, color: SCIENTIFIC_COLORS.ink },
       },
-      false,
-    ),
+      ...axes,
+      ...(multi ? { height: 360 * targets.length } : {}),
+      showlegend: roles.length > 1,
+      // Beneath the square plot area, so the populations' key does not shrink it.
+      legend: { orientation: "h", x: 0, xanchor: "left", y: -0.22, yanchor: "top" },
+    }, false),
   };
 }
 
@@ -529,11 +451,7 @@ export function buildScientificMatrixPlot(options: {
   reverseX?: boolean;
 }): ScientificPlot {
   const matrix = numericMatrix(options.value);
-  if (!matrix)
-    return refusedScientificPlot(
-      "Matrix projection requires a nonempty rectangular finite matrix.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+  if (!matrix) return refusedScientificPlot("Matrix projection requires a nonempty rectangular finite matrix.", SCIENTIFIC_PLOT_LAYOUT);
   const seriesCount = options.seriesBy === "columns" ? matrix[0].length : matrix.length;
   const pointCount = options.seriesBy === "columns" ? matrix.length : matrix[0].length;
   const pointLabels =
@@ -555,10 +473,7 @@ export function buildScientificMatrixPlot(options: {
       type: "scatter",
       mode: "lines+markers",
       x: pointLabels,
-      y:
-        options.seriesBy === "columns"
-          ? matrix.map((row) => row[seriesIndex])
-          : matrix[seriesIndex],
+      y: options.seriesBy === "columns" ? matrix.map((row) => row[seriesIndex]) : matrix[seriesIndex],
       name: seriesLabel,
       ...(pointHoverLabels ? { customdata: pointHoverLabels } : {}),
       hovertemplate: pointHoverLabels
@@ -568,23 +483,22 @@ export function buildScientificMatrixPlot(options: {
   });
   return {
     data,
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        ...(categoricalPointAxis
-          ? { margin: { ...(SCIENTIFIC_PLOT_LAYOUT.margin as PlotRecord), t: 95, b: 150 } }
-          : {}),
-        xaxis: {
-          ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord),
-          title: categoricalPointAxis ? { text: options.xTitle, standoff: 24 } : options.xTitle,
-          ...(categoricalPointAxis ? { automargin: true, tickangle: -45 } : {}),
-          ...(options.reverseX ? { autorange: "reversed" } : {}),
-        },
-        yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: options.yTitle },
-        showlegend: seriesCount > 1,
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      ...(categoricalPointAxis
+        ? { margin: { ...(SCIENTIFIC_PLOT_LAYOUT.margin as PlotRecord), t:95, b: 150 } }
+        : {}),
+      xaxis: {
+        ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord),
+        title: categoricalPointAxis
+          ? { text: options.xTitle, standoff: 24 }
+          : options.xTitle,
+        ...(categoricalPointAxis ? { automargin: true, tickangle: -45 } : {}),
+        ...(options.reverseX ? { autorange: "reversed" } : {}),
       },
-      false,
-    ),
+      yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: options.yTitle },
+      showlegend: seriesCount > 1,
+    }, false),
   };
 }
 
@@ -600,10 +514,7 @@ export function buildVipPlot(options: {
     options.scores.length === 0 ||
     options.scores.some((value) => typeof value !== "number" || !Number.isFinite(value))
   ) {
-    return refusedScientificPlot(
-      "VIP projection requires a nonempty finite score vector.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot("VIP projection requires a nonempty finite score vector.", SCIENTIFIC_PLOT_LAYOUT);
   }
   const scores = options.scores as number[];
   const labels =
@@ -629,50 +540,40 @@ export function buildVipPlot(options: {
             x: labels,
             y: scores,
             name: "VIP",
-            marker: {
-              color: scores.map((value) =>
-                value >= 1 ? SCIENTIFIC_COLORS.threshold : SCIENTIFIC_COLORS.observation,
-              ),
-            },
+            marker: { color: scores.map((value) => (value >= 1 ? SCIENTIFIC_COLORS.threshold : SCIENTIFIC_COLORS.observation)) },
             hovertemplate: "Feature %{x}<br>VIP: %{y:.15g}<extra></extra>",
           },
     ],
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        meta: { stability_scope: "point_estimates_only" },
-        height: options.height ?? 360,
-        ...(categoricalFeatureAxis
-          ? { margin: { ...(SCIENTIFIC_PLOT_LAYOUT.margin as PlotRecord), b: 150 } }
-          : {}),
-        title: {
-          text: "Variable Importance in Projection",
-          font: { size: 14, color: SCIENTIFIC_COLORS.ink },
-        },
-        xaxis: {
-          ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord),
-          title: categoricalFeatureAxis
-            ? { text: options.xTitle || "Feature", standoff: 24 }
-            : options.xTitle || "Feature",
-          ...(categoricalFeatureAxis ? { automargin: true, tickangle: -45 } : {}),
-          autorange: options.reverseX ? "reversed" : true,
-        },
-        yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "VIP score" },
-        shapes: [
-          {
-            type: "line",
-            xref: "paper",
-            x0: 0,
-            x1: 1,
-            y0: 1,
-            y1: 1,
-            line: { color: SCIENTIFIC_COLORS.reference, dash: "dash", width: 1.5 },
-          },
-        ],
-        showlegend: false,
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      meta: { stability_scope: "point_estimates_only" },
+      height: options.height ?? 360,
+      ...(categoricalFeatureAxis
+        ? { margin: { ...(SCIENTIFIC_PLOT_LAYOUT.margin as PlotRecord), b: 150 } }
+        : {}),
+      title: { text: "Variable Importance in Projection", font: { size: 14, color: SCIENTIFIC_COLORS.ink } },
+      xaxis: {
+        ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord),
+        title: categoricalFeatureAxis
+          ? { text: options.xTitle || "Feature", standoff: 24 }
+          : options.xTitle || "Feature",
+        ...(categoricalFeatureAxis ? { automargin: true, tickangle: -45 } : {}),
+        autorange: options.reverseX ? "reversed" : true,
       },
-      false,
-    ),
+      yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "VIP score" },
+      shapes: [
+        {
+          type: "line",
+          xref: "paper",
+          x0: 0,
+          x1: 1,
+          y0: 1,
+          y1: 1,
+          line: { color: SCIENTIFIC_COLORS.reference, dash: "dash", width: 1.5 },
+        },
+      ],
+      showlegend: false,
+    }, false),
   };
 }
 
@@ -681,17 +582,12 @@ export function buildClassificationResponsesPlot(
   metadata: Record<string, unknown> = {},
 ): ScientificPlot {
   const matrix = numericMatrix(projectedValue(value));
-  if (!matrix)
-    return refusedScientificPlot(
-      "Classification responses require a nonempty rectangular finite response matrix.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+  if (!matrix) return refusedScientificPlot("Classification responses require a nonempty rectangular finite response matrix.", SCIENTIFIC_PLOT_LAYOUT);
   const width = matrix[0].length;
   const rawClasses = metadata.label_categories ?? metadata.classes;
-  const classes =
-    Array.isArray(rawClasses) && rawClasses.length === width
-      ? rawClasses.map(String)
-      : Array.from({ length: width }, (_, index) => `Class ${index + 1}`);
+  const classes = Array.isArray(rawClasses) && rawClasses.length === width
+    ? rawClasses.map(String)
+    : Array.from({ length: width }, (_, index) => `Class ${index + 1}`);
   const rawSamples = metadata.sample_labels;
   const rawActual = metadata.sample_classes;
   const samples = matrix.map((_, index) =>
@@ -706,37 +602,29 @@ export function buildClassificationResponsesPlot(
   );
   const y = samples.map((_, index) => index + 1);
   return {
-    data: [
-      {
-        type: "heatmap",
-        x: classes,
-        y,
-        z: matrix,
-        colorscale: "RdBu",
-        reversescale: true,
-        zmid: 0,
-        customdata: actual.map((label, index) => classes.map(() => [samples[index], label])),
-        hovertemplate:
-          "Sample: %{customdata[0]}<br>Index: %{y}<br>Response class: %{x}<br>Known class: %{customdata[1]}<br>Response score: %{z:.15g}<extra></extra>",
-        colorbar: { title: "Score" },
+    data: [{
+      type: "heatmap",
+      x: classes,
+      y,
+      z: matrix,
+      colorscale: "RdBu",
+      reversescale: true,
+      zmid: 0,
+      customdata: actual.map((label, index) => classes.map(() => [samples[index], label])),
+      hovertemplate:
+        "Sample: %{customdata[0]}<br>Index: %{y}<br>Response class: %{x}<br>Known class: %{customdata[1]}<br>Response score: %{z:.15g}<extra></extra>",
+      colorbar: { title: "Score" },
+    }],
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      margin: { t: 72, r: 70, b: 72, l: 76 },
+      title: {
+        text: "Calibration Class Responses",
+        font: { size: 14, color: SCIENTIFIC_COLORS.ink },
       },
-    ],
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        margin: { t: 72, r: 70, b: 72, l: 76 },
-        title: {
-          text: "Calibration Class Responses",
-          font: { size: 14, color: SCIENTIFIC_COLORS.ink },
-        },
-        xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Response class" },
-        yaxis: {
-          ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord),
-          title: "Calibration sample index",
-        },
-      },
-      false,
-    ),
+      xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Response class" },
+      yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "Calibration sample index" },
+    }, false),
   };
 }
 
@@ -760,10 +648,7 @@ export function buildRankedVipPlot(options: {
     options.scores.length === 0 ||
     options.scores.some((value) => typeof value !== "number" || !Number.isFinite(value))
   ) {
-    return refusedScientificPlot(
-      "Ranked VIP projection requires a nonempty finite score vector.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot("Ranked VIP projection requires a nonempty finite score vector.", SCIENTIFIC_PLOT_LAYOUT);
   }
   const scores = options.scores as number[];
   const labels =
@@ -794,32 +679,29 @@ export function buildRankedVipPlot(options: {
         hovertemplate: "Feature %{x}<br>VIP: %{y:.15g}<extra></extra>",
       },
     ],
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        meta: { stability_scope: "point_estimates_only" },
-        height: options.height ?? 350,
-        xaxis: {
-          ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord),
-          title: options.xAxisTitle ?? "Feature Index",
-          autorange: options.reverseXAxis ? "reversed" : true,
-        },
-        yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "VIP Score" },
-        shapes: [
-          {
-            type: "line",
-            xref: "paper",
-            x0: 0,
-            x1: 1,
-            y0: 1,
-            y1: 1,
-            line: { color: SCIENTIFIC_COLORS.alert, width: 2, dash: "dash" },
-          },
-        ],
-        showlegend: false,
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      meta: { stability_scope: "point_estimates_only" },
+      height: options.height ?? 350,
+      xaxis: {
+        ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord),
+        title: options.xAxisTitle ?? "Feature Index",
+        autorange: options.reverseXAxis ? "reversed" : true,
       },
-      false,
-    ),
+      yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "VIP Score" },
+      shapes: [
+        {
+          type: "line",
+          xref: "paper",
+          x0: 0,
+          x1: 1,
+          y0: 1,
+          y1: 1,
+          line: { color: SCIENTIFIC_COLORS.alert, width: 2, dash: "dash" },
+        },
+      ],
+      showlegend: false,
+    }, false),
   };
 }
 
@@ -837,10 +719,7 @@ export function buildExplainedVariancePlot(options: {
       (value) => typeof value !== "number" || !Number.isFinite(value),
     )
   ) {
-    return refusedScientificPlot(
-      "Explained variance requires matching nonempty finite component vectors.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot("Explained variance requires matching nonempty finite component vectors.", SCIENTIFIC_PLOT_LAYOUT);
   }
   const xVariance = options.xVariance as number[];
   const yVariance = options.yVariance as number[];
@@ -850,38 +729,29 @@ export function buildExplainedVariancePlot(options: {
       { type: "bar", x: components, y: xVariance.map((value) => value * 100), name: "X" },
       { type: "bar", x: components, y: yVariance.map((value) => value * 100), name: "Y" },
     ],
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        height: options.height ?? 360,
-        barmode: "group",
-        title: {
-          text: "Explained Variance by Latent Variable",
-          font: { size: 14, color: SCIENTIFIC_COLORS.ink },
-        },
-        xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Latent variable" },
-        yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "Explained variance (%)" },
-        showlegend: true,
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      height: options.height ?? 360,
+      barmode: "group",
+      title: {
+        text: "Explained Variance by Latent Variable",
+        font: { size: 14, color: SCIENTIFIC_COLORS.ink },
       },
-      false,
-    ),
+      xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Latent variable" },
+      yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "Explained variance (%)" },
+      showlegend: true,
+    }, false),
   };
 }
 
 export function buildComponentExplainedVariancePlot(value: unknown): ScientificPlot {
   const matrix = numericMatrix(value);
   if (!matrix || matrix[0].length !== 1) {
-    return refusedScientificPlot(
-      "Component explained variance requires a nonempty finite single-column vector.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot("Component explained variance requires a nonempty finite single-column vector.", SCIENTIFIC_PLOT_LAYOUT);
   }
   const fractions = matrix.map((row) => row[0]);
   if (fractions.some((fraction) => fraction < 0)) {
-    return refusedScientificPlot(
-      "Component explained variance cannot contain negative values.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot("Component explained variance cannot contain negative values.", SCIENTIFIC_PLOT_LAYOUT);
   }
   const percentages =
     Math.max(...fractions) <= 1 ? fractions.map((fraction) => fraction * 100) : fractions;
@@ -962,12 +832,11 @@ const diagnosticLabels = (value: unknown, count: number): string[] => {
   const originalLength = Number(compacted?.length);
 
   return Array.from({ length: count }, (_, index) => {
-    const raw =
-      index < sequence.length
-        ? sequence[index]
-        : index === count - 1 && originalLength === count
-          ? compacted?.last
-          : undefined;
+    const raw = index < sequence.length
+      ? sequence[index]
+      : index === count - 1 && originalLength === count
+        ? compacted?.last
+        : undefined;
     const label = raw === null || raw === undefined ? "" : String(raw).trim();
     return label || `Result row ${index + 1}`;
   });
@@ -992,11 +861,10 @@ export function t2QDiagnosticRows(
   const rawFlags = diagnosticField(record, "flags", "outliers");
   const flags =
     Array.isArray(rawFlags) && rawFlags.length === t2.length
-      ? rawFlags.map((flag) => (typeof flag === "boolean" ? flag : null))
+      ? rawFlags.map(flag => typeof flag === "boolean" ? flag : null)
       : Array.from({ length: t2.length }, () => null);
   const diagnostics = recordValue(metadata.diagnostics) ?? {};
-  const rawLabels =
-    diagnosticField(record, "sample_labels") ?? metadata.sample_labels ?? diagnostics.sample_labels;
+  const rawLabels = diagnosticField(record, "sample_labels") ?? metadata.sample_labels ?? diagnostics.sample_labels;
   const labels = diagnosticLabels(rawLabels, t2.length);
   return t2.map((t2Value, index) => ({
     sample: labels[index],
@@ -1011,11 +879,7 @@ export function buildT2QDiagnosticsPlot(
   metadata: Record<string, unknown> = {},
 ): ScientificPlot {
   const rows = t2QDiagnosticRows(value, metadata);
-  if (rows.length === 0)
-    return refusedScientificPlot(
-      "T²/Q diagnostics require matching nonempty finite diagnostic vectors.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+  if (rows.length === 0) return refusedScientificPlot("T²/Q diagnostics require matching nonempty finite diagnostic vectors.", SCIENTIFIC_PLOT_LAYOUT);
   const diagnostics = recordValue(metadata.diagnostics) ?? {};
   const t2Limit = Number(
     diagnosticField(metadata, "T2_limit", "t2_limit") ??
@@ -1037,21 +901,14 @@ export function buildT2QDiagnosticsPlot(
     x: selected.map((row) => row.t2),
     y: selected.map((row) => row.q),
     text: selected.map((row) => row.sample),
-    ...observationTraceMetadata(
-      metadata.observation_axis,
-      rows.length,
-      selected.map((row) => rowIndices.get(row)!),
-    ),
+    ...observationTraceMetadata(metadata.observation_axis, rows.length, selected.map(row => rowIndices.get(row)!)),
     name: outlier ? "Screened outlier" : "Calibration sample",
     marker: {
       color: outlier ? SCIENTIFIC_COLORS.alert : SCIENTIFIC_COLORS.observation,
       symbol: outlier ? "diamond" : "circle",
       size: outlier ? 10 : 8,
       opacity: 0.82,
-      line: {
-        color: outlier ? SCIENTIFIC_COLORS.alertOutline : SCIENTIFIC_COLORS.observationOutline,
-        width: 1,
-      },
+      line: { color: outlier ? SCIENTIFIC_COLORS.alertOutline : SCIENTIFIC_COLORS.observationOutline, width: 1 },
     },
     hovertemplate: "%{text}<br>T²: %{x:.4g}<br>Q: %{y:.4g}<extra></extra>",
   });
@@ -1082,21 +939,18 @@ export function buildT2QDiagnosticsPlot(
   }
   return {
     data,
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        title: {
-          text: "Hotelling T² vs Q Residuals",
-          font: { size: 14, color: SCIENTIFIC_COLORS.ink },
-        },
-        xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Hotelling T²" },
-        yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "Q residual (SPE)" },
-        shapes,
-        showlegend: outliers.length > 0,
-        hovermode: "closest",
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      title: {
+        text: "Hotelling T² vs Q Residuals",
+        font: { size: 14, color: SCIENTIFIC_COLORS.ink },
       },
-      false,
-    ),
+      xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Hotelling T²" },
+      yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "Q residual (SPE)" },
+      shapes,
+      showlegend: outliers.length > 0,
+      hovermode: "closest",
+    }, false),
   };
 }
 
@@ -1111,18 +965,8 @@ export function buildCategoryCountsPlot(value: unknown): ScientificPlot {
   const labels = Array.isArray(raw)
     ? raw.map((item) => (Array.isArray(item) && item.length === 1 ? item[0] : item))
     : [];
-  if (
-    labels.length === 0 ||
-    labels.some(
-      (item) =>
-        !["string", "number", "boolean"].includes(typeof item) ||
-        (typeof item === "number" && !Number.isFinite(item)),
-    )
-  ) {
-    return refusedScientificPlot(
-      "Category counts require nonmissing finite scalar labels.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+  if (labels.length === 0 || labels.some((item) => !["string", "number", "boolean"].includes(typeof item) || (typeof item === "number" && !Number.isFinite(item)))) {
+    return refusedScientificPlot("Category counts require nonmissing finite scalar labels.", SCIENTIFIC_PLOT_LAYOUT);
   }
   const counts = new Map<string, number>();
   labels.forEach((label) => {
@@ -1139,19 +983,13 @@ export function buildCategoryCountsPlot(value: unknown): ScientificPlot {
         hovertemplate: "%{x}<br>Samples: %{y}<extra></extra>",
       },
     ],
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        title: {
-          text: "Class Assignment Counts",
-          font: { size: 14, color: SCIENTIFIC_COLORS.ink },
-        },
-        xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Class" },
-        yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "Samples" },
-        showlegend: false,
-      },
-      false,
-    ),
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      title: { text: "Class Assignment Counts", font: { size: 14, color: SCIENTIFIC_COLORS.ink } },
+      xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Class" },
+      yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "Samples" },
+      showlegend: false,
+    }, false),
   };
 }
 
@@ -1180,31 +1018,25 @@ export function buildConfusionMatrixPlot(
   const projected = projectedValue(value);
   const matrix = numericMatrix(projected);
   if (!matrix || matrix.length !== matrix[0].length) {
-    return refusedScientificPlot(
-      "Confusion matrix requires a nonempty square finite matrix.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot("Confusion matrix requires a nonempty square finite matrix.", SCIENTIFIC_PLOT_LAYOUT);
   }
   const valueMetadata =
     projected && typeof projected === "object" && !Array.isArray(projected)
-      ? ((projected as { metadata?: Record<string, unknown> }).metadata ?? {})
+      ? (projected as { metadata?: Record<string, unknown> }).metadata ?? {}
       : {};
   const rawLabels =
-    metadata.label_categories ??
-    metadata.classes ??
-    metadata.labels ??
-    valueMetadata.label_categories ??
-    valueMetadata.classes ??
-    valueMetadata.labels;
-  const labels =
-    Array.isArray(rawLabels) && rawLabels.length === matrix.length
-      ? rawLabels.map(String)
-      : matrix.map((_, index) => `Class ${index + 1}`);
+    metadata.label_categories ?? metadata.classes ?? metadata.labels ??
+    valueMetadata.label_categories ?? valueMetadata.classes ?? valueMetadata.labels;
+  const labels = Array.isArray(rawLabels) && rawLabels.length === matrix.length
+    ? rawLabels.map(String)
+    : matrix.map((_, index) => `Class ${index + 1}`);
   const displayLabels = labels.map((label) => wrappedCategoryLabel(label));
   const maxDisplayLineLength = Math.max(
     ...displayLabels.flatMap((label) => label.split("<br>").map((line) => line.length)),
   );
-  const maxDisplayLines = Math.max(...displayLabels.map((label) => label.split("<br>").length));
+  const maxDisplayLines = Math.max(
+    ...displayLabels.map((label) => label.split("<br>").length),
+  );
   const normalized = matrix.map((row) => {
     const total = row.reduce((sum, item) => sum + item, 0);
     return total > 0 ? row.map((item) => item / total) : row.map(() => 0);
@@ -1229,37 +1061,34 @@ export function buildConfusionMatrixPlot(
         hovertemplate: "Actual: %{y}<br>Predicted: %{x}<br>Row fraction: %{z:.15g}<extra></extra>",
       },
     ],
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        margin: {
-          t: 52,
-          r: 24,
-          b: Math.min(132, 64 + maxDisplayLines * 14),
-          l: Math.min(190, Math.max(90, 38 + maxDisplayLineLength * 6)),
-        },
-        title: { text: "Confusion Matrix", font: { size: 14, color: SCIENTIFIC_COLORS.ink } },
-        xaxis: {
-          ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord),
-          title: "Predicted class",
-          tickmode: "array",
-          tickvals: labels,
-          ticktext: displayLabels,
-          tickangle: 0,
-          automargin: true,
-        },
-        yaxis: {
-          ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord),
-          title: "Actual class",
-          autorange: "reversed",
-          tickmode: "array",
-          tickvals: labels,
-          ticktext: displayLabels,
-          automargin: true,
-        },
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      margin: {
+        t: 52,
+        r: 24,
+        b: Math.min(132, 64 + maxDisplayLines * 14),
+        l: Math.min(190, Math.max(90, 38 + maxDisplayLineLength * 6)),
       },
-      false,
-    ),
+      title: { text: "Confusion Matrix", font: { size: 14, color: SCIENTIFIC_COLORS.ink } },
+      xaxis: {
+        ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord),
+        title: "Predicted class",
+        tickmode: "array",
+        tickvals: labels,
+        ticktext: displayLabels,
+        tickangle: 0,
+        automargin: true,
+      },
+      yaxis: {
+        ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord),
+        title: "Actual class",
+        autorange: "reversed",
+        tickmode: "array",
+        tickvals: labels,
+        ticktext: displayLabels,
+        automargin: true,
+      },
+    }, false),
   };
 }
 
@@ -1290,18 +1119,11 @@ export function buildPeakTablePlot(value: unknown): ScientificPlot {
       : [];
   });
   const retained = projectedValue(value);
-  const retainedRows = Array.isArray(retained) ? retained : (retained as { data?: unknown })?.data;
+  const retainedRows = Array.isArray(retained) ? retained : (retained as {data?: unknown})?.data;
   const retainedCount = Array.isArray(retainedRows) ? retainedRows.length : rows.length;
   if (points.length !== retainedCount)
-    return refusedScientificPlot(
-      `Peak projection refused: ${retainedCount - points.length} of ${retainedCount} records are invalid or missing; no partial-exclusion policy is declared.`,
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
-  if (points.length === 0)
-    return refusedScientificPlot(
-      "Peak projection has no finite position and height pairs.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot(`Peak projection refused: ${retainedCount - points.length} of ${retainedCount} records are invalid or missing; no partial-exclusion policy is declared.`, SCIENTIFIC_PLOT_LAYOUT);
+  if (points.length === 0) return refusedScientificPlot("Peak projection has no finite position and height pairs.", SCIENTIFIC_PLOT_LAYOUT);
   return {
     data: [
       {
@@ -1313,16 +1135,13 @@ export function buildPeakTablePlot(value: unknown): ScientificPlot {
         hovertemplate: "Position: %{x}<br>Height: %{y:.6g}<extra></extra>",
       },
     ],
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        title: { text: "Detected Peaks", font: { size: 14, color: SCIENTIFIC_COLORS.ink } },
-        xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Spectral position" },
-        yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "Peak height" },
-        showlegend: false,
-      },
-      false,
-    ),
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      title: { text: "Detected Peaks", font: { size: 14, color: SCIENTIFIC_COLORS.ink } },
+      xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Spectral position" },
+      yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "Peak height" },
+      showlegend: false,
+    }, false),
   };
 }
 
@@ -1332,11 +1151,7 @@ export function buildSalientFeaturesPlot(value: unknown): ScientificPlot {
     raw && typeof raw === "object" && !Array.isArray(raw)
       ? (raw as { features?: unknown }).features
       : null;
-  if (!Array.isArray(rows))
-    return refusedScientificPlot(
-      "Salient features require a retained feature list.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+  if (!Array.isArray(rows)) return refusedScientificPlot("Salient features require a retained feature list.", SCIENTIFIC_PLOT_LAYOUT);
   const features = rows.flatMap((row, index) => {
     if (!row || typeof row !== "object" || Array.isArray(row)) return [];
     const feature = row as Record<string, unknown>;
@@ -1349,15 +1164,8 @@ export function buildSalientFeaturesPlot(value: unknown): ScientificPlot {
       : [];
   });
   if (features.length !== rows.length)
-    return refusedScientificPlot(
-      `Salient feature projection refused: ${rows.length - features.length} of ${rows.length} records are invalid or missing; no partial-exclusion policy is declared.`,
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
-  if (features.length === 0)
-    return refusedScientificPlot(
-      "Salient features have no finite position and importance pairs.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot(`Salient feature projection refused: ${rows.length - features.length} of ${rows.length} records are invalid or missing; no partial-exclusion policy is declared.`, SCIENTIFIC_PLOT_LAYOUT);
+  if (features.length === 0) return refusedScientificPlot("Salient features have no finite position and importance pairs.", SCIENTIFIC_PLOT_LAYOUT);
   return {
     data: [
       {
@@ -1368,26 +1176,20 @@ export function buildSalientFeaturesPlot(value: unknown): ScientificPlot {
         hovertemplate: "Feature %{x}<br>Score: %{y:.6g}<extra></extra>",
       },
     ],
-    layout: presentationReadyLayout(
-      {
-        ...SCIENTIFIC_PLOT_LAYOUT,
-        title: { text: "Salient Features", font: { size: 14, color: SCIENTIFIC_COLORS.ink } },
-        xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Feature" },
-        yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "Selection score" },
-        showlegend: false,
-      },
-      false,
-    ),
+    layout: presentationReadyLayout({
+      ...SCIENTIFIC_PLOT_LAYOUT,
+      title: { text: "Salient Features", font: { size: 14, color: SCIENTIFIC_COLORS.ink } },
+      xaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.xaxis as PlotRecord), title: "Feature" },
+      yaxis: { ...(SCIENTIFIC_PLOT_LAYOUT.yaxis as PlotRecord), title: "Selection score" },
+      showlegend: false,
+    }, false),
   };
 }
 
 export function buildOutOfFoldEvidencePlot(value: unknown): ScientificPlot {
   const raw = projectedValue(value);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return refusedScientificPlot(
-      "Out-of-fold evidence requires a retained evidence record.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot("Out-of-fold evidence requires a retained evidence record.", SCIENTIFIC_PLOT_LAYOUT);
   }
   const record = raw as Record<string, unknown>;
   const refuse = (reason: string): ScientificPlot => ({
@@ -1413,15 +1215,8 @@ export function buildOutOfFoldEvidencePlot(value: unknown): ScientificPlot {
   ) {
     return refuse("missing or incompatible schema, producer or receipt identity");
   }
-  const finiteVector = (value: unknown): value is number[] =>
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every((item) => typeof item === "number" && Number.isFinite(item));
-  if (
-    !finiteVector(record.observations) ||
-    !finiteVector(record.predictions) ||
-    record.observations.length !== record.predictions.length
-  ) {
+  const finiteVector = (value: unknown): value is number[] => Array.isArray(value) && value.length > 0 && value.every(item => typeof item === "number" && Number.isFinite(item));
+  if (!finiteVector(record.observations) || !finiteVector(record.predictions) || record.observations.length !== record.predictions.length) {
     return refuse("observations and predictions must be aligned finite one-dimensional vectors");
   }
   const plot = buildPredictedVsActualPlot({
@@ -1477,11 +1272,7 @@ export function buildOutOfFoldEvidencePlot(value: unknown): ScientificPlot {
   const hasLabels = Array.isArray(labels) && labels.length === count;
   plot.data[0] = {
     ...plot.data[0],
-    customdata: folds.map((fold, index) => [
-      index,
-      fold,
-      hasLabels ? String(labels[index]) : "Unavailable",
-    ]),
+    customdata: folds.map((fold, index) => [index, fold, hasLabels ? String(labels[index]) : "Unavailable"]),
     hovertemplate:
       "Sample: %{customdata[2]}<br>Retained row (0-based): %{customdata[0]}<br>Validation fold (0-based): %{customdata[1]}<br>Actual: %{x:.15g}<br>OOF prediction: %{y:.15g}<extra></extra>",
   };
@@ -1504,32 +1295,19 @@ export function buildOutOfFoldEvidencePlot(value: unknown): ScientificPlot {
 export function buildDeclaredVisualizationPlot(value: unknown, plotKey?: string): ScientificPlot {
   const raw = projectedValue(value);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return refusedScientificPlot(
-      "Declared visualization requires a retained visualization record.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot("Declared visualization requires a retained visualization record.", SCIENTIFIC_PLOT_LAYOUT);
   }
   const record = raw as Record<string, unknown>;
   const selected = plotKey ? record[plotKey] : record;
   if (!selected || typeof selected !== "object" || Array.isArray(selected)) {
-    return refusedScientificPlot(
-      "The selected declared visualization is unavailable.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+    return refusedScientificPlot("The selected declared visualization is unavailable.", SCIENTIFIC_PLOT_LAYOUT);
   }
   const plot = selected as Record<string, unknown>;
-  if (!Array.isArray(plot.data))
-    return refusedScientificPlot(
-      "Declared visualization requires a retained trace array.",
-      SCIENTIFIC_PLOT_LAYOUT,
-    );
+  if (!Array.isArray(plot.data)) return refusedScientificPlot("Declared visualization requires a retained trace array.", SCIENTIFIC_PLOT_LAYOUT);
   const declaredLayout =
     plot.layout && typeof plot.layout === "object" ? (plot.layout as PlotRecord) : {};
   if (plot.data.length === 0) {
-    return refusedScientificPlot(
-      scientificPlotRefusal(declaredLayout) ?? "Declared visualization has no retained traces.",
-      { ...SCIENTIFIC_PLOT_LAYOUT, ...declaredLayout },
-    );
+    return refusedScientificPlot(scientificPlotRefusal(declaredLayout) ?? "Declared visualization has no retained traces.", { ...SCIENTIFIC_PLOT_LAYOUT, ...declaredLayout });
   }
   return {
     data: plot.data as PlotRecord[],
@@ -1546,160 +1324,66 @@ export function buildDeclaredVisualizationPlot(value: unknown, plotKey?: string)
 /** Plot only the retained PLS component record; never infer missing CV from calibration. */
 export function buildPlsComponentCurvePlot(value: unknown, responseIndex = 0): ScientificPlot {
   const unavailable = (reason: string) => refusedScientificPlot(reason, SCIENTIFIC_PLOT_LAYOUT);
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    return unavailable("PLS component evidence is unavailable.");
+  if (!value || typeof value !== "object" || Array.isArray(value)) return unavailable("PLS component evidence is unavailable.");
   const record = value as Record<string, unknown>;
-  if (
-    ["spectrasherpa-pca-component-curve/1", "spectrasherpa-plsda-component-curve/1"].includes(
-      String(record.schema_version),
-    )
-  ) {
+  if (["spectrasherpa-pca-component-curve/1", "spectrasherpa-plsda-component-curve/1"].includes(String(record.schema_version))) {
     const classification = record.schema_version === "spectrasherpa-plsda-component-curve/1";
-    const rows = Array.isArray(record.calibration)
-      ? (record.calibration as Record<string, unknown>[])
-      : [];
-    const cv =
-      record.cross_validation && typeof record.cross_validation === "object"
-        ? (record.cross_validation as Record<string, unknown>)
-        : {};
-    if (!rows.length)
-      return unavailable(String(cv.reason ?? "Component evidence was not retained."));
+    const rows = Array.isArray(record.calibration) ? record.calibration as Record<string, unknown>[] : [];
+    const cv = record.cross_validation && typeof record.cross_validation === "object"
+      ? record.cross_validation as Record<string, unknown> : {};
+    if (!rows.length) return unavailable(String(cv.reason ?? "Component evidence was not retained."));
     const metric = classification ? "balanced_accuracy" : "reconstruction_rmse";
     const cvMetric = classification ? metric : "pooled_reconstruction_rmse";
     const valid = (row: Record<string, unknown> | undefined, key: string) => {
       const v = row?.[key];
-      return row?.status !== "unavailable_rank" &&
-        typeof v === "number" &&
-        Number.isFinite(v) &&
-        v >= 0 &&
-        (!classification || v <= 1)
-        ? v
-        : null;
+      return row?.status !== "unavailable_rank" && typeof v === "number" && Number.isFinite(v) && v >= 0 && (!classification || v <= 1) ? v : null;
     };
-    if (rows.some((row, i) => !row || row.components !== i + 1))
-      return unavailable("Component counts do not align with the retained evidence.");
-    const x = rows.map((row) => row.components);
-    const cvRows =
-      cv.status === "available" && Array.isArray(cv.rows)
-        ? (cv.rows as Record<string, unknown>[])
-        : [];
-    const held = rows.map((row) =>
-      valid(
-        cvRows.find((item) => item.components === row.components),
-        cvMetric,
-      ),
-    );
-    const available = held.some((v) => v !== null);
+    if (rows.some((row, i) => !row || row.components !== i + 1)) return unavailable("Component counts do not align with the retained evidence.");
+    const x = rows.map(row => row.components);
+    const cvRows = cv.status === "available" && Array.isArray(cv.rows) ? cv.rows as Record<string, unknown>[] : [];
+    const held = rows.map(row => valid(cvRows.find(item => item.components === row.components), cvMetric));
+    const available = held.some(v => v !== null);
     const selected = record.selected_components;
-    const metricLabel = classification
-      ? "Balanced accuracy (fraction)"
-      : `Reconstruction RMSE (${record.reconstruction_space ?? "fitted X space"})`;
+    const metricLabel = classification ? "Balanced accuracy (fraction)" : `Reconstruction RMSE (${record.reconstruction_space ?? "fitted X space"})`;
     return {
       data: [
-        {
-          x,
-          y: rows.map((row) => valid(row, metric)),
-          type: "scatter",
-          mode: "lines+markers",
-          name: "Calibration",
-          connectgaps: false,
-        },
-        ...(available
-          ? [
-              {
-                x,
-                y: held,
-                type: "scatter",
-                mode: "lines+markers",
-                name: "Cross-validation (development)",
-                connectgaps: false,
-              },
-            ]
-          : []),
+        { x, y: rows.map(row => valid(row, metric)), type: "scatter", mode: "lines+markers", name: "Calibration", connectgaps: false },
+        ...(available ? [{ x, y: held, type: "scatter", mode: "lines+markers", name: "Cross-validation (development)", connectgaps: false }] : []),
       ],
       layout: {
         ...SCIENTIFIC_PLOT_LAYOUT,
-        title: {
-          text: classification ? "PLS-DA component evidence" : "PCA reconstruction evidence",
-        },
+        title: { text: classification ? "PLS-DA component evidence" : "PCA reconstruction evidence" },
         xaxis: { ...SCIENTIFIC_PLOT_LAYOUT.xaxis, title: "Components", dtick: 1 },
         yaxis: { ...SCIENTIFIC_PLOT_LAYOUT.yaxis, title: metricLabel },
-        shapes:
-          Number.isSafeInteger(selected) && Number(selected) >= 1
-            ? [
-                {
-                  type: "line",
-                  x0: selected,
-                  x1: selected,
-                  y0: 0,
-                  y1: 1,
-                  yref: "paper",
-                  line: { dash: "dash", color: SCIENTIFIC_COLORS.alert },
-                },
-              ]
-            : [],
-        annotations: [
-          {
-            text: available
-              ? "Development diagnostic — not independent test performance"
-              : "Calibration only — cross-validation unavailable",
-            x: 1,
-            y: 1,
-            xref: "paper",
-            yref: "paper",
-            xanchor: "right",
-            yanchor: "bottom",
-            showarrow: false,
-          },
-        ],
-        meta: {
-          cv_status: available ? "available" : "unavailable",
-          cv_reason: available ? null : (cv.reason ?? "Not retained"),
-          selected_components: selected,
-          selection_rule: record.selection_rule,
-        },
+        shapes: Number.isSafeInteger(selected) && Number(selected) >= 1 ? [{ type: "line", x0: selected, x1: selected, y0: 0, y1: 1, yref: "paper", line: { dash: "dash", color: SCIENTIFIC_COLORS.alert } }] : [],
+        annotations: [{ text: available ? "Development diagnostic — not independent test performance" : "Calibration only — cross-validation unavailable", x: 1, y: 1, xref: "paper", yref: "paper", xanchor: "right", yanchor: "bottom", showarrow: false }],
+        meta: { cv_status: available ? "available" : "unavailable", cv_reason: available ? null : cv.reason ?? "Not retained", selected_components: selected, selection_rule: record.selection_rule },
       },
     };
   }
-  if (
-    record.schema_version !== "spectrasherpa-pls-component-curve/1" ||
-    !Array.isArray(record.response_names) ||
-    !Array.isArray(record.response_units) ||
-    !Array.isArray(record.calibration) ||
-    !record.calibration.length ||
-    !record.cross_validation ||
-    typeof record.cross_validation !== "object"
-  ) {
+  if (record.schema_version !== "spectrasherpa-pls-component-curve/1"
+    || !Array.isArray(record.response_names) || !Array.isArray(record.response_units)
+    || !Array.isArray(record.calibration) || !record.calibration.length
+    || !record.cross_validation || typeof record.cross_validation !== "object") {
     return unavailable("The retained PLS component curve has an unrecognized scientific contract.");
   }
   const names = record.response_names as unknown[];
   const units = record.response_units as unknown[];
-  if (
-    !Number.isSafeInteger(responseIndex) ||
-    responseIndex < 0 ||
-    responseIndex >= names.length ||
-    names.length !== units.length ||
-    typeof names[responseIndex] !== "string"
-  ) {
+  if (!Number.isSafeInteger(responseIndex) || responseIndex < 0 || responseIndex >= names.length
+    || names.length !== units.length || typeof names[responseIndex] !== "string") {
     return unavailable("The selected PLS response is not retained in the component curve.");
   }
   const calibration = record.calibration as unknown[];
   const points = calibration.map((raw, index) => {
-    const row =
-      raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+    const row = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
     const errors = row.rmsec;
     const error = Array.isArray(errors) ? errors[responseIndex] : null;
-    return row.components === index + 1 &&
-      typeof error === "number" &&
-      Number.isFinite(error) &&
-      error >= 0
-      ? error
-      : null;
+    return row.components === index + 1 && typeof error === "number" && Number.isFinite(error) && error >= 0
+      ? error : null;
   });
-  if (points.every((point) => point === null))
-    return unavailable("No exact calibration errors were retained for this response.");
+  if (points.every((point) => point === null)) return unavailable("No exact calibration errors were retained for this response.");
   const cv = record.cross_validation as Record<string, unknown>;
-  const cvRows = cv.status === "available" && Array.isArray(cv.rows) ? (cv.rows as unknown[]) : [];
+  const cvRows = cv.status === "available" && Array.isArray(cv.rows) ? cv.rows as unknown[] : [];
   const cvPoints = calibration.map((raw, index) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const row = raw as Record<string, unknown>;
@@ -1708,50 +1392,23 @@ export function buildPlsComponentCurvePlot(value: unknown, responseIndex = 0): S
     const held = candidate as Record<string, unknown>;
     const errors = held.rmsecv;
     const error = Array.isArray(errors) ? errors[responseIndex] : null;
-    return held.components === row.components &&
-      typeof error === "number" &&
-      Number.isFinite(error) &&
-      error >= 0
-      ? error
-      : null;
+    return held.components === row.components && typeof error === "number" && Number.isFinite(error) && error >= 0
+      ? error : null;
   });
   const components = calibration.map((_, index) => index + 1);
-  const traces: PlotRecord[] = [
-    {
-      x: components,
-      y: points,
-      type: "scatter",
-      mode: "lines+markers",
-      name: "RMSEC",
-      connectgaps: false,
-    },
-  ];
+  const traces: PlotRecord[] = [{ x: components, y: points, type: "scatter", mode: "lines+markers", name: "RMSEC", connectgaps: false }];
   if (cvPoints.some((point) => point !== null)) {
-    traces.push({
-      x: components,
-      y: cvPoints,
-      type: "scatter",
-      mode: "lines+markers",
-      name: "RMSECV",
-      connectgaps: false,
-    });
+    traces.push({ x: components, y: cvPoints, type: "scatter", mode: "lines+markers", name: "RMSECV", connectgaps: false });
   }
   const selected = record.selected_components;
-  const unit =
-    typeof units[responseIndex] === "string" && units[responseIndex]
-      ? ` (${units[responseIndex]})`
-      : "";
+  const unit = typeof units[responseIndex] === "string" && units[responseIndex] ? ` (${units[responseIndex]})` : "";
   const cvUnavailable = cv.status !== "available" || !cvPoints.some((point) => point !== null);
   const suggestion = Array.isArray(cv.suggestions) ? cv.suggestions[responseIndex] : null;
   const minimum: unknown = suggestion?.minimum_mean_fold_rmse;
   const markers = [
-    {
-      lv: selected,
-      label: record.component_fit_mode === "one_standard_error" ? "Selected (1-SE)" : "Selected",
-      color: SCIENTIFIC_COLORS.alert,
-    },
+    { lv: selected, label: record.component_fit_mode === "one_standard_error" ? "Selected (1-SE)" : "Selected", color: SCIENTIFIC_COLORS.alert },
     { lv: minimum, label: "Minimum mean fold error", color: SCIENTIFIC_COLORS.reference },
-  ].filter((marker) => typeof marker.lv === "number" && components.includes(marker.lv));
+  ].filter(marker => typeof marker.lv === "number" && components.includes(marker.lv));
   return {
     data: traces,
     layout: {
@@ -1760,36 +1417,13 @@ export function buildPlsComponentCurvePlot(value: unknown, responseIndex = 0): S
       xaxis: { ...SCIENTIFIC_PLOT_LAYOUT.xaxis, title: "Latent variables", dtick: 1 },
       yaxis: { ...SCIENTIFIC_PLOT_LAYOUT.yaxis, title: `RMSE${unit}` },
       shapes: markers.map(({ lv, label, color }, index) => ({
-        type: "line",
-        x0: lv,
-        x1: lv,
-        y0: 0,
-        y1: index === 0 ? 1 : 0.82,
-        yref: "paper",
-        line: { dash: index === 0 ? "dash" : "dot", color },
+        type: "line", x0: lv, x1: lv, y0: 0, y1: index === 0 ? 1 : 0.82,
+        yref: "paper", line: { dash: index === 0 ? "dash" : "dot", color },
         label: { text: `${lv} LV · ${label}` },
       })),
-      annotations: cvUnavailable
-        ? [
-            {
-              text: "Cross-validation unavailable",
-              x: 1,
-              y: 1,
-              xref: "paper",
-              yref: "paper",
-              xanchor: "right",
-              yanchor: "bottom",
-              showarrow: false,
-              font: { color: SCIENTIFIC_COLORS.thresholdText },
-            },
-          ]
-        : [],
-      meta: {
-        cv_status: cvUnavailable ? "unavailable" : "available",
-        cv_reason: cvUnavailable ? (cv.reason ?? "Not retained") : null,
-        selected_components: selected,
-        response_name: names[responseIndex],
-      },
+      annotations: cvUnavailable ? [{ text: "Cross-validation unavailable", x: 1, y: 1, xref: "paper", yref: "paper", xanchor: "right", yanchor: "bottom", showarrow: false, font: { color: SCIENTIFIC_COLORS.thresholdText } }] : [],
+      meta: { cv_status: cvUnavailable ? "unavailable" : "available", cv_reason: cvUnavailable ? cv.reason ?? "Not retained" : null,
+        selected_components: selected, response_name: names[responseIndex] },
     },
   };
 }
