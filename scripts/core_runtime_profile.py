@@ -78,6 +78,7 @@ CORE_ROOT_DISTRIBUTIONS = (
     "idna",
     "jsonschema",
     "numpy",
+    "packaging",
     "pandas",
     "pydantic",
     "pypdf",
