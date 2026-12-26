@@ -477,3 +477,26 @@ def test_capability_preserves_multitarget_grouped_and_masked_context() -> None:
     np.testing.assert_array_equal(groups, np.array(["lot-a", "lot-a", "lot-b", "lot-b"]))
     with pytest.raises(SpectralCapabilityError, match="to_dataset_and_groups"):
         capability.to_dataset()
+
+
+@pytest.mark.parametrize("dtype", ["<i4", "<u2", "<f4", ">i4"])
+def test_narrow_target_keeps_its_scientific_identity_across_wire(dtype):
+    source = _dataset()
+    source.target = np.asarray([1, 2, 3, 4], dtype=dtype)
+    capability = SpectralDatasetCapability.from_dataset(source, custody_id="narrow-target")
+    restored = SpectralDatasetCapability.from_wire(capability.to_wire()).to_dataset()
+    assert restored.target.dtype.str == dtype
+    assert restored.scientific_digest == source.scientific_digest
+
+
+@pytest.mark.parametrize(("dtype", "invalid"), [("<i4", 1 + 2**32), ("<f4", 1 + 2**-40)])
+def test_narrow_target_cannot_hide_a_changed_wire_value(dtype, invalid):
+    source = _dataset()
+    source.target = np.asarray([1, 2, 3, 4], dtype=dtype)
+    capability = SpectralDatasetCapability.from_dataset(source, custody_id="narrow-target")
+    arrays = dict(capability.arrays)
+    arrays["target"] = arrays["target"].copy()
+    arrays["target"][0] = invalid
+    altered = SpectralDatasetCapability(arrays=arrays, metadata=capability.to_wire()["metadata"])
+    with pytest.raises(SpectralCapabilityError, match="target"):
+        altered.to_dataset()
