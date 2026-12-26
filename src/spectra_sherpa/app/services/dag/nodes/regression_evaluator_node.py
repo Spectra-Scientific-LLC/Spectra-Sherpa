@@ -20,6 +20,7 @@ import spectra_sherpa.sdk.validate as sdk_validate
 from spectra_sherpa.app.lib import comparison_identity, sample_identity
 from spectra_sherpa.app.lib.sample_identity import require_matching_sample_identity, sample_ids
 from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
+from spectra_sherpa.app.services.dag import study_validation
 from spectra_sherpa.app.services.dag.node_base import (
     Node,
     NodeMetadata,
@@ -101,6 +102,12 @@ def _study_parameters() -> list[NodeParameter]:
     return parameters
 
 
+def _canonical_evaluator_parameters(parameters: dict[str, object]) -> dict[str, object]:
+    if parameters["cv_method"] == "reference":
+        return {"target_names": parameters["target_names"]}
+    return parameters
+
+
 @register_node
 class RegressionEvaluatorV2Node(Node):
     """Score quantitative predictions under the SDK metric registry."""
@@ -113,11 +120,23 @@ class RegressionEvaluatorV2Node(Node):
             "Scores quantitative targets using the versioned regression metric registry. "
             "Held-out scope requires executor-verified training and evaluation lineage. "
             "PLS2 responses are reported per target without scale-blending aggregation. "
-            "Local DAGs require an explicit reference-value edge; managed validation receives targets "
+            "Use references or a PLS chain with fold-local validation. Managed validation receives targets "
             "only from the canonical fold authority."
         ),
+        canonical_parameter_validator=_canonical_evaluator_parameters,
         parameters=[
             *_study_parameters(),
+            NodeParameter(
+                name="response_set",
+                label="Responses",
+                param_type="select",
+                default="selected",
+                options=[
+                    {"label": "Selected response", "value": "selected"},
+                    {"label": "Publisher companion · PLS2", "value": "publisher"},
+                ],
+                visible_when={"cv_method": ["published"]},
+            ),
             NodeParameter(
                 name="target_names",
                 label="Response Labels",
@@ -230,6 +249,8 @@ class RegressionEvaluatorV2Node(Node):
         """Evaluate explicit local truth; managed folds use the custody method above."""
 
         del kwargs
+        if study_validation.is_study(self):
+            raise ValueError("Run the complete workflow to evaluate its declared folds")
         if y_true is None:
             raise RuntimeError(
                 "local regression evaluation requires an explicit y_true edge; "
@@ -344,7 +365,13 @@ bind_stable_execution_contract(
     resource_hints={"timeout_seconds": 30, "cpu_seconds": 30, "memory_bytes": 1_073_741_824},
     license_id="BSD-3-Clause",
     help_reference="docs/nodes/selection-validation.md",
-    implementation_modules=(comparison_identity, sample_identity, sdk_validate, regression_comparison),
+    implementation_modules=(
+        comparison_identity,
+        sample_identity,
+        sdk_validate,
+        regression_comparison,
+        study_validation,
+    ),
     implementation_distributions=("numpy", "scikit-learn"),
     runtime_requirements=(("numpy", "1.26.4"), ("scikit-learn", "1.9.0"), ("scipy", "1.17.1")),
     managed_optimization_profiles=("first_party_pls",),

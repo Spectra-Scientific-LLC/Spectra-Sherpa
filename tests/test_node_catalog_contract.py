@@ -59,7 +59,7 @@ def test_builtin_catalog_uses_coherent_scientist_families() -> None:
         "synthesis": 14,
         "time_series": 2,
         "transfer": 4,
-        "validation": 8,
+        "validation": 7,
     }
     assert set(counts) == CANONICAL_CATALOG_FAMILIES
     assert not ({"custom", "diagnostics", "modeling"} & counts.keys())
@@ -407,7 +407,8 @@ async def test_node_library_catalog_projection_is_exactly_the_live_census() -> N
     census = build_node_contract_census(node_registry.list_nodes())
     rows = {row["node_type"]: row for row in census["nodes"]}
 
-    assert {node.node_type for node in response.nodes} == set(rows)
+    assert "diagnostics.calibration_cv" in rows
+    assert {node.node_type for node in response.nodes} == set(rows) - {"diagnostics.calibration_cv"}
     for node in response.nodes:
         row = rows[node.node_type]
         assert node.requires_scp is row["requires_scp"]

@@ -9,16 +9,33 @@ import pytest
 
 from spectra_sherpa.app.core.template_loader import TemplateLoader
 from spectra_sherpa.app.lib.anton_publisher_replay import verify_local_receipt
-from spectra_sherpa.app.services.dag.executor import DAGExecutor, WorkflowNode
+from spectra_sherpa.app.services.dag.executor import DAGExecutor, WorkflowEdge, WorkflowNode
 
 
 @pytest.mark.asyncio
 async def test_retained_anton_glucose_report(tmp_path):
     template = next(t for t in TemplateLoader().load_all() if t["slug"] == "anton-532-publisher-fold-pls")
-    executor = DAGExecutor(process_pool=None)
+    from spectra_sherpa.app.services.model_store import ModelStore
+    from spectra_sherpa.core.execution_runtime import ExecutionRuntime
+
+    executor = DAGExecutor(process_pool=None, runtime=ExecutionRuntime(model_artifact_writer=ModelStore(tmp_path)))
     for node in template["template_data"]["nodes"]:
-        executor.add_node(WorkflowNode(node["node_id"], node["node_type"], node["parameters"]))
+        parameters = (
+            {"experiment_id": 1, "file_id": 1, "stage": "raw"} if node["node_id"] == "data_1" else node["parameters"]
+        )
+        executor.add_node(WorkflowNode(node["node_id"], node["node_type"], parameters))
+    from spectra_sherpa.app.lib.local_example_pack import prepared_example_view
+    from spectra_sherpa.app.services.dag.nodes.selection.anton_publisher_replay_node import AntonPublisherReplayNode
+
+    for edge in template["template_data"]["edges"]:
+        executor.add_edge(WorkflowEdge(edge["from_node_id"], edge["to_node_id"]))
+    executor.inject_result("data_1", {"default": prepared_example_view("prepared-bioprocess-analytes-anton-532")})
     result = (await executor.execute())["evaluation"]["default"]
+    old = (await AntonPublisherReplayNode("old", {}).run()).outputs["default"]
+    assert result["metrics"] == old["metrics"]
+    for fold, prior in zip(result["fold_evidence"], old["fold_evidence"], strict=True):
+        assert fold["partition"] == prior["partition"]
+        assert fold["validation_predictions"] == prior["validation_predictions"]
     path = tmp_path / "report.json"
     path.write_text(json.dumps(result))
     report = json.loads(path.read_text())

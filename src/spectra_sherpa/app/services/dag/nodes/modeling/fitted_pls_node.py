@@ -841,7 +841,7 @@ class FittedPLSV2Node(Node):
             prediction_offset=prediction_offset,
         )
 
-    def _execute_sync(self, input_data: Any = None, y: object = None, *, study: bool = False) -> NodeResult:
+    def _execute_sync(self, input_data: Any = None, y: object = None) -> NodeResult:
         dataset = coerce_to_sherpa(input_data, input_name="input_data")
         target = bind_y(
             y,
@@ -883,7 +883,7 @@ class FittedPLSV2Node(Node):
         else:
             attached = admit_attached_sample_table_supervision(dataset)
             maximum = min(max(int(curve_max), min(model.n_components, 20)), min(_X.shape[0] - 1, _X.shape[1]))
-            curve_reason = "Evaluator-defined folds" if study else component_validation.cv_unavailable_reason(dataset)
+            curve_reason = component_validation.cv_unavailable_reason(dataset)
             component_curve = pls_component_curve.build_pls_component_curve(
                 _X,
                 target_matrix,
@@ -942,10 +942,7 @@ class FittedPLSV2Node(Node):
         )
 
     async def execute(self, input_data: Any = None, y: object = None, **kwargs: Any) -> NodeResult:
-        if "_study" in kwargs:
-            from ...study_validation import fit_study
-
-            return await fit_study(self, input_data, *kwargs["_study"])
+        del kwargs
         return self._execute_sync(input_data, y)
 
     def generate_python(

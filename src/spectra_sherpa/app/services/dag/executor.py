@@ -1207,7 +1207,13 @@ class DAGExecutor:
         # In-process nodes use the same Node.run transport guard as workers.
         node.bind_execution_runtime(runtime)
         with use_admitted_pack_replay(admitted_model_replay):
-            if named_inputs:
+            if node.metadata and node.metadata.node_type == "model.fitted_pls" and "_study" in named_inputs:
+                from .study_validation import fit_study
+
+                result = await asyncio.wait_for(
+                    fit_study(node, named_inputs["default"], *named_inputs["_study"]), timeout=timeout
+                )
+            elif named_inputs:
                 result = await asyncio.wait_for(node.run(**named_inputs), timeout=timeout)
             else:
                 result = await asyncio.wait_for(node.run(*positional_inputs), timeout=timeout)

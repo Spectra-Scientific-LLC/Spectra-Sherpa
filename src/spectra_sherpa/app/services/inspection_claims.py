@@ -164,11 +164,19 @@ def retained_claims(run, definition, evidence, records, metrics, reproduction):
         exact = _BoundedOutputReader(run, evidence)
         if len(definition["nodes"]) == 3:
             return _soil(definition, exact, records)
-        if len(definition["nodes"]) != 1 or definition["edges"]:
-            return []
-        node = definition["nodes"][0]
-        if node["node_type"] != "selection.anton_publisher_replay" or node["parameters"]:
-            return []
+        if len(definition["nodes"]) == 1 and not definition["edges"]:
+            node = definition["nodes"][0]
+            if node["node_type"] != "selection.anton_publisher_replay" or node["parameters"]:
+                return []
+        else:
+            (node,) = [
+                n
+                for n in definition["nodes"]
+                if n["node_type"] == "diagnostics.regression_evaluator"
+                and n["parameters"].get("response_set") == "publisher"
+            ]
+            if any(m["node_id"] != node["node_id"] for m in metrics):
+                return []
         publication = _protocol(ANTON)
         labels = {"glucose": "Glucose R²", "Mg_SO4": "Magnesium sulfate R²", "Na_acetate": "Sodium acetate R²"}
         # retained_study_metrics already checks exact outputs and publisher fold membership.

@@ -276,21 +276,21 @@ def retained_study_metrics(run, definition, *, publisher_folds=None, read_gaps=N
             data = exact(key, "default")
             if node["node_type"] == "diagnostics.group_normalized_rmsep":
                 _check_panel(definition, node, data, exact)
+            kind = node["node_type"]
+            if kind == "diagnostics.regression_evaluator" and node["parameters"].get("response_set") == "publisher":
+                kind = "selection.anton_publisher_replay"
             units = None
-            if node["node_type"] in {"diagnostics.calibration_cv", "diagnostics.regression_evaluator"}:
+            if kind in {"diagnostics.calibration_cv", "diagnostics.regression_evaluator"}:
                 try:
                     units = _cv_units(definition, key, data["observations"], exact)
                 except (AttributeError, KeyError, TypeError, ValueError, OverflowError, OSError):
                     pass
-            values = _facts(key, node["node_type"], data, response_units=units)
+            values = _facts(key, kind, data, response_units=units)
             if not values:
                 raise ValueError("No verified metrics")
-            if (
-                node["node_type"] in {"diagnostics.calibration_cv", "diagnostics.regression_evaluator"}
-                and units is None
-            ):
+            if kind in {"diagnostics.calibration_cv", "diagnostics.regression_evaluator"} and units is None:
                 gap(key, units=True)
-            if values and node["node_type"] == "selection.anton_publisher_replay" and publisher_folds is not None:
+            if values and kind == "selection.anton_publisher_replay" and publisher_folds is not None:
                 publisher_folds[key] = len(data["fold_evidence"])
             facts.extend(values)
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError, OSError):

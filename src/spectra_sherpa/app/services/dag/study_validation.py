@@ -50,7 +50,10 @@ async def fit_study(model, transformed, raw, steps, design):
     table = raw.sample_axis.sample_table if raw.sample_axis is not None else {}
     group_column = design.get("group_column") or ""
     fold_column = design.pop("fold_column", "") or ""
-    design.pop("target_names", None)
+    labels = design.pop("target_names", None)
+    response_set = design.pop("response_set")
+    if labels and raw.target_context.target_names and labels != raw.target_context.target_names:
+        raise ValueError("Evaluator response labels differ from the selected target")
     if method == "published":
         if not fold_column or fold_column not in table:
             raise ValueError("Choose a published fold column from the sample table")
@@ -63,6 +66,9 @@ async def fit_study(model, transformed, raw, steps, design):
             raise ValueError("Group column differs from the attached sample groups")
         bound_groups = groups
     if bound_groups is not None or method == "published":
+        from .nodes.modeling.calibration_cv_node import canonical_calibration_cv_parameters
+
+        canonical_calibration_cv_parameters({**design, "n_components": params["n_components"]})
         for repeat in range(int(design["repeats"])):
             study_split_plan(
                 raw.n_samples,
@@ -74,6 +80,8 @@ async def fit_study(model, transformed, raw, steps, design):
                 published_folds=table[fold_column] if method == "published" else None,
             )
     preprocessing = [{"node_type": kind, "parameters": dict(values)} for _, kind, values in steps]
+    if response_set == "publisher":
+        return await fit_publisher(model, transformed, raw, steps, design, preprocessing, params)
     result = await calibration_cv(
         raw, preprocessing=preprocessing, scale=params["scale"], n_components=params["n_components"], **design
     )
@@ -83,7 +91,11 @@ async def fit_study(model, transformed, raw, steps, design):
         model.node_id,
         {**model.parameters, "n_components": selected, "component_curve_max": min(design["max_components"], 20)},
     )
-    output = fitted._execute_sync(transformed, study=True)
+    # Selection is a supervised upstream step. Record it on a private copy
+    # so automatic component CV cannot silently reuse this selected population.
+    calibration = transformed.copy()
+    calibration.provenance.append("diagnostics.regression_evaluator", {**design, "selected_components": selected})
+    output = await fitted.run(calibration)
     if output.diagnostics["effective_n_components"] != selected:
         raise ValueError("The selected latent-variable count exceeds the calibration rank")
     names = output.diagnostics["response_identity"]["names"]
@@ -132,6 +144,7 @@ async def fit_study(model, transformed, raw, steps, design):
             "rows": rows,
             "n_samples": raw.n_samples,
             "selected_comparison": {"components": selected, "comparison": comparison},
+            "fold_assignments": [k - 1 for k in result.get("held_out_fold", [])],
             "study": result,
         },
     )
@@ -155,3 +168,119 @@ def study_result(outputs: dict[str, Any]) -> NodeResult:
         },
         diagnostics={"fold_validation": data["fold_validation"], "population_authority": receipt},
     )
+
+
+async def fit_publisher(model, transformed, raw, steps, design, preprocessing, params):
+    """Recover all verified response columns and apply the visible PLS2 fold chain."""
+    from spectra_sherpa.app.lib import anton_publisher_replay as publisher
+    from spectra_sherpa.app.lib.sherpa_dataset import TargetContext
+
+    from .nodes.modeling.calibration_cv_node import _capability, _fold_matrices, _validation_graph
+
+    actual, specimens, record = publisher.verified_responses(raw)
+    expected = record["expected"]
+    from .node_base import node_registry
+
+    def normalized(steps):
+        return [
+            (
+                s["node_type"],
+                node_registry.get_metadata(s["node_type"]).canonicalize_managed_parameters(s["parameters"]),
+            )
+            for s in steps
+        ]
+
+    if (
+        design["cv_method"] != "published"
+        or design["group_column"] != "source_fold"
+        or design["selection_rule"] != "fixed"
+        or params["n_components"] != expected["pls_components"]
+        or params["scale"] != expected["pls_scale"]
+        or design["folds"] != len(expected["fold_sizes"])
+        or normalized(preprocessing)
+        != normalized(
+            [
+                {"node_type": "preprocess.msc", "parameters": {"reference_method": "publisher"}},
+                {
+                    "node_type": "preprocess.derivative",
+                    "parameters": {"method": "savitzky_golay_channel", "size": 25, "order": 1, "deriv": "1"},
+                },
+            ]
+        )
+    ):
+        raise ValueError("Choose Selected response to change the publisher PLS2 protocol")
+    plan = study_split_plan(
+        raw.n_samples,
+        method="published",
+        folds=design["folds"],
+        groups=specimens,
+        published_folds=raw.sample_axis.sample_table["source_fold"],
+    )
+    # SciPy computes the float32 polynomial edge fits in batches. Preserve
+    # the publisher's batch size and acquisition order for this row-local
+    # derivative only, after the training-only MSC reference is frozen.
+    from spectra_sherpa.app.lib.sherpa_dataset import SherpaDataset
+
+    from .nodes.preprocessing.derivative_node import DerivativeNode
+
+    graph = _validation_graph(preprocessing[:1])
+    capability = _capability(raw)
+    matrices = []
+    for fold in plan.folds:
+        training, held_out = await _fold_matrices(graph, capability, raw, fold.train, fold.test)
+        corrected = np.empty(raw.shape, dtype=np.float32)
+        corrected[fold.train], corrected[fold.test] = training, held_out
+        derivative = DerivativeNode(steps[1][0], steps[1][2])
+        transformed_fold = await derivative.run(SherpaDataset(X=corrected, feature_axis=raw.feature_axis))
+        x = transformed_fold.outputs["default"].X
+        matrices.append((x[fold.train], x[fold.test]))
+    summary, receipt = publisher.evaluate(raw, actual, specimens, record["wells"], expected, fold_inputs=matrices)
+    publisher.verify_fold_evidence(receipt)
+    responses = list(expected["r_squared"])
+    transformed = transformed.copy()
+    transformed.target = actual
+    transformed.target_context = TargetContext(target_type="continuous", target_names=responses, target_units="g/L")
+    fitted = type(model)(model.node_id, {**model.parameters, "target_names": responses})
+    output = await fitted.run(transformed)
+    predicted = np.empty_like(actual)
+    for fold, run in zip(plan.folds, receipt["runs"], strict=True):
+        predicted[fold.test] = run["validation_predictions"]
+    comparison = build_regression_comparison(
+        actual, predicted, role="cross_validation", target_names=responses, sample_dataset=raw
+    )
+    scope = {
+        "scope": "cross_validation",
+        "method": "published",
+        "n_folds": len(plan.folds),
+        "repeats": 1,
+        "refitted_node_ids": [key for key, _, _ in steps] + [model.node_id],
+    }
+    glucose = summary["metrics"][0]
+    result = {
+        **summary,
+        "task_type": "regression",
+        "glucose_oof_r2": glucose["sherpa_r2"],
+        "published_glucose_r2": float(glucose["published_r2"]),
+        "glucose_printed_match": glucose["printed_match"],
+        "folds": len(plan.folds),
+        "evaluated_spectra": raw.n_samples,
+        "fold_evidence": receipt["runs"],
+        "membership": receipt["sample_folds"],
+        "fold_validation": scope,
+        "cv_method": "published",
+        "selected_components": params["n_components"],
+        "selection_rule": "fixed",
+        "response_names": responses,
+        "response_units": ["g/L"] * len(responses),
+        "fold_column": "source_fold",
+    }
+    output.outputs["component_curve"]["cross_validation"] = {
+        **scope,
+        "status": "available",
+        "role": "development_tuning",
+        "selected_comparison": {"components": params["n_components"], "comparison": comparison},
+        "study": result,
+        "rows": [],
+        "n_samples": raw.n_samples,
+    }
+    return output
