@@ -520,3 +520,61 @@ def test_campaign_plan_replays_unattached_specimens_without_changing_old_plans(m
         dataset.sample_axis = SampleAxis(sample_table={"plant": plants})
     with pytest.raises(SheetFoldValidationError, match="group"):
         prepare_sheet_fold_validation(plan, CHAIN, _edges(), dataset)
+
+
+@pytest.mark.parametrize("grouped", [False, True])
+async def test_reopened_candidate_applies_only_verified_worker_masks(tmp_path, grouped):
+    from spectra_sherpa.app.lib.sherpa_dataset import SampleAxis
+    from spectra_sherpa.app.lib.workflow_population import source_population_outputs
+    from spectra_sherpa.app.services.dag.sheet_fold_validation import GROUPED_SHEET_FOLD_VALIDATION_VERSION
+    from spectra_sherpa.app.services.dag.spectral_capability import SpectralDatasetCapability
+
+    data = _dataset(24)
+    lots = np.repeat(np.arange(12), 2)
+    data.sample_axis = SampleAxis(
+        labels=[f"sample-{i}" for i in range(24)], include_mask=np.arange(24) >= 4, sample_table={"lot": lots.tolist()}
+    )
+    data.feature_axis = data.feature_axis.model_copy(update={"include_mask": np.arange(12) != 2})
+    # Match the saved-run worker's ordered projection, before preprocessing.
+    selected = data[np.flatnonzero(data.sample_axis.include_mask), :][:, np.flatnonzero(data.feature_axis.include_mask)]
+    groups = lots[4:] if grouped else None
+    split = reconstruct_split_plan(
+        task_type="regression", n_samples=20, outer_splits=5, target=selected.target, groups=groups
+    )
+    expected = SpectralDatasetCapability.from_dataset(
+        SherpaDataset(X=selected.X, target=selected.target, feature_axis=selected.feature_axis),
+        groups=groups,
+        custody_id="worker",
+    )
+    params = {"schema_version": GROUPED_SHEET_FOLD_VALIDATION_VERSION, "group_column": "lot"} if grouped else {}
+    plan = _plan(data, split_digest=split.digest, dataset_content_digest=expected.content_digest, **params)
+    source = source_population_outputs(data, node_id="source")["default"]
+    assert source.shape == (20, 12)
+    results = await _executor(source, plan, tmp_path).execute()
+    assert results["scale"]["default"].shape == (20, 11)
+    scope = results["score"]["default"]["fold_validation"]
+    assert scope["data_identity"] == "verified_same" and scope["same_fold_indices"]
+    _, wire, actual = prepare_sheet_fold_validation(plan, CHAIN, _edges(), data)
+    assert actual.digest == split.digest and wire["content_digest"] == expected.content_digest
+    data.feature_axis = data.feature_axis.model_copy(update={"include_mask": np.arange(12) != 1})
+    changed = source_population_outputs(data, node_id="source")["default"]
+    with pytest.raises(ValueError, match="campaign"):
+        await _executor(changed, plan, tmp_path).execute()
+
+
+def test_masked_holdout_keeps_test_membership_and_requires_identical_training_features():
+    from spectra_sherpa.app.lib.sherpa_dataset import SampleAxis
+    from spectra_sherpa.app.services.dag.sheet_fold_validation import selected_holdout_features
+
+    data = _dataset()
+    data.feature_axis = data.feature_axis.model_copy(update={"include_mask": np.arange(12) != 2})
+    train, test = data[:20], data[20:]
+    selected = selected_holdout_features(train, test)
+    np.testing.assert_array_equal(selected.X, data.X[20:, np.arange(12) != 2])
+    np.testing.assert_array_equal(selected.target, test.target)
+    test.sample_axis = SampleAxis(include_mask=[True] * 9 + [False])
+    with pytest.raises(SheetFoldValidationError, match="membership"):
+        selected_holdout_features(train, test)
+    test.feature_axis = test.feature_axis.model_copy(update={"include_mask": np.arange(12) != 3})
+    with pytest.raises(SheetFoldValidationError, match="features"):
+        selected_holdout_features(train, test)

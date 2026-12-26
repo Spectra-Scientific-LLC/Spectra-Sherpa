@@ -330,6 +330,49 @@ def _campaign_groups(dataset: SherpaDataset, column: str, attached):
     return np.asarray(labels)
 
 
+def has_campaign_exclusions(dataset: object) -> bool:
+    return isinstance(dataset, SherpaDataset) and any(
+        axis is not None and axis.include_mask is not None and not np.all(axis.include_mask)
+        for axis in (dataset.sample_axis, dataset.get_feature_axis())
+    )
+
+
+def _active_campaign_input(source: SherpaDataset) -> SherpaDataset:
+    """Mirror the worker's ordered row and variable selection, retaining supervision."""
+    from .sample_subset_supervision import rebind_sample_subset_supervision
+    from .supervision_binding import rebind_sample_preserving_supervision
+
+    selected = source
+    for dimension, axis in enumerate((source.sample_axis, source.get_feature_axis())):
+        if axis is None or axis.include_mask is None or np.all(axis.include_mask):
+            continue
+        indices = np.flatnonzero(axis.include_mask)
+        if not len(indices):
+            raise SheetFoldValidationError("The campaign selection excludes every sample or feature")
+        previous = selected
+        if dimension == 0:
+            selected = previous[indices, :]
+            rebind_sample_subset_supervision(previous, selected)
+        else:
+            selected = previous[:, indices]
+            rebind_sample_preserving_supervision(previous, selected)
+    return selected
+
+
+def selected_holdout_features(training: SherpaDataset, test: SherpaDataset) -> SherpaDataset:
+    """Apply only the verified training feature selection to the retained test rows."""
+    mask = getattr(training.get_feature_axis(), "include_mask", None)
+    if mask is None or np.all(mask) or not np.array_equal(mask, getattr(test.get_feature_axis(), "include_mask", None)):
+        raise SheetFoldValidationError("Held-out features differ from the verified campaign selection")
+    if (
+        test.sample_axis is not None
+        and test.sample_axis.include_mask is not None
+        and not np.all(test.sample_axis.include_mask)
+    ):
+        raise SheetFoldValidationError("The retained held-out membership cannot be changed")
+    return _active_campaign_input(test)
+
+
 def prepare_sheet_fold_validation(
     plan: SheetFoldValidationPlan,
     chain_nodes: Sequence[WorkflowNode],
@@ -342,6 +385,17 @@ def prepare_sheet_fold_validation(
     the scientific step and runs wherever the executor runs other nodes.
     """
 
+    graph, capability, split, _ = prepare_sheet_inputs(plan, chain_nodes, chain_edges, dataset)
+    return graph, capability, split
+
+
+def prepare_sheet_inputs(
+    plan: SheetFoldValidationPlan,
+    chain_nodes: Sequence[WorkflowNode],
+    chain_edges: Sequence[WorkflowEdge],
+    dataset: object,
+) -> tuple[dict[str, Any], dict[str, Any], SplitPlan, SherpaDataset]:
+    """Return the verified boundary dataset for both the visible fit and its fold scorer."""
     from spectra_sherpa.app.services.dag.spectral_capability import SpectralDatasetCapability
     from spectra_sherpa.app.services.dag.validation_graph import ValidationGraphError, admit_validation_graph
 
@@ -354,6 +408,14 @@ def prepare_sheet_fold_validation(
         raise SheetFoldValidationError(
             f"This analysis chain cannot be cross-validated with the campaign folds: {exc}"
         ) from exc
+    masked = has_campaign_exclusions(dataset)
+    if masked:
+        if plan.dataset_content_digest is None:
+            raise SheetFoldValidationError(
+                "Cross-validation with the campaign folds needs every sample and feature included "
+                "unless the retained campaign verifies the exact selection"
+            )
+        dataset = _active_campaign_input(dataset)
     target, groups, dataset_ref_digest = _supervised_inputs(dataset)
     if plan.group_column:
         groups = _campaign_groups(dataset, plan.group_column, groups)
@@ -410,18 +472,11 @@ def prepare_sheet_fold_validation(
         raise SheetFoldValidationError("The reconstructed grouped folds differ from the saved campaign plan")
     if study and split.digest != plan.split_digest:
         raise SheetFoldValidationError("The visible evaluator fold assignment differs from the saved campaign plan")
-    sample_axis = dataset.sample_axis
     feature_axis = dataset.get_feature_axis()
-    masks = [axis.include_mask for axis in (sample_axis, feature_axis) if axis is not None]
-    if any(mask is not None and not np.all(mask) for mask in masks):
-        raise SheetFoldValidationError(
-            "Cross-validation with the campaign folds needs every sample and feature included; "
-            "remove sample or feature exclusions, or wire explicit reference values instead"
-        )
     # The same minimal projection a campaign dispatch scores: spectra, target and
     # feature axis. Sample-table columns never become fold inputs.
     features = np.asarray(dataset.X)
-    if plan.group_column:
+    if plan.group_column or masked:
         # The grouped plan records the worker's numeric projection. Preserve
         # the exact prior projection for historical /1 and /2 plans.
         features = features.astype(np.float64, copy=False)
@@ -436,7 +491,9 @@ def prepare_sheet_fold_validation(
         split_plan_digest=split.digest,
         groups=groups,
     )
-    return graph.as_dict(), dict(capability.to_wire()), split
+    if masked and (capability.content_digest != plan.dataset_content_digest or split.digest != plan.split_digest):
+        raise SheetFoldValidationError("The active samples or features differ from the recorded campaign selection")
+    return graph.as_dict(), dict(capability.to_wire()), split, dataset
 
 
 def _ensure_type_registry() -> None:

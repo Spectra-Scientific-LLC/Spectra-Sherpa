@@ -329,12 +329,9 @@ class DAGExecutor:
                 evaluator = study_evaluator(self.nodes, self.edges, node_id)
                 if evaluator:
                     definition["study"] = (evaluator.node_id, evaluator.parameters)
-            if (
-                self.fold_validation_plan is not None
-                and node.metadata
-                and node.metadata.node_type
-                in {"model.fitted_pls", "diagnostics.regression_evaluator", "diagnostics.classification_evaluator"}
-            ):
+            # A plan can change which rows and variables feed the first
+            # transform, so invalidate the entire downstream fit with it.
+            if self.fold_validation_plan is not None and definition["inputs"]:
                 definition["campaign"] = self.fold_validation_plan.as_dict()
             param_str = json.dumps(definition, sort_keys=True, default=str)
             return hashlib.md5(param_str.encode(), usedforsecurity=False).hexdigest()
@@ -1050,6 +1047,38 @@ class DAGExecutor:
         reject_spectrochempy_transport(value, boundary="process-pool submission")
         return value
 
+    def _prepare_sheet_inputs(self, node_types, chain):
+        from .sheet_fold_validation import prepare_sheet_inputs
+
+        boundary_id, chain_ids = chain
+        boundary = self.results.get(boundary_id)
+        boundary_port = "X_train" if node_types[boundary_id] == "data.train_test_split" else "default"
+        dataset = boundary.get(boundary_port) if isinstance(boundary, dict) else boundary
+        members = set(chain_ids)
+        chain_nodes = [WorkflowNode(nid, node_types[nid], dict(self.nodes[nid].parameters)) for nid in chain_ids]
+        chain_edges = [edge for edge in self.edges if edge.from_node in members and edge.to_node in members]
+        return prepare_sheet_inputs(self.fold_validation_plan, chain_nodes, chain_edges, dataset)
+
+    def _campaign_boundary_input(self, edge: WorkflowEdge, data: Any) -> Any:
+        """Verify masked data before the first visible numerical fit consumes it."""
+        from .sheet_fold_validation import fold_validation_chain, has_campaign_exclusions, selected_holdout_features
+
+        if not has_campaign_exclusions(data):
+            return data
+        node_types = {nid: item.metadata.node_type for nid, item in self.nodes.items() if item.metadata}
+        for evaluator_id in node_types:
+            chain = fold_validation_chain(
+                node_types, self.edges, evaluator_id, holdout=self.fold_validation_plan.holdout
+            )
+            if not chain or chain[0] != edge.from_node:
+                continue
+            if chain[1][0] == edge.to_node:
+                return self._prepare_sheet_inputs(node_types, chain)[3]
+            if self.fold_validation_plan.holdout and edge.from_output == "X_test":
+                self._prepare_sheet_inputs(node_types, chain)
+                return selected_holdout_features(self.results[edge.from_node]["X_train"], data)
+        return data
+
     async def _run_fold_validated_evaluator(self, node: Node, timeout: float) -> NodeResult | None:
         """Score a sheet's terminal evaluator with its recorded campaign folds.
 
@@ -1058,7 +1087,6 @@ class DAGExecutor:
         """
         from .sheet_fold_validation import (
             fold_validation_chain,
-            prepare_sheet_fold_validation,
             run_sheet_fold_validation,
             run_sheet_fold_validation_async,
             sheet_fold_validation_result,
@@ -1068,15 +1096,8 @@ class DAGExecutor:
         chain = fold_validation_chain(node_types, self.edges, node.node_id, holdout=self.fold_validation_plan.holdout)
         if chain is None:
             return None
-        boundary_id, chain_ids = chain
-        boundary = self.results.get(boundary_id)
-        boundary_port = "X_train" if node_types[boundary_id] == "data.train_test_split" else "default"
-        dataset = boundary.get(boundary_port) if isinstance(boundary, dict) else boundary
-        members = set(chain_ids)
-        chain_nodes = [WorkflowNode(nid, node_types[nid], dict(self.nodes[nid].parameters)) for nid in chain_ids]
-        chain_edges = [edge for edge in self.edges if edge.from_node in members and edge.to_node in members]
         plan = self.fold_validation_plan
-        graph_wire, capability_wire, split = prepare_sheet_fold_validation(plan, chain_nodes, chain_edges, dataset)
+        graph_wire, capability_wire, split, dataset = self._prepare_sheet_inputs(node_types, chain)
         if isinstance(self._process_pool, IsolatedWorkerPool):
             execution = await self._run_owned_worker(
                 run_sheet_fold_validation, graph_wire, capability_wire, split, timeout=timeout
@@ -1381,6 +1402,9 @@ class DAGExecutor:
                     # Single-output node
                     data = result
 
+                if self.fold_validation_plan is not None:
+                    data = self._campaign_boundary_input(edge, data)
+
                 # Validate port type if enabled
                 if validate_types and port_name in port_types:
                     _validate_port_type(
@@ -1448,6 +1472,8 @@ class DAGExecutor:
                     # Single-output node
                     data = result
 
+                if self.fold_validation_plan is not None:
+                    data = self._campaign_boundary_input(edge, data)
                 positional_inputs.append(data)
 
             return positional_inputs, {}
