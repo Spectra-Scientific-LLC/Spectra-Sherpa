@@ -481,8 +481,8 @@ bind_stable_execution_contract(
     license_id="Apache-2.0",
     help_reference="docs/nodes/preprocessing.md",
     implementation_modules=(_shared, supervision_binding, anton_publisher_replay),
-    implementation_distributions=("numpy", "scipy"),
-    runtime_requirements=(("numpy", "1.26.4"), ("scipy", "1.17.1")),
+    implementation_distributions=("numpy", "scipy", "scikit-learn"),
+    runtime_requirements=(("numpy", "1.26.4"), ("scipy", "1.17.1"), ("scikit-learn", "1.9.0")),
     managed_optimization_profiles=("first_party_pls",),
     fitted_state_serializer=_STATE_SERIALIZER,
     citations=(

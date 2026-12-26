@@ -5,6 +5,13 @@
 
 Selection and validation nodes help choose variables, split samples, and estimate model reliability.
 
+## Cross-validation in saved workflows
+
+Older workflows may contain a single calibration step (`diagnostics.calibration_cv`).
+Open it to replay the saved method. For a new analysis, connect preprocessing,
+a fitted regression model and the regression evaluator. Choose the fold design
+on the evaluator. Sherpa refits the preprocessing and model inside each fold.
+
 ## Sample Partitioning
 
 - [`data.train_test_split`](data.md#registry-reference): You need one explicit statistical or chemometric calibration/test design.
