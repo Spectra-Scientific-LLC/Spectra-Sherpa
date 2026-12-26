@@ -17,14 +17,14 @@ from spectra_sherpa.mcp.registry import MCPRegistry, render_mcp_tool
 NODE_PAGE_OUTPUT_DESCRIPTION = "Next page offset, or null."
 
 
-def build_inspection_registry(*, paired: bool = False) -> MCPRegistry:
+def build_inspection_registry(*, paired: bool = False, local: bool = False) -> MCPRegistry:
     """Create a canonical registry that a hosted application can extend."""
     from spectra_sherpa.app.services.inspection_bridge import ARGUMENT_MODELS
     from spectra_sherpa.app.services.inspection_comparison import register_comparison_catalog
     from spectra_sherpa.app.services.inspection_nodes import register_node_description_catalog
     from spectra_sherpa.app.services.inspection_science import register_scientific_catalog
     from spectra_sherpa.app.services.inspection_settings import register_settings_catalog
-    from spectra_sherpa.app.services.inspection_sources import register_source_catalog
+    from spectra_sherpa.app.services.inspection_sources import LOCAL_ANALYSIS, register_source_catalog
     from spectra_sherpa.app.services.inspection_template_validation import register_template_validation_catalog
     from spectra_sherpa.app.services.inspection_templates import register_template_catalog
     from spectra_sherpa.app.services.inspection_worksheets import register_worksheet_catalog
@@ -40,9 +40,9 @@ def build_inspection_registry(*, paired: bool = False) -> MCPRegistry:
     register_template_catalog(definitions)
     register_template_validation_catalog(definitions)
     register_worksheet_catalog(definitions)
-    register_source_catalog(definitions)
+    register_source_catalog(definitions, local=local)
     registry = MCPRegistry()
-    for name, arguments in ARGUMENT_MODELS.items():
+    for name, arguments in (ARGUMENT_MODELS | (LOCAL_ANALYSIS if local else {})).items():
         entry = definitions.get(name) or tool_registry.get(name)
         if entry is None:
             raise ValueError("Unregistered inspection interface")
@@ -73,13 +73,13 @@ def build_inspection_registry(*, paired: bool = False) -> MCPRegistry:
 @cache
 def paired_registry() -> MCPRegistry:
     """Only the managed local adapter admits discovery and explicit project selection."""
-    return build_inspection_registry(paired=True)
+    return build_inspection_registry(paired=True, local=True)
 
 
 @cache
 def inspection_registry() -> MCPRegistry:
     """The closed built-in inspection registry for readers and stdio."""
-    return build_inspection_registry()
+    return build_inspection_registry(local=True)
 
 
 def read_catalog(

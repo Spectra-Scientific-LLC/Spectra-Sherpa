@@ -11,19 +11,23 @@ from __future__ import annotations
 import asyncio
 import math
 from collections import Counter
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
+from spectra_sherpa.app.core.mode_policy import is_local
+from spectra_sherpa.app.lib.dataset_compatibility import analysis_profile_from_dataset
 from spectra_sherpa.app.models.data_egress import DataType
 from spectra_sherpa.app.models.dataset_view import DatasetView
 from spectra_sherpa.app.models.experiment import Experiment
 from spectra_sherpa.app.models.experiment_file import ExperimentFile
 from spectra_sherpa.app.services import inspection_disclosure
+from spectra_sherpa.app.services.inspection_dataset_queries import aliases_protected, numeric, protected_keys, summary
 from spectra_sherpa.app.services.inspection_navigation import PAGE_SIZE
 from spectra_sherpa.app.services.inspection_readers import authorize_policy
+from spectra_sherpa.app.services.recorded_columns import recorded_columns
 
 MAX_ATTRIBUTES = 64
 MAX_LISTED_VALUES = 20
@@ -67,6 +71,18 @@ class SavedDatasetArguments(BaseModel):
     )
     asset_id: str | None = Field(default=None, min_length=1, max_length=255)
     offset: int = Field(default=0, ge=0, le=4096, description="Page of the file list.")
+
+
+class ExamineArguments(SavedDatasetArguments):
+    dataset_id: int = Field(gt=0)
+    file_id: int = Field(gt=0)
+    offset: Literal[0] = 0
+
+
+class QueryArguments(ExamineArguments):
+    question: Literal["summary", "crosstab"]
+    group_by: str = Field(min_length=1, max_length=255)
+    column: str = Field(min_length=1, max_length=255)
 
 
 class PortfolioListArguments(BaseModel):
@@ -208,6 +224,8 @@ async def describe_saved_dataset(session, identity, arguments: SavedDatasetArgum
 
         raise InspectionRefused("object_unavailable")
     loaded = await _load(session, identity, experiment, file, arguments.asset_id)
+    if isinstance(arguments, ExamineArguments):
+        return await asyncio.to_thread(_local_analysis, loaded.dataset, disclosure, _selection(experiment), arguments)
     return {
         "dataset_id": experiment.id,
         "name": experiment.name,
@@ -239,10 +257,34 @@ async def _load(session, identity, experiment, file, asset_id):
         raise InspectionRefused("inspection_failed") from exc
 
 
+def _local_analysis(dataset, disclosure, selection, arguments):
+    from spectra_sherpa.app.services.inspection_bridge import InspectionRefused
+    from spectra_sherpa.app.services.inspection_dataset_checks import examine
+
+    if not is_local() or disclosure.policy.legacy:
+        raise InspectionRefused("disclosure_denied")
+    if dataset.n_samples > 50000 or np.size(dataset.X) > 5_000_000:
+        raise InspectionRefused("catalog_limit")
+    table = recorded_columns(dataset)
+    if len(table) > MAX_ATTRIBUTES:
+        raise InspectionRefused("catalog_limit")
+    group = (selection or {}).get("group_column")
+    if group:
+        disclosure.grouping.add(group)
+    # Only release coded labels actually returned. Summaries have no free-text
+    # source excerpts or sample rows, including when a coded column is numeric.
+    details = (
+        summary(table, arguments, disclosure, _missing)
+        if isinstance(arguments, QueryArguments)
+        else examine(dataset, table, selection, disclosure)
+    )
+    return {"dataset_id": arguments.dataset_id, "file_id": arguments.file_id, **details}
+
+
 def describe_contents(dataset, disclosure, selection: dict | None = None) -> dict[str, Any]:
     """What was measured, where and how, from one loaded dataset. No spectral values."""
     table = dataset.sample_axis.sample_table if dataset.sample_axis is not None else None
-    table = table if isinstance(table, dict) else {}
+    table = recorded_columns(dataset) if is_local() else (table if isinstance(table, dict) else {})
     group = (selection or {}).get("group_column")
     if isinstance(group, str) and group:
         disclosure.grouping.add(group)
@@ -253,6 +295,9 @@ def describe_contents(dataset, disclosure, selection: dict | None = None) -> dic
     names = list(
         getattr(context, "target_names", None) or ([context.target_name] if context and context.target_name else [])
     )
+    admitted = set(names)
+    if is_local() and dataset.get_extra("properties"):
+        admitted.intersection_update(analysis_profile_from_dataset(dataset)["target_fields"])
     # Class labels are text: never coerce a response to numbers to count what is missing.
     target = None if dataset.target is None else np.asarray(dataset.target, dtype=object).reshape(dataset.n_samples, -1)
     mask = getattr(dataset.sample_axis, "include_mask", None) if dataset.sample_axis is not None else None
@@ -302,6 +347,7 @@ def describe_contents(dataset, disclosure, selection: dict | None = None) -> dic
                 ),
             }
             for index, name in enumerate(names)
+            if name in admitted
         ],
         "default_selection": selection,
         "attributes": _attributes(table, disclosure),
@@ -349,6 +395,7 @@ def _missing(value) -> bool:
 
 def _attributes(table: dict, disclosure) -> list[dict[str, Any]]:
     result = []
+    protected = protected_keys(table, disclosure, _missing) if is_local() else set()
     for name in sorted(table)[:MAX_ATTRIBUTES]:
         column = list(table[name])
         present = [value for value in column if not _missing(value)]
@@ -359,6 +406,15 @@ def _attributes(table: dict, disclosure) -> list[dict[str, Any]]:
             "distinct": len(counts),
             "missing": len(column) - len(present),
         }
+        if is_local():
+            is_numeric = bool(present) and all(numeric(v) for v in present)
+            row["type"] = "numeric" if is_numeric else "text" if present else "unknown"
+            if row["kind"] == "open" and aliases_protected(present, protected):
+                row["kind"] = "withheld"
+                result.append(row)
+                continue
+            if is_numeric and row["kind"] == "open":
+                row["range"] = [float(min(present)), float(max(present))]
         if row["kind"] != "withheld" and len(counts) <= MAX_LISTED_VALUES:
             row["values"] = [
                 {"value": disclosure.value(name, value), "count": count} for value, count in sorted(counts.items())
@@ -413,11 +469,16 @@ def _numbers(values) -> list[float]:
 
 def _coordinates(table: dict, dataset, disclosure) -> dict[str, Any]:
     result: dict[str, Any] = {}
+    protected = protected_keys(table, disclosure, _missing) if is_local() else set()
+
+    def visible(key: str) -> bool:
+        return disclosure.kind(key) == "open" and not aliases_protected(table.get(key, ()), protected)
+
     for label, (x_name, y_name, frame, units) in COORDINATES.items():
         if x_name not in table or y_name not in table:
             result[label] = {"availability": "not_recorded"}
             continue
-        if any(disclosure.kind(key) != "open" for key in (x_name, y_name)):
+        if not all(visible(key) for key in (x_name, y_name)):
             result[label] = {"availability": "withheld"}
             continue
         pairs = [pair for x, y in zip(table[x_name], table[y_name]) if len(pair := _numbers((x, y))) == 2]
@@ -462,7 +523,7 @@ def _coordinates(table: dict, dataset, disclosure) -> dict[str, Any]:
     }
 
     def wafer_value(key: str):
-        return _single(wafer.get(key)) if disclosure.kind(key) == "open" else None
+        return _single(wafer.get(key)) if visible(key) else None
 
     notch = wafer_value("wafer_notch_deg")
     result["wafer"] = (
@@ -674,10 +735,23 @@ SOURCE_ARGUMENTS = {
 }
 
 
-def register_source_catalog(registry) -> None:
+LOCAL_ANALYSIS = {"examine_dataset": ExamineArguments, "query_dataset": QueryArguments}
+
+
+def register_source_catalog(registry, *, local=False) -> None:
     from spectra_sherpa.app.services.tools.schemas import ToolCategory, ToolDefinition
 
     descriptions = {
+        "examine_dataset": (
+            "Check one local file for repeated specimens, fold overlap, target extremes, batch "
+            "association, duplicates, spectral scale and axis readiness. Counts and coded examples only. "
+            "Use the saved target. These screens do not establish independence or justify excluding rows."
+        ),
+        "query_dataset": (
+            "For one local file, summarize an open numeric column by group or cross-tabulate two "
+            "attributes. Use column names from describe_dataset. All complete pairs before workflow "
+            "selection. At most 32 groups of at least three rows and 128 cells. No spectra."
+        ),
         "describe_dataset": (
             "Describe a saved dataset. Without file_id it lists the files. With file_id it reports parsing, axes "
             "and units, responses, attributes, measurement identity, coordinates, missing values and source "
@@ -696,7 +770,7 @@ def register_source_catalog(registry) -> None:
             "curation decisions and whether it still matches its source."
         ),
     }
-    for name, arguments in SOURCE_ARGUMENTS.items():
+    for name, arguments in (SOURCE_ARGUMENTS | (LOCAL_ANALYSIS if local else {})).items():
         registry.register(
             ToolDefinition(
                 name=name,
@@ -709,7 +783,9 @@ def register_source_catalog(registry) -> None:
                 distribution="oss",
                 # Contents and portfolios also report counts and distributions.
                 disclosure=(
-                    ["metadata", "statistics"] if name in {"describe_dataset", "get_portfolio"} else ["metadata"]
+                    ["metadata", "statistics"]
+                    if name in {"describe_dataset", "get_portfolio", *LOCAL_ANALYSIS}
+                    else ["metadata"]
                 ),
                 mcp_name=name,
                 parameters=arguments.model_json_schema(),

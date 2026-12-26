@@ -1456,17 +1456,22 @@ const scientificDescription = computed(() => {
 });
 
 watch(
-  () => dataStore.fileInfo,
-  async (fileInfo) => {
+  contentsIdentity,
+  async () => {
+    const fileInfo = dataStore.fileInfo;
     const ticket = samplesRequests.begin();
     completeSampleTablePayload.value = null;
     completeSampleTableError.value = null;
     completeSampleTableLoading.value = false;
     if (!fileInfo) return;
     const nativeTable = fileInfo.y_axis?.sample_table;
-    const missingResponses = (fileInfo.analysis_readiness?.profile?.target_fields ?? [])
-      .some((name) => !nativeTable || !(name in nativeTable));
-    if (apiSerializationMetadata()?.mode !== "bounded_preview" && nativeTable && !missingResponses) return;
+    const profile = fileInfo.analysis_readiness?.profile;
+    const missingColumns = [
+      ...(profile?.target_fields ?? []),
+      ...(profile?.group_fields ?? []),
+      ...(profile?.identity_fields ?? []),
+    ].some((name) => !nativeTable || !(name in nativeTable));
+    if (apiSerializationMetadata()?.mode !== "bounded_preview" && nativeTable && !missingColumns) return;
     if (collectionState.value.kind !== "valid") return;
     const handle = retainedDatasetHandle(fileInfo as unknown as Record<string, unknown>);
     const isPreview = apiSerializationMetadata()?.mode === "bounded_preview";
@@ -1875,6 +1880,9 @@ const TARGET_FIELD_EXCLUSIONS = new Set([
   // Publisher split bookkeeping (train/validation/test labels), not a response.
   "source_partition",
   "provider_phase",
+  "fold",
+  "cv_fold",
+  "source_fold",
 ]);
 const GROUP_FIELD_NAMES = new Set(["block", "batch", "group", "instrument", "replicate_group", "analysis_group", "subject_id", "patient_id"]);
 

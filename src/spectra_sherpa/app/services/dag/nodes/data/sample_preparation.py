@@ -8,6 +8,7 @@ these functions; neither surface is allowed to maintain a second projection.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -27,6 +28,9 @@ from spectra_sherpa.app.services.dag.io_contracts import (
 )
 from spectra_sherpa.app.services.dag.meta_helpers import add_processing_step
 from spectra_sherpa.app.services.dag.supervision_binding import attach_sample_table_supervision
+from spectra_sherpa.app.services.recorded_columns import recorded_columns
+from spectra_sherpa.core.group_identity import valid_group
+from spectra_sherpa.core.specimen_independence import INDEPENDENT_IDENTITY_FIELDS
 from spectra_sherpa.core.target_authority import TargetAuthority
 
 from .sample_table import apply_sample_table_to_dataset, validate_sample_table_payload
@@ -459,6 +463,41 @@ def _verify_sample_table_target(target: np.ndarray, sample_table: object, *, tar
         raise ValueError("sample_table target values do not exactly match the connected y values")
 
 
+def _recorded_supervision_axis(dataset: Any, target_column: str = "", group_column: str = "") -> SampleAxis | None:
+    """Keep declared independent identities wherever supervision is attached.
+
+    A published fold assignment may split specimens. Retain each identity
+    alongside the chosen group so validation can check that distinction,
+    including after filtering. Never infer groups or modify the source axis.
+    """
+    if not isinstance(dataset.get_extra("properties"), Mapping):
+        return None
+    axis = dataset.sample_axis or SampleAxis()
+    table = axis.sample_table or {}
+    columns = recorded_columns(dataset)
+    names = (*INDEPENDENT_IDENTITY_FIELDS, target_column, group_column)
+    additions = {name: columns[name] for name in names if name in columns and name not in table}
+    if group_column in additions and any(not valid_group(value) for value in additions[group_column]):
+        raise ValueError("Validation groups may not contain empty, invalid or missing values")
+    context = dataset.target_context
+    if (
+        target_column in additions
+        and dataset.target is not None
+        and (target_column in (context.target_names or []) or target_column == context.target_name)
+    ):
+        # A valid native response already has an authority. Only restore the
+        # property when stacking mixed CSV columns lost its numeric type.
+        response = select_exact_target(dataset, target_column)
+        if context.target_type == "continuous" and response.dtype.kind == "U":
+            if not np.array_equal(response, np.asarray(additions[target_column]).astype(str)):
+                raise ValueError("Selected response differs from the recorded property")
+        elif target_column not in INDEPENDENT_IDENTITY_FIELDS:
+            del additions[target_column]
+    if not additions:
+        return None
+    return axis.model_copy(update={"sample_table": {**table, **additions}})
+
+
 def attach_target_dataset(
     X: Any,
     y: Any,
@@ -477,6 +516,10 @@ def attach_target_dataset(
     if target_source == "sample_table_column":
         if y is not None or sample_table is not None:
             raise ValueError("sample-table-column target attachment does not accept connected y or sample_table input")
+        recorded_axis = _recorded_supervision_axis(dataset, target_column, group_column)
+        if recorded_axis is not None:
+            dataset = dataset.snapshot()
+            dataset.sample_axis = recorded_axis
         return attach_sample_table_supervision(
             dataset,
             target_column=target_column,
@@ -534,6 +577,9 @@ def attach_target_dataset(
     result.target = target
     if table is not None:
         apply_sample_table_to_dataset(result, table)
+    recorded_axis = _recorded_supervision_axis(result)
+    if recorded_axis is not None:
+        result.sample_axis = recorded_axis
     if target_authority is not None:
         # The numeric target port cannot carry column labels. An explicit,
         # source-bound authority supplies that identity, never a guessed name.

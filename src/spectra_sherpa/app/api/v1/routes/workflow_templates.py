@@ -82,6 +82,7 @@ from spectra_sherpa.app.services.prepared_data import (
     apply_dataset_prepared_data_overrides,
     load_prepared_data_overrides_strict,
 )
+from spectra_sherpa.app.services.recorded_columns import recorded_columns
 from spectra_sherpa.app.services.starter_validation import preview_starter_validation, starter_independence_violations
 from spectra_sherpa.app.services.template_availability import (
     active_templates,
@@ -1922,9 +1923,8 @@ def _require_independent_classification_group(
     inclusion = getattr(dataset.sample_axis, "include_mask", None)
     if inclusion is not None and not all(inclusion):
         dataset = source_population_outputs(dataset, node_id="template_binding_validation")["default"]
-    table = dataset.sample_axis.sample_table if dataset.sample_axis is not None else None
-    if not isinstance(table, dict):
-        return
+    # Single-file starters may check independence before target attachment.
+    table = recorded_columns(dataset)
     group_values = table.get(binding.group_column) if binding.group_column else None
     violations = starter_independence_violations(
         table,

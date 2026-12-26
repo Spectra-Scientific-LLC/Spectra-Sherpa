@@ -368,7 +368,9 @@ def _complete_collection_sample_table(dataset) -> dict[str, object]:
         or len(set(labels)) != row_count
     ):
         raise ValueError("collection sample labels must be unique non-empty strings")
-    retained_table = dict(axis.sample_table or {})
+    from spectra_sherpa.app.services.recorded_columns import recorded_columns
+
+    retained_table = {**recorded_columns(dataset), **(axis.sample_table or {})}
     # The typed sample-axis labels are already the row-identity authority.  A
     # generic native collection need not duplicate those labels in a
     # scientific sample table merely so the Workbench can display them.
@@ -407,6 +409,10 @@ def _complete_collection_sample_table(dataset) -> dict[str, object]:
             names = []
         for index, name in enumerate(names):
             values = target[:, index]
+            if values.dtype.kind in "USO" and name in table and name not in (axis.sample_table or {}):
+                # Mixed properties were stacked for legacy response transport.
+                # The original typed column is already present above.
+                continue
             if values.dtype.kind not in "fiu" or np.isinf(values).any():
                 response_warnings.append(f"Native response {name!r} unavailable: invalid numeric values.")
                 continue

@@ -88,9 +88,9 @@ class Connection:
 async def inspect(connection: Connection, operation: str, arguments: dict[str, Any]) -> dict[str, Any]:
     # Transport-level selection is defense in depth; Workbench admission remains
     # authoritative and independently rejects unregistered or disallowed calls.
-    from spectra_sherpa.app.services.inspection_bridge import OPERATIONS
+    from spectra_sherpa.app.services.inspection_bridge import LOCAL_OPERATIONS
 
-    if operation not in OPERATIONS and not (connection.discover and operation == "list_projects"):
+    if operation not in LOCAL_OPERATIONS and not (connection.discover and operation == "list_projects"):
         raise BridgeUnavailable(refusal_text("unsupported_operation"))
     try:
         payload = json.dumps({"operation": operation, "arguments": arguments}, allow_nan=False).encode()

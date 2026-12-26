@@ -45,6 +45,7 @@ from spectra_sherpa.app.services.inspection_settings import (
     read_run_settings,
 )
 from spectra_sherpa.app.services.inspection_sources import (
+    LOCAL_ANALYSIS,
     DatasetListArguments,
     PortfolioArguments,
     PortfolioListArguments,
@@ -103,6 +104,7 @@ ARGUMENT_MODELS = {
     "compare_runs": ComparisonArguments,
 }
 OPERATIONS = frozenset(ARGUMENT_MODELS)
+LOCAL_OPERATIONS = OPERATIONS | frozenset(LOCAL_ANALYSIS)
 
 
 class InspectionRefused(ValueError):
@@ -229,9 +231,9 @@ class InspectionBridge:
             identity = await authenticate_inspection_client(
                 session, token, client_id=client_id, project_id=project_id, routed=routed
             )
-        logged_operation = operation if operation in OPERATIONS else "unsupported"
+        logged_operation = operation if operation in LOCAL_OPERATIONS else "unsupported"
         try:
-            if operation not in OPERATIONS:
+            if operation not in LOCAL_OPERATIONS:
                 raise InspectionRefused("unsupported_operation")
             if "metadata" not in identity.disclosures:
                 raise InspectionRefused("disclosure_denied")
@@ -351,7 +353,7 @@ class InspectionBridge:
                 InspectionCall(
                     client_id=grant.id,
                     project_id=grant.project_id,
-                    operation=operation if operation in OPERATIONS | {"list_projects"} else "unsupported",
+                    operation=operation if operation in LOCAL_OPERATIONS | {"list_projects"} else "unsupported",
                     outcome=reason,
                     response_bytes=0,
                     created_at=datetime.now(timezone.utc),

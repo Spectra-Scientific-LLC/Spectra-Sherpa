@@ -25,7 +25,72 @@ from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.services.inspection_grants import issue_inspection_credential, revoke_inspection_credential
 
 
-async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, test_user, monkeypatch, tmp_path):
+async def check_local_csv(client, http, project_id):
+    import csv
+    import io
+    import json
+
+    from tests.test_inspection_dataset_checks import _fixture
+
+    dataset, columns = _fixture()
+    stream = io.StringIO()
+    writer = csv.writer(stream)
+    writer.writerow([*columns, *range(1100, 1500, 4)])
+    for i, row in enumerate(dataset.X):
+        writer.writerow([*(values[i] for values in columns.values()), *row])
+    saved = await http.post("/api/v1/experiments", json={"name": "Oil", "project_id": project_id})
+    saved.raise_for_status()
+    eid = saved.json()["id"]
+    uploaded = await http.post(
+        f"/api/v1/experiments/{eid}/files",
+        data={"stage": "raw"},
+        files={"file": ("oils.csv", stream.getvalue(), "text/csv")},
+    )
+    uploaded.raise_for_status()
+    args = {"dataset_id": eid, "file_id": uploaded.json()["id"]}
+
+    async def read(name, **extra):
+        result = await client.call_tool(name, {**args, **extra})
+        assert not result.is_error, result.content
+        text = json.dumps(result.structured_content, allow_nan=False)
+        assert "private-" not in text
+        return result.structured_content
+
+    for choose in (False, True):
+        if choose:
+            selection = await http.put(
+                f"/api/v1/experiments/{eid}/analysis-selection",
+                json={"selected_target": "moisture", "target_type": "continuous", "group_column": "specimen_id"},
+            )
+            selection.raise_for_status()
+        description = await read("describe_dataset")
+        fields = {row["name"]: row for row in description["attributes"]}
+        assert set(fields) == set(columns)
+        assert fields["batch"]["kind"] == fields["specimen_id"]["kind"] == "coded"
+        assert fields["specimen_id"]["distinct"] == 20
+        assert fields["moisture"]["range"][1] == 200
+        assert all(r["name"] == "moisture" for r in description["responses"])
+    report = await read("examine_dataset")
+    assert report["splits"][0]["identities_in_multiple_groups"] == 20
+    assert report["target"]["extreme_rows"]["count"] == 1
+    assert report["batch_relationship"]["strong_association"]
+    assert report["spectra"]["duplicate_rows"]["count"] == 2
+    assert report["spectra"]["unusual_scale_rows"]["count"] == 1
+    for question, column in [("summary", "moisture"), ("crosstab", "fold")]:
+        reply = await read("query_dataset", question=question, column=column, group_by="batch")
+        assert sorted(g["count"] for g in reply["groups"]) == [30, 30]
+        assert all(g["group"].startswith("BAT-") for g in reply["groups"])
+    for bad in [
+        dict(question="summary", column="moisture", group_by="sample_id"),
+        dict(question="summary", column="specimen_id", group_by="batch"),
+        dict(question="spectrum", column="moisture", group_by="batch"),
+    ]:
+        assert (await client.call_tool("query_dataset", {**args, **bad})).is_error
+
+
+async def test_real_sdk_stdio_reads_and_revocation(
+    auth_client, test_session, test_engine, test_user, monkeypatch, tmp_path
+):
     # The real Workbench imports its workflow catalog before serving requests.
     # This router-only fixture must also finish scientific module registration
     # before timing a bounded inspection request (not during its first read).
@@ -206,6 +271,7 @@ async def test_real_sdk_stdio_reads_and_revocation(test_session, test_engine, te
                     assert "validate_template_request" in guidance.messages[0].content.text
                     listing = await client.list_tools()
                     verify_catalog(listing.tools)
+                    await check_local_csv(client, auth_client, project.id)
                     evidence = await client.get_prompt("sherpa_reading_run_evidence")
                     descriptions = {tool.name: tool.description for tool in listing.tools}
                     assert "target_authority.source_digest" in descriptions["get_run_settings"]
@@ -545,3 +611,11 @@ def test_native_removal_is_windows_ci_only(monkeypatch):
     assert windows_actions()
     monkeypatch.delenv("GITHUB_ACTIONS")
     assert not windows_actions()
+
+
+def test_local_analysis_tools_are_absent_from_shared_registry():
+    from spectra_sherpa.mcp.catalog import build_inspection_registry, read_catalog
+
+    shared = {tool.name for _, tool in read_catalog(registry=build_inspection_registry())}
+    local = {tool.name for _, tool in read_catalog()}
+    assert local - shared == {"examine_dataset", "query_dataset"}

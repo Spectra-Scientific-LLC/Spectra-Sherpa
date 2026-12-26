@@ -2012,6 +2012,11 @@ def _stratified_quantile_inspection_reader(current: NodeExecutionContract) -> No
 
 def stratified_quantile_previous_consumer(operation: str, consumer: str) -> str | None:
     """The exact consumer identity this contract succeeded, if it is a v0.7.8 split successor."""
+    # Carry forward only the previously qualified stateless pairs. This does
+    # not admit the prior consumer itself or grant collection-load rights.
+    pair = _RECORDED_COLUMN_READERS.get(operation)
+    if pair is not None and consumer == pair[0] and operation in _SOURCE_HOLDOUT_CONSUMERS:
+        consumer = pair[1]
     record = _v078_stratified_quantile_bindings().get(operation)
     if record is None or record["consumer_digest"] != consumer:
         return None
@@ -2166,6 +2171,7 @@ _SOURCE_HOLDOUT_CONSUMERS = {
 
 
 def _source_holdout_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    current = _recorded_column_inspection_reader(current)
     # The v0.7.8 split-planner successor reads exactly as its source-holdout predecessor.
     current = _response_identity_inspection_reader(current)
     current = _stratified_quantile_inspection_reader(current)
@@ -2489,7 +2495,48 @@ def _variable_select_binding_inspection_reader(current: NodeExecutionContract) -
     return previous
 
 
+# Explicit property binding affects the common sample-preparation component.
+# Reconstruct the exact prior declarations for inspection only.
+_RECORDED_COLUMN_READERS = {
+    "data.collection_load": (
+        "b41fc0602a93e9f0d07e97e7af6d6cf8b13d8234869f3c346fa05b0eb74e61dc",
+        "cb90671996bb06d09d4cd3989e7b7a9ae4c64c28336a83f786cd893a0564505e",
+    ),
+    "data.filter_samples": (
+        "7effeb351f995e31e2d1f556772bda6f95aac3ea8a22015019dc16022b2caa79",
+        "ca27a93d3bbb6fb9395ec16fb587590c485e61b057245026d765ba4691766eb4",
+    ),
+    "data.train_test_split": (
+        "8ae93035be7f8477961299f63fe19082e289d3541f5329dd806cce35f843da78",
+        "dfdd725a9b6539afcd29c3e66af27cb28e30d23db70d2c9a36c38a2b165b7e1d",
+    ),
+    "data.attach_target": (
+        "07ecda71ae588a6f827cbddb8abd3fa66cfba56b0fb4f5290e5dcf3f47a97276",
+        "34aa9fe977ef7cec1fc4d9f46a83518e5efc3e852ee6e24fa851a9045d550e9e",
+    ),
+}
+
+
+def _recorded_column_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    pair = _RECORDED_COLUMN_READERS.get(current.payload["operation_id"])
+    if pair is None or current.digest != pair[0]:
+        return current
+    payload = current.as_dict()
+    components = payload["implementation_components"]
+    for component in components:
+        if component["component_id"] == "spectra_sherpa.app.services.dag.nodes.data.sample_preparation":
+            component["digest"] = "4b057e787c4527e179a153e091be8695b3294d6d83520b0e957379ad37b8f092"
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != pair[1]:
+        raise ValueError("Recorded column inspection predecessor mismatch")
+    return previous
+
+
 def _virtual_fab_target_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    current = _recorded_column_inspection_reader(current)
     pair = _VIRTUAL_FAB_TARGET_READERS.get(current.payload["operation_id"])
     if pair is None or pair[0] != current.digest:
         return current

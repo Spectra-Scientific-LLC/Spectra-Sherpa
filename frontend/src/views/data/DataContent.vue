@@ -3779,7 +3779,9 @@ const datasetTargetSummary = computed(() => {
   const info = dataStore.fileInfo;
   if (!info || info.target_context?.target_type === "categorical") return { rows: [] };
   const context = info.target_context;
-  const rows = targetStatistics(targetColumns(info.target, context));
+  const admitted = info.analysis_readiness?.profile?.target_fields;
+  const rows = targetStatistics(targetColumns(info.target, context))
+    .filter((row) => !admitted || admitted.includes(row.name));
   // Each response carries its own recorded unit; a single shared unit applies only to a lone response.
   return { rows: rows.map(row => ({ ...row,
     units: context?.target_units_by_name?.[row.name] ?? (rows.length === 1 ? context?.target_units ?? "" : "") })) };
@@ -3801,7 +3803,7 @@ const datasetHeadline = computed(() => {
   const span = axis.length ? Math.max(...axis) - Math.min(...axis) : 0;
   const edge = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: span >= 100 ? 0 : 2 });
   const range = axis.length ? `, ${edge(Math.min(...axis))}–${edge(Math.max(...axis))}${units ? ` ${units}` : ""}` : "";
-  const targets = info.target_context?.target_names?.length ?? (info.target_context?.target_name ? 1 : 0);
+  const targets = info.analysis_readiness?.profile?.target_fields?.length ?? info.target_context?.target_names?.length ?? (info.target_context?.target_name ? 1 : 0);
   return [
     typeof count === "number" ? `${count.toLocaleString()} samples` : null,
     `${info.n_features.toLocaleString()} ${info.data_role === "X_spectra" || axis.length ? "points" : "features"}${range}`,
