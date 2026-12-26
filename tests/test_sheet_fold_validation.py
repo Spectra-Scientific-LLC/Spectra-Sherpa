@@ -239,3 +239,22 @@ async def test_automatic_selection_checks_source_provenance_before_fold_reductio
         # Historical manual fitting keeps its admission behaviour.
         manual = [WorkflowNode("model", "model.fitted_pls", {"n_components": 2}), chain[1]]
         prepare_sheet_fold_validation(_plan(dataset), manual, edges, dataset)
+
+
+def test_grouped_classification_keeps_more_than_twenty_specimens_together():
+    groups = np.repeat(np.arange(40), 2)
+    target = np.tile(["a", "b"], 40)
+    plan = reconstruct_split_plan(
+        task_type="classification", n_samples=len(target), outer_splits=5, target=target, groups=groups
+    )
+    assert plan.method == "stratified_group_kfold"
+    assert len(plan.folds) == 5
+    plan.validate(groups)
+    with pytest.raises(ValueError, match="valid group"):
+        reconstruct_split_plan(
+            task_type="classification",
+            n_samples=len(target),
+            outer_splits=5,
+            target=target,
+            groups=[*groups[:-1], None],
+        )

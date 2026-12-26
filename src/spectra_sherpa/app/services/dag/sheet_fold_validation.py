@@ -81,7 +81,7 @@ class SheetFoldValidationPlan:
         origin = value["origin"]
         if value["task_type"] not in {"regression", "classification"}:
             raise SheetFoldValidationError("Sheet fold-validation task is unsupported")
-        if isinstance(outer_splits, bool) or not isinstance(outer_splits, int) or not 2 <= outer_splits <= 20:
+        if isinstance(outer_splits, bool) or not isinstance(outer_splits, int) or not 2 <= outer_splits <= 512:
             raise SheetFoldValidationError("Sheet fold-validation fold count is invalid")
         if not isinstance(value["split_digest"], str) or _DIGEST.fullmatch(value["split_digest"]) is None:
             raise SheetFoldValidationError("Sheet fold-validation split identity is invalid")
@@ -150,6 +150,14 @@ def study_split_plan(
     return plan
 
 
+def evaluator_design(graph) -> str | None:
+    for node in graph.nodes:
+        if getattr(node, "operation_id", None) == "diagnostics.regression_evaluator":
+            method = node.parameters.get("cv_method", "reference")
+            return None if method == "reference" else method
+    return None
+
+
 def reconstruct_split_plan(
     *,
     task_type: str,
@@ -157,14 +165,35 @@ def reconstruct_split_plan(
     outer_splits: int,
     target: Sequence[Any],
     groups: Sequence[Any] | None,
+    graph=None,
 ) -> SplitPlan:
     """Build the one split plan shared by campaign admission, execution, refit and sheets."""
 
+    design = evaluator_design(graph) if graph is not None else None
+    if design:
+        params = next(
+            node.parameters for node in graph.nodes if node.operation_id == "diagnostics.regression_evaluator"
+        )
+        if params.get("repeats", 1) != 1:
+            raise ValueError("Optimization requires one common fold assignment")
+        expected = n_samples if design == "leave_one_out" else params.get("folds", 5)
+        if outer_splits != expected or task_type != "regression":
+            raise ValueError("Campaign folds differ from the retained evaluator")
+        return study_split_plan(
+            n_samples, method=design, folds=outer_splits, random_seed=params.get("random_seed", 42), groups=groups
+        )
+    if outer_splits > 20:
+        raise ValueError("Only a declared evaluator can use more than 20 folds")
     if task_type == "classification" and groups is not None:
-        split = make_leave_one_group_out_classification_plan(target, groups)
-        if len(split.folds) != outer_splits:
-            raise ValueError("declared grouped fold count differs from the exact group identity")
-        return split
+        from spectra_sherpa.core.group_identity import group_key, valid_group
+
+        if len(groups) != n_samples or not all(valid_group(v) for v in groups):
+            raise ValueError("Classification needs one valid group per row")
+        # Preserve exact leave-one-group-out campaigns. A smaller declared
+        # count means stratified whole-group folds, never splitting replicates.
+        if len({group_key(v) for v in groups}) == outer_splits:
+            return make_leave_one_group_out_classification_plan(target, groups)
+        return make_classification_split_plan(target, n_splits=outer_splits, groups=groups)
     if task_type == "classification":
         return make_classification_split_plan(target, n_splits=outer_splits)
     return make_split_plan(n_samples, n_splits=outer_splits, groups=groups)
@@ -298,6 +327,7 @@ def prepare_sheet_fold_validation(
             raise SheetFoldValidationError(violations[0].message)
     try:
         split = reconstruct_split_plan(
+            graph=graph,
             task_type=plan.task_type,
             n_samples=int(dataset.shape[0]),
             outer_splits=plan.outer_splits,
