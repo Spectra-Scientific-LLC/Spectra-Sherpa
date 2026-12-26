@@ -52,8 +52,11 @@ def test_yeast_never_presents_b4_as_unseen():
 
 def test_turmeric_card_names_the_baseline_it_runs():
     _, data = _publication("erasmus")
-    (cv,) = (node for node in data["nodes"] if node["node_id"] == "cv_1")
-    assert [step["node_type"] for step in cv["parameters"]["preprocessing"]][1] == "baseline.rubberband"
+    upstream = {edge["to_node_id"]: edge["from_node_id"] for edge in data["edges"]}
+    kinds = {node["node_id"]: node["node_type"] for node in data["nodes"]}
+    fit = upstream["cv_1"]
+    assert kinds[fit] == "model.fitted_pls"
+    assert kinds[upstream[upstream[fit]]] == "baseline.rubberband"
     assert "lower convex hull" in data["publication"]["protocol"]
 
 

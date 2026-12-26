@@ -33,11 +33,14 @@ def _cv_units(definition, key, observations, exact):
     from spectra_sherpa.core.target_units import resolve_target_units
 
     (edge,) = (e for e in definition.get("edges", []) if e["to_node_id"] == key and e["to_input"] == "default")
-    source = next(n for n in definition["nodes"] if n["node_id"] == edge["from_node_id"])
-    if source["node_type"] == "model.fitted_pls":
-        (edge,) = (
-            e for e in definition["edges"] if e["to_node_id"] == source["node_id"] and e["to_input"] == "default"
-        )
+    # Historical evaluator projections recorded only the direct input edge.
+    # Follow an additional edge only for a saved, typed PLS source.
+    if any(
+        node["node_id"] == edge["from_node_id"] and node["node_type"] == "model.fitted_pls"
+        for node in definition.get("nodes", [])
+    ):
+        model = edge["from_node_id"]
+        (edge,) = (e for e in definition["edges"] if e["to_node_id"] == model and e["to_input"] == "default")
     dataset = exact(edge["from_node_id"], edge["from_output"])
     targets = [v[0] if isinstance(v, list) and len(v) == 1 else v for v in dataset["target"]]
     if targets != observations or any(type(v) not in (int, float) for v in targets):
