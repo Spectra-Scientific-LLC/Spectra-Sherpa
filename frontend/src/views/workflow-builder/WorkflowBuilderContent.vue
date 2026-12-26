@@ -16,12 +16,12 @@
           @click="onRunClick"
           :title="runButtonTitle"
         />
-        <Button
-          v-if="inspectableRun" label="Inspect" data-action="inspect_run"
-          class="p-button-sm p-button-outlined" @click="router.push(inspectableRun)"
-        />
       </template>
         <template #after>
+          <Button
+            v-if="inspectableRun" label="Inspect" data-action="inspect_run"
+            class="p-button-sm p-button-outlined" @click="router.push(inspectableRun)"
+          />
           <ContextualActions :context="savedWorkflowActionContext" :show-error="false" />
           <span v-if="pendingRecoveryDraft" role="status">
             Saved workflow shown — browser draft available.

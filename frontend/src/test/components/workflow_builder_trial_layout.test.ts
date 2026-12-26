@@ -387,6 +387,8 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
       Object.assign(workflowStore, { isExecuting: false, restoredRunId: 74 });
       await nextTick();
       expect(wrapper.get('[data-action="inspect_run"]').text()).toBe("Inspect");
+      expect(run().element.closest(".responsive-header-actions__primary")).not.toBeNull();
+      expect(wrapper.get('[data-action="inspect_run"]').element.closest(".responsive-header-actions__after")).not.toBeNull();
       workflowStore.isWorkflowStale = true;
       await nextTick();
       expect(wrapper.find('[data-action="inspect_run"]').exists()).toBe(false);
