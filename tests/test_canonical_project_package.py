@@ -92,8 +92,10 @@ async def _build_package(
     y = X[:, 0] * 0.3 + X[:, 1] * 0.1
     from spectra_sherpa.app.services.dag.sheet_fold_validation import study_split_plan
 
+    # Four adjacent rows per specimen block stay intact in a contiguous design.
+    groups = np.repeat(np.arange(3), 4) if design == "contiguous" else None
     split = (
-        study_split_plan(len(X), method=design, folds=3, random_seed=19)
+        study_split_plan(len(X), method=design, folds=3, random_seed=19, groups=groups)
         if design
         else make_split_plan(len(X), n_splits=3)
     )
@@ -106,6 +108,7 @@ async def _build_package(
             target_context=TargetContext(target_type="continuous", target_units="percent"),
         ),
         custody_id="public-fixture",
+        groups=groups,
         dataset_ref_digest="a" * 64,
         split_plan_digest=split.digest,
     )
@@ -157,7 +160,7 @@ async def _build_package(
         "capability_digest": capability.envelope_digest,
         "dataset_content_digest": capability.content_digest,
         "dataset_ref_digest": "a" * 64,
-        "dataset_shape": {"n_samples": 12, "n_features": 8, "grouped": False},
+        "dataset_shape": {"n_samples": 12, "n_features": 8, "grouped": split.grouped},
         "split_digest": split.digest,
         "validation": {
             "schema_version": "spectra-canonical-validation/3",
@@ -1138,7 +1141,7 @@ def test_manual_local_model_matcher_uses_settlement_and_declared_ordinal_with_fa
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("design", ["random", "venetian"])
+@pytest.mark.parametrize("design", ["random", "venetian", "contiguous"])
 async def test_evaluator_design_survives_project_import(design):
     package = await _build_package(design=design)
     restored = CanonicalProjectPackage.from_archive(package.archive)
@@ -1174,6 +1177,8 @@ def test_study_capsule_requires_exact_split_and_seed():
             graph=SimpleNamespace(nodes=(node,)), shape={"n_samples": 70, "grouped": False}, split_digest=split.digest
         )
         _validate_validation_plan(plan, **args)
+        with pytest.raises(CanonicalWorkflowCapsuleError, match="split"):
+            _validate_validation_plan(plan, **{**args, "shape": {"n_samples": 70, "grouped": True}})
         for field, value in [("selection", "venetian"), ("outer_splits", 4), ("shuffle", not plan["shuffle"])]:
             with pytest.raises(CanonicalWorkflowCapsuleError):
                 _validate_validation_plan({**plan, field: value}, **args)

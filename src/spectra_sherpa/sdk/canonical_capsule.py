@@ -13,7 +13,7 @@ import hashlib
 import json
 import re
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -498,7 +498,10 @@ def _validate_validation_plan(
             raise CanonicalWorkflowCapsuleError("study group membership is missing")
         return
     split = study_split_plan(count, method=design, folds=folds, random_seed=params.get("random_seed", 42))
-    if split.digest != split_digest:
+    # Row designs determine the indices independently of group labels. The
+    # worker also checks attached groups for overlap and binds their presence
+    # into the split digest. The capsule contains only that flag, never labels.
+    if replace(split, grouped=shape["grouped"]).digest != split_digest:
         raise CanonicalWorkflowCapsuleError("study split differs from the evaluator")
 
 
