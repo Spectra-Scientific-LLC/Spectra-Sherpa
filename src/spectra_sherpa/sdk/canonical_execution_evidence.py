@@ -496,6 +496,10 @@ def _validate_first_profile_parameters(
 
     try:
         metadata = node_registry.get_metadata(operation_id)
+        if historical_context is not None:
+            from spectra_sherpa.app.services.dag.historical_contracts import require_historical_parameters
+
+            require_historical_parameters(operation_id, parameters)
         if historical_context is not None and operation_id == "model.fitted_pls":
             additions = historical_context.added_pls_parameters()
             if additions.intersection(parameters):

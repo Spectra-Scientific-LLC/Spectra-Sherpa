@@ -510,3 +510,37 @@ def test_local_numerical_windows_keep_managed_pins(monkeypatch, name, minimum, n
         monkeypatch.setenv("APP_MODE", mode)
         with pytest.raises(ManagedOptimizationProfileError, match=f"requires {name}=="):
             profile.execution_runtime()
+
+
+def test_pre_study_campaign_keeps_its_exact_profile_and_graph_without_execution_rights():
+    from spectra_sherpa.app.services.dag.historical_contracts import HistoricalReconstructionContext
+    from spectra_sherpa.app.services.dag.managed_port_topology import managed_chain_edges
+
+    # Captured from the same graph before the managed validation expansion.
+    digest = "86d372f0f95bc125aa149fc8c8803c69531327ef3a99bce92c244f860518a4de"
+    context = HistoricalReconstructionContext(digest)
+    old = context.require_profile({"profile_id": "first_party_pls", "profile_version": "10", "profile_digest": digest})
+    assert old.operation_ids == managed_optimization_profile().operation_ids - {
+        "selection.band_area",
+        "preprocess.resample_grid",
+    }
+    nodes = [
+        WorkflowNode("msc", "preprocess.msc", {}),
+        WorkflowNode("model", "model.fitted_pls", {"n_components": 2}),
+        WorkflowNode("score", "diagnostics.regression_evaluator", {}),
+    ]
+    graph = context.reconstruct(nodes, managed_chain_edges(nodes))
+    assert graph.as_dict()["graph_digest"] == "f9adac851062e10816f654d431e8a54cd6efac40de9b69360e9b0cd5d96c0ca4"
+    context.require_historical_graph(graph)
+    with pytest.raises(ValidationGraphError):
+        validation_graph_from_dict(graph.as_dict())
+    for operation, parameters in [
+        ("preprocess.msc", {"reference_method": "publisher"}),
+        ("preprocess.derivative", {"method": "savitzky_golay_channel"}),
+        ("diagnostics.regression_evaluator", {"cv_method": "random"}),
+    ]:
+        with pytest.raises(ValidationGraphError, match="post-profile study controls"):
+            modified = list(nodes)
+            index = 2 if operation.startswith("diagnostics.") else 0
+            modified[index] = WorkflowNode(nodes[index].node_id, operation, parameters)
+            context.reconstruct(modified, managed_chain_edges(modified))
