@@ -164,14 +164,15 @@ def test_variable_selection_reads_through_to_its_exact_predecessor():
         _VARIABLE_SELECT_BINDING_READERS,
         _projection_inspection_reader,
         _rpd_inspection_reader,
+        _study_inspection_reader,
         _variable_select_binding_inspection_reader,
         stateless_application_predecessor_is_compatible,
     )
 
     for operation, (current, previous) in _VARIABLE_SELECT_BINDING_READERS.items():
         newest = node_registry.get_metadata(operation).resolved_execution_contract()
-        # model.load_apply later added projected PLS scores; that newer layer is read first.
-        live = _projection_inspection_reader(newest)
+        # Read the newer study and projected-score layers in reverse order.
+        live = _projection_inspection_reader(_study_inspection_reader(newest))
         assert live.digest == current
         assert _variable_select_binding_inspection_reader(live).digest == previous
         assert _rpd_inspection_reader(newest).digest == previous
