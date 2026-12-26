@@ -33,6 +33,8 @@ _EXPECTED_PLS_OPERATIONS = {
     "preprocess.osc",
     "preprocess.scale",
     "preprocess.smooth",
+    "preprocess.resample_grid",
+    "selection.band_area",
     "selection.variable_select",
 }
 
