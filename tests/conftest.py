@@ -139,17 +139,22 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _isolate_experiment_storage_between_tests():
+def _isolate_scientific_storage_between_tests():
     """A fresh in-memory database must never inherit another test's durable files."""
 
     assert _TEST_APP_DATA_ROOT is not None
     from spectra_sherpa.app.core.config import settings
 
     object.__setattr__(settings, "data_dir", _TEST_APP_DATA_ROOT)
-    experiments = _TEST_APP_DATA_ROOT / "experiments"
-    shutil.rmtree(experiments, ignore_errors=True)
+    # Fresh databases reuse user IDs. Keep the outputs and their on-disk
+    # quota cache together, and only clean the pytest worker's own root.
+    stores = [_TEST_APP_DATA_ROOT / name for name in ("experiments", "run-outputs-v1")]
+    for store in stores:
+        if store.exists():
+            shutil.rmtree(store)
     yield
-    shutil.rmtree(experiments, ignore_errors=True)
+    for store in stores:
+        shutil.rmtree(store, ignore_errors=True)
 
 
 # SpectroChemPy's logging interferes with pytest's capture mechanism, causing

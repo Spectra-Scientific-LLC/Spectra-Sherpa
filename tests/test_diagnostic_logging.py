@@ -71,6 +71,9 @@ def test_shared_rotating_log_is_process_safe_and_survives_recreation(tmp_path):
 import logging,sys
 from spectra_sherpa.app.core.logging import LockedRotatingFileHandler, RedactingFormatter
 handler=LockedRotatingFileHandler(sys.argv[1],maxBytes=100000,backupCount=2)
+# This test requires every row on disk, including when a busy runner pauses
+# one lock holder. The bounded stderr fallback is exercised separately.
+handler.lock_wait_seconds=10
 handler.setFormatter(RedactingFormatter())
 logger=logging.getLogger('child');logger.setLevel(logging.INFO);logger.addHandler(handler)
 for i in range(60): logger.info('worker=%s row=%s Bearer SECRET',sys.argv[2],i)
@@ -85,6 +88,9 @@ handler.close()
             assert child.wait(timeout=30) == 0
     before = path.read_text()
     assert len(before.splitlines()) == 120
+    assert set(before.splitlines()) == {
+        f"worker={worker} row={row} Bearer [REDACTED]" for worker in range(2) for row in range(60)
+    }
     assert "SECRET" not in before
     # A replacement process opens the same mounted path and preserves history.
     subprocess.run([sys.executable, "-c", script, str(path), "replacement"], check=True, timeout=30)
