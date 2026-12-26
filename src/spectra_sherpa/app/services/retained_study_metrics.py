@@ -231,7 +231,9 @@ def retained_study_metrics(run, definition, *, publisher_folds=None, read_gaps=N
         and (
             n["node_type"] in kinds
             or (
-                n["node_type"] == "diagnostics.regression_evaluator"
+                # Campaign sheets retain a fixed candidate comparison, not an LV selection curve.
+                definition.get("fold_validation_plan") is None
+                and n["node_type"] == "diagnostics.regression_evaluator"
                 and n.get("parameters", {}).get("cv_method", "reference") != "reference"
             )
         )

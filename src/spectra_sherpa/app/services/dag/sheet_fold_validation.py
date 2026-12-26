@@ -306,6 +306,25 @@ def prepare_sheet_fold_validation(
             f"This analysis chain cannot be cross-validated with the campaign folds: {exc}"
         ) from exc
     target, groups, dataset_ref_digest = _supervised_inputs(dataset)
+    study = evaluator_design(graph)
+    if study:
+        from .study_validation import require_independent_study
+
+        params = graph.nodes[-1].parameters
+        table = dataset.sample_axis.sample_table if dataset.sample_axis is not None else {}
+        column = params.get("group_column")
+        if column:
+            if column not in table or (groups is not None and not np.array_equal(groups, table[column])):
+                raise SheetFoldValidationError(
+                    "The evaluator grouping column is missing or differs from attached groups"
+                )
+            groups = table[column]
+        try:
+            require_independent_study(
+                dataset, groups, published_folds=table.get(params.get("fold_column")) if study == "published" else None
+            )
+        except ValueError as exc:
+            raise SheetFoldValidationError(str(exc)) from exc
     if any(
         node.operation_id == "model.fitted_pls" and node.parameters.get("component_fit_mode") == "one_standard_error"
         for node in graph.nodes
@@ -336,6 +355,8 @@ def prepare_sheet_fold_validation(
         )
     except ValueError as exc:
         raise SheetFoldValidationError(f"The campaign folds cannot be rebuilt from this data: {exc}") from exc
+    if study and split.digest != plan.split_digest:
+        raise SheetFoldValidationError("The visible evaluator fold assignment differs from the saved campaign plan")
     sample_axis = dataset.sample_axis
     feature_axis = dataset.get_feature_axis()
     masks = [axis.include_mask for axis in (sample_axis, feature_axis) if axis is not None]
@@ -391,11 +412,22 @@ async def run_sheet_fold_validation_async(
     _ensure_type_registry()
     graph = validation_graph_from_dict(graph_wire)
     capability = SpectralDatasetCapability.from_wire(capability_wire)
+    if evaluator_design(graph) and split.n_samples <= 100_000:
+        from .fold_graph_executor import execute_candidate_validation_with_local_regression_rows
+
+        execution, rows = await execute_candidate_validation_with_local_regression_rows(graph, capability, split)
+        return {
+            **execution.as_dict(),
+            "validation_execution_digest": execution.digest,
+            "local_rows": {key: rows[key] for key in ("observations", "predictions")},
+        }
     execution = await execute_candidate_validation(graph, capability, split)
     return {**execution.as_dict(), "validation_execution_digest": execution.digest}
 
 
-def sheet_fold_validation_result(plan: SheetFoldValidationPlan, execution: Mapping[str, Any], *, split: SplitPlan):
+def sheet_fold_validation_result(
+    plan: SheetFoldValidationPlan, execution: Mapping[str, Any], *, split: SplitPlan, dataset=None
+):
     """Project a fold execution onto the evaluator's ordinary result ports."""
 
     from spectra_sherpa.app.services.dag.node_base import NodeResult
@@ -439,8 +471,20 @@ def sheet_fold_validation_result(plan: SheetFoldValidationPlan, execution: Mappi
     }
     metrics = {"task_type": execution["task_type"], **execution["metrics"], "fold_validation": scope}
     metrics["population_authority"] = receipt
+    outputs = {"default": metrics}
+    if "local_rows" in execution:
+        from .regression_comparison import build_regression_comparison
+
+        rows = execution["local_rows"]
+        outputs["comparison"] = build_regression_comparison(
+            rows["observations"],
+            rows["predictions"],
+            role="cross_validation",
+            sample_dataset=dataset,
+            target_names=dataset.target_context.target_names if dataset is not None else None,
+        )
     return NodeResult(
-        outputs={"default": metrics},
+        outputs=outputs,
         diagnostics={"fold_validation": scope, "population_authority": receipt},
     )
 

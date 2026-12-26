@@ -283,7 +283,11 @@ async def test_visible_validation_refits_only_training_rows(tmp_path, monkeypatc
     labels = groups % 3
     data.sample_axis = SampleAxis(
         labels=[f"s{i}" for i in range(12)],
-        sample_table={"specimen": groups.tolist(), "published": labels.tolist()},
+        sample_table={
+            "specimen": groups.tolist(),
+            "published": labels.tolist(),
+            **({"specimen_id": groups.tolist()} if method in {"group", "published"} else {}),
+        },
     )
     kind = f"preprocess.{correction}"
     design = dict(
@@ -351,3 +355,110 @@ def test_published_fold_labels_cannot_split_specimens():
 
     with pytest.raises(ValueError, match="group"):
         study_split_plan(6, method="published", folds=2, groups=[1, 1, 2, 2, 3, 3], published_folds=[1, 2, 1, 1, 2, 2])
+
+
+@pytest.mark.parametrize(
+    "rule,model",
+    [("minimum", "model.fitted_pls"), ("one_standard_error", "model.fitted_pls"), ("minimum", "model.fitted_pcr")],
+)
+async def test_campaign_study_scores_fixed_candidate_after_filter(tmp_path, monkeypatch, rule, model):
+    from spectra_sherpa.app.lib.sherpa_dataset import SampleAxis
+    from spectra_sherpa.app.services.dag import study_validation
+    from spectra_sherpa.app.services.dag.sheet_fold_validation import study_split_plan
+
+    data = _dataset(18)
+    data.sample_axis = SampleAxis(
+        labels=[f"s{i}" for i in range(18)], sample_table={"source_partition": ["train"] * 12 + ["test"] * 6}
+    )
+    split = study_split_plan(12, method="venetian", folds=3)
+    plan = _plan(data, outer_splits=3, split_digest=split.digest)
+    chain = [
+        WorkflowNode("model", model, {"n_components": 1}),
+        WorkflowNode(
+            "score",
+            "diagnostics.regression_evaluator",
+            {"cv_method": "venetian", "folds": 3, "selection_rule": rule, "max_components": 5},
+        ),
+    ]
+    filtered = SherpaDataset(X=data.X[:12], target=data.target[:12], feature_axis=data.feature_axis)
+    edges = [WorkflowEdge("model", "score")]
+    graph, capability, actual = prepare_sheet_fold_validation(plan, chain, edges, filtered)
+    expected = await run_sheet_fold_validation_async(graph, capability, actual)
+    with pytest.raises(SheetFoldValidationError, match="saved campaign"):
+        prepare_sheet_fold_validation(_plan(data, outer_splits=3, split_digest="a" * 64), chain, edges, filtered)
+    monkeypatch.setattr(study_validation, "fit_study", lambda *args: pytest.fail("campaign selected LVs again"))
+    executor = DAGExecutor(process_pool=None, runtime=ExecutionRuntime(model_artifact_writer=ModelStore(tmp_path)))
+    executor._process_pool = None
+    for node in (
+        WorkflowNode("source", "data.file_load", {"experiment_id": 1, "file_id": 2}),
+        WorkflowNode(
+            "filter",
+            "data.filter_samples",
+            {
+                "field": "sample_table",
+                "sample_table_column": "source_partition",
+                "pattern": "train",
+                "match_mode": "equals",
+                "case_sensitive": True,
+                "invert": False,
+            },
+        ),
+        *chain,
+    ):
+        executor.add_node(node)
+    for edge in [WorkflowEdge("source", "filter"), WorkflowEdge("filter", "model"), *edges]:
+        executor.add_edge(edge)
+    executor.fold_validation_plan = _plan(
+        data, outer_splits=3, split_digest=split.digest, dataset_content_digest=capability["content_digest"]
+    )
+    executor.inject_result("source", data)
+    results = await executor.execute()
+    metrics = results["score"]["default"]
+    assert metrics["fold_validation"]["data_identity"] == "verified_same"
+    assert metrics["rmse"] == pytest.approx(expected["metrics"]["rmse"])
+    assert results["model"]["fitted_state"]["state"]["n_components"] == 1
+    rows = results["score"]["comparison"]["data"]
+    assert len(rows) == 12 and all(r["role"] == "cross_validation" for r in rows)
+    assert np.sqrt(np.mean([r["residual"] ** 2 for r in rows])) == pytest.approx(metrics["rmse"])
+    if model == "model.fitted_pls":
+        assert results["model"]["component_curve"]["cross_validation"]["status"] != "available"
+
+    executor.fold_validation_plan = _plan(
+        data, outer_splits=3, split_digest=split.digest, dataset_content_digest="0" * 64
+    )
+    changed = await executor.execute()
+    scope = changed["score"]["default"]["fold_validation"]
+    assert scope["same_fold_indices"] and scope["data_identity"] == "unknown"
+    assert "New cross-validation" in scope["comparison_notice"]
+
+
+@pytest.mark.parametrize(
+    "design,reason",
+    [
+        ({"cv_method": "leave_one_out", "selection_rule": "minimum"}, "Repeated specimen_id"),
+        ({"cv_method": "leave_one_out", "selection_rule": "one_standard_error"}, "Repeated specimen_id"),
+        ({"cv_method": "group", "group_column": "bad"}, "divides repeated specimen_id"),
+        ({"cv_method": "published", "fold_column": "bad"}, "divides repeated specimen_id"),
+        ({"cv_method": "contiguous"}, "verified raw stage"),
+    ],
+)
+async def test_visible_study_refuses_unsafe_raw_boundary(tmp_path, design, reason):
+    from spectra_sherpa.app.lib.sherpa_dataset import SampleAxis
+
+    data = _dataset(12)
+    data.sample_axis = SampleAxis(
+        labels=[f"s{i}" for i in range(12)],
+        sample_table={"specimen_id": np.repeat(np.arange(6), 2).tolist(), "bad": (np.arange(12) % 3).tolist()},
+    )
+    data.provenance.append(
+        "data.file_load", {"stage": "preprocessed" if design["cv_method"] == "contiguous" else "raw"}
+    )
+    executor = _executor(data, None, tmp_path)
+    params = {**design, "folds": 3, "max_components": 3}
+    executor.nodes["score"].parameters.update(params)
+    with pytest.raises(SheetFoldValidationError, match=reason):
+        prepare_sheet_fold_validation(
+            _plan(data), [*CHAIN[:2], WorkflowNode("score", "diagnostics.regression_evaluator", params)], _edges(), data
+        )
+    with pytest.raises(ValueError, match=reason):
+        await executor.execute()

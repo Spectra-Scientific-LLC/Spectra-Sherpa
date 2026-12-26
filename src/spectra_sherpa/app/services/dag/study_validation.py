@@ -38,6 +38,51 @@ def study_inputs(nodes, edges, results, evaluator):
     return raw["default"] if isinstance(raw, dict) else raw, steps, evaluator._resolve_params()
 
 
+def require_independent_study(raw, groups, *, published_folds=None):
+    """Check each authority before any projection can discard specimen identities."""
+    from types import SimpleNamespace
+
+    from spectra_sherpa.core.specimen_independence import independence_violations
+
+    from .nodes.modeling.component_validation import cv_unavailable_reason
+
+    def training_partition(entry):
+        p = entry.parameters
+        return (
+            entry.op_id == "data.filter_samples"
+            and p.get("field") == "sample_table"
+            and p.get("sample_table_column") == "source_partition"
+            and p.get("pattern") == "train"
+            and p.get("match_mode") == "equals"
+            and p.get("case_sensitive") is True
+            and p.get("invert") is False
+        )
+
+    # Reuse the component admission check at the raw boundary. A recorded
+    # source train partition is also safe and learns nothing from the cohort.
+    reason = cv_unavailable_reason(
+        SimpleNamespace(provenance=[entry for entry in raw.provenance if not training_partition(entry)])
+    )
+    if reason:
+        raise ValueError(reason)
+
+    # A published partition may itself keep specimens together. Check the
+    # supplied assignment as-is, independently of any attached grouping.
+    assignments = [groups] if groups is not None or published_folds is None else []
+    if published_folds is not None:
+        assignments.append(published_folds)
+    for assignment in assignments:
+        violations = independence_violations(
+            raw.sample_axis.sample_table if raw.sample_axis is not None else None,
+            n_samples=raw.n_samples,
+            target_type="continuous",
+            target_names=raw.target_context.target_names or (),
+            groups=assignment,
+        )
+        if violations:
+            raise ValueError(violations[0].message)
+
+
 async def fit_study(model, transformed, raw, steps, design):
     from .nodes.modeling.calibration_cv_node import calibration_cv
     from .sheet_fold_validation import _supervised_inputs
@@ -65,6 +110,7 @@ async def fit_study(model, transformed, raw, steps, design):
         if bound_groups is not None and not np.array_equal(groups, bound_groups):
             raise ValueError("Group column differs from the attached sample groups")
         bound_groups = groups
+    require_independent_study(raw, bound_groups, published_folds=table[fold_column] if method == "published" else None)
     if bound_groups is not None or method == "published":
         from .nodes.modeling.calibration_cv_node import canonical_calibration_cv_parameters
 

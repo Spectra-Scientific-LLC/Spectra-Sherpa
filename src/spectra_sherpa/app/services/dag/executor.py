@@ -329,6 +329,13 @@ class DAGExecutor:
                 evaluator = study_evaluator(self.nodes, self.edges, node_id)
                 if evaluator:
                     definition["study"] = (evaluator.node_id, evaluator.parameters)
+            if (
+                self.fold_validation_plan is not None
+                and node.metadata
+                and node.metadata.node_type
+                in {"model.fitted_pls", "diagnostics.regression_evaluator", "diagnostics.classification_evaluator"}
+            ):
+                definition["campaign"] = self.fold_validation_plan.as_dict()
             param_str = json.dumps(definition, sort_keys=True, default=str)
             return hashlib.md5(param_str.encode(), usedforsecurity=False).hexdigest()
         except Exception:
@@ -1083,7 +1090,7 @@ class DAGExecutor:
             execution = await asyncio.wait_for(
                 run_sheet_fold_validation_async(graph_wire, capability_wire, split), timeout=timeout
             )
-        return sheet_fold_validation_result(plan, execution, split=split)
+        return sheet_fold_validation_result(plan, execution, split=split, dataset=dataset)
 
     async def _admit_model_replay(
         self, node: Node, runtime: ExecutionRuntime, positional_inputs: List[Any], named_inputs: Dict[str, Any]
@@ -1139,11 +1146,17 @@ class DAGExecutor:
 
         if node.metadata and node.metadata.node_type == "model.fitted_pls":
             evaluator = study_evaluator(self.nodes, self.edges, node.node_id)
-            if evaluator:
-                if self.fold_validation_plan is not None:
-                    raise ValueError("Use either evaluator folds or campaign folds")
+            if evaluator and self.fold_validation_plan is None:
                 named_inputs = {**named_inputs, "_study": study_inputs(self.nodes, self.edges, self.results, evaluator)}
-        if node.metadata and is_study(node):
+            elif evaluator and node.parameters.get("component_fit_mode", "manual") == "manual":
+                # Keep the campaign candidate's LV count. Suppress the unrelated
+                # default component CV on the full-data preview of this fit.
+                calibration = named_inputs["default"].copy()
+                calibration.provenance.append(
+                    "diagnostics.regression_evaluator", {"split_digest": self.fold_validation_plan.split_digest}
+                )
+                named_inputs = {**named_inputs, "default": calibration}
+        if self.fold_validation_plan is None and node.metadata and is_study(node):
             study_inputs(self.nodes, self.edges, self.results, node)
             (model_id,) = (edge.from_node for edge in self.edges if edge.to_node == node.node_id)
             return study_result(self.results[model_id])
@@ -1173,6 +1186,8 @@ class DAGExecutor:
             fold_result = await self._run_fold_validated_evaluator(node, timeout)
             if fold_result is not None:
                 return fold_result
+            if node.metadata and is_study(node):
+                raise ValueError("A campaign study needs a fold-validated evaluator without an external reference")
         capabilities = resolved_runtime_worker_capabilities(node)
         offload = self._should_offload(node)
         runtime = self.runtime.for_worker(capabilities) if offload else self.runtime
