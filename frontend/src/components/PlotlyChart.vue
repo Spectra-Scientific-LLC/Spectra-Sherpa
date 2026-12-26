@@ -163,8 +163,16 @@ const displayed = computed(() => displayPlot(
 // Container-anchored top titles otherwise share the modebar's first row.
 // Reserve one screen toolbar row without changing the retained projection or
 // the print layout used by offline reports.
+const narrowPanel = ref(false);
 const interactiveLayout = computed(() => {
-  const layout = displayed.value.layout;
+  let layout = displayed.value.layout;
+  const compact = (layout.meta as PlotlyLayout | undefined)?.compactAxes as PlotlyLayout | undefined;
+  if (narrowPanel.value && plotSurface !== "print" && typeof compact?.x === "string" && typeof compact.y === "string") {
+    layout = { ...layout,
+      xaxis: { ...(layout.xaxis as PlotlyLayout), title: compact.x },
+      yaxis: { ...(layout.yaxis as PlotlyLayout), title: compact.y },
+    };
+  }
   const title = layout.title as PlotlyLayout | undefined;
   const margin = layout.margin as PlotlyLayout | undefined;
   if (plotSurface === "print" || props.config?.displayModeBar === false
@@ -341,7 +349,12 @@ const scheduleResize = () => {
     // tab or collapsed panel. ResizeObserver will schedule this again once
     // the element receives a visible client rect.
     if (!disposed && chartEl.value === element && isDisplayed(element)) {
-      Plotly.Plots.resize(element);
+      const narrow = element.clientWidth > 0 && element.clientWidth < 340;
+      if (narrow !== narrowPanel.value) {
+        narrowPanel.value = narrow;
+        if ((props.layout?.meta as PlotlyLayout | undefined)?.compactAxes) await render();
+      }
+      if (!disposed && chartEl.value === element && isDisplayed(element)) Plotly.Plots.resize(element);
     }
   });
 };

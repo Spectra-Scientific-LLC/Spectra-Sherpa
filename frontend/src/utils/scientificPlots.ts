@@ -354,6 +354,7 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
   const axes: PlotRecord = {};
   const traces: PlotRecord[] = [];
   const multi = targets.length > 1;
+  let compactAxes: { x: string; y: string } | undefined;
   targets.forEach((target, index) => {
     const panel = rows.filter(row => row.target === target);
     const suffix = index ? String(index + 1) : "";
@@ -396,6 +397,12 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
     } else if (!multi && names === undefined && (!Array.isArray(units) || units.length === 1)) {
       unit = scientificResponseUnit(context);
     }
+    // For a single response the plot title already names the analyte.
+    // Narrow panels still need both axis roles and the exact response unit.
+    if (!multi) {
+      const suffix = unit ? ` (${unit})` : "";
+      compactAxes = { x: `Reference${suffix}`, y: `Predicted${suffix}` };
+    }
     const label = unit ? `${target} (${unit})` : target;
     const step = 1 / (targets.length - 0.25);
     axes[`xaxis${suffix}`] = {
@@ -417,7 +424,7 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
     layout: presentationReadyLayout({
       ...SCIENTIFIC_PLOT_LAYOUT,
       meta: value && typeof value === "object" && !Array.isArray(value)
-        ? { producer_statistics: (value as { statistics?: unknown }).statistics ?? null }
+        ? { producer_statistics: (value as { statistics?: unknown }).statistics ?? null, compactAxes }
         : undefined,
       title: {
         text: multi ? `Predicted vs Reference<br>${role}` : `Predicted vs Reference — ${targetContext}`,

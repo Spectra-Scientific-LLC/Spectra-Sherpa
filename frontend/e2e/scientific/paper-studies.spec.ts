@@ -4,6 +4,10 @@ for (const [slug, node] of [
   ["pub-flanagan-2025-pharmaceutical-peaks", "peaks_1"],
   ["pub-lange-2025-glucose-kaiser", "cv_1"],
   ["pub-peng-2021-walnut-moisture", "eval_1"],
+  ["pub-chen-2025-tobacco-ph", "eval_1"],
+  ["pub-kusumiyati-2021-cucurbitaceae-water", "eval_1"],
+  ["pub-klaverdijk-2025-yeast-ethanol", "cv_1"],
+  ["anton-532-publisher-fold-pls", "evaluation"],
 ]) {
   test(`reopen publication results for ${slug}`, async ({ page, request }, info) => {
     const catalog = await (await request.get("/api/v1/workflow-templates?limit=200")).json();
@@ -37,9 +41,16 @@ for (const [slug, node] of [
         await picker.selectOption("Acetone");
         await expect(picker).toHaveValue("Acetone");
         await expect(results.locator(".shapelayer path")).toHaveCount(0);
+      } else if (node === "evaluation") {
+        await expect(
+          page.getByRole("table", { name: "Publisher-fold replay results" }).locator("tbody tr"),
+        ).toHaveCount(3);
+        await expect(page.locator(".study-design")).toContainText("published folds by source_fold");
       } else {
-        await expect(page.getByText("RMSECV", { exact: true }).first()).toBeVisible();
-        if (node === "cv_1")
+        await expect(
+          page.getByText(node === "eval_1" ? "RMSEP" : "RMSECV", { exact: true }).first(),
+        ).toBeVisible();
+        if (slug.endsWith("kaiser"))
           await expect(page.locator(".study-design")).toContainText(
             "MSC → Savitzky–Golay smoothing → PLS regression",
           );
@@ -49,6 +60,11 @@ for (const [slug, node] of [
       );
       const chart = results.locator(".plotly-chart").first();
       await expect(chart.locator(".main-svg").first()).toBeVisible();
+      if (width === 390 && node === "eval_1") {
+        const horizontal = chart.locator(".xtitle");
+        await expect(horizontal).toContainText("Reference");
+        await expect(horizontal).not.toContainText("—");
+      }
       await chart.scrollIntoViewIfNeeded();
       await page.screenshot({ path: info.outputPath(`${width}-results.png`) });
       const comparison = page.getByTestId("publication-summary");
