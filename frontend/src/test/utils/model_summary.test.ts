@@ -398,3 +398,21 @@ it("collapses a generic calibration alias only for the identical full population
   expect(summary("a").regression.map((r) => r.target)).toEqual(["Glucose"]);
   expect(summary("b").regression).toHaveLength(2);
 });
+
+it("keeps baseline correction and band integration in the scientific method", () => {
+  const nodes = [
+    ["data.file_load", "Nitrate spectra"],
+    ["baseline.penalized_ls", "Penalized baseline"],
+    ["preprocess.normalize", "SNV"],
+    ["preprocess.smooth", "Smoothing"],
+    ["selection.band_area", "Nitrate band area"],
+    ["data.train_test_split", "Split"],
+    ["model.fitted_linear_regression", "Fit"],
+  ].map(([node_type, label], i) => ({ node_id: String(i), node_type, label, parameters: {} }));
+  const edges = nodes.slice(1).map(({ node_id }, i) => ({
+    from_node_id: String(i), to_node_id: node_id, from_output: "default", to_input: "default",
+  }));
+  expect(preprocessingChain({ nodes, edges }, "6")).toEqual([
+    "Penalized baseline", "SNV", "Smoothing", "Nitrate band area",
+  ]);
+});

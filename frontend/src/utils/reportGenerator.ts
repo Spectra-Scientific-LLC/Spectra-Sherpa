@@ -1,3 +1,4 @@
+import { publicationLabels, templatePublication } from "@/composables/useTemplateProvenanceFilter";
 import { reproductionColumns, reproductionContext, reproductionRows, type ReproductionReport } from "./reportReproduction";
 import { standaloneThemeCss } from "@/theme/interfaceTheme";
 import { predictionScopeLines, type PredictionContext } from "./predictionScope";
@@ -119,6 +120,7 @@ export interface RunReportEntry {
     }>;
   };
   saved_definition?: {
+    template_origin?: unknown;
     nodes: { node_id: string; label?: string; node_type: string }[];
     edges?: { from_node_id: string; to_node_id: string; from_output?: string; to_input?: string }[];
   } | null;
@@ -387,6 +389,19 @@ function buildRunSection(run: RunReportEntry, nodes: ReportNode[]): string {
 
   // Results summary as metrics table
   html += `<p>Saved run ${run.id}</p>`;
+  const paper = templatePublication({ template_data: run.saved_definition?.template_origin });
+  if (paper) {
+    html += `<h4>Reference preview · ${publicationLabels[paper.status]}</h4>
+      <p>${escapeHtml(paper.citation)} · doi:${escapeHtml(paper.doi)}</p><p>${escapeHtml(paper.result)}</p>`;
+    if (paper.comparisons.length) {
+      html += '<table class="params-table"><tr><th>Metric</th><th>Paper</th><th>Sherpa reference</th></tr>';
+      for (const row of paper.comparisons) {
+        html += `<tr><th>${escapeHtml(row.metric)}</th><td>${escapeHtml(row.paper)}</td><td>${escapeHtml(row.sherpa)}</td></tr>`;
+      }
+      html += '</table>';
+    }
+    if (paper.reason) html += `<p>${escapeHtml(paper.reason)}</p>`;
+  }
   if (run.validation_summary?.schema_version === 'spectrasherpa-readable-validation/1' && run.validation_summary.run_id === run.id) {
     html += '<h4>Validation summary</h4><table class="params-table">';
     for (const row of run.validation_summary.rows) {

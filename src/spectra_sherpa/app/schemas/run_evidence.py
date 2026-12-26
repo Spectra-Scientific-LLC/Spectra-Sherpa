@@ -43,7 +43,7 @@ def _gap_category(item: OutputEvidence) -> tuple[str, str]:
     reason = (item.reason or "Durable evidence is incomplete.").strip()
     lowered = reason.lower()
     if item.state == "reduced":
-        return "reduced", "Inspect the retained preview or rerun to recreate the complete output."
+        return "reduced", "Inspect the retained preview for available values."
     if item.state == "unverified":
         return "unverified", "Rerun this workflow to create a qualified durable record."
     if "private runtime output excluded by policy" in lowered:

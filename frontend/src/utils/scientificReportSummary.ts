@@ -1,3 +1,4 @@
+import { publicationLabels, templatePublication } from "@/composables/useTemplateProvenanceFilter";
 import { regressionErrorName, regressionLabels } from "@/utils/metricNames";
 import { reproductionColumns, reproductionContext, reproductionRows } from "./reportReproduction";
 import type { ReportData, RunReportEntry } from "./reportGenerator";
@@ -210,6 +211,17 @@ function runGroups(run: RunReportEntry): SummaryGroup[] {
     else if (!validation?.summary_rows?.length) notices.push("Saved data selection unavailable.");
   }
   const groups: SummaryGroup[] = [{ title: run.name, rows: context, notices }];
+  const paper = templatePublication({ template_data: run.saved_definition?.template_origin });
+  if (paper) {
+    groups.push({
+      title: `Reference preview · ${publicationLabels[paper.status]}`,
+      rows: [],
+      notices: [`${paper.citation} · doi:${paper.doi}`, paper.result, ...(paper.reason ? [paper.reason] : [])],
+      ...(paper.comparisons.length ? {
+        table: { headers: ["Metric", "Paper", "Sherpa reference"], rows: paper.comparisons.map(row => [row.metric, row.paper, row.sherpa]) },
+      } : {}),
+    });
+  }
   const reproduction = run.reproduction;
   if (reproduction?.schema_version === 1) {
     const { scope, citation, reason } = reproductionContext(reproduction);

@@ -1571,6 +1571,9 @@ it('keeps producer-shaped 27 × 1868 retained peak overlays available above 50,0
       displayed: { data: Array<{ mode: string; x: number[] }>; omitted: number };
       contextText: string;
     };
+    expect(chartVm.displayed.data.filter(trace => trace.mode === 'lines')).toHaveLength(1);
+    expect(chart.findAll('.peak-picker option')).toHaveLength(28);
+    await chart.get('.peak-picker select').setValue('');
     const shownMarkers = chartVm.displayed.data.filter(trace => trace.mode === 'markers')
       .reduce((count, trace) => count + trace.x.length, 0);
     expect(shownMarkers).toBe(vm.previewRowLimit);

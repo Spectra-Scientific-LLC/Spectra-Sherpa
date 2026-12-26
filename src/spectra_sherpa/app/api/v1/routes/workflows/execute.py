@@ -924,6 +924,17 @@ async def _execute_saved_workflow(
         wf_definition_snapshot = batch_binding.definition
         wf_integrity_hash = wf_definition_snapshot["integrity_hash"]
         wf_params_snapshot = build_effective_params_snapshot(batch_binding.nodes)
+    elif workflow.data_origin == "example" and workflow.created_from_template_id is not None:
+        # Freeze the same reference preview as the card. Reopened runs must
+        # never silently acquire a later publication or a different status.
+        from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+
+        origin = wf_definition_snapshot.get("template_origin")
+        template = await session.get(WorkflowTemplate, workflow.created_from_template_id)
+        if template and origin and template.name == origin["name"]:
+            data = template.template_data
+            if str(data.get("schema_version", 1)) == origin["revision"] and isinstance(data.get("publication"), dict):
+                origin["publication"] = data["publication"]
     pack_authorizer = await authorize_project_packs(session, user_id, wf_project_id, pack_binding.required)
     pack_access = (
         {"qualified_pack_nodes": frozenset(node.node_type for node in pack_binding.nodes)} if pack_binding.nodes else {}

@@ -479,6 +479,14 @@ onBeforeUnmount(() => {
   padding: 0.5rem;
   color: var(--ss-text);
 }
+.plotly-chart:has(.peak-picker) {
+  display: flex;
+  flex-direction: column;
+}
+.plotly-chart:has(.peak-picker) .plotly-canvas {
+  min-height: 0;
+  flex: 1;
+}
 .peak-picker {
   display: flex;
   align-items: center;
@@ -490,9 +498,10 @@ onBeforeUnmount(() => {
   min-width: 0;
   max-width: 100%;
   min-height: 2.25rem;
-  color: var(--ss-text);
-  background: var(--surface-ground);
-  border: 1px solid var(--surface-border);
+  width: min(100%, 26rem);
+  color: var(--ss-panel-text);
+  background: var(--ss-panel);
+  border: 1px solid var(--ss-panel-border);
   border-radius: .35rem;
   padding-inline: .5rem;
   font: inherit;

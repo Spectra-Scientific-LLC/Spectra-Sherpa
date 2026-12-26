@@ -177,6 +177,23 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
     )
     run = await request("POST", f"workflows/{workflow['id']}/execute", json={})
     assert run["status"] == "completed", run.get("error")
+    report = await request(
+        "GET", f"workflows/{workflow['id']}/export/report-data", params={"run_ids": str(run["run_id"])}
+    )
+    assert (
+        report["runs"][0]["saved_definition"]["template_origin"]["publication"]
+        == template["template_data"]["publication"]
+    )
+    if template_data["slug"] == "pub-lange-2025-glucose-kaiser":
+        context = {item["label"]: item["value"] for item in report["runs"][0]["validation_summary"]["summary_rows"]}
+        assert context["Within each fold (calibration_fit)"] == "MSC → Savitzky–Golay smoothing → PLS regression"
+        assert context["LV selection (calibration_fit)"] == "minimum"
+    if template_data["slug"].startswith("pub-flanagan"):
+        from spectra_sherpa.app.models.execution_run import ExecutionRun
+        from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+
+        obj = await test_session.get(ExecutionRun, run["run_id"])
+        assert RunEvidence.model_validate(obj.evidence_completeness).gaps() == []
     if template_data["slug"] in {"pub-munawar-2020-soil-nitrogen", "anton-532-publisher-fold-pls"}:
         from types import SimpleNamespace
 

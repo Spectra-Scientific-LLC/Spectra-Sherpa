@@ -187,9 +187,9 @@ export function preprocessingChain(definition: SavedDefinition | null, modelNode
   };
   visit(modelNodeId, 1);
   return [...depth]
-    .filter(([id]) => byId.get(id)?.node_type.startsWith("preprocess."))
+    .filter(([id]) => /^(preprocess\.|baseline\.|selection\.|data\.filter_samples$)/.test(byId.get(id)?.node_type ?? ""))
     .sort((left, right) => right[1] - left[1])
-    .map(([id]) => byId.get(id)?.label || byId.get(id)?.node_type.replace(/^preprocess\./, "").replace(/_/g, " ") || id);
+    .map(([id]) => byId.get(id)?.label || byId.get(id)?.node_type.replace(/^[^.]+\./, "").replace(/_/g, " ") || id);
 }
 
 /** Retained outputs the summary reads: comparisons and metric records of models and evaluators. */
@@ -197,7 +197,7 @@ export function summarySources(definition: SavedDefinition | null, contracts: Pr
   if (!definition) return [];
   const sources: SummarySource[] = [];
   for (const node of definition.nodes) {
-    if (node.node_type === "selection.anton_publisher_replay") {
+    if (node.node_type === "selection.anton_publisher_replay" || (node.node_type === "diagnostics.regression_evaluator" && node.parameters?.response_set === "publisher")) {
       sources.push({ nodeId: node.node_id, port: "default", kind: "publisher_fold_replay" });
       continue;
     }

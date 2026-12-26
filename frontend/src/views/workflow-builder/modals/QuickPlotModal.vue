@@ -213,6 +213,7 @@ v-model:scale-value="selectedFeatureScale"
       <!-- Plotly chart -->
       <p v-if="downloadError" role="alert">{{ downloadError }}</p>
       <div v-if="viewMode === 'plot'" ref="plotContainerEl" class="plotly-container">
+        <div v-if="embedded && quickPlotTitle" class="mobile-plot-title">{{ quickPlotTitle }}</div>
         <PlotlyChart
           ref="plotChart"
           v-if="displayPlotData.length > 0"
@@ -522,6 +523,12 @@ const displayPlotLayout = computed(() => {
     return libraryCompareQuickPlotLayout.value;
   }
   return plotLayout.value;
+});
+
+const quickPlotTitle = computed(() => {
+  const title = displayPlotLayout.value?.title;
+  const text = typeof title === "string" ? title : title?.text;
+  return typeof text === "string" ? text.replace(/<[^>]+>/g, " ") : "";
 });
 
 const matrixSlices = ref<ReturnType<typeof plotMatrixSlices>>(null);
@@ -1094,6 +1101,16 @@ async function downloadPlot() {
   color: var(--ss-panel-text);
 }
 
+.mobile-plot-title { display: none; }
+@container (max-width: 32rem) {
+  .mobile-plot-title {
+    display: block;
+    padding: .25rem;
+    color: var(--ss-panel-text);
+    overflow-wrap: anywhere;
+  }
+  .mobile-plot-title + .plotly-chart :deep(.g-gtitle) { visibility: hidden; }
+}
 .plotly-container {
   flex: none;
   min-height: 0;
@@ -1141,7 +1158,7 @@ async function downloadPlot() {
     gap: 4px 12px;
   }
 
-  .quick-plot-modal:not(.embedded-plot) .plotly-container {
+  .quick-plot-modal .plotly-container {
     padding-inline: 4px;
   }
 }
