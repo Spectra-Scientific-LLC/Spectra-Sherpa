@@ -461,12 +461,12 @@ def test_cleanup_matches_local_project_snippets_only_and_rolls_back_both_files(c
     before = json.dumps({**USER, "mcpServers": {**keep, "spectra-sherpa-project-2": old}})
     for path in [config, other]:
         path.write_text(before)
-    plan = claude.reset_plan(owner(config), frozenset())
+    plan = claude.reset_plan(owner(config), claude.legacy_clients(owner(config)))
     assert plan.revision and not plan.conflict and not plan.pairings
     other.write_text("{}")
     with pytest.raises(claude.ClaudeConfigError, match="changed"):
         plan.apply()
     assert config.read_text() == before
     assert other.read_text() == "{}"
-    claude.reset_plan(owner(config), frozenset()).apply()
+    claude.reset_plan(owner(config), claude.legacy_clients(owner(config))).apply()
     assert json.loads(config.read_bytes()) == {**USER, "mcpServers": keep}

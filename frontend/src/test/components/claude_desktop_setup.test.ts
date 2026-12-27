@@ -348,6 +348,11 @@ it('removes old project entries without resetting a working connection', async (
   expect(mocks.post).toHaveBeenCalledOnce();
   expect(button(w, 'Remove old connections')).toBeUndefined();
   expect(w.text()).toContain('Old connections removed');
+  const requests = mocks.get.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(10000);
+  await flushPromises();
+  expect(mocks.get.mock.calls.length).toBeGreaterThan(requests);
+  expect(w.text()).toContain('Quit and reopen Claude Desktop');
   expect(w.text()).toContain('Access granted');
   expect(w.text()).not.toContain('reconnect');
   w.unmount();

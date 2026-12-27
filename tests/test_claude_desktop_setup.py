@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import sys
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
 
+from spectra_sherpa.app.api.v1.routes import inspection as routes
 from spectra_sherpa.app.models.inspection_grant import InspectionGrant, InspectionPairing
 from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.mcp import claude_desktop as claude
@@ -114,7 +117,6 @@ async def test_activity_keeps_refusals_and_deleted_projects(
     endpoint, protected, settings, test_session, test_user  # noqa: F811
 ):
     """Troubleshooting needs the requests that failed, also after a revoke or a deletion."""
-    from datetime import datetime, timezone
 
     client, project = endpoint
     other = Project(name="Closed", user_id=test_user.id)
@@ -527,7 +529,6 @@ async def test_grant_change_during_vault_read_wins(
 async def test_expired_grant_previews_only_carried_restrictions(
     endpoint, protected, settings, test_session, test_user, monkeypatch, reopen, lost_entry  # noqa: F811
 ):
-    from datetime import datetime, timedelta, timezone
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
 
@@ -734,14 +735,24 @@ async def test_reset_keeps_other_access_when_script_is_ambiguous(endpoint, prote
 
 
 async def test_reset_clears_orphaned_legacy_launcher_with_conflicting_local_pairing(
-    endpoint, protected, settings  # noqa: F811
+    endpoint, protected, settings, monkeypatch  # noqa: F811
 ):
     client, project = endpoint
+    app = "/Applications/SpectraSherpa.app/Contents/Resources/backend/SpectraSherpa"
+    monkeypatch.setattr(routes, "_adapter_command", lambda: (app, ["mcp"]))
     saved = json.loads(settings.read_bytes())
     legacy = f"spectra-sherpa-project-{project}"
     saved["mcpServers"][legacy] = {
-        "command": "/Applications/SpectraSherpa.app/Contents/Resources/backend/SpectraSherpa",
-        "args": ["mcp", "--workbench-url", "http://127.0.0.1:8000", "--project-id", str(project), "--client-id", "old"],
+        "command": app,
+        "args": [
+            "mcp",
+            "--workbench-url",
+            "http://127.0.0.1:49291",
+            "--project-id",
+            str(project),
+            "--client-id",
+            "00000000-0000-4000-8000-000000000002",
+        ],
         "env": {"SPECTRA_INSPECTION_CREDENTIAL": "fixture-only"},
     }
     settings.write_text(json.dumps(saved), encoding="utf-8")
@@ -758,8 +769,10 @@ async def test_reset_clears_orphaned_legacy_launcher_with_conflicting_local_pair
         "/claude-desktop/reset", json={"revision": response.json()["reset_revision"]}, headers=CONTROL
     )
     assert done.status_code == 200
+    assert json.loads(settings.read_bytes()) == USER
     assert (await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)).status_code == 201
     assert (await client.get("/claude-desktop", headers=CONTROL)).json()["state"] == "configured"
+    assert (await _read(client, _named(settings), project)).status_code == 200
     assert legacy not in json.loads(settings.read_bytes())["mcpServers"]
 
 
@@ -798,6 +811,7 @@ async def test_clean_old_entries_keeps_live_access_and_rechecks_revision(
     other = f"spectra-sherpa-project-{old}"
     saved["mcpServers"][other] = {
         **saved["mcpServers"][name],
+        "command": sys.executable,
         "args": [*saved["mcpServers"][name]["args"][:-3], str(old), "--client-id", "missing"],
     }
     settings.write_text(json.dumps(saved))
@@ -826,3 +840,104 @@ async def test_clean_old_entries_keeps_live_access_and_rechecks_revision(
     assert json.loads(settings.read_bytes()) == saved
     if managed:
         assert (await _read(client, pairing, project)).status_code == 200
+
+
+def _project_entry(command, args, project, client_id, credential):
+    return {
+        "command": command,
+        "args": [
+            *args,
+            "--workbench-url",
+            "http://127.0.0.1:49291",
+            "--project-id",
+            str(project),
+            "--client-id",
+            client_id,
+        ],
+        "env": {"SPECTRA_INSPECTION_CREDENTIAL": credential},
+    }
+
+
+async def test_appimage_cleanup_skips_other_installations(endpoint, settings, monkeypatch):  # noqa: F811
+    client, _ = endpoint
+    app = "/opt/SpectraSherpa-0.7.9.AppImage"
+    monkeypatch.setattr(routes, "_adapter_command", lambda: (app, ["mcp"]))
+    saved = json.loads(settings.read_bytes())
+    servers = saved["mcpServers"]
+    servers["spectra-sherpa-project-1"] = _project_entry(
+        "/dev/venv/bin/python", ["-m", "spectra_sherpa", "mcp"], 1, "foreign", "other"
+    )
+    servers["spectra-sherpa-project-2"] = _project_entry("/other/SpectraSherpa", ["mcp"], 2, "unknown", "other")
+    settings.write_text(json.dumps(saved))
+    assert (await client.get("/claude-desktop", headers=CONTROL)).json()["reset_revision"] is None
+    servers["spectra-sherpa-project-3"] = _project_entry(app, ["mcp"], 3, "missing", "old")
+    settings.write_text(json.dumps(saved))
+    revision = (await client.get("/claude-desktop", headers=CONTROL)).json()["reset_revision"]
+    assert (await client.post("/claude-desktop/reset", json={"revision": revision}, headers=CONTROL)).status_code == 200
+    del servers["spectra-sherpa-project-3"]
+    assert json.loads(settings.read_bytes()) == saved
+
+
+@pytest.mark.parametrize("case", ["paired", "wrong_project", "wrong_credential", "renewed", "expired", "deleted"])
+async def test_cleanup_checks_identity_and_concurrent_renewal(
+    endpoint, protected, settings, monkeypatch, test_session, case  # noqa: F811
+):
+    client, project = endpoint
+    url = f"/projects/{project}/inspection-clients"
+    if case == "paired":
+        result = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+        identity = result.json()["pairing_id"]
+        token = vault.load(identity, project).credential
+    else:
+        issue = await client.post(
+            url, json={"client_label": "Claude", "confirm_external_provider": True}, headers=CONTROL
+        )
+        identity, token = issue.json()["client_id"], issue.json()["credential"]
+    if case in ("expired", "renewed"):
+        grant = await test_session.get(InspectionGrant, identity)
+        grant.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        await test_session.commit()
+    if case == "deleted":
+        item = await test_session.get(Project, project)
+        item.deleted_at = datetime.now(timezone.utc)
+        await test_session.commit()
+    target = project + 1 if case == "wrong_project" else project
+    credential = "stale" if case == "wrong_credential" else token
+    saved = json.loads(settings.read_bytes())
+    saved["mcpServers"][f"spectra-sherpa-project-{target}"] = _project_entry(
+        *routes._adapter_command(), target, identity, credential
+    )
+    before = json.dumps(saved).encode()
+    settings.write_bytes(before)
+    review = await client.get("/claude-desktop", headers=CONTROL)
+    assert token not in review.text
+    revision = review.json()["reset_revision"]
+    if case == "paired":
+        assert revision is None
+        assert (await _read(client, identity, project)).status_code == 200
+        return
+    assert revision
+    if case == "renewed":
+        run = routes.asyncio.to_thread
+
+        async def interleave(function, *args, **kwargs):
+            if getattr(function, "__func__", None) is claude.ResetPlan.apply:
+                renewed = await client.post(f"{url}/{identity}/renew", json={"ttl_seconds": 3600}, headers=CONTROL)
+                assert renewed.status_code == 200
+            return await run(function, *args, **kwargs)
+
+        monkeypatch.setattr(routes.asyncio, "to_thread", interleave)
+    done = await client.post("/claude-desktop/reset", json={"revision": revision}, headers=CONTROL)
+    if case == "renewed":
+        assert done.status_code == 409 and done.json()["detail"] == "changed"
+        assert settings.read_bytes() == before
+        assert (await client.get("/claude-desktop", headers=CONTROL)).json()["reset_revision"] is None
+    else:
+        assert done.status_code == 200 and json.loads(settings.read_bytes()) == USER
+    if case in ("renewed", "wrong_project", "wrong_credential"):
+        response = await client.post(
+            f"/inspection/{project}/{identity}/call",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"operation": "list_node_types", "arguments": {"limit": 1}},
+        )
+        assert response.status_code == 200

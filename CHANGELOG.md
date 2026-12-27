@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Claude Desktop
 
-- Reset also cleans up old Claude Desktop project entries with no active local permission, even when Project access is empty. Use **Remove old connections** to clean them up separately.
+- Reset also cleans up old Claude Desktop project entries with no active local permission, even when Project access is empty. Use **Remove old connections** to clean them up separately. Unrecognized project connections launched by other installations are preserved.
 - An empty `env` object no longer blocks a matching local connection. Reset a conflicting entry from **Settings → Integrations** without editing JSON, then choose what to share again.
 
 ### Local dataset inspection

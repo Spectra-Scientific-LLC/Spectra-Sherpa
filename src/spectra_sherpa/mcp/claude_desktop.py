@@ -337,7 +337,15 @@ def check(owner: Owner) -> list[Path]:
     return files
 
 
-def _legacy_client(name: str, entry: Any) -> str | None:
+@dataclass(frozen=True, repr=False)
+class LegacyClient:
+    client_id: str
+    project: str
+    digest: str
+    same_installation: bool
+
+
+def _legacy_client(owner: Owner, name: str, entry: Any) -> LegacyClient | None:
     """Match the complete local project snippet from before managed pairing."""
     match = re.fullmatch(r"spectra-sherpa-project-([0-9]+)", name)
     if not match or not isinstance(entry, dict) or set(entry) != {"command", "args", "env"}:
@@ -349,20 +357,38 @@ def _legacy_client(name: str, entry: Any) -> str | None:
         return None
     if not isinstance(env["SPECTRA_INSPECTION_CREDENTIAL"], str):
         return None
-    if args[:1] == ["mcp"] and _program(command) not in _SHERPA_NAMES:
+    local = command == owner.command and tuple(args[:-6]) == owner.args
+    if not local and args[:1] == ["mcp"] and _program(command) not in _SHERPA_NAMES:
         return None
     flags = _mcp_args(args)
     if not flags or len(flags) != 6 or flags[::2] != ["--workbench-url", "--project-id", "--client-id"]:
         return None
     if flags[3] != match[1] or not re.fullmatch(r"http://(?:127[.]0[.]0[.]1|localhost|\[::1\]):[0-9]{1,5}/?", flags[1]):
         return None
-    return flags[5] or None
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,36}", flags[5]):
+        return None
+    try:
+        digest = hashlib.sha256(env["SPECTRA_INSPECTION_CREDENTIAL"].encode()).hexdigest()
+    except UnicodeEncodeError:
+        return None
+    return LegacyClient(flags[5], flags[3], digest, local)
+
+
+def legacy_clients(owner: Owner) -> frozenset[LegacyClient]:
+    """Only send the identities present in Claude's local files to the grant lookup."""
+    return frozenset(
+        client
+        for path in config_files()
+        for name, entry in _read(path)[1].get("mcpServers", {}).items()
+        if (client := _legacy_client(owner, name, entry)) is not None
+    )
 
 
 @dataclass(frozen=True, repr=False)
 class ResetPlan:
     revision: str | None
     conflict: bool
+    legacy: frozenset[LegacyClient]
     pairings: frozenset[str]
     changes: list[tuple[Path, bytes, bytes]]
 
@@ -380,7 +406,7 @@ class ResetPlan:
             raise
 
 
-def reset_plan(owner: Owner, live_clients: frozenset[str] | None = None) -> ResetPlan:
+def reset_plan(owner: Owner, stale: frozenset[LegacyClient] = frozenset()) -> ResetPlan:
     """Plan conflicting managed entries and obsolete local project snippets together."""
     changes = []
     snapshot = []
@@ -388,6 +414,7 @@ def reset_plan(owner: Owner, live_clients: frozenset[str] | None = None) -> Rese
     healthy = set()
     seen = set()
     conflict = False
+    legacy = set()
     for path in config_files():
         # Two installations can link to one file. Plan each file once.
         target = path.resolve()
@@ -399,10 +426,11 @@ def reset_plan(owner: Owner, live_clients: frozenset[str] | None = None) -> Rese
             continue
         servers = config.get("mcpServers", {})
         remove = {}
-        if live_clients is not None:
+        if stale:
             for name, entry in servers.items():
-                client = _legacy_client(name, entry)
-                if client is not None and client not in live_clients:
+                client = _legacy_client(owner, name, entry)
+                if client is not None and client in stale:
+                    legacy.add(client)
                     remove[name] = entry
         present, entry = _existing(config)
         if present:
@@ -424,7 +452,7 @@ def reset_plan(owner: Owner, live_clients: frozenset[str] | None = None) -> Rese
     pairings -= healthy
     # Bind the button to the displayed conflict and the local access being revoked.
     revision = hashlib.sha256(json.dumps([snapshot, sorted(pairings)], sort_keys=True).encode()).hexdigest()
-    return ResetPlan(revision if changes else None, conflict, frozenset(pairings), changes)
+    return ResetPlan(revision if changes else None, conflict, frozenset(legacy), frozenset(pairings), changes)
 
 
 def _restore(written: Sequence[tuple[Path, bytes | None, bytes]]) -> None:

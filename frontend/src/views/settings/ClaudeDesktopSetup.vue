@@ -11,7 +11,7 @@
       </template>
     </p>
     <div v-if="status?.reset_revision && status.state !== 'blocked'" class="panel-foot">
-      <span>Claude Desktop still lists old Sherpa projects that no longer have access.</span>
+      <span>Claude Desktop still lists old project connections that this Sherpa can’t use.</span>
       <Button
         label="Remove old connections" type="button" class="p-button-outlined"
         :loading="busy" :disabled="busy" @click="resetConnection" />
@@ -298,7 +298,7 @@ onMounted(() => {
   // Claude's first request arrives from outside this page, and Claude may rewrite its settings.
   timer = setInterval(() => {
     now.value = Date.now();
-    if (grant.value && showTip.value && !busy.value && document.visibilityState === 'visible') { emit('changed'); void check(); }
+    if (grant.value && showTip.value && !busy.value && document.visibilityState === 'visible') { emit('changed'); void check(true); }
   }, 5000);
 });
 onUnmounted(() => { generation++; clearInterval(timer); });
