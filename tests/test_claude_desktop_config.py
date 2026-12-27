@@ -1,4 +1,4 @@
-"""Claude's settings file belongs to the user. Sherpa may change one entry in it and nothing else."""
+"""Claude's settings file belongs to the user. Preserve unrelated entries and preferences."""
 
 from __future__ import annotations
 
@@ -292,3 +292,181 @@ def test_setup_works_when_the_record_cannot_be_written(config, tmp_path):
     claude.configure(PAIR, blocked)
     assert claude.configured_pairings(blocked) == {PAIR}
     assert claude.remove(PAIR, blocked)
+
+
+def test_empty_env_is_equivalent_including_after_a_move(config):
+    original = owner(config)
+    claude.configure(PAIR, original)
+    settings = json.loads(config.read_bytes())
+    settings["mcpServers"][claude.SERVER_NAME]["env"] = {}
+    before = json.dumps(settings).encode()
+    config.write_bytes(before)
+    claude.configure(PAIR, original)
+    assert config.read_bytes() == before
+    moved = owner(config, "/new/location/sherpa")
+    assert claude.configured_pairings(moved) == {PAIR}
+    assert claude.remove(PAIR, moved)
+    assert claude.SERVER_NAME not in json.loads(config.read_bytes())["mcpServers"]
+
+
+@pytest.mark.parametrize("env", [None, False, "", [], {"EXTRA": "1"}])
+def test_only_empty_environment_object_is_ignored(config, env):
+    existing = {**entry().as_json(), "env": env}
+    assert owner(config).pairing_of(existing) is None
+
+
+@pytest.mark.parametrize(
+    "launcher",
+    [
+        {"command": "/lab/python-sherpa-wrapper", "args": ["mcp", "--pairing-id", PAIR]},
+        {"command": APP, "args": ["mcp", "--pairing-id", PAIR, "--verbose"]},
+        {"command": "sh", "args": ["-c", f"sherpa mcp --pairing-id={PAIR}"]},
+    ],
+)
+def test_reset_names_the_pairing_behind_a_changed_launcher(config, launcher):
+    config.write_text(json.dumps({"mcpServers": {claude.SERVER_NAME: launcher}}), encoding="utf-8")
+    assert claude.reset_plan(owner(config)).pairings == {PAIR}
+
+
+@pytest.mark.parametrize(
+    "existing",
+    [
+        {"command": APP, "args": ["mcp", "--pairing-id", PAIR], "env": {"NOTE": OTHER}},
+        {"command": APP, "args": ["mcp", "--pairing-id", PAIR, "--label", OTHER]},
+        {"command": APP, "args": ["mcp", "--pairing-id", PAIR], "env": {"X": f"--pairing-id {OTHER}"}},
+        {"command": APP, "args": ["mcp", "--pairing-id", OTHER, "--pairing-id", PAIR]},
+    ],
+)
+def test_reset_revokes_only_the_pairing_the_entry_starts(config, existing):
+    config.write_text(json.dumps({"mcpServers": {claude.SERVER_NAME: existing}}), encoding="utf-8")
+    assert claude.reset_plan(owner(config)).pairings == {PAIR}
+
+
+def _shell(line, *rest, flag="-c"):
+    return {"command": "sh", "args": [flag, line, *rest]}
+
+
+@pytest.mark.parametrize(
+    "existing, expected",
+    [
+        # Found in review: an ID in a comment, and quoted arguments.
+        (_shell(f"sherpa mcp --pairing-id {PAIR} # was --pairing-id {OTHER}"), PAIR),
+        (_shell(f"# --pairing-id {OTHER}\nsherpa mcp --pairing-id {PAIR}"), PAIR),
+        (_shell(f"# sherpa mcp --pairing-id {OTHER}"), None),
+        (_shell(f'sherpa mcp "--pairing-id" "{PAIR}"'), PAIR),
+        (_shell(f"sherpa mcp '--pairing-id={PAIR}'"), PAIR),
+        (_shell(f'sherpa mcp --pairing-id="{PAIR}"'), PAIR),
+        # A number sign inside a word or quotes is not a comment.
+        (_shell(f"/lab/a#1/sherpa mcp --pairing-id {PAIR}"), PAIR),
+        (_shell(f'"/lab/#1/sherpa" mcp --pairing-id {PAIR}'), PAIR),
+        (_shell(f"cd /lab && exec sherpa mcp \\\n  --pairing-id {PAIR}; echo done"), PAIR),
+        (_shell(f"sherpa mcp --pairing-id {PAIR}", flag="-lc"), PAIR),
+        (_shell(f"sherpa mcp --pairing-id {PAIR}", flag="/C"), PAIR),
+        (_shell('exec sherpa "$@"', "sh", "mcp", "--pairing-id", PAIR), PAIR),
+        # Output, unused positional parameters and opaque scripts do not prove ownership.
+        (_shell(f"echo --pairing-id {OTHER}"), None),
+        (_shell("exit 0", "sh", "--pairing-id", OTHER), None),
+        (_shell(f'echo --pairing-id {OTHER} >&2; exec sherpa mcp "$@"', "sh", "--pairing-id", PAIR), None),
+        (_shell(f"exit 0; sherpa mcp --pairing-id {OTHER}"), None),
+        ({"command": "sherpa-log", "args": ["mcp", "--pairing-id", OTHER]}, None),
+        ({"command": "echo", "args": ["mcp", "--pairing-id", OTHER]}, None),
+        ({"command": "wrapper", "args": ["-c", f"note --pairing-id {OTHER}", "mcp", "--pairing-id", PAIR]}, None),
+        # Text in an argument that no shell runs.
+        ({"command": APP, "args": ["mcp", "--note", f"see --pairing-id {OTHER}"]}, None),
+        ({"command": APP, "args": ["mcp", "--note", f"x --pairing-id {OTHER}", "--pairing-id", PAIR]}, PAIR),
+        # Unclear, so nothing is revoked.
+        (_shell(f"echo --pairing-id {OTHER}; sherpa mcp --pairing-id {PAIR}"), None),
+        (_shell(f"sherpa mcp --pairing-id {PAIR} 'unclosed"), None),
+        (_shell('sherpa mcp --pairing-id "$PAIRING"'), None),
+        ({"command": APP, "args": ["mcp", "--pairing-id"]}, None),
+        ({"command": APP, "args": ["mcp", "--pairing-id", [PAIR]]}, None),
+        ({"command": APP, "args": [None, 1, "-c"]}, None),
+    ],
+)
+def test_reset_reads_the_launcher_as_the_system_would(config, existing, expected):
+    config.write_text(json.dumps({"mcpServers": {claude.SERVER_NAME: existing}}), encoding="utf-8")
+    assert claude.reset_plan(owner(config)).pairings == ({expected} if expected else set())
+
+
+@pytest.mark.parametrize("theirs, revoked", [(PAIR, set()), (OTHER, {OTHER}), (STRANGE, set())])
+@pytest.mark.parametrize("healthy_first", [True, False])
+def test_reset_leaves_a_working_installation_alone(config, monkeypatch, theirs, revoked, healthy_first):
+    other = config.with_name("other.json")
+    claude.configure(PAIR, owner(config))
+    before = config.read_bytes()
+    edited = {"command": APP, "args": ["mcp", "--pairing-id", theirs], "env": {"A": "1"}}
+    other.write_text(json.dumps({"mcpServers": {claude.SERVER_NAME: edited}}), encoding="utf-8")
+    files = [config, other] if healthy_first else [other, config]
+    monkeypatch.setattr(claude, "config_files", lambda: files)
+    plan = claude.reset_plan(owner(config))
+    plan.apply()
+    assert plan.pairings == revoked and config.read_bytes() == before
+    assert json.loads(other.read_bytes()) == {"mcpServers": {}}
+    assert claude.configured_pairings(owner(config)) == {PAIR}
+
+
+def test_reset_does_not_claim_a_pairing_issued_elsewhere(config):
+    theirs = {"command": APP, "args": ["mcp", "--pairing-id", STRANGE]}
+    config.write_text(json.dumps({"mcpServers": {claude.SERVER_NAME: theirs}}), encoding="utf-8")
+    assert claude.reset_plan(owner(config)).pairings == frozenset()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX links")
+def test_reset_changes_a_file_shared_by_two_installations_once(config, monkeypatch):
+    other = config.with_name("other.json")
+    config.write_text(json.dumps({**USER, "mcpServers": {claude.SERVER_NAME: {"command": "custom"}}}), encoding="utf-8")
+    other.symlink_to(config)
+    monkeypatch.setattr(claude, "config_files", lambda: [config, other])
+    claude.reset_plan(owner(config)).apply()
+    assert other.is_symlink()
+    assert json.loads(config.read_bytes()) == {**USER, "mcpServers": {}}
+
+
+def test_reset_keeps_text_that_utf8_cannot_hold(config):
+    user = {"preferences": {"note": "cut \ud83d", "größe": 1}}
+    conflict = {**user, "mcpServers": {claude.SERVER_NAME: {"command": "custom"}}}
+    config.write_text(json.dumps(conflict), encoding="utf-8")
+    claude.reset_plan(owner(config)).apply()
+    assert json.loads(config.read_bytes()) == {**user, "mcpServers": {}}
+
+
+def test_reset_rolls_back_first_install_if_second_changed(config, monkeypatch):
+    other = config.with_name("other.json")
+    before = json.dumps({"mcpServers": {claude.SERVER_NAME: {"command": "custom"}}}).encode()
+    for path in [config, other]:
+        path.write_bytes(before)
+    monkeypatch.setattr(claude, "config_files", lambda: [config, other])
+    plan = claude.reset_plan(owner(config))
+    other.write_bytes(b"{}")
+    with pytest.raises(claude.ClaudeConfigError, match="changed"):
+        plan.apply()
+    assert config.read_bytes() == before and other.read_bytes() == b"{}"
+
+
+def test_cleanup_matches_local_project_snippets_only_and_rolls_back_both_files(config, monkeypatch):
+    other = config.with_name("other.json")
+    monkeypatch.setattr(claude, "config_files", lambda: [config, other])
+    old = {
+        "command": APP,
+        "args": ["mcp", "--workbench-url", "http://127.0.0.1:8000", "--project-id", "2", "--client-id", "gone"],
+        "env": {"SPECTRA_INSPECTION_CREDENTIAL": "fixture"},
+    }
+    keep = {
+        **USER["mcpServers"],
+        "custom": old,
+        "spectra-sherpa-project-3": old,
+        "spectra-sherpa-project-4": {"command": "npx"},
+        claude.SERVER_NAME: owner(config).entry(PAIR).as_json(),
+    }
+    before = json.dumps({**USER, "mcpServers": {**keep, "spectra-sherpa-project-2": old}})
+    for path in [config, other]:
+        path.write_text(before)
+    plan = claude.reset_plan(owner(config), claude.legacy_clients(owner(config)))
+    assert plan.revision and not plan.conflict and not plan.pairings
+    other.write_text("{}")
+    with pytest.raises(claude.ClaudeConfigError, match="changed"):
+        plan.apply()
+    assert config.read_text() == before
+    assert other.read_text() == "{}"
+    claude.reset_plan(owner(config), claude.legacy_clients(owner(config))).apply()
+    assert json.loads(config.read_bytes()) == {**USER, "mcpServers": keep}

@@ -77,6 +77,7 @@
         <p v-else>Sherpa runs in a browser here, so apps use the address above.</p>
       </details>
       <p v-if="message" role="status">{{ message }}</p>
+      <p v-if="setupFailed" role="alert">Could not load local connection settings. Select Refresh to try again.</p>
       <p v-if="error" role="alert">{{ error }}</p>
     </section>
     <InspectionLog :key="String(auth.user?.id) + ':' + auth.sessionRevision" :directory="directory" :connection-label="connectionLabel" :started-at="setup?.started_at" />
@@ -180,17 +181,26 @@ function accessSummary(connection: ConnectionInfo): string {
   return connection.project_summaries ? 'Project and designs' : 'Analysis methods only';
 }
 
+const setupFailed = ref(false);
+let loadingSetup = false;
 async function loadSetup() {
+  if (loadingSetup || setup.value) return;
+  loadingSetup = true;
   try {
     const { data } = await api.get<components['schemas']['InspectionSetup']>('/inspection-setup', { headers });
     setup.value = data;
+    setupFailed.value = !data;
   } catch {
-    error.value = 'Could not read this installation\'s connection settings.';
+    setupFailed.value = true;
+  } finally {
+    loadingSetup = false;
   }
 }
 
+const loadError = 'Could not load connections.';
 let refreshId = 0;
 async function refresh() {
+  void loadSetup();
   const id = ++refreshId;
   now.value = Date.now();
   const ticket = scope.capture();
@@ -199,9 +209,11 @@ async function refresh() {
     if (!ticket.isCurrent() || id !== refreshId) return;
     directory.value = data;
     const result = await api.get<Pairing[]>('/inspection-pairings', { headers });
-    if (ticket.isCurrent() && id === refreshId) pairings.value = result.data;
+    if (!ticket.isCurrent() || id !== refreshId) return;
+    pairings.value = result.data;
+    if (error.value === loadError) error.value = '';
   } catch {
-    if (ticket.isCurrent() && id === refreshId) error.value = 'Could not load connections.';
+    if (ticket.isCurrent() && id === refreshId) error.value = loadError;
   }
 }
 async function disconnect(pair: Pairing) {
@@ -254,7 +266,6 @@ async function revoke(projectId: number, clientId: string) {
 let timer: ReturnType<typeof setInterval>;
 onMounted(() => { timer = setInterval(() => { if (!document.hidden && !busy.value) void refresh(); }, 15000); });
 onUnmounted(() => clearInterval(timer));
-void loadSetup();
 watch(identity, () => { void refresh(); }, { immediate: true });
 </script>
 

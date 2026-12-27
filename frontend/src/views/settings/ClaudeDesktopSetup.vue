@@ -1,14 +1,34 @@
 <template>
-  <section v-if="status" class="panel" aria-labelledby="claude-desktop-title">
+  <section v-if="status || refreshFailed" class="panel" aria-labelledby="claude-desktop-title">
     <header class="panel-head">
       <h3 id="claude-desktop-title">Spectra Sherpa Local</h3>
-      <Tag v-if="target != null || state.severity === 'warning'" :severity="state.severity" :value="state.label" />
+      <Tag v-if="status && (target != null || state.severity === 'warning')" :severity="state.severity" :value="state.label" />
     </header>
-    <template v-if="status.state === 'blocked'">
+    <p v-if="notice" role="status">
+      {{ notice }}
+      <template v-if="showReconnect && !busy && !refreshFailed && status?.state === 'not_configured' && directory.length">
+        Choose what to share to reconnect Claude Desktop.
+      </template>
+    </p>
+    <div v-if="status?.reset_revision && status.state !== 'blocked'" class="panel-foot">
+      <span>Claude Desktop still lists old project connections that this Sherpa can’t use.</span>
+      <Button
+        label="Remove old connections" type="button" class="p-button-outlined"
+        :loading="busy" :disabled="busy" @click="resetConnection" />
+    </div>
+    <p v-if="!status" class="muted">Sherpa could not check Claude Desktop's connection.</p>
+    <template v-else-if="status.state === 'blocked'">
       <p role="status">{{ PROBLEMS[status.problem ?? 'unreadable'] }}</p>
-      <p class="muted">Nothing was shared or changed.</p>
+      <p v-if="status.reset_revision" class="muted">
+        Reset removes this connection from Claude Desktop. It also removes old Sherpa project entries without active access.
+        {{ status.reset_revokes_access ? 'Claude will lose access to all projects shared through this connection.' : 'Other connections keep their access.' }}
+      </p>
+      <p v-else-if="!error" class="muted">Nothing was shared or changed.</p>
       <footer class="panel-foot">
-        <Button label="Check again" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="check" />
+        <Button label="Check again" icon="pi pi-refresh" class="p-button-outlined" type="button" :disabled="busy" @click="check()" />
+        <Button
+          v-if="status.problem === 'conflict' && status.reset_revision" label="Reset connection"
+          type="button" :loading="busy" :disabled="busy" @click="resetConnection" />
       </footer>
     </template>
     <template v-else-if="!adapterInstalled">
@@ -44,7 +64,8 @@
               <span>{{ item.name }}</span>
             </label>
           </fieldset>
-          <Button v-if="attributeError && access && access !== 'catalog'" label="Check again"
+          <Button
+            v-if="attributeError && access && access !== 'catalog'" label="Check again"
             icon="pi pi-refresh" type="button" :disabled="busy" @click="loadAttributes(target)" />
           <p class="muted">Claude sends what it reads to Anthropic to answer you. Raw spectra and file contents never leave this computer. Sample, lot, wafer and target names leave only as codes unless you untick them.</p>
           <footer class="panel-foot">
@@ -64,6 +85,12 @@
       </template>
     </template>
     <p v-if="error" role="alert">{{ error }}</p>
+    <template v-if="refreshFailed">
+      <p role="alert">{{ status ? 'Could not refresh the connection status. It may have changed.' : 'Could not load the connection status. Check that Sherpa is running.' }}</p>
+      <Button
+        v-if="status?.state !== 'blocked'" label="Check again" icon="pi pi-refresh" class="p-button-outlined"
+        type="button" :disabled="busy" @click="check()" />
+    </template>
   </section>
 </template>
 
@@ -83,10 +110,10 @@ const PROBLEMS: Record<Problem, string> = {
   not_installed: 'Claude Desktop was not found for this user. Install it and open it once, then check again.',
   unreadable: "Claude's settings file could not be read. Check its permissions, then check again.",
   invalid: "Claude's settings file has an error. Sherpa left it unchanged. Correct the file, then check again.",
-  conflict: "Claude's settings already have an entry named Spectra-Sherpa-Local-MCP that this Sherpa did not create or that was edited. Sherpa left it unchanged. In Claude Desktop, open Settings, then Developer, then Edit Config. Rename or remove that entry, then check again.",
+  conflict: "Claude Desktop has a different setup for Spectra Sherpa on this computer.",
   not_writable: "Claude's settings file could not be changed. Quit Claude Desktop, then check again.",
   unstable_location: 'Spectra Sherpa is running from a temporary location. Move it to Applications or install it, open it from there, then check again.',
-  changed: "Claude's settings changed while Sherpa was adding its entry. Quit Claude Desktop, then check again.",
+  changed: "Claude Desktop settings changed while Sherpa was working. Sherpa kept the newer settings.",
 };
 
 const props = defineProps<{
@@ -118,6 +145,9 @@ const changes = computed(() => Object.fromEntries(attributes.value.flatMap(item 
 const canSubmit = computed(() => access.value === 'catalog' ||
   (!!access.value && attributesReady.value && Object.keys(changes.value).length <= 256));
 const busy = ref(false);
+const notice = ref('');
+const showReconnect = ref(false);
+const refreshFailed = ref(false);
 const error = ref('');
 const connectedAt = ref(0);
 const now = ref(Date.now());
@@ -139,14 +169,59 @@ const state = computed(() => {
   return grant.value ? { label: 'Access granted', severity: 'success' } : { label: 'No access', severity: 'info' };
 });
 
-async function check() {
+async function resetConnection() {
+  const current = status.value;
+  const cleanupOnly = current?.state !== 'blocked';
+  const revision = current?.reset_revision;
+  if (busy.value || !revision) return;
   const mine = ++generation;
-  error.value = '';
+  busy.value = true;
+  error.value = notice.value = '';
+  try {
+    const body: components['schemas']['ResetClaudeDesktop'] = { revision };
+    const { data } = await api.post<components['schemas']['DisconnectResult']>(
+      '/claude-desktop/reset', body, { headers: props.headers },
+    );
+    if (mine !== generation) return;
+    showReconnect.value = !cleanupOnly;
+    if (cleanupOnly) {
+      status.value = { ...current, reset_revision: null };
+      notice.value = 'Old connections removed. Quit and reopen Claude Desktop.';
+    } else {
+      status.value = { state: 'not_configured' };
+      access.value = null;
+      connectedAt.value = 0;
+      notice.value = data.credential_removed
+        ? 'Connection reset.'
+        : 'Connection reset. Sherpa could not remove the inactive connection’s saved key.';
+      void loadAttributes(target.value);
+    }
+    emit('changed');
+  } catch (err) {
+    if (mine !== generation) return;
+    const problem = (err as { response?: { data?: { detail?: string } } }).response?.data?.detail;
+    error.value = problem && Object.prototype.hasOwnProperty.call(PROBLEMS, problem)
+      ? PROBLEMS[problem as Problem] : 'Could not verify the reset. Check again before retrying.';
+    emit('changed');
+  } finally {
+    if (mine === generation) {
+      await check(true);
+      busy.value = false;
+    }
+  }
+}
+
+async function check(keepFeedback = false) {
+  const mine = ++generation;
+  if (!keepFeedback) error.value = notice.value = '';
   try {
     const { data } = await api.get<Status>('/claude-desktop', { headers: props.headers });
-    if (mine === generation) status.value = data?.state ? data : null;
+    if (mine !== generation) return;
+    status.value = data?.state ? data : null;
+    refreshFailed.value = false;
   } catch {
-    if (mine === generation) status.value = null;
+    // Nothing is known about Claude's settings. Keep the last status and say so.
+    if (mine === generation) refreshFailed.value = true;
   }
 }
 
@@ -158,7 +233,7 @@ async function connect() {
     access: access.value, ttl_seconds: ttl.value, confirm_external_provider: true,
     ...(access.value !== 'catalog' && Object.keys(changes.value).length ? { attributes: changes.value } : {}),
   };
-  busy.value = true; error.value = '';
+  busy.value = true; error.value = notice.value = '';
   try {
     const started = Date.now();
     const { data } = await api.post<Status>(`/projects/${projectId}/claude-desktop`, body, {
@@ -172,7 +247,11 @@ async function connect() {
     if (mine !== generation) return;
     const response = (err as { response?: { status: number; data?: { detail?: string } } }).response;
     const detail = response?.data?.detail;
-    if (response?.status === 409 && detail && detail in PROBLEMS) status.value = { state: 'blocked', problem: detail as Problem };
+    if (response?.status === 409 && detail === 'conflict') {
+      status.value = { state: 'blocked', problem: 'conflict' };
+      await check();
+      busy.value = false;
+    } else if (response?.status === 409 && detail && detail in PROBLEMS) status.value = { state: 'blocked', problem: detail as Problem };
     else if (response?.status === 409) {
       access.value = null;
       emit('changed');
@@ -219,7 +298,7 @@ onMounted(() => {
   // Claude's first request arrives from outside this page, and Claude may rewrite its settings.
   timer = setInterval(() => {
     now.value = Date.now();
-    if (grant.value && showTip.value && !busy.value && document.visibilityState === 'visible') { emit('changed'); void check(); }
+    if (grant.value && showTip.value && !busy.value && document.visibilityState === 'visible') { emit('changed'); void check(true); }
   }, 5000);
 });
 onUnmounted(() => { generation++; clearInterval(timer); });

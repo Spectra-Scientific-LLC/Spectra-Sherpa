@@ -40,8 +40,8 @@ attributes hold the same values, a value coded in one stays coded in the other.
 
 Sherpa adds one entry named `Spectra-Sherpa-Local-MCP` to Claude's settings and changes
 nothing else in that file. If an entry with that name already exists, Sherpa
-changes it only when it equals what this Sherpa writes for you, or what Sherpa
-recorded when it wrote it. The entry contains no password. The password stays in
+updates it automatically only when it matches the current or recorded connection.
+An empty `env` object makes no difference. The entry contains no password. The password stays in
 the macOS Keychain, Windows Credential Manager or Linux Secret Service.
 
 To share another project, select it and repeat the steps. Claude uses the same
@@ -110,6 +110,33 @@ Under **Project access**, select **Revoke** to stop one project, or
 Access stops at once, including while Claude is open. It also stops when it
 expires.
 
+## Reset a conflicting local connection
+
+When **Spectra Sherpa Local** reports a different setup, select **Reset connection**
+in **Settings → Integrations**. Sherpa removes the `Spectra-Sherpa-Local-MCP`
+entry, including custom options, from Claude Desktop settings on this computer.
+It also removes old project entries that have expired, were revoked or no longer
+match their project and saved credential. If Sherpa has no record of an entry,
+it removes it only when it uses this installation’s launcher and arguments.
+If the launch command identifies a managed connection this Sherpa issued to
+you, Reset revokes it across all projects. If the command is ambiguous or the
+connection belongs to another profile, Reset leaves permissions unchanged.
+
+Claude Desktop can still list an older project connection such as
+`spectra-sherpa-project-2` even when **Project access** is empty. Claude lists
+saved settings. Sherpa shows permissions in the current profile. **Reset connection** cleans up
+these old entries in the same step. If only old project entries remain, select
+**Remove old connections**. Quit and reopen Claude Desktop to reload its settings.
+Cleanup preserves older project entries with active grants, other apps and preferences.
+
+If you have two Claude Desktop installations and only one has a conflict, Reset
+removes the conflicting Local entry from that installation. It checks both
+for stale project entries. A connection that the other installation uses keeps
+its access.
+
+Reset grants no access. If you need to reconnect, choose what to share, select **Agree and
+connect Claude Desktop** and reopen Claude Desktop.
+
 ## If setup cannot finish
 
 No access is created when setup stops with one of these messages.
@@ -118,7 +145,7 @@ No access is created when setup stops with one of these messages.
 |---|---|
 | Claude Desktop was not found | Install Claude Desktop and open it once |
 | The settings file has an error | Correct the JSON. Sherpa never rewrites a file it cannot read |
-| An entry named `Spectra-Sherpa-Local-MCP` already exists that this Sherpa did not create, or that was edited | In Claude Desktop, open **Settings → Developer → Edit Config**. Rename or remove that entry and check again. This includes an entry you named yourself, one from another Sherpa profile, and one whose program or settings you changed |
+| Claude Desktop has a different setup | [Reset the local connection](#reset-a-conflicting-local-connection) or keep the entry and choose **Check again** after correcting it |
 | The settings file could not be changed, or changed during setup | Quit Claude Desktop and check again |
 | Sherpa runs from a temporary location | Move Sherpa to Applications, or install it, and open it from there |
 | Protected password storage is unavailable | Unlock the keychain or credential store and try again |

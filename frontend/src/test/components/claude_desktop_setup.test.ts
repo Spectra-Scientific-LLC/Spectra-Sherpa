@@ -59,7 +59,7 @@ describe('Claude Desktop setup', () => {
 
   it.each([
     ['not_installed', 'was not found'], ['invalid', 'has an error'],
-    ['conflict', 'Rename or remove that entry'], ['not_writable', 'Quit Claude Desktop'],
+    ['conflict', 'different setup'], ['not_writable', 'Quit Claude Desktop'],
     ['unstable_location', 'Move it to Applications'], ['changed', 'changed while Sherpa'],
   ])('explains %s and can check again', async (problem, text) => {
     mocks.get.mockResolvedValueOnce({ data: { state: 'blocked', problem } });
@@ -229,5 +229,131 @@ it('refuses data access if the browser cannot read the reviewed grant header', a
   await w.get('input[value=results]').setValue(true);
   expect(button(w, 'Agree and update').attributes('disabled')).toBeDefined();
   expect(mocks.post).not.toHaveBeenCalled();
+  w.unmount();
+});
+
+const conflict = { state: 'blocked', problem: 'conflict', reset_revision: 'a'.repeat(64) };
+
+it('resets in one click and returns to setup without granting access', async () => {
+  mocks.get.mockResolvedValueOnce({ data: { ...conflict, reset_revokes_access: true } });
+  mocks.post.mockResolvedValueOnce({ data: { credential_removed: true } });
+  const w = open();
+  await flushPromises();
+  expect(w.text()).toContain('all projects');
+  expect(mocks.post).not.toHaveBeenCalled();
+  await button(w, 'Reset connection').trigger('click');
+  await flushPromises();
+  expect(mocks.post).toHaveBeenCalledOnce();
+  expect(mocks.post).toHaveBeenCalledWith('/claude-desktop/reset',
+    { revision: conflict.reset_revision }, { headers: { 'X-Spectra-Workbench': 'inspection' } });
+  expect(w.emitted('changed')).toHaveLength(1);
+  expect(w.text()).toContain('Connection reset');
+  expect(button(w, 'Agree and connect').attributes('disabled')).toBeDefined();
+  w.unmount();
+});
+
+it('refreshes if Claude changed the entry and never retries automatically', async () => {
+  mocks.get.mockImplementation(async () => ({ data: conflict }));
+  mocks.post.mockRejectedValueOnce({ response: { status: 409, data: { detail: 'changed' } } });
+  const w = open();
+  await flushPromises();
+  expect(w.text()).toContain('Other connections keep their access');
+  await button(w, 'Reset connection').trigger('click');
+  await flushPromises();
+  expect(mocks.post).toHaveBeenCalledOnce();
+  expect(w.text()).toContain('changed while');
+  expect(button(w, 'Confirm reset')).toBeUndefined();
+  expect(button(w, 'Reset connection')).toBeDefined();
+  w.unmount();
+});
+
+it('keeps the last status when a refresh fails and never blames Claude', async () => {
+  mocks.get.mockResolvedValue({ data: { state: 'configured', pairing_id: 'pair' } });
+  const w = open({ directory: [grant()] });
+  await flushPromises();
+  mocks.get.mockRejectedValueOnce(new Error('timeout'));
+  vi.advanceTimersByTime(5000);
+  await flushPromises();
+  expect(w.text()).toContain('Access granted');
+  expect(w.text()).toContain('Could not refresh');
+  expect(w.text()).not.toContain('settings changed');
+  expect(w.emitted('pairing')).toEqual([['pair']]);
+  await button(w, 'Check again').trigger('click');
+  await flushPromises();
+  expect(w.text()).not.toContain('Could not refresh');
+  w.unmount();
+});
+
+it('reports a finished reset even if the refresh after it fails', async () => {
+  mocks.get.mockResolvedValueOnce({ data: conflict });
+  mocks.post.mockResolvedValueOnce({ data: { credential_removed: true } });
+  const w = open();
+  await flushPromises();
+  mocks.get.mockRejectedValue(new Error('timeout'));
+  await button(w, 'Reset connection').trigger('click');
+  await flushPromises();
+  expect(w.text()).toContain('Connection reset');
+  expect(w.text()).toContain('Could not refresh');
+  expect(w.text()).not.toContain('settings changed');
+  expect(button(w, 'Reset connection')).toBeUndefined();
+  w.unmount();
+});
+
+it('offers a retry when the first status request fails', async () => {
+  mocks.get.mockImplementation(async () => { throw new Error('timeout'); });
+  const w = open();
+  await flushPromises();
+  expect(w.text()).toContain('Could not load the connection status');
+  expect(w.text()).not.toContain('No access');
+  expect(w.find('input').exists()).toBe(false);
+  mocks.get.mockResolvedValue({ data: conflict });
+  await button(w, 'Check again').trigger('click');
+  await flushPromises();
+  expect(w.text()).not.toContain('Could not load');
+  expect(button(w, 'Reset connection')).toBeDefined();
+  w.unmount();
+});
+
+it('does not ask to reconnect when the other installation still has access', async () => {
+  let reset = false;
+  mocks.get.mockImplementation(async (url: string) => url === '/claude-desktop'
+    ? { data: reset ? { state: 'configured', pairing_id: 'pair' } : conflict }
+    : { data: { attributes: [] }, headers: { 'x-spectra-grant': 'g' } });
+  mocks.post.mockImplementationOnce(async () => {
+    reset = true;
+    return { data: { credential_removed: true } };
+  });
+  const w = open({ directory: [grant({ last_success: new Date().toISOString() })] });
+  await flushPromises();
+  await button(w, 'Reset connection').trigger('click');
+  await flushPromises();
+  expect(w.text()).toContain('Access granted');
+  expect(w.text()).not.toContain('reconnect');
+  w.unmount();
+});
+
+it('removes old project entries without resetting a working connection', async () => {
+  let removed = false;
+  mocks.get.mockImplementation(async (url: string) => url === '/claude-desktop'
+    ? { data: { state: 'configured', pairing_id: 'pair', reset_revision: removed ? null : conflict.reset_revision } }
+    : { data: { attributes: [] }, headers: { 'x-spectra-grant': 'g' } });
+  mocks.post.mockImplementationOnce(async () => {
+    removed = true;
+    return { data: { credential_removed: true } };
+  });
+  const w = open({ directory: [grant()] });
+  await flushPromises();
+  await button(w, 'Remove old connections').trigger('click');
+  await flushPromises();
+  expect(mocks.post).toHaveBeenCalledOnce();
+  expect(button(w, 'Remove old connections')).toBeUndefined();
+  expect(w.text()).toContain('Old connections removed');
+  const requests = mocks.get.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(10000);
+  await flushPromises();
+  expect(mocks.get.mock.calls.length).toBeGreaterThan(requests);
+  expect(w.text()).toContain('Quit and reopen Claude Desktop');
+  expect(w.text()).toContain('Access granted');
+  expect(w.text()).not.toContain('reconnect');
   w.unmount();
 });

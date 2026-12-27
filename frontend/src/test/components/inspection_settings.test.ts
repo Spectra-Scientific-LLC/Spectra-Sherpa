@@ -257,3 +257,24 @@ it('invalidates checked attributes on revoke and reviews the new grant before re
     expect.objectContaining({ headers: expect.objectContaining({ 'X-Spectra-Grant': 'none' }) }));
   w.unmount();
 });
+
+it('retries the missing setup on Refresh and brings back one-click recovery', async () => {
+  let attempts = 0;
+  mocks.get.mockImplementation(async (url: string) => {
+    if (url === '/inspection-setup') {
+      if (++attempts === 1) throw new Error('timeout');
+      return { data: setup };
+    }
+    if (url === '/claude-desktop') return { data: { state: 'blocked', problem: 'conflict', reset_revision: 'a'.repeat(64) } };
+    return { data: [] };
+  });
+  const w = mountSettings();
+  await flushPromises();
+  expect(w.text()).toContain('Could not load local connection settings');
+  await w.get('.panel-tools button').trigger('click');
+  await flushPromises();
+  expect(attempts).toBe(2);
+  expect(w.text()).toContain('Reset connection');
+  expect(w.text()).not.toContain('Could not load');
+  w.unmount();
+});

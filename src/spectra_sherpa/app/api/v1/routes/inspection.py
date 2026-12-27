@@ -10,7 +10,7 @@ import sys
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.routing import APIRoute
@@ -42,6 +42,9 @@ from spectra_sherpa.app.services.inspection_grants import (
     revoke_inspection_credential,
 )
 from spectra_sherpa.mcp.response_contract import CURRENT_SCHEMA, SCHEMA_HEADER
+
+if TYPE_CHECKING:
+    from spectra_sherpa.mcp.claude_desktop import LegacyClient, Owner, ResetPlan
 
 
 class BoundedInspectionRoute(APIRoute):
@@ -537,6 +540,13 @@ class ClaudeDesktopStatus(BaseModel):
     state: Literal["not_configured", "configured", "blocked"]
     problem: ClaudeProblem | None = None
     pairing_id: str | None = None
+    reset_revision: str | None = None
+    reset_revokes_access: bool = False
+
+
+class ResetClaudeDesktop(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    revision: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class ConnectClaudeDesktop(BaseModel):
@@ -935,6 +945,80 @@ async def project_inspection_codes(
     )
 
 
+async def _stale_legacy_clients(
+    session: AsyncSession, clients: frozenset[LegacyClient], *, lock: bool = False
+) -> frozenset[LegacyClient]:
+    """Recognize both credentials accepted by project-scoped inspection calls."""
+    if not clients:
+        return frozenset()
+    # SQLite ignores FOR UPDATE. Reserve its writer before the final check,
+    # without changing any record. Hold the lock through commit.
+    if lock and session.get_bind().dialect.name == "sqlite":
+        await session.execute(update(InspectionGrant).where(False).values(id=InspectionGrant.id))
+
+    known = set()
+    live = set()
+    now = datetime.now(timezone.utc)
+    ids = sorted({client.client_id for client in clients})
+    for start in range(0, len(ids), 500):
+        batch = ids[start : start + 500]
+        pairs = select(InspectionPairing.id).where(InspectionPairing.id.in_(batch))
+        known.update(await session.scalars(pairs.with_for_update() if lock else pairs))
+        grants = select(
+            InspectionGrant.id,
+            InspectionGrant.project_id,
+            InspectionGrant.token_digest,
+            InspectionGrant.expires_at,
+            InspectionGrant.revoked_at,
+            Project.deleted_at,
+        ).join(Project, Project.id == InspectionGrant.project_id)
+        direct = grants.where(InspectionGrant.id.in_(batch))
+        paired = (
+            select(
+                InspectionPairing.id,
+                InspectionGrant.project_id,
+                InspectionPairing.token_digest,
+                InspectionGrant.expires_at,
+                InspectionGrant.revoked_at,
+                Project.deleted_at,
+            )
+            .select_from(InspectionPairing)
+            .join(InspectionProjectLink, InspectionProjectLink.pairing_id == InspectionPairing.id)
+            .join(InspectionGrant, InspectionGrant.id == InspectionProjectLink.grant_id)
+            .join(Project, Project.id == InspectionGrant.project_id)
+            .where(
+                InspectionPairing.id.in_(batch),
+                InspectionPairing.revoked_at.is_(None),
+                InspectionPairing.user_id == InspectionGrant.user_id,
+                InspectionProjectLink.project_id == InspectionGrant.project_id,
+            )
+        )
+        for statement in (direct, paired):
+            rows = await session.execute(statement.with_for_update() if lock else statement)
+            for client_id, project, digest, expiry, revoked, deleted in rows:
+                known.add(client_id)
+                expires = _utc(expiry)
+                if deleted is None and revoked is None and expires is not None and expires > now:
+                    live.add((client_id, str(project), digest))
+
+    # A different executable may use a different database. Absence here
+    # is evidence only for a snippet launched by this installation.
+    return frozenset(
+        client
+        for client in clients
+        if (client.same_installation or client.client_id in known)
+        and (client.client_id, client.project, client.digest) not in live
+    )
+
+
+async def _claude_reset_plan(session: AsyncSession, owner: Owner) -> ResetPlan:
+    from spectra_sherpa.mcp import claude_desktop
+
+    clients = await asyncio.to_thread(claude_desktop.legacy_clients, owner)
+    stale = await _stale_legacy_clients(session, clients)
+    return await asyncio.to_thread(claude_desktop.reset_plan, owner, stale)
+
+
 @router.get("/claude-desktop")
 async def claude_desktop_status(
     request: Request, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
@@ -945,14 +1029,62 @@ async def claude_desktop_status(
     owner = await _claude_owner(session, user)
     try:
         claude_desktop.require_stable(owner.command)
+        plan = await _claude_reset_plan(session, owner)
+        if plan.conflict:
+            return ClaudeDesktopStatus(
+                state="blocked",
+                problem="conflict",
+                reset_revision=plan.revision,
+                reset_revokes_access=bool(plan.pairings),
+            )
         await asyncio.to_thread(claude_desktop.check, owner)
         named = await asyncio.to_thread(claude_desktop.configured_pairings, owner)
     except claude_desktop.ClaudeConfigError as exc:
         return ClaudeDesktopStatus(state="blocked", problem=exc.problem)
     pair = await _active_claude_pairing(session, user, named)
     if pair is None:
-        return ClaudeDesktopStatus(state="not_configured")
-    return ClaudeDesktopStatus(state="configured", pairing_id=pair.id)
+        return ClaudeDesktopStatus(state="not_configured", reset_revision=plan.revision)
+    return ClaudeDesktopStatus(state="configured", pairing_id=pair.id, reset_revision=plan.revision)
+
+
+@router.post("/claude-desktop/reset")
+async def reset_claude_desktop(
+    body: ResetClaudeDesktop,
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> DisconnectResult:
+    """Clear conflicting and stale local entries without granting access."""
+    from spectra_sherpa.mcp import claude_desktop
+    from spectra_sherpa.mcp import managed_connection as vault
+
+    _workbench_control(request)
+    owner = await _claude_owner(session, user)
+    try:
+        claude_desktop.require_stable(owner.command)
+        plan = await _claude_reset_plan(session, owner)
+        if body.revision != plan.revision:
+            raise claude_desktop.ClaudeConfigError("changed")
+        for pairing_id in plan.pairings:
+            if await _active_claude_pairing(session, user, {pairing_id}):
+                await disconnect_inspection_client(session, user, pairing_id)
+        await asyncio.to_thread(plan.apply)
+    except (claude_desktop.ClaudeConfigError, InspectionAccessDenied) as exc:
+        await session.rollback()
+        problem = exc.problem if isinstance(exc, claude_desktop.ClaudeConfigError) else "changed"
+        raise HTTPException(409, problem) from None
+    try:
+        # A renewal may have committed during the file swap. Recheck the
+        # removed identities under lock and restore only unchanged files.
+        if plan.legacy != await _stale_legacy_clients(session, plan.legacy, lock=True):
+            raise HTTPException(409, "changed")
+        await session.commit()
+    except BaseException:
+        await asyncio.to_thread(plan.restore)
+        await session.rollback()
+        raise
+    removed = [await asyncio.to_thread(vault.forget, pairing_id) for pairing_id in plan.pairings]
+    return DisconnectResult(credential_removed=all(removed))
 
 
 @router.post("/projects/{project_id}/claude-desktop", status_code=201)

@@ -1,22 +1,26 @@
-"""Add or remove Sherpa's one entry in Claude Desktop's local server settings.
+"""Manage Sherpa entries in Claude Desktop's local server settings.
 
 The file belongs to the user and to Claude. It can hold preferences, other
 servers and their secrets. Every other value is kept, a file that cannot be
-understood is never rewritten, and the entry itself carries no credential: it
+understood is never rewritten, and the managed entry carries no credential: it
 names a pairing whose secret stays in the operating system's protected storage.
 
-An existing entry is changed only when it is proven to be Sherpa's: it equals
+Outside an explicit reset, an existing entry is changed only when it is proven to be Sherpa's: it equals
 what this installation writes, or an entry Sherpa recorded when it wrote it. A
 familiar name, program or argument proves nothing.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
+import shlex
 import stat
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -72,9 +76,121 @@ class Owner:
         pairing = args[-1] if isinstance(args, list) and args else None
         if not isinstance(pairing, str) or pairing not in self.pairings:
             return None
+        entry = _without_empty_env(entry)
         if entry == self.entry(pairing).as_json() or entry in _recorded(self.record).get(pairing, []):
             return pairing
         return None
+
+
+# One shell word, a comment, or an operator. A comment can start only where a word can.
+_SHELL = re.compile(
+    r"""(?P<comment>\#[^\n]*)|(?P<end>[;&|()<>\n]+)|(?P<space>[^\S\n]+)"""
+    r"""|(?P<word>(?:[^\s"'\\;&|()<>]|\\.|"(?:\\.|[^"\\])*"|'[^']*')+)""",
+    re.DOTALL,
+)
+_SHERPA_NAMES = {"sherpa", "spectrasherpa", "spectra-sherpa"}
+_SHELL_NAMES = {"sh", "bash", "dash", "zsh", "ksh", "cmd", "powershell", "pwsh"}
+_SHELL_FLAGS = {"-c", "-lc", "-command", "/c", "/k"}
+
+
+def _shell_commands(line: str) -> list[list[str]] | None:
+    """The words of each command in a shell string, or None if it cannot be read."""
+    commands: list[list[str]] = [[]]
+    line, position = line.replace("\\\n", ""), 0
+    while position < len(line):
+        found = _SHELL.match(line, position)
+        if found is None:
+            return None
+        position = found.end()
+        if found.lastgroup == "end":
+            commands.append([])
+        elif found.lastgroup == "word":
+            commands[-1].append("".join(shlex.split(found.group())))
+    return commands
+
+
+def _pairing_argument(words: list[Any]) -> str | None:
+    """The value of --pairing-id. The adapter uses the last one when it is repeated."""
+    value = None
+    for index, word in enumerate(words):
+        if word == "--pairing-id":
+            value = words[index + 1] if index + 1 < len(words) else None
+        elif isinstance(word, str) and word.startswith("--pairing-id="):
+            value = word.partition("=")[2]
+    return value if isinstance(value, str) else None
+
+
+def _program(command: str) -> str:
+    return command.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe")
+
+
+def _mcp_args(words: list[str]) -> list[str] | None:
+    if words[:1] == ["mcp"]:
+        return words[1:]
+    if words[:3] == ["-m", "spectra_sherpa", "mcp"]:
+        return words[3:]
+    return None
+
+
+def _named_pairing(entry: Any, owner: Owner) -> str | None:
+    """Only a direct MCP launch or a recognized shell invocation identifies access.
+
+    Never interpret diagnostic text, arbitrary interpreter options or unused
+    positional parameters as the connection to disconnect.
+    """
+    if not isinstance(entry, dict) or not isinstance(entry.get("command"), str):
+        return None
+    args = entry.get("args")
+    if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+        return None
+    program = _program(entry["command"])
+    if program not in _SHELL_NAMES:
+        # The installed adapter, a relocated Sherpa binary or a Sherpa wrapper.
+        # A different program can take the very same words as ordinary data.
+        if (
+            entry["command"] != owner.command
+            and program not in _SHERPA_NAMES
+            and not program.endswith("-sherpa-wrapper")
+        ):
+            return None
+        return _pairing_argument(_mcp_args(args) or [])
+
+    if len(args) < 2 or args[0].lower() not in _SHELL_FLAGS:
+        return None
+    commands = _shell_commands(args[1])
+    if not commands:
+        return None
+    launch = None
+    for words in commands:
+        if words[:1] == ["exec"]:
+            words = words[1:]
+        if not words:
+            continue
+        if _program(words[0]) not in _SHERPA_NAMES:
+            # Accept only a simple directory change before the launch or
+            # a trailing message. Do not guess which branch of a script runs.
+            if launch is None and words[0] == "cd" and len(words) == 2:
+                continue
+            if launch is not None and words[0] == "echo" and _pairing_argument(words) is None:
+                continue
+            return None
+        if launch is not None:
+            return None
+        # In sh -c the first argument after the script is $0. Only forward
+        # the remaining arguments when the launcher explicitly uses "$@".
+        if words[-1] == "$@" and args[1].rstrip().endswith('"$@"'):
+            words = words[:-1] + args[3:]
+        launch = _mcp_args(words[1:])
+        if launch is None:
+            return None
+    return _pairing_argument(launch or [])
+
+
+def _without_empty_env(entry: Any) -> Any:
+    """An empty environment supplies no overrides. All other fields remain significant."""
+    if isinstance(entry, dict) and entry.get("env") == {}:
+        return {key: value for key, value in entry.items() if key != "env"}
+    return entry
 
 
 def _recorded(record: Path) -> dict[str, list[Any]]:
@@ -179,7 +295,11 @@ def _replace(path: Path, before: bytes | None, content: bytes) -> None:
 
 
 def _encode(config: dict[str, Any]) -> bytes:
-    return (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    try:
+        return (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    except UnicodeEncodeError:
+        # A cut-off emoji is valid JSON only as an escape. Escaping keeps every value exact.
+        return (json.dumps(config, indent=2) + "\n").encode("utf-8")
 
 
 def _existing(config: dict[str, Any]) -> tuple[bool, Any]:
@@ -217,6 +337,137 @@ def check(owner: Owner) -> list[Path]:
     return files
 
 
+@dataclass(frozen=True, repr=False)
+class LegacyClient:
+    client_id: str
+    project: str
+    digest: str
+    same_installation: bool
+
+
+def _legacy_client(owner: Owner, name: str, entry: Any) -> LegacyClient | None:
+    """Match the complete local project snippet from before managed pairing."""
+    match = re.fullmatch(r"spectra-sherpa-project-([0-9]+)", name)
+    if not match or not isinstance(entry, dict) or set(entry) != {"command", "args", "env"}:
+        return None
+    command, args, env = entry["command"], entry["args"], entry["env"]
+    if not isinstance(command, str) or not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        return None
+    if not isinstance(env, dict) or set(env) != {"SPECTRA_INSPECTION_CREDENTIAL"}:
+        return None
+    if not isinstance(env["SPECTRA_INSPECTION_CREDENTIAL"], str):
+        return None
+    local = command == owner.command and tuple(args[:-6]) == owner.args
+    if not local and args[:1] == ["mcp"] and _program(command) not in _SHERPA_NAMES:
+        return None
+    flags = _mcp_args(args)
+    if not flags or len(flags) != 6 or flags[::2] != ["--workbench-url", "--project-id", "--client-id"]:
+        return None
+    if flags[3] != match[1] or not re.fullmatch(r"http://(?:127[.]0[.]0[.]1|localhost|\[::1\]):[0-9]{1,5}/?", flags[1]):
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,36}", flags[5]):
+        return None
+    try:
+        digest = hashlib.sha256(env["SPECTRA_INSPECTION_CREDENTIAL"].encode()).hexdigest()
+    except UnicodeEncodeError:
+        return None
+    return LegacyClient(flags[5], flags[3], digest, local)
+
+
+def legacy_clients(owner: Owner) -> frozenset[LegacyClient]:
+    """Only send the identities present in Claude's local files to the grant lookup."""
+    return frozenset(
+        client
+        for path in config_files()
+        for name, entry in _read(path)[1].get("mcpServers", {}).items()
+        if (client := _legacy_client(owner, name, entry)) is not None
+    )
+
+
+@dataclass(frozen=True, repr=False)
+class ResetPlan:
+    revision: str | None
+    conflict: bool
+    legacy: frozenset[LegacyClient]
+    pairings: frozenset[str]
+    changes: list[tuple[Path, bytes, bytes]]
+
+    def restore(self) -> None:
+        _restore(self.changes)
+
+    def apply(self) -> None:
+        written = []
+        try:
+            for path, before, after in self.changes:
+                _replace(path, before, after)
+                written.append((path, before, after))
+        except ClaudeConfigError:
+            _restore(written)
+            raise
+
+
+def reset_plan(owner: Owner, stale: frozenset[LegacyClient] = frozenset()) -> ResetPlan:
+    """Plan conflicting managed entries and obsolete local project snippets together."""
+    changes = []
+    snapshot = []
+    pairings = set()
+    healthy = set()
+    seen = set()
+    conflict = False
+    legacy = set()
+    for path in config_files():
+        # Two installations can link to one file. Plan each file once.
+        target = path.resolve()
+        if target in seen:
+            continue
+        seen.add(target)
+        before, config = _read(path)
+        if before is None:
+            continue
+        servers = config.get("mcpServers", {})
+        remove = {}
+        if stale:
+            for name, entry in servers.items():
+                client = _legacy_client(owner, name, entry)
+                if client is not None and client in stale:
+                    legacy.add(client)
+                    remove[name] = entry
+        present, entry = _existing(config)
+        if present:
+            working = owner.pairing_of(entry)
+            if working is not None:
+                healthy.add(working)
+            else:
+                conflict = True
+                remove[SERVER_NAME] = entry
+                named = _named_pairing(entry, owner)
+                if named in owner.pairings:
+                    pairings.add(named)
+        if remove:
+            snapshot.append((str(target), remove))
+            for name in remove:
+                del servers[name]
+            changes.append((path, before, _encode(config)))
+    # Another installation may use the same pairing through a matching entry. It keeps working.
+    pairings -= healthy
+    # Bind the button to the displayed conflict and the local access being revoked.
+    revision = hashlib.sha256(json.dumps([snapshot, sorted(pairings)], sort_keys=True).encode()).hexdigest()
+    return ResetPlan(revision if changes else None, conflict, frozenset(legacy), frozenset(pairings), changes)
+
+
+def _restore(written: Sequence[tuple[Path, bytes | None, bytes]]) -> None:
+    for path, before, after in reversed(written):
+        try:
+            if before is None:
+                if path.read_bytes() == after:
+                    path.unlink()
+            else:
+                _replace(path, after, before)
+        except (ClaudeConfigError, OSError):
+            # Never overwrite a concurrent edit during rollback.
+            continue
+
+
 def configure(pairing_id: str, owner: Owner) -> None:
     """Write the entry to every installation, or restore the files already written."""
     entry = owner.entry(pairing_id)
@@ -232,7 +483,7 @@ def configure(pairing_id: str, owner: Owner) -> None:
         for path in files:
             before, config = _read(path)
             servers = config.setdefault("mcpServers", {})
-            if servers.get(SERVER_NAME) == entry.as_json():
+            if _without_empty_env(servers.get(SERVER_NAME)) == entry.as_json():
                 continue
             # The file may have changed since the check. Judge the bytes that are replaced.
             present, existing = _existing(config)
@@ -243,16 +494,7 @@ def configure(pairing_id: str, owner: Owner) -> None:
             _replace(path, before, after)
             written.append((path, before, after))
     except ClaudeConfigError:
-        for path, before, after in reversed(written):
-            try:
-                if before is None:
-                    if path.read_bytes() == after:
-                        path.unlink()
-                else:
-                    _replace(path, after, before)
-            except (ClaudeConfigError, OSError):
-                # The entry is harmless: the caller revokes the pairing it names.
-                continue
+        _restore(written)
         raise
 
 
