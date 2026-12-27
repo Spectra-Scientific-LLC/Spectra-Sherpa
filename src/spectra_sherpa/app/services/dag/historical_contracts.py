@@ -404,7 +404,9 @@ def _pre_study_contract(operation: str, digest: str) -> NodeExecutionContract:
     current = node_registry.get_metadata(operation).resolved_execution_contract()
     if current is None:
         raise ValidationGraphError("missing historical study consumer")
-    inspected = _study_inspection_reader(_numerical_inspection_reader(current))
+    if operation in ("model.fitted_pls", "classification.plsda"):
+        current = _numerical_inspection_reader(current)
+    inspected = _study_inspection_reader(current)
     if inspected.digest != digest:
         raise ValidationGraphError("historical study consumer identity changed")
     return inspected
