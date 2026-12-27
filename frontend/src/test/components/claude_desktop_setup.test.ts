@@ -331,3 +331,24 @@ it('does not ask to reconnect when the other installation still has access', asy
   expect(w.text()).not.toContain('reconnect');
   w.unmount();
 });
+
+it('removes old project entries without resetting a working connection', async () => {
+  let removed = false;
+  mocks.get.mockImplementation(async (url: string) => url === '/claude-desktop'
+    ? { data: { state: 'configured', pairing_id: 'pair', reset_revision: removed ? null : conflict.reset_revision } }
+    : { data: { attributes: [] }, headers: { 'x-spectra-grant': 'g' } });
+  mocks.post.mockImplementationOnce(async () => {
+    removed = true;
+    return { data: { credential_removed: true } };
+  });
+  const w = open({ directory: [grant()] });
+  await flushPromises();
+  await button(w, 'Remove old connections').trigger('click');
+  await flushPromises();
+  expect(mocks.post).toHaveBeenCalledOnce();
+  expect(button(w, 'Remove old connections')).toBeUndefined();
+  expect(w.text()).toContain('Old connections removed');
+  expect(w.text()).toContain('Access granted');
+  expect(w.text()).not.toContain('reconnect');
+  w.unmount();
+});

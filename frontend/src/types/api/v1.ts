@@ -515,7 +515,7 @@ export interface paths {
         put?: never;
         /**
          * Reset Claude Desktop
-         * @description Clear the displayed conflict without authorizing a replacement connection.
+         * @description Clear conflicting and stale local entries without granting access.
          */
         post: operations["reset_claude_desktop_api_v1_claude_desktop_reset_post"];
         delete?: never;

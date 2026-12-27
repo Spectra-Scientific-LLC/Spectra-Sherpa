@@ -942,6 +942,23 @@ async def project_inspection_codes(
     )
 
 
+async def _claude_reset_plan(session: AsyncSession, owner):
+    from spectra_sherpa.mcp import claude_desktop
+
+    # Claude's settings are shared across profiles. Protect live grants even
+    # when the current project directory does not display them.
+    live = await session.scalars(
+        select(InspectionGrant.id)
+        .join(Project, Project.id == InspectionGrant.project_id)
+        .where(
+            Project.deleted_at.is_(None),
+            InspectionGrant.revoked_at.is_(None),
+            InspectionGrant.expires_at > datetime.now(timezone.utc),
+        )
+    )
+    return await asyncio.to_thread(claude_desktop.reset_plan, owner, frozenset(live))
+
+
 @router.get("/claude-desktop")
 async def claude_desktop_status(
     request: Request, user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
@@ -952,25 +969,22 @@ async def claude_desktop_status(
     owner = await _claude_owner(session, user)
     try:
         claude_desktop.require_stable(owner.command)
-        await asyncio.to_thread(claude_desktop.check, owner)
-        named = await asyncio.to_thread(claude_desktop.configured_pairings, owner)
-    except claude_desktop.ClaudeConfigError as exc:
-        if exc.problem == "conflict":
-            try:
-                plan = await asyncio.to_thread(claude_desktop.reset_plan, owner)
-            except claude_desktop.ClaudeConfigError as changed:
-                return ClaudeDesktopStatus(state="blocked", problem=changed.problem)
+        plan = await _claude_reset_plan(session, owner)
+        if plan.conflict:
             return ClaudeDesktopStatus(
                 state="blocked",
                 problem="conflict",
                 reset_revision=plan.revision,
                 reset_revokes_access=bool(plan.pairings),
             )
+        await asyncio.to_thread(claude_desktop.check, owner)
+        named = await asyncio.to_thread(claude_desktop.configured_pairings, owner)
+    except claude_desktop.ClaudeConfigError as exc:
         return ClaudeDesktopStatus(state="blocked", problem=exc.problem)
     pair = await _active_claude_pairing(session, user, named)
     if pair is None:
-        return ClaudeDesktopStatus(state="not_configured")
-    return ClaudeDesktopStatus(state="configured", pairing_id=pair.id)
+        return ClaudeDesktopStatus(state="not_configured", reset_revision=plan.revision)
+    return ClaudeDesktopStatus(state="configured", pairing_id=pair.id, reset_revision=plan.revision)
 
 
 @router.post("/claude-desktop/reset")
@@ -980,7 +994,7 @@ async def reset_claude_desktop(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> DisconnectResult:
-    """Clear the displayed conflict without authorizing a replacement connection."""
+    """Clear conflicting and stale local entries without granting access."""
     from spectra_sherpa.mcp import claude_desktop
     from spectra_sherpa.mcp import managed_connection as vault
 
@@ -988,7 +1002,7 @@ async def reset_claude_desktop(
     owner = await _claude_owner(session, user)
     try:
         claude_desktop.require_stable(owner.command)
-        plan = await asyncio.to_thread(claude_desktop.reset_plan, owner)
+        plan = await _claude_reset_plan(session, owner)
         if body.revision != plan.revision:
             raise claude_desktop.ClaudeConfigError("changed")
         for pairing_id in plan.pairings:

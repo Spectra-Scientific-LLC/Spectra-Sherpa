@@ -1,8 +1,8 @@
-"""Add or remove Sherpa's one entry in Claude Desktop's local server settings.
+"""Manage Sherpa entries in Claude Desktop's local server settings.
 
 The file belongs to the user and to Claude. It can hold preferences, other
 servers and their secrets. Every other value is kept, a file that cannot be
-understood is never rewritten, and the entry itself carries no credential: it
+understood is never rewritten, and the managed entry carries no credential: it
 names a pairing whose secret stays in the operating system's protected storage.
 
 Outside an explicit reset, an existing entry is changed only when it is proven to be Sherpa's: it equals
@@ -337,9 +337,32 @@ def check(owner: Owner) -> list[Path]:
     return files
 
 
+def _legacy_client(name: str, entry: Any) -> str | None:
+    """Match the complete local project snippet from before managed pairing."""
+    match = re.fullmatch(r"spectra-sherpa-project-([0-9]+)", name)
+    if not match or not isinstance(entry, dict) or set(entry) != {"command", "args", "env"}:
+        return None
+    command, args, env = entry["command"], entry["args"], entry["env"]
+    if not isinstance(command, str) or not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        return None
+    if not isinstance(env, dict) or set(env) != {"SPECTRA_INSPECTION_CREDENTIAL"}:
+        return None
+    if not isinstance(env["SPECTRA_INSPECTION_CREDENTIAL"], str):
+        return None
+    if args[:1] == ["mcp"] and _program(command) not in _SHERPA_NAMES:
+        return None
+    flags = _mcp_args(args)
+    if not flags or len(flags) != 6 or flags[::2] != ["--workbench-url", "--project-id", "--client-id"]:
+        return None
+    if flags[3] != match[1] or not re.fullmatch(r"http://(?:127[.]0[.]0[.]1|localhost|\[::1\]):[0-9]{1,5}/?", flags[1]):
+        return None
+    return flags[5] or None
+
+
 @dataclass(frozen=True, repr=False)
 class ResetPlan:
-    revision: str
+    revision: str | None
+    conflict: bool
     pairings: frozenset[str]
     changes: list[tuple[Path, bytes, bytes]]
 
@@ -357,13 +380,14 @@ class ResetPlan:
             raise
 
 
-def reset_plan(owner: Owner) -> ResetPlan:
-    """Plan only the conflicting entries. Never expose their settings to the UI."""
+def reset_plan(owner: Owner, live_clients: frozenset[str] | None = None) -> ResetPlan:
+    """Plan conflicting managed entries and obsolete local project snippets together."""
     changes = []
     snapshot = []
     pairings = set()
     healthy = set()
     seen = set()
+    conflict = False
     for path in config_files():
         # Two installations can link to one file. Plan each file once.
         target = path.resolve()
@@ -371,30 +395,36 @@ def reset_plan(owner: Owner) -> ResetPlan:
             continue
         seen.add(target)
         before, config = _read(path)
+        if before is None:
+            continue
+        servers = config.get("mcpServers", {})
+        remove = {}
+        if live_clients is not None:
+            for name, entry in servers.items():
+                client = _legacy_client(name, entry)
+                if client is not None and client not in live_clients:
+                    remove[name] = entry
         present, entry = _existing(config)
-        if not present or before is None:
-            continue
-        working = owner.pairing_of(entry)
-        if working is not None:
-            healthy.add(working)
-            continue
-        # Claude also saves unrelated preferences in this file. Those edits
-        # can be kept without invalidating the displayed connection.
-        snapshot.append((str(target), entry))
-        # A wrapper or an unrecorded move still uses the pairing it asks for. Removing
-        # the entry must end that access. Only a pairing issued to this user can match.
-        named = _named_pairing(entry, owner)
-        if named in owner.pairings:
-            pairings.add(named)
-        del config["mcpServers"][SERVER_NAME]
-        changes.append((path, before, _encode(config)))
-    if not changes:
-        raise ClaudeConfigError("changed")
+        if present:
+            working = owner.pairing_of(entry)
+            if working is not None:
+                healthy.add(working)
+            else:
+                conflict = True
+                remove[SERVER_NAME] = entry
+                named = _named_pairing(entry, owner)
+                if named in owner.pairings:
+                    pairings.add(named)
+        if remove:
+            snapshot.append((str(target), remove))
+            for name in remove:
+                del servers[name]
+            changes.append((path, before, _encode(config)))
     # Another installation may use the same pairing through a matching entry. It keeps working.
     pairings -= healthy
     # Bind the button to the displayed conflict and the local access being revoked.
     revision = hashlib.sha256(json.dumps([snapshot, sorted(pairings)], sort_keys=True).encode()).hexdigest()
-    return ResetPlan(revision, frozenset(pairings), changes)
+    return ResetPlan(revision if changes else None, conflict, frozenset(pairings), changes)
 
 
 def _restore(written: Sequence[tuple[Path, bytes | None, bytes]]) -> None:

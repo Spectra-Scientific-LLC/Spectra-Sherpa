@@ -733,7 +733,7 @@ async def test_reset_keeps_other_access_when_script_is_ambiguous(endpoint, prote
         assert (await _read(client, pairing, project)).status_code == 200
 
 
-async def test_legacy_launcher_without_a_grant_is_separate_from_local_pairing(
+async def test_reset_clears_orphaned_legacy_launcher_with_conflicting_local_pairing(
     endpoint, protected, settings  # noqa: F811
 ):
     client, project = endpoint
@@ -760,4 +760,69 @@ async def test_legacy_launcher_without_a_grant_is_separate_from_local_pairing(
     assert done.status_code == 200
     assert (await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)).status_code == 201
     assert (await client.get("/claude-desktop", headers=CONTROL)).json()["state"] == "configured"
-    assert json.loads(settings.read_bytes())["mcpServers"][legacy] == saved["mcpServers"][legacy]
+    assert legacy not in json.loads(settings.read_bytes())["mcpServers"]
+
+
+@pytest.mark.parametrize("managed", [True, False])
+async def test_clean_old_entries_keeps_live_access_and_rechecks_revision(
+    endpoint, protected, settings, managed  # noqa: F811
+):
+    client, project = endpoint
+    if managed:
+        made = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+        pairing = made.json()["pairing_id"]
+    url = f"/projects/{project}/inspection-clients"
+    issued = (
+        await client.post(url, json={"client_label": "Claude", "confirm_external_provider": True}, headers=CONTROL)
+    ).json()
+    saved = json.loads(settings.read_bytes())
+    name = f"spectra-sherpa-project-{project}"
+    saved["mcpServers"][name] = {
+        "command": "/env/bin/python",
+        "args": [
+            "-m",
+            "spectra_sherpa",
+            "mcp",
+            "--workbench-url",
+            "http://[::1]:8000",
+            "--project-id",
+            str(project),
+            "--client-id",
+            issued["client_id"],
+        ],
+        "env": {"SPECTRA_INSPECTION_CREDENTIAL": issued["credential"]},
+    }
+    settings.write_text(json.dumps(saved))
+    assert (await client.get("/claude-desktop", headers=CONTROL)).json()["reset_revision"] is None
+    old = project + 1
+    other = f"spectra-sherpa-project-{old}"
+    saved["mcpServers"][other] = {
+        **saved["mcpServers"][name],
+        "args": [*saved["mcpServers"][name]["args"][:-3], str(old), "--client-id", "missing"],
+    }
+    settings.write_text(json.dumps(saved))
+    review = await client.get("/claude-desktop", headers=CONTROL)
+    assert issued["credential"] not in review.text
+    assert review.json()["state"] == ("configured" if managed else "not_configured")
+    body = {"revision": review.json()["reset_revision"]}
+    assert body["revision"]
+    saved["mcpServers"][other]["args"][-1] = "different"
+    settings.write_text(json.dumps(saved))
+    assert (await client.post("/claude-desktop/reset", json=body, headers=CONTROL)).status_code == 409
+    assert json.loads(settings.read_bytes()) == saved
+
+    async def cleanup():
+        revision = (await client.get("/claude-desktop", headers=CONTROL)).json()["reset_revision"]
+        assert (
+            await client.post("/claude-desktop/reset", json={"revision": revision}, headers=CONTROL)
+        ).status_code == 200
+
+    await cleanup()
+    del saved["mcpServers"][other]
+    assert json.loads(settings.read_bytes()) == saved
+    assert (await client.delete(url + "/" + issued["client_id"], headers=CONTROL)).status_code == 204
+    await cleanup()
+    del saved["mcpServers"][name]
+    assert json.loads(settings.read_bytes()) == saved
+    if managed:
+        assert (await _read(client, pairing, project)).status_code == 200

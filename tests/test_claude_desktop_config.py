@@ -1,4 +1,4 @@
-"""Claude's settings file belongs to the user. Sherpa may change one entry in it and nothing else."""
+"""Claude's settings file belongs to the user. Preserve unrelated entries and preferences."""
 
 from __future__ import annotations
 
@@ -441,3 +441,32 @@ def test_reset_rolls_back_first_install_if_second_changed(config, monkeypatch):
     with pytest.raises(claude.ClaudeConfigError, match="changed"):
         plan.apply()
     assert config.read_bytes() == before and other.read_bytes() == b"{}"
+
+
+def test_cleanup_matches_local_project_snippets_only_and_rolls_back_both_files(config, monkeypatch):
+    other = config.with_name("other.json")
+    monkeypatch.setattr(claude, "config_files", lambda: [config, other])
+    old = {
+        "command": APP,
+        "args": ["mcp", "--workbench-url", "http://127.0.0.1:8000", "--project-id", "2", "--client-id", "gone"],
+        "env": {"SPECTRA_INSPECTION_CREDENTIAL": "fixture"},
+    }
+    keep = {
+        **USER["mcpServers"],
+        "custom": old,
+        "spectra-sherpa-project-3": old,
+        "spectra-sherpa-project-4": {"command": "npx"},
+        claude.SERVER_NAME: owner(config).entry(PAIR).as_json(),
+    }
+    before = json.dumps({**USER, "mcpServers": {**keep, "spectra-sherpa-project-2": old}})
+    for path in [config, other]:
+        path.write_text(before)
+    plan = claude.reset_plan(owner(config), frozenset())
+    assert plan.revision and not plan.conflict and not plan.pairings
+    other.write_text("{}")
+    with pytest.raises(claude.ClaudeConfigError, match="changed"):
+        plan.apply()
+    assert config.read_text() == before
+    assert other.read_text() == "{}"
+    claude.reset_plan(owner(config), frozenset()).apply()
+    assert json.loads(config.read_bytes()) == {**USER, "mcpServers": keep}

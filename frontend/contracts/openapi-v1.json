@@ -19575,7 +19575,7 @@
     },
     "/api/v1/claude-desktop/reset": {
       "post": {
-        "description": "Clear the displayed conflict without authorizing a replacement connection.",
+        "description": "Clear conflicting and stale local entries without granting access.",
         "operationId": "reset_claude_desktop_api_v1_claude_desktop_reset_post",
         "requestBody": {
           "content": {

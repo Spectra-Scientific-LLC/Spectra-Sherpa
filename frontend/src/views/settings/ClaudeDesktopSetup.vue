@@ -6,15 +6,21 @@
     </header>
     <p v-if="notice" role="status">
       {{ notice }}
-      <template v-if="!busy && !refreshFailed && status?.state === 'not_configured' && directory.length">
+      <template v-if="showReconnect && !busy && !refreshFailed && status?.state === 'not_configured' && directory.length">
         Choose what to share to reconnect Claude Desktop.
       </template>
     </p>
+    <div v-if="status?.reset_revision && status.state !== 'blocked'" class="panel-foot">
+      <span>Claude Desktop still lists old Sherpa projects that no longer have access.</span>
+      <Button
+        label="Remove old connections" type="button" class="p-button-outlined"
+        :loading="busy" :disabled="busy" @click="resetConnection" />
+    </div>
     <p v-if="!status" class="muted">Sherpa could not check Claude Desktop's connection.</p>
     <template v-else-if="status.state === 'blocked'">
       <p role="status">{{ PROBLEMS[status.problem ?? 'unreadable'] }}</p>
       <p v-if="status.reset_revision" class="muted">
-        Reset removes this local connection from Claude Desktop.
+        Reset removes this connection from Claude Desktop. It also removes old Sherpa project entries without active access.
         {{ status.reset_revokes_access ? 'Claude will lose access to all projects shared through this connection.' : 'Other connections keep their access.' }}
       </p>
       <p v-else-if="!error" class="muted">Nothing was shared or changed.</p>
@@ -140,6 +146,7 @@ const canSubmit = computed(() => access.value === 'catalog' ||
   (!!access.value && attributesReady.value && Object.keys(changes.value).length <= 256));
 const busy = ref(false);
 const notice = ref('');
+const showReconnect = ref(false);
 const refreshFailed = ref(false);
 const error = ref('');
 const connectedAt = ref(0);
@@ -163,7 +170,9 @@ const state = computed(() => {
 });
 
 async function resetConnection() {
-  const revision = status.value?.reset_revision;
+  const current = status.value;
+  const cleanupOnly = current?.state !== 'blocked';
+  const revision = current?.reset_revision;
   if (busy.value || !revision) return;
   const mine = ++generation;
   busy.value = true;
@@ -174,15 +183,20 @@ async function resetConnection() {
       '/claude-desktop/reset', body, { headers: props.headers },
     );
     if (mine !== generation) return;
-    // The entry is gone even if the refresh below fails.
-    status.value = { state: 'not_configured' };
-    access.value = null;
-    connectedAt.value = 0;
-    notice.value = data.credential_removed
-      ? 'Connection reset.'
-      : 'Connection reset. Sherpa could not remove the inactive connection’s saved key.';
+    showReconnect.value = !cleanupOnly;
+    if (cleanupOnly) {
+      status.value = { ...current, reset_revision: null };
+      notice.value = 'Old connections removed. Quit and reopen Claude Desktop.';
+    } else {
+      status.value = { state: 'not_configured' };
+      access.value = null;
+      connectedAt.value = 0;
+      notice.value = data.credential_removed
+        ? 'Connection reset.'
+        : 'Connection reset. Sherpa could not remove the inactive connection’s saved key.';
+      void loadAttributes(target.value);
+    }
     emit('changed');
-    void loadAttributes(target.value);
   } catch (err) {
     if (mine !== generation) return;
     const problem = (err as { response?: { data?: { detail?: string } } }).response?.data?.detail;
