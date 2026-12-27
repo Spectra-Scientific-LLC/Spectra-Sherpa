@@ -120,6 +120,69 @@ EXECUTED_TEMPLATE_PROJECTS: dict[str, dict[str, str]] = {
         ),
         "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
     },
+    "pub-kok-2026-phbv-fructose": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-kok-2026-phbv-fructose]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-wu-2026-river-nitrogen": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-wu-2026-river-nitrogen]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-eriklioglu-2023-sugar-source": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-eriklioglu-2023-sugar-source]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-parrott-2022-probe-transfer": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-parrott-2022-probe-transfer]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-wang-2026-fuel-freezing-point": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-wang-2026-fuel-freezing-point]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-wang-2026-fuel-t10": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-wang-2026-fuel-t10]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-gaviria-salazar-2023-stream-doc": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-gaviria-salazar-2023-stream-doc]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-nepper-davidsen-2024-kelp-mir": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-nepper-davidsen-2024-kelp-mir]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
+    "pub-nepper-davidsen-2024-kelp-nir": {
+        "evidence_test_id": (
+            "tests/test_publication_templates.py::"
+            "test_publication_template_runs_on_its_bundled_dataset[pub-nepper-davidsen-2024-kelp-nir]"
+        ),
+        "evidence_test_path": "packages/spectra-sherpa/tests/test_publication_templates.py",
+    },
     "pub-tapp-2003-olive-oil": {
         "evidence_test_id": (
             "tests/test_publication_templates.py::"

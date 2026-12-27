@@ -1,0 +1,256 @@
+schema_version: 1
+name: Parrott 2022 · Calibration transfer between probes (ATR-FTIR SST)
+slug: pub-parrott-2022-probe-transfer
+description: Move an acetone calibration to a probe with a different crystal size using four standards.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Solvent mixture spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-probe-transfer-ftir
+      selected_target: Acetone
+      target_type: continuous
+      group_column: source_partition
+    position_x: 350
+    position_y: 50
+  - node_id: primary_1
+    node_type: data.filter_samples
+    label: 'Primary: combination 4'
+    parameters:
+      field: sample_table
+      sample_table_column: combination
+      pattern: combination-4
+      match_mode: equals
+      case_sensitive: true
+      invert: false
+    position_x: 50
+    position_y: 250
+  - node_id: secondary_1
+    node_type: data.filter_samples
+    label: 'Secondary: combination 5'
+    parameters:
+      field: sample_table
+      sample_table_column: combination
+      pattern: combination-5
+      match_mode: equals
+      case_sensitive: true
+      invert: false
+    position_x: 650
+    position_y: 250
+  - node_id: primary_split_1
+    node_type: data.train_test_split
+    label: 'Primary: 10 calibration mixtures'
+    parameters:
+      split_method: group_holdout
+      held_out_groups:
+      - test
+      validation_goal: unseen_specimens
+    position_x: 50
+    position_y: 450
+  - node_id: secondary_split_1
+    node_type: data.train_test_split
+    label: 'Secondary: 6 test mixtures'
+    parameters:
+      split_method: group_holdout
+      held_out_groups:
+      - test
+      validation_goal: unseen_specimens
+    position_x: 650
+    position_y: 450
+  - node_id: primary_std_1
+    node_type: data.filter_samples
+    label: Primary standards (mixtures 1, 2, 3, 7)
+    parameters:
+      field: sample_table
+      sample_table_column: transfer_standard
+      pattern: 'yes'
+      match_mode: equals
+      case_sensitive: true
+      invert: false
+    position_x: 350
+    position_y: 650
+  - node_id: secondary_std_1
+    node_type: data.filter_samples
+    label: Secondary standards (mixtures 1, 2, 3, 7)
+    parameters:
+      field: sample_table
+      sample_table_column: transfer_standard
+      pattern: 'yes'
+      match_mode: equals
+      case_sensitive: true
+      invert: false
+    position_x: 650
+    position_y: 650
+  - node_id: sst_1
+    node_type: transfer.sst
+    label: Fit SST (4 PCs, scaled)
+    parameters:
+      n_components: 4
+      scale_secondary: true
+    position_x: 500
+    position_y: 850
+  - node_id: apply_1
+    node_type: transfer.apply_fitted
+    label: Move test spectra to primary
+    parameters: {}
+    position_x: 650
+    position_y: 1050
+  - node_id: model_1
+    node_type: model.fitted_pls
+    label: Fit PLS on primary (4 LV)
+    parameters:
+      n_components: 4
+      scale: false
+    position_x: 50
+    position_y: 850
+  - node_id: predict_raw_1
+    node_type: model.predict_regression
+    label: Predict without transfer
+    parameters: {}
+    position_x: 50
+    position_y: 1250
+  - node_id: predict_1
+    node_type: model.predict_regression
+    label: Predict after transfer
+    parameters: {}
+    position_x: 650
+    position_y: 1250
+  - node_id: eval_raw_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Error without transfer
+    parameters: {}
+    position_x: 50
+    position_y: 1450
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Error after transfer
+    parameters: {}
+    position_x: 650
+    position_y: 1450
+  edges:
+  - from_node_id: data_1
+    to_node_id: primary_1
+    from_output: default
+    to_input: default
+  - from_node_id: data_1
+    to_node_id: secondary_1
+    from_output: default
+    to_input: default
+  - from_node_id: primary_1
+    to_node_id: primary_split_1
+    from_output: default
+    to_input: X
+  - from_node_id: secondary_1
+    to_node_id: secondary_split_1
+    from_output: default
+    to_input: X
+  - from_node_id: primary_split_1
+    to_node_id: primary_std_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: secondary_split_1
+    to_node_id: secondary_std_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: primary_std_1
+    to_node_id: sst_1
+    from_output: default
+    to_input: X_primary
+  - from_node_id: secondary_std_1
+    to_node_id: sst_1
+    from_output: default
+    to_input: X_secondary
+  - from_node_id: secondary_split_1
+    to_node_id: apply_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: sst_1
+    to_node_id: apply_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: primary_split_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: secondary_split_1
+    to_node_id: predict_raw_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_raw_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_raw_1
+    to_node_id: eval_raw_1
+    from_output: default
+    to_input: default
+  - from_node_id: secondary_split_1
+    to_node_id: eval_raw_1
+    from_output: y_test
+    to_input: y_true
+  - from_node_id: secondary_split_1
+    to_node_id: eval_raw_1
+    from_output: X_test
+    to_input: sample_context
+  - from_node_id: apply_1
+    to_node_id: predict_1
+    from_output: default
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: default
+  - from_node_id: secondary_split_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  - from_node_id: secondary_split_1
+    to_node_id: eval_1
+    from_output: X_test
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled solvent mixture ATR-FTIR spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Acetone values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-probe-transfer-ftir
+  publication:
+    dataset_id: prepared-probe-transfer-ftir
+    status: reproduced
+    citation: Parrott et al. (2022) Analytical Methods 14:1889–1896
+    doi: 10.1039/D2AY00116K
+    protocol: Mean-centred PLS with 4 LV on calibration mixtures 1–10 of combination 4. Scaled spectral space transformation
+      with 4 PCs from mixtures 1, 2, 3 and 7. Predict test mixtures 11–16 measured on combination 5.
+    result: Acetone RMSEP falls from 78.4 to 3.0 % w/w, as published.
+    comparisons:
+    - metric: Acetone RMSEP, no transfer (% w/w)
+      paper: '78.4'
+      sherpa: '78.4'
+    - metric: Acetone RMSEP, scaled SST (% w/w)
+      paper: '3.0'
+      sherpa: '2.96'

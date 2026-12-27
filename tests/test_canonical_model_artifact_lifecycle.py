@@ -61,6 +61,7 @@ PIPELINE_STATE = {
     "preprocess.shared_reference_scale",
     "transfer.ds",
     "transfer.pds",
+    "transfer.sst",
     "transfer.sws",
 }
 

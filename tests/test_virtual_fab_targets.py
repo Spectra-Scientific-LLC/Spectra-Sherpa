@@ -137,6 +137,7 @@ def test_loaders_read_through_the_target_layer_to_their_exact_predecessors():
         _VIRTUAL_FAB_TARGET_READERS,
         _recorded_column_inspection_reader,
         _rpd_inspection_reader,
+        _sst_and_merge_inspection_reader,
         _virtual_fab_target_inspection_reader,
         previous_board_inspection_reader,
         stateless_application_predecessor_is_compatible,
@@ -144,7 +145,7 @@ def test_loaders_read_through_the_target_layer_to_their_exact_predecessors():
 
     for operation, (current, previous) in _VIRTUAL_FAB_TARGET_READERS.items():
         live = node_registry.get_metadata(operation).resolved_execution_contract()
-        live = _recorded_column_inspection_reader(live)
+        live = _recorded_column_inspection_reader(_sst_and_merge_inspection_reader(live))
         assert live.digest == current
         prior = _virtual_fab_target_inspection_reader(live)
         assert prior.digest == previous and _virtual_fab_target_inspection_reader(prior) is prior

@@ -364,7 +364,7 @@ describe("QuickPlotModal", () => {
     wrapper.unmount();
   });
 
-  it.each(["transfer.ds", "transfer.pds", "transfer.sws"])("compares the transformed secondary input for %s", (nodeType) => {
+  it.each(["transfer.ds", "transfer.pds", "transfer.sst", "transfer.sws"])("compares the transformed secondary input for %s", (nodeType) => {
     const wrapper = mount(QuickPlotModal, { props: { modelValue: true, nodeType, nodeLabel: "Transfer",
       nodeInput: { data: [[999]] }, nodeInputs: { X_primary: { data: [[999]] }, X_secondary: { data: [[1]] } },
       nodeOutput: { data: [[2]], metadata: {} } }, global: { stubs: globalStubs } });

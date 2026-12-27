@@ -1,0 +1,116 @@
+schema_version: 1
+name: Wu 2026 · River total nitrogen (UV-Vis PLS)
+slug: pub-wu-2026-river-nitrogen
+description: Re-run the published 200–349 nm nitrogen model on the authors' random 70/30 split.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: River water UV spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-river-nitrogen-uvvis
+      selected_target: Total nitrogen
+      target_type: continuous
+      group_column: source_partition
+    position_x: 175
+    position_y: 50
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Published random split
+    parameters:
+      split_method: group_holdout
+      held_out_groups:
+      - test
+      validation_goal: unseen_specimens
+    position_x: 175
+    position_y: 250
+  - node_id: model_1
+    node_type: model.fitted_pls
+    label: Fit PLS (10 LV, autoscaled)
+    parameters:
+      n_components: 10
+      scale: true
+    position_x: 175
+    position_y: 450
+  - node_id: predict_1
+    node_type: model.predict_regression
+    label: Predict Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 650
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 850
+  edges:
+  - from_node_id: data_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: X_test
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled river water UV absorbance spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Total nitrogen values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-river-nitrogen-uvvis
+  publication:
+    dataset_id: prepared-river-nitrogen-uvvis
+    status: partly_reproduced
+    citation: Wu et al. (2026) UV-Vis surface-water dataset, Zenodo
+    doi: 10.5281/zenodo.24392503
+    protocol: Both sensors, 200–349 nm, autoscaled PLS with 10 LV, random 70/30 split with seed 42 (2,084 training and
+      894 test spectra).
+    result: Test R² is 0.8585 against the published 0.86. RMSE is 0.2699 mg/L.
+    comparisons:
+    - metric: Total nitrogen R², random split
+      paper: '0.86'
+      sherpa: '0.8585'
+    reason: 'The authors choose 10 LV by five-fold cross-validation. The starter fixes that number. The random split puts
+      readings from the same time in both sets: 560 of 894 test spectra share a station time with a training spectrum,
+      so the score does not describe a new period.'

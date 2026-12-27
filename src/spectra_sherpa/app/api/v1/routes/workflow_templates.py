@@ -917,7 +917,7 @@ async def _materialize_example_bindings(
         )
 
     multiple_sources = len(example_nodes) > 1
-    cached_bindings: dict[tuple[str, str, str | None, TargetType | None], DataBindingSpec] = {}
+    cached_bindings: dict[tuple[str, str, str | None, TargetType | None, str | None], DataBindingSpec] = {}
     bindings_by_node: dict[str, DataBindingSpec] = {}
 
     # Resolve every effective reference (defaults after overrides) and apply the
@@ -945,7 +945,9 @@ async def _materialize_example_bindings(
         template_binding = node.get("example_binding") if isinstance(node.get("example_binding"), dict) else {}
         selected_target = override.selected_target if override is not None else template_binding.get("selected_target")
         target_type = override.target_type if override is not None else template_binding.get("target_type")
-        cache_key = (*example_ref, selected_target, target_type)
+        # A template's validation group describes its own bundled dataset, never an override.
+        group_column = template_binding.get("group_column") if override is None else None
+        cache_key = (*example_ref, selected_target, target_type, group_column)
 
         if cache_key not in cached_bindings:
             source, dataset_name = example_ref
@@ -974,7 +976,11 @@ async def _materialize_example_bindings(
                         target_type=cast(TargetType, target_type),
                     )
                     exact_binding = exact_binding.model_copy(
-                        update={"target_authority": target_authority, "asset_id": asset_id}
+                        update={
+                            "target_authority": target_authority,
+                            "asset_id": asset_id,
+                            "group_column": group_column,
+                        }
                     )
                 cached_bindings[cache_key] = exact_binding.model_copy(
                     update={"display_name": f"{dataset_name} (bundled example)"}
@@ -1034,7 +1040,11 @@ async def _materialize_example_bindings(
                     target_type=cast(TargetType, target_type),
                 )
                 exact_binding = exact_binding.model_copy(
-                    update={"target_authority": target_authority, "asset_id": asset_id}
+                    update={
+                        "target_authority": target_authority,
+                        "asset_id": asset_id,
+                        "group_column": group_column,
+                    }
                 )
             cached_bindings[cache_key] = exact_binding.model_copy(
                 update={"display_name": f"{dataset_name} (bundled example)"}

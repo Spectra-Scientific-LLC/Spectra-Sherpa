@@ -104,6 +104,8 @@ NEW_NODE_TYPES = {
     "model.svd",
     "classification.lda",
     "classification.apply_lda",
+    "transfer.sst",
+    "diagnostics.blended_cv",
 }
 
 
@@ -311,3 +313,26 @@ def test_response_identity_reader_is_exact_and_inspection_only():
         assert previous_board_inspection_reader(prior).digest == previous_board_inspection_reader(live).digest
         assert not stateless_application_predecessor_is_compatible(operation, original, reader)
         assert not stateless_application_predecessor_is_compatible(operation, reader, original)
+
+
+def test_sst_and_merge_readers_are_exact_and_directional():
+    from spectra_sherpa.core.contract_compatibility import (
+        _SST_AND_MERGE_READERS,
+        _SST_AND_MERGE_STATELESS,
+        _sst_and_merge_inspection_reader,
+    )
+
+    for operation, (reader, original, _) in _SST_AND_MERGE_READERS.items():
+        live = node_registry.get_metadata(operation).resolved_execution_contract()
+        assert live.digest == reader
+        prior = _sst_and_merge_inspection_reader(live)
+        assert prior.digest == original
+        assert _sst_and_merge_inspection_reader(prior) is prior
+        ignored = {"implementation_components", "implementation_digest"}
+        assert {k: v for k, v in prior.as_dict().items() if k not in ignored} == {
+            k: v for k, v in live.as_dict().items() if k not in ignored
+        }
+        applies = operation in _SST_AND_MERGE_STATELESS
+        assert stateless_application_predecessor_is_compatible(operation, original, reader) is applies
+        assert not stateless_application_predecessor_is_compatible(operation, reader, original)
+        assert not stateless_application_predecessor_is_compatible(operation, "f" * 64, reader)

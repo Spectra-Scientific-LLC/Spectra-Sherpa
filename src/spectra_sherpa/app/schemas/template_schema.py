@@ -80,6 +80,15 @@ class TemplateExampleBinding(BaseModel):
     dataset_name: str = Field(..., min_length=1)
     selected_target: str | None = Field(None, min_length=1)
     target_type: TargetType | None = None
+    group_column: str | None = Field(
+        None, min_length=1, description="Sample-table column whose groups the published validation keeps whole"
+    )
+
+    @model_validator(mode="after")
+    def _group_needs_target(self) -> "TemplateExampleBinding":
+        if self.group_column is not None and self.selected_target is None:
+            raise ValueError("example group_column requires selected_target")
+        return self
 
 
 class TemplateNode(BaseModel):

@@ -1150,7 +1150,7 @@ export function useQuickPlotProjection(
   const primaryInput = computed(() => {
     const direct = nodeInput?.value;
     const named = nodeInputs?.value || {};
-    if (["transfer.ds", "transfer.pds", "transfer.sws"].includes(nodeType.value)) return named.X_secondary ?? null;
+    if (["transfer.ds", "transfer.pds", "transfer.sst", "transfer.sws"].includes(nodeType.value)) return named.X_secondary ?? null;
     // A declared but unavailable X must not be replaced by a reference/target port.
     if ("X" in named) return named.X;
     if ("x" in named) return named.x;

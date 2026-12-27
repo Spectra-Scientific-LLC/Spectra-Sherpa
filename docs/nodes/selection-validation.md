@@ -12,6 +12,19 @@ Open it to replay the saved method. For a new analysis, connect preprocessing,
 a fitted regression model and the regression evaluator. Choose the fold design
 on the evaluator. Sherpa refits the preprocessing and model inside each fold.
 
+## Averaging several models
+
+**Cross-Validated Model Blend** (`diagnostics.blended_cv`) scores a weighted average
+of two or three regression models. Connect one preprocessed input for each different
+preprocessing, in the same sample order. For every outer fold, the node chooses the
+weights and any spectral band from the training rows, then predicts the held-out rows
+once. Members can be PLS, kernel ridge, linear SVR, extra trees or random forest.
+
+The score covers the whole recipe, including the choice of weights. It does not cover
+model settings that you tuned on the same samples. The node reports results for one
+cohort and does not create a model to deploy. The [aviation fuel study](../workflow-templates/studies/wang.md)
+shows two examples.
+
 ## Sample Partitioning
 
 - [`data.train_test_split`](data.md#registry-reference): You need one explicit statistical or chemometric calibration/test design.
@@ -106,7 +119,7 @@ The visible `max_selector_fits` budget limits selector calls; its current defaul
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/selection-validation.md", "node_types": ["data.merge_features", "data.metadata_features", "diagnostics.classification_evaluator", "diagnostics.cross_validation", "diagnostics.labeled_regression_evaluator", "diagnostics.outliers", "diagnostics.regression_evaluator", "selection.anton_publisher_replay", "selection.audit", "selection.band_area", "selection.cars", "selection.compare", "selection.dimension_project", "selection.ipls", "selection.mcuve", "selection.nested_cv", "selection.select_columns", "selection.spa", "selection.stability", "selection.variable_select", "selection.weighted_band_summary"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/selection-validation.md", "node_types": ["data.merge_features", "data.metadata_features", "diagnostics.blended_cv", "diagnostics.classification_evaluator", "diagnostics.cross_validation", "diagnostics.labeled_regression_evaluator", "diagnostics.outliers", "diagnostics.regression_evaluator", "selection.anton_publisher_replay", "selection.audit", "selection.band_area", "selection.cars", "selection.compare", "selection.dimension_project", "selection.ipls", "selection.mcuve", "selection.nested_cv", "selection.select_columns", "selection.spa", "selection.stability", "selection.variable_select", "selection.weighted_band_summary"]} -->
 
 ## Registry reference
 
@@ -119,6 +132,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | --- | --- |
 | Merge Features | <code>data.merge_features</code> |
 | Metadata Covariates | <code>data.metadata_features</code> |
+| Cross-Validated Model Blend | <code>diagnostics.blended_cv</code> |
 | Reference Classification Evaluator (v2) | <code>diagnostics.classification_evaluator</code> |
 | Evaluate Out-of-Fold Predictions | <code>diagnostics.cross_validation</code> |
 | Held-out Regression with Source Labels | <code>diagnostics.labeled_regression_evaluator</code> |
@@ -171,6 +185,31 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | <code>columns</code> | <code>string_list</code> | <code>true</code> | <code>[]</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Exact numeric sample-table column names. |
 | <code>degree</code> | <code>number</code> | <code>true</code> | <code>1</code> | — | <code>{&quot;max_value&quot;: 3, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Add powers up to this degree for each column. Higher powers of raw covariates are numerically ill-conditioned without scaling. |
 | <code>interactions</code> | <code>boolean</code> | <code>true</code> | <code>false</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Add the product of every pair of selected columns. |
+
+### Cross-Validated Model Blend (`diagnostics.blended_cv`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>default</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;, &quot;X_features&quot;]</code> |
+| input | <code>second</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>false</code> | <code>false</code> | <code>[&quot;X_spectra&quot;, &quot;X_features&quot;]</code> |
+| input | <code>third</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>false</code> | <code>false</code> | <code>[&quot;X_spectra&quot;, &quot;X_features&quot;]</code> |
+| output | <code>default</code> | <code>spectrasherpa://types/ValidationResult/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>predictions</code> | <code>spectrasherpa://types/TargetMatrix/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>members</code> | <code>json</code> | <code>true</code> | <code>[{&quot;band_channels&quot;: 0, &quot;bin_channels&quot;: 1, &quot;input&quot;: &quot;default&quot;, &quot;model&quot;: {&quot;family&quot;: &quot;pls&quot;, &quot;n_components&quot;: 3}, &quot;row_norm&quot;: &quot;none&quot;}, {&quot;band_channels&quot;: 0, &quot;bin_channels&quot;: 1, &quot;input&quot;: &quot;default&quot;, &quot;model&quot;: {&quot;family&quot;: &quot;extra_trees&quot;, &quot;max_depth&quot;: null, &quot;max_features&quot;: 0.5, &quot;min_samples_leaf&quot;: 2, &quot;n_estimators&quot;: 100}, &quot;row_norm&quot;: &quot;none&quot;}]</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Two or three {input, row_norm, bin_channels, band_channels, model}. row_norm is none, l2 or snv. bin_channels averages neighbouring channels (1 = off). band_channels keeps that many channels around the strongest F statistic of the training rows (0 = all). Every model is autoscaled. |
+| <code>folds</code> | <code>number</code> | <code>true</code> | <code>5</code> | — | <code>{&quot;max_value&quot;: 20, &quot;min_value&quot;: 2}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Folds that score the blend. Every outer fold repeats the whole inner search. |
+| <code>inner_folds</code> | <code>number</code> | <code>true</code> | <code>5</code> | — | <code>{&quot;max_value&quot;: 20, &quot;min_value&quot;: 2}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Folds inside each training set that choose the weights. Every inner fold refits every member. |
+| <code>strata</code> | <code>number</code> | <code>true</code> | <code>5</code> | — | <code>{&quot;max_value&quot;: 20, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Equal-count response bands spread evenly over the folds (1 = plain shuffling). More bands than this leave too few rows in each. |
+| <code>random_seed</code> | <code>number</code> | <code>true</code> | <code>42</code> | — | <code>{&quot;max_value&quot;: 4294967295, &quot;min_value&quot;: 0}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Seed of the outer folds. Tree seeds derive from it. NumPy seeds are unsigned 32-bit integers. |
+| <code>inner_seed_offset</code> | <code>number</code> | <code>true</code> | <code>1000</code> | — | <code>{&quot;max_value&quot;: 1000000, &quot;min_value&quot;: 0}</code> | <code>{&quot;category&quot;: &quot;advanced&quot;}</code> | Inner folds use random seed + this offset + the outer fold number. Keeps derived seeds inside NumPy&#x27;s range. |
+| <code>weight_step</code> | <code>number</code> | <code>true</code> | <code>0.05</code> | — | <code>{&quot;max_value&quot;: 0.5, &quot;min_value&quot;: 0.01}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Spacing of the candidate weights, which always sum to 1. A coarser grid has no intermediate blend. |
+| <code>minimum_weight</code> | <code>number</code> | <code>true</code> | <code>0.0</code> | — | <code>{&quot;max_value&quot;: 0.5, &quot;min_value&quot;: 0.0}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Lowest weight any member may get. Two members cannot both exceed one half. |
 
 ### Reference Classification Evaluator (v2) (`diagnostics.classification_evaluator`)
 

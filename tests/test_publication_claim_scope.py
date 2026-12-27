@@ -96,7 +96,11 @@ def test_only_values_that_match_as_printed_are_reproduced():
         for row in claim["comparisons"]:
             paper = Decimal(row["paper"])
             assert Decimal(row["sherpa"]).quantize(paper, rounding=ROUND_HALF_UP) == paper, template["slug"]
-    assert reproduced == ["pub-lange-2025-glucose-kaiser"]
+    assert reproduced == [
+        "pub-lange-2025-glucose-kaiser",
+        "pub-parrott-2022-probe-transfer",
+        "pub-wang-2026-fuel-freezing-point",
+    ]
 
 
 def test_fruit_model_is_worse_than_the_average_in_five_commodities():

@@ -40,7 +40,7 @@ def model_edge_error(source, source_port, target, target_port):
     elif target.node_type == "selection.variable_select" and input_port.name == "model":
         allowed = {("model.fitted_pls", "fitted_state")}
     elif target.node_type == "transfer.apply_fitted" and input_port.name == "fitted_state":
-        allowed = {(name, "fitted_state") for name in ("transfer.ds", "transfer.pds", "transfer.sws")}
+        allowed = {(name, "fitted_state") for name in ("transfer.ds", "transfer.pds", "transfer.sst", "transfer.sws")}
     else:
         return None
     if (source.node_type, output.name) in allowed:

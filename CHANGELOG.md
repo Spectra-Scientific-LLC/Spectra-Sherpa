@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Merge Features keeps the validation groups of its base dataset, so a grouped split works on the merged result.
 - Short and all-digit identities, such as sample 7 or lot 123, no longer reach an assistant inside labels, warnings, links, errors or curation reasons. Text that contains one is withheld whole; counts and metrics sent as numbers are unchanged.
 - The assistant's dataset description handles class labels: it reports categorical responses and counts their missing values without treating labels as numbers.
 - Virtual Fab version 2 target definitions can be scoped to a lot, wafer or die, so the same target name can have its own design or location there.
@@ -52,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Nine publication starters from seven studies, with bundled FTIR, NIR and UV-Vis data: calibration transfer between ATR probes, freezing point and T10 of aviation fuel blends, dissolved organic carbon in streams, phlorotannins in kelp (mid- and near-infrared), fructose in PHBV fermentation, total nitrogen in river water, and beet or cane sugar. Each study page lists our assumptions and the remaining differences.
+- **Spectral Space Transformation** (`transfer.sst`) moves spectra from one instrument or probe to another using a few shared samples.
+- **Cross-Validated Model Blend** (`diagnostics.blended_cv`) scores a weighted average of two or three regression models. The weights are chosen inside each training fold.
+- A bundled starter can name the column that defines its published split. Sherpa checks that repeated samples stay on one side of it.
 - The local, Demo and Pro AI connections now have different names. Claude shows the one on your computer as Spectra-Sherpa-Local-MCP, and each server says what it can read.
 - Settings → Integrations has three panels: Claude Desktop, Connected apps and Activity. State and actions are separate. Connecting Claude Desktop in one step is the only way to connect, so the ChatGPT plugin and the copy-and-paste setup are gone.
 - Activity keeps requests from earlier sessions and deleted projects, and records requests refused because access was revoked or expired.

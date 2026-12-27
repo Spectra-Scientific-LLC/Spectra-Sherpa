@@ -46,7 +46,19 @@ Choose a measurement problem below. Each page gives the data source, paper, sett
 
 - [Heating of beetle wing covers](studies/ospina.md) — Can reflectance alone explain temperature rise?
 
+- [PHBV fermentation](studies/kok.md) — How closely can a published fructose model be repeated on the authors' own test batch?
+
+- [River water nitrogen](studies/wu.md) — Can the published nitrogen score be repeated from the authors' split?
+
+- [Stream dissolved organic carbon](studies/gaviria-salazar.md) — Can in-stream absorbance replace a laboratory carbon measurement?
+
+- [Aviation fuel blends](studies/wang.md) — Can the authors' own predictions of fuel properties be repeated from the spectra?
+
+- [Kelp composition](studies/nepper-davidsen.md) — Can mid- and near-infrared spectra grade kelp for phlorotannins?
+
 ## Compare instruments, laboratories and batches
+
+- [Changing an ATR probe](studies/parrott.md) — Can four samples keep a calibration working after the probe changes?
 
 - [Glucose across Raman instruments](studies/lange.md) — Does agreement survive a change of instrument or fold assignment?
 
@@ -65,6 +77,8 @@ Choose a measurement problem below. Each page gives the data source, paper, sett
 - [Olive oil origin](studies/tapp.md) — Does the classifier recognize a new oil or another scan of a familiar oil?
 
 - [Individual nanoplastics](studies/xie.md) — Can five polymer types be distinguished after resampling?
+
+- [Beet or cane sugar](studies/eriklioglu.md) — Do five UV wavelengths separate beet sugar from cane sugar?
 
 ## Studies without a starter
 

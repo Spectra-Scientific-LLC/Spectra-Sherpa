@@ -17,6 +17,7 @@ This package contains:
 # Import all node modules to trigger @register_node decorators
 from . import (  # noqa: F401
     apply_fitted_pls_node,
+    blended_cv_node,
     calibration_cv_node,
     clustering_nodes,
     decomposition_nodes,

@@ -1,0 +1,274 @@
+schema_version: 1
+name: Nepper-Davidsen 2024 · Kelp phlorotannins (near-infrared PLS)
+slug: pub-nepper-davidsen-2024-kelp-nir
+description: Re-run the published near-infrared model of phlorotannins on 24 validation samples.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Kelp spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-kelp-composition-nir
+      selected_target: Phlorotannins
+      target_type: continuous
+      group_column: source_partition
+    position_x: 350
+    position_y: 50
+  - node_id: clip_1
+    node_type: preprocess.clip_range
+    label: 4192–6119 cm⁻¹
+    parameters:
+      minimum: 4191.3
+      maximum: 6119.7
+    position_x: 350
+    position_y: 250
+  - node_id: gap_1
+    node_type: preprocess.clip_range
+    label: Remove 4383–4578 cm⁻¹
+    parameters:
+      minimum: 4383.700001
+      maximum: 4577.299999
+      exclude_range: true
+    position_x: 350
+    position_y: 450
+  - node_id: gap_2
+    node_type: preprocess.clip_range
+    label: Remove 5348–5928 cm⁻¹
+    parameters:
+      minimum: 5348.700001
+      maximum: 5927.299999
+      exclude_range: true
+    position_x: 350
+    position_y: 650
+  - node_id: snv_1
+    node_type: preprocess.normalize
+    label: SNV
+    parameters:
+      method: snv
+      std_ddof: 1
+    position_x: 350
+    position_y: 850
+  - node_id: range_1
+    node_type: preprocess.clip_range
+    label: 4192–4383 cm⁻¹
+    parameters:
+      minimum: 4191.3
+      maximum: 4383.7
+    position_x: 50
+    position_y: 1050
+  - node_id: deriv_1
+    node_type: preprocess.derivative
+    label: SG second derivative (15, 2)
+    parameters:
+      method: savitzky_golay_channel
+      size: 15
+      order: 2
+      deriv: '2'
+    position_x: 50
+    position_y: 1250
+  - node_id: range_2
+    node_type: preprocess.clip_range
+    label: 4578–5348 cm⁻¹
+    parameters:
+      minimum: 4577.3
+      maximum: 5348.7
+    position_x: 350
+    position_y: 1050
+  - node_id: deriv_2
+    node_type: preprocess.derivative
+    label: SG second derivative (15, 2)
+    parameters:
+      method: savitzky_golay_channel
+      size: 15
+      order: 2
+      deriv: '2'
+    position_x: 350
+    position_y: 1250
+  - node_id: range_3
+    node_type: preprocess.clip_range
+    label: 5928–6119 cm⁻¹
+    parameters:
+      minimum: 5927.3
+      maximum: 6119.7
+    position_x: 650
+    position_y: 1050
+  - node_id: deriv_3
+    node_type: preprocess.derivative
+    label: SG second derivative (15, 2)
+    parameters:
+      method: savitzky_golay_channel
+      size: 15
+      order: 2
+      deriv: '2'
+    position_x: 650
+    position_y: 1250
+  - node_id: join_1
+    node_type: data.merge_features
+    label: Join ranges
+    parameters: {}
+    position_x: 350
+    position_y: 1450
+  - node_id: join_2
+    node_type: data.merge_features
+    label: Join ranges
+    parameters: {}
+    position_x: 350
+    position_y: 1650
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Published calibration / validation split
+    parameters:
+      split_method: group_holdout
+      held_out_groups:
+      - test
+      validation_goal: unseen_specimens
+    position_x: 350
+    position_y: 1850
+  - node_id: model_1
+    node_type: model.fitted_pls
+    label: Fit PLS (6 LV)
+    parameters:
+      n_components: 6
+      scale: false
+    position_x: 350
+    position_y: 2050
+  - node_id: predict_1
+    node_type: model.predict_regression
+    label: Predict validation set
+    parameters: {}
+    position_x: 350
+    position_y: 2250
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Validation error
+    parameters: {}
+    position_x: 350
+    position_y: 2450
+  edges:
+  - from_node_id: data_1
+    to_node_id: clip_1
+    from_output: default
+    to_input: default
+  - from_node_id: clip_1
+    to_node_id: gap_1
+    from_output: default
+    to_input: default
+  - from_node_id: gap_1
+    to_node_id: gap_2
+    from_output: default
+    to_input: default
+  - from_node_id: gap_2
+    to_node_id: snv_1
+    from_output: default
+    to_input: default
+  - from_node_id: snv_1
+    to_node_id: range_1
+    from_output: default
+    to_input: default
+  - from_node_id: range_1
+    to_node_id: deriv_1
+    from_output: default
+    to_input: default
+  - from_node_id: snv_1
+    to_node_id: range_2
+    from_output: default
+    to_input: default
+  - from_node_id: range_2
+    to_node_id: deriv_2
+    from_output: default
+    to_input: default
+  - from_node_id: snv_1
+    to_node_id: range_3
+    from_output: default
+    to_input: default
+  - from_node_id: range_3
+    to_node_id: deriv_3
+    from_output: default
+    to_input: default
+  - from_node_id: deriv_1
+    to_node_id: join_1
+    from_output: default
+    to_input: base
+  - from_node_id: deriv_2
+    to_node_id: join_1
+    from_output: default
+    to_input: additional
+  - from_node_id: join_1
+    to_node_id: join_2
+    from_output: default
+    to_input: base
+  - from_node_id: deriv_3
+    to_node_id: join_2
+    from_output: default
+    to_input: additional
+  - from_node_id: join_2
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: X_test
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled kelp near-infrared spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Phlorotannins values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-kelp-composition-nir
+  publication:
+    dataset_id: prepared-kelp-composition-nir
+    status: partly_reproduced
+    citation: Nepper-Davidsen et al. (2024) Algal Research 77:103352
+    doi: 10.1016/j.algal.2023.103352
+    protocol: 'Three ranges: 4192–4383, 4578–5348 and 5928–6119 cm⁻¹. SNV over all three, SG second derivative (15, 2)
+      in each, mean-centred PLS with 6 LV. Fit on 161 calibration samples, predict 24 validation samples.'
+    result: Validation RMSEP is 0.592 against the published 0.587 % dry weight.
+    comparisons:
+    - metric: Phlorotannins RMSEP, validation
+      paper: 0.587 % dry weight
+      sherpa: 0.592 % dry weight
+    - metric: Phlorotannins R² (correlation), validation
+      paper: '0.920'
+      sherpa: '0.921'
+    reason: The step order and the calibration split by name are inferred from the authors' workbook. Small differences
+      remain in the error.

@@ -158,3 +158,39 @@ def test_equal_targets_are_aligned_and_preserved():
     extra.target = np.array([30.0, 10.0, 20.0])
     result = merge_features(base, extra, "sample_labels")
     np.testing.assert_array_equal(result.target, base.target)
+
+
+def test_merge_keeps_validation_groups_of_the_base():
+    from importlib.resources import files
+
+    from spectra_sherpa.app.lib.io import load_csv_as_sherpa
+    from spectra_sherpa.app.services.dag.supervision_binding import (
+        admit_attached_sample_table_supervision,
+        attach_sample_table_supervision,
+    )
+
+    folder = files("spectra_sherpa.data").joinpath("release_reference_datasets")
+    (path,) = (item for item in folder.iterdir() if item.name.startswith("prepared-kelp-composition-nir-01-"))
+    loaded = load_csv_as_sherpa(str(path))
+    loaded.meta["source_collection"] = {
+        key: "a" * 64 for key in ("manifest_digest", "collection_definition_sha256", "scientific_collection_sha256")
+    }
+    base = attach_sample_table_supervision(
+        loaded,
+        target_column="Phlorotannins",
+        target_type="continuous",
+        group_column="source_partition",
+        node_id="data_1",
+    )
+    extra = SherpaDataset(
+        X=np.arange(base.shape[0], dtype=float)[:, None],
+        sample_axis=SampleAxis(labels=list(base.sample_axis.labels)),
+        feature_axis=FeatureAxis(labels=["added"]),
+    )
+    merged = merge_features(base, extra, "sample_labels")
+    before, after = (admit_attached_sample_table_supervision(item) for item in (base, merged))
+    assert before is not None and after is not None
+    assert list(after.groups) == list(before.groups)
+    assert {name: list(after.groups).count(name) for name in ("train", "test")} == {"train": 161, "test": 24}
+    np.testing.assert_array_equal(merged.target, base.target)
+    assert merged.shape == (185, base.shape[1] + 1)

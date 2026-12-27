@@ -43,8 +43,8 @@ If Sherpa is already open, start here.
 ## Find data for your analysis
 
 In **Example Datasets**, search by keyword or filter by technique and target
-availability. The v0.7.9 reference pack contains **72 entries across 83 CSV files**
-covering Raman, NIR, VIS–SWIR reflectance and FTIR. One study can contribute
+availability. The v0.7.9 reference pack contains **81 entries across 92 CSV files**
+covering Raman, NIR, VIS–SWIR reflectance, UV-Vis and FTIR. One study can contribute
 several entries, such as spectra collected on different instruments.
 
 - [Dataset index and licenses](NOTICE.md#example-and-reference-datasets) lists

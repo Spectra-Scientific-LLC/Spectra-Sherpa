@@ -300,6 +300,9 @@ _CASES: dict[str, LifecycleCase] = {
     "transfer.pds": LifecycleCase(
         {"half_window": 3, "n_components": 2}, lambda: _transfer_inputs("pds"), "X_standardized"
     ),
+    "transfer.sst": LifecycleCase(
+        {"n_components": 2, "scale_secondary": True}, lambda: _transfer_inputs("sst"), "X_standardized"
+    ),
     "transfer.sws": LifecycleCase({}, lambda: _transfer_inputs("sws"), "X_standardized"),
 }
 

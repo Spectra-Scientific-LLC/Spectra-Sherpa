@@ -209,6 +209,7 @@ def test_matrix_covers_every_preprocessing_implementation():
         "time_series.moving_window",
         "transfer.ds",
         "transfer.pds",
+        "transfer.sst",
         "transfer.sws",
         "transfer.apply_fitted",
     }
