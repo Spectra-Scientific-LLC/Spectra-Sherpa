@@ -363,6 +363,14 @@ def _shell(line, *rest, flag="-c"):
         (_shell(f"sherpa mcp --pairing-id {PAIR}", flag="-lc"), PAIR),
         (_shell(f"sherpa mcp --pairing-id {PAIR}", flag="/C"), PAIR),
         (_shell('exec sherpa "$@"', "sh", "mcp", "--pairing-id", PAIR), PAIR),
+        # Output, unused positional parameters and opaque scripts do not prove ownership.
+        (_shell(f"echo --pairing-id {OTHER}"), None),
+        (_shell("exit 0", "sh", "--pairing-id", OTHER), None),
+        (_shell(f'echo --pairing-id {OTHER} >&2; exec sherpa mcp "$@"', "sh", "--pairing-id", PAIR), None),
+        (_shell(f"exit 0; sherpa mcp --pairing-id {OTHER}"), None),
+        ({"command": "sherpa-log", "args": ["mcp", "--pairing-id", OTHER]}, None),
+        ({"command": "echo", "args": ["mcp", "--pairing-id", OTHER]}, None),
+        ({"command": "wrapper", "args": ["-c", f"note --pairing-id {OTHER}", "mcp", "--pairing-id", PAIR]}, None),
         # Text in an argument that no shell runs.
         ({"command": APP, "args": ["mcp", "--note", f"see --pairing-id {OTHER}"]}, None),
         ({"command": APP, "args": ["mcp", "--note", f"x --pairing-id {OTHER}", "--pairing-id", PAIR]}, PAIR),

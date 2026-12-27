@@ -711,3 +711,53 @@ async def test_reset_ends_access_behind_a_wrapped_launcher(endpoint, protected, 
         json={"operation": "list_runs", "arguments": {}},
     )
     assert refused.status_code in (401, 403)
+
+
+async def test_reset_keeps_other_access_when_script_is_ambiguous(endpoint, protected, settings):  # noqa: F811
+    client, project = endpoint
+    url = f"/projects/{project}"
+    first = await client.post(f"{url}/claude-desktop", json=BODY, headers=CONTROL)
+    second = await client.post(f"{url}/inspection-pairings", json={**BODY, "assistant": "Claude"}, headers=CONTROL)
+    a, b = first.json()["pairing_id"], second.json()["pairing_id"]
+    saved = json.loads(settings.read_bytes())
+    saved["mcpServers"][claude.SERVER_NAME] = {
+        "command": "sh",
+        "args": ["-c", f'echo --pairing-id {b} >&2; exec sherpa mcp "$@"', "sh", "--pairing-id", a],
+    }
+    settings.write_text(json.dumps(saved), encoding="utf-8")
+    status = (await client.get("/claude-desktop", headers=CONTROL)).json()
+    assert status["reset_revokes_access"] is False
+    done = await client.post("/claude-desktop/reset", json={"revision": status["reset_revision"]}, headers=CONTROL)
+    assert done.status_code == 200 and json.loads(settings.read_bytes()) == USER
+    for pairing in (a, b):
+        assert (await _read(client, pairing, project)).status_code == 200
+
+
+async def test_legacy_launcher_without_a_grant_is_separate_from_local_pairing(
+    endpoint, protected, settings  # noqa: F811
+):
+    client, project = endpoint
+    saved = json.loads(settings.read_bytes())
+    legacy = f"spectra-sherpa-project-{project}"
+    saved["mcpServers"][legacy] = {
+        "command": "/Applications/SpectraSherpa.app/Contents/Resources/backend/SpectraSherpa",
+        "args": ["mcp", "--workbench-url", "http://127.0.0.1:8000", "--project-id", str(project), "--client-id", "old"],
+        "env": {"SPECTRA_INSPECTION_CREDENTIAL": "fixture-only"},
+    }
+    settings.write_text(json.dumps(saved), encoding="utf-8")
+    assert (await client.get("/claude-desktop", headers=CONTROL)).json()["state"] == "not_configured"
+    assert not any(row["connections"] for row in (await client.get("/inspection-projects", headers=CONTROL)).json())
+    saved["mcpServers"][claude.SERVER_NAME] = {
+        "command": saved["mcpServers"][legacy]["command"],
+        "args": ["mcp", "--pairing-id", "00000000-0000-4000-8000-000000000001"],
+    }
+    settings.write_text(json.dumps(saved), encoding="utf-8")
+    response = await client.get("/claude-desktop", headers=CONTROL)
+    assert response.json()["problem"] == "conflict" and "fixture-only" not in response.text
+    done = await client.post(
+        "/claude-desktop/reset", json={"revision": response.json()["reset_revision"]}, headers=CONTROL
+    )
+    assert done.status_code == 200
+    assert (await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)).status_code == 201
+    assert (await client.get("/claude-desktop", headers=CONTROL)).json()["state"] == "configured"
+    assert json.loads(settings.read_bytes())["mcpServers"][legacy] == saved["mcpServers"][legacy]

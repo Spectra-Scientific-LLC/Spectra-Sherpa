@@ -115,16 +115,20 @@ expires.
 When **Spectra Sherpa Local** reports a different setup, select **Reset connection**
 in **Settings → Integrations**. Sherpa removes the `Spectra-Sherpa-Local-MCP`
 entry, including custom options, from Claude Desktop settings on this computer.
-It leaves other entries and preferences alone. If the entry starts a connection
-that this Sherpa issued to you, Sherpa revokes it across all projects, even if you
-changed the program or options. If a custom script hides which connection it starts,
-Sherpa revokes nothing. Revoke that connection under **Project access**. Reset cannot
-revoke access granted by a different profile.
+It leaves other entries and preferences alone. If Sherpa can identify a connection
+it issued to you from the launch command, it revokes that connection across all
+projects. If the command is ambiguous or the connection belongs to another
+profile, Reset leaves permissions unchanged.
+
+Claude Desktop can still list an older project connection such as
+`spectra-sherpa-project-2` even when **Project access** is empty. Claude lists
+saved settings. Sherpa shows permissions in the current profile. You can reset
+**Spectra Sherpa Local** without finding or revoking that older connection.
 
 If you have two Claude Desktop installations and only one has a conflict, Reset
 changes only that one. A connection that the other installation uses keeps its access.
 
-Reset grants no access. To reconnect, choose what to share, select **Agree and
+Reset grants no access. If you need to reconnect, choose what to share, select **Agree and
 connect Claude Desktop** and reopen Claude Desktop.
 
 ## If setup cannot finish

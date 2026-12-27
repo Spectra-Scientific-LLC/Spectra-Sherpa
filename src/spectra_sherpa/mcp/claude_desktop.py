@@ -88,7 +88,9 @@ _SHELL = re.compile(
     r"""|(?P<word>(?:[^\s"'\\;&|()<>]|\\.|"(?:\\.|[^"\\])*"|'[^']*')+)""",
     re.DOTALL,
 )
-_RUNS_NEXT = re.compile(r"-[a-z]*c|-command|/[ck]", re.IGNORECASE)
+_SHERPA_NAMES = {"sherpa", "spectrasherpa", "spectra-sherpa"}
+_SHELL_NAMES = {"sh", "bash", "dash", "zsh", "ksh", "cmd", "powershell", "pwsh"}
+_SHELL_FLAGS = {"-c", "-lc", "-command", "/c", "/k"}
 
 
 def _shell_commands(line: str) -> list[list[str]] | None:
@@ -118,26 +120,70 @@ def _pairing_argument(words: list[Any]) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def _named_pairing(entry: Any) -> str | None:
-    """The pairing an entry starts, also through a wrapper or a shell string.
+def _program(command: str) -> str:
+    return command.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe")
 
-    Only the argument counts. An ID in the environment, a comment or another option
-    starts nothing. If the answer is unclear, name none: a wrong guess would end
-    the access of an unrelated connection.
+
+def _mcp_args(words: list[str]) -> list[str] | None:
+    if words[:1] == ["mcp"]:
+        return words[1:]
+    if words[:3] == ["-m", "spectra_sherpa", "mcp"]:
+        return words[3:]
+    return None
+
+
+def _named_pairing(entry: Any, owner: Owner) -> str | None:
+    """Only a direct MCP launch or a recognized shell invocation identifies access.
+
+    Never interpret diagnostic text, arbitrary interpreter options or unused
+    positional parameters as the connection to disconnect.
     """
-    args = entry.get("args") if isinstance(entry, dict) else None
-    if not isinstance(args, list):
+    if not isinstance(entry, dict) or not isinstance(entry.get("command"), str):
         return None
-    for flag, line in zip(args, args[1:]):
-        if isinstance(flag, str) and isinstance(line, str) and _RUNS_NEXT.fullmatch(flag):
-            commands = _shell_commands(line)
-            if commands is None:
-                return None
-            named = {pairing for words in commands if (pairing := _pairing_argument(words))}
-            if named:
-                return named.pop() if len(named) == 1 else None
-            break
-    return _pairing_argument(args)
+    args = entry.get("args")
+    if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+        return None
+    program = _program(entry["command"])
+    if program not in _SHELL_NAMES:
+        # The installed adapter, a relocated Sherpa binary or a Sherpa wrapper.
+        # A different program can take the very same words as ordinary data.
+        if (
+            entry["command"] != owner.command
+            and program not in _SHERPA_NAMES
+            and not program.endswith("-sherpa-wrapper")
+        ):
+            return None
+        return _pairing_argument(_mcp_args(args) or [])
+
+    if len(args) < 2 or args[0].lower() not in _SHELL_FLAGS:
+        return None
+    commands = _shell_commands(args[1])
+    if not commands:
+        return None
+    launch = None
+    for words in commands:
+        if words[:1] == ["exec"]:
+            words = words[1:]
+        if not words:
+            continue
+        if _program(words[0]) not in _SHERPA_NAMES:
+            # Accept only a simple directory change before the launch or
+            # a trailing message. Do not guess which branch of a script runs.
+            if launch is None and words[0] == "cd" and len(words) == 2:
+                continue
+            if launch is not None and words[0] == "echo" and _pairing_argument(words) is None:
+                continue
+            return None
+        if launch is not None:
+            return None
+        # In sh -c the first argument after the script is $0. Only forward
+        # the remaining arguments when the launcher explicitly uses "$@".
+        if words[-1] == "$@" and args[1].rstrip().endswith('"$@"'):
+            words = words[:-1] + args[3:]
+        launch = _mcp_args(words[1:])
+        if launch is None:
+            return None
+    return _pairing_argument(launch or [])
 
 
 def _without_empty_env(entry: Any) -> Any:
@@ -337,7 +383,7 @@ def reset_plan(owner: Owner) -> ResetPlan:
         snapshot.append((str(target), entry))
         # A wrapper or an unrecorded move still uses the pairing it asks for. Removing
         # the entry must end that access. Only a pairing issued to this user can match.
-        named = _named_pairing(entry)
+        named = _named_pairing(entry, owner)
         if named in owner.pairings:
             pairings.add(named)
         del config["mcpServers"][SERVER_NAME]

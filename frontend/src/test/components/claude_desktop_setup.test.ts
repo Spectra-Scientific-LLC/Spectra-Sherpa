@@ -313,3 +313,21 @@ it('offers a retry when the first status request fails', async () => {
   expect(button(w, 'Reset connection')).toBeDefined();
   w.unmount();
 });
+
+it('does not ask to reconnect when the other installation still has access', async () => {
+  let reset = false;
+  mocks.get.mockImplementation(async (url: string) => url === '/claude-desktop'
+    ? { data: reset ? { state: 'configured', pairing_id: 'pair' } : conflict }
+    : { data: { attributes: [] }, headers: { 'x-spectra-grant': 'g' } });
+  mocks.post.mockImplementationOnce(async () => {
+    reset = true;
+    return { data: { credential_removed: true } };
+  });
+  const w = open({ directory: [grant({ last_success: new Date().toISOString() })] });
+  await flushPromises();
+  await button(w, 'Reset connection').trigger('click');
+  await flushPromises();
+  expect(w.text()).toContain('Access granted');
+  expect(w.text()).not.toContain('reconnect');
+  w.unmount();
+});

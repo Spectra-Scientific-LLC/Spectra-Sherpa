@@ -4,13 +4,18 @@
       <h3 id="claude-desktop-title">Spectra Sherpa Local</h3>
       <Tag v-if="status && (target != null || state.severity === 'warning')" :severity="state.severity" :value="state.label" />
     </header>
-    <p v-if="notice" role="status">{{ notice }}</p>
+    <p v-if="notice" role="status">
+      {{ notice }}
+      <template v-if="!busy && !refreshFailed && status?.state === 'not_configured' && directory.length">
+        Choose what to share to reconnect Claude Desktop.
+      </template>
+    </p>
     <p v-if="!status" class="muted">Sherpa could not check Claude Desktop's connection.</p>
     <template v-else-if="status.state === 'blocked'">
       <p role="status">{{ PROBLEMS[status.problem ?? 'unreadable'] }}</p>
       <p v-if="status.reset_revision" class="muted">
         Reset removes this local connection from Claude Desktop.
-        {{ status.reset_revokes_access ? 'Claude will lose access to all projects shared through this connection.' : 'Other connections keep their access. You can revoke them under Project access.' }}
+        {{ status.reset_revokes_access ? 'Claude will lose access to all projects shared through this connection.' : 'Other connections keep their access.' }}
       </p>
       <p v-else-if="!error" class="muted">Nothing was shared or changed.</p>
       <footer class="panel-foot">
@@ -174,8 +179,8 @@ async function resetConnection() {
     access.value = null;
     connectedAt.value = 0;
     notice.value = data.credential_removed
-      ? 'Connection reset. Choose what to share to reconnect Claude Desktop.'
-      : 'Connection reset. The old connection is inactive. Sherpa could not remove its saved key.';
+      ? 'Connection reset.'
+      : 'Connection reset. Sherpa could not remove the inactive connection’s saved key.';
     emit('changed');
     void loadAttributes(target.value);
   } catch (err) {
