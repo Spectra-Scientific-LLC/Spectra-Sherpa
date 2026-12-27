@@ -10,7 +10,7 @@
       <p role="status">{{ PROBLEMS[status.problem ?? 'unreadable'] }}</p>
       <p v-if="status.reset_revision" class="muted">
         Reset removes this local connection from Claude Desktop.
-        {{ status.reset_revokes_access ? 'Claude will lose access to all projects shared through this connection.' : 'Other connections keep their access.' }}
+        {{ status.reset_revokes_access ? 'Claude will lose access to all projects shared through this connection.' : 'Other connections keep their access. You can revoke them under Project access.' }}
       </p>
       <p v-else-if="!error" class="muted">Nothing was shared or changed.</p>
       <footer class="panel-foot">

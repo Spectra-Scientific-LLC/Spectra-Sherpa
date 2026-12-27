@@ -342,6 +342,44 @@ def test_reset_revokes_only_the_pairing_the_entry_starts(config, existing):
     assert claude.reset_plan(owner(config)).pairings == {PAIR}
 
 
+def _shell(line, *rest, flag="-c"):
+    return {"command": "sh", "args": [flag, line, *rest]}
+
+
+@pytest.mark.parametrize(
+    "existing, expected",
+    [
+        # Found in review: an ID in a comment, and quoted arguments.
+        (_shell(f"sherpa mcp --pairing-id {PAIR} # was --pairing-id {OTHER}"), PAIR),
+        (_shell(f"# --pairing-id {OTHER}\nsherpa mcp --pairing-id {PAIR}"), PAIR),
+        (_shell(f"# sherpa mcp --pairing-id {OTHER}"), None),
+        (_shell(f'sherpa mcp "--pairing-id" "{PAIR}"'), PAIR),
+        (_shell(f"sherpa mcp '--pairing-id={PAIR}'"), PAIR),
+        (_shell(f'sherpa mcp --pairing-id="{PAIR}"'), PAIR),
+        # A number sign inside a word or quotes is not a comment.
+        (_shell(f"/lab/a#1/sherpa mcp --pairing-id {PAIR}"), PAIR),
+        (_shell(f'"/lab/#1/sherpa" mcp --pairing-id {PAIR}'), PAIR),
+        (_shell(f"cd /lab && exec sherpa mcp \\\n  --pairing-id {PAIR}; echo done"), PAIR),
+        (_shell(f"sherpa mcp --pairing-id {PAIR}", flag="-lc"), PAIR),
+        (_shell(f"sherpa mcp --pairing-id {PAIR}", flag="/C"), PAIR),
+        (_shell('exec sherpa "$@"', "sh", "mcp", "--pairing-id", PAIR), PAIR),
+        # Text in an argument that no shell runs.
+        ({"command": APP, "args": ["mcp", "--note", f"see --pairing-id {OTHER}"]}, None),
+        ({"command": APP, "args": ["mcp", "--note", f"x --pairing-id {OTHER}", "--pairing-id", PAIR]}, PAIR),
+        # Unclear, so nothing is revoked.
+        (_shell(f"echo --pairing-id {OTHER}; sherpa mcp --pairing-id {PAIR}"), None),
+        (_shell(f"sherpa mcp --pairing-id {PAIR} 'unclosed"), None),
+        (_shell('sherpa mcp --pairing-id "$PAIRING"'), None),
+        ({"command": APP, "args": ["mcp", "--pairing-id"]}, None),
+        ({"command": APP, "args": ["mcp", "--pairing-id", [PAIR]]}, None),
+        ({"command": APP, "args": [None, 1, "-c"]}, None),
+    ],
+)
+def test_reset_reads_the_launcher_as_the_system_would(config, existing, expected):
+    config.write_text(json.dumps({"mcpServers": {claude.SERVER_NAME: existing}}), encoding="utf-8")
+    assert claude.reset_plan(owner(config)).pairings == ({expected} if expected else set())
+
+
 @pytest.mark.parametrize("theirs, revoked", [(PAIR, set()), (OTHER, {OTHER}), (STRANGE, set())])
 @pytest.mark.parametrize("healthy_first", [True, False])
 def test_reset_leaves_a_working_installation_alone(config, monkeypatch, theirs, revoked, healthy_first):

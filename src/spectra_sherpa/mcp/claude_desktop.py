@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import stat
 import sys
 import tempfile
@@ -81,18 +82,62 @@ class Owner:
         return None
 
 
-def _named_pairing(entry: Any) -> str | None:
-    """The pairing an entry asks for, also through a wrapper or a shell command line.
+# One shell word, a comment, or an operator. A comment can start only where a word can.
+_SHELL = re.compile(
+    r"""(?P<comment>\#[^\n]*)|(?P<end>[;&|()<>\n]+)|(?P<space>[^\S\n]+)"""
+    r"""|(?P<word>(?:[^\s"'\\;&|()<>]|\\.|"(?:\\.|[^"\\])*"|'[^']*')+)""",
+    re.DOTALL,
+)
+_RUNS_NEXT = re.compile(r"-[a-z]*c|-command|/[ck]", re.IGNORECASE)
 
-    Only the argument counts. An ID in the environment or another field starts nothing.
+
+def _shell_commands(line: str) -> list[list[str]] | None:
+    """The words of each command in a shell string, or None if it cannot be read."""
+    commands: list[list[str]] = [[]]
+    line, position = line.replace("\\\n", ""), 0
+    while position < len(line):
+        found = _SHELL.match(line, position)
+        if found is None:
+            return None
+        position = found.end()
+        if found.lastgroup == "end":
+            commands.append([])
+        elif found.lastgroup == "word":
+            commands[-1].append("".join(shlex.split(found.group())))
+    return commands
+
+
+def _pairing_argument(words: list[Any]) -> str | None:
+    """The value of --pairing-id. The adapter uses the last one when it is repeated."""
+    value = None
+    for index, word in enumerate(words):
+        if word == "--pairing-id":
+            value = words[index + 1] if index + 1 < len(words) else None
+        elif isinstance(word, str) and word.startswith("--pairing-id="):
+            value = word.partition("=")[2]
+    return value if isinstance(value, str) else None
+
+
+def _named_pairing(entry: Any) -> str | None:
+    """The pairing an entry starts, also through a wrapper or a shell string.
+
+    Only the argument counts. An ID in the environment, a comment or another option
+    starts nothing. If the answer is unclear, name none: a wrong guess would end
+    the access of an unrelated connection.
     """
     args = entry.get("args") if isinstance(entry, dict) else None
     if not isinstance(args, list):
         return None
-    line = "\n".join(arg for arg in args if isinstance(arg, str))
-    # The adapter uses the last one when the argument is repeated.
-    named = re.findall(r"(?<!\S)--pairing-id(?:=|\s+)[\"']?([\w-]+)", line)
-    return named[-1] if named else None
+    for flag, line in zip(args, args[1:]):
+        if isinstance(flag, str) and isinstance(line, str) and _RUNS_NEXT.fullmatch(flag):
+            commands = _shell_commands(line)
+            if commands is None:
+                return None
+            named = {pairing for words in commands if (pairing := _pairing_argument(words))}
+            if named:
+                return named.pop() if len(named) == 1 else None
+            break
+    return _pairing_argument(args)
 
 
 def _without_empty_env(entry: Any) -> Any:
