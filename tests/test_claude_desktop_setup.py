@@ -687,3 +687,27 @@ async def test_failed_reset_preserves_settings_and_access(
                 await client.post("/claude-desktop/reset", json={"revision": revision}, headers=CONTROL)
     assert settings.read_bytes() == before
     assert (await _read(client, pairing, project)).status_code == 200
+
+
+async def test_reset_ends_access_behind_a_wrapped_launcher(endpoint, protected, settings, test_session):  # noqa: F811
+    client, project = endpoint
+    entries, _ = protected
+    pairing = (await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)).json()[
+        "pairing_id"
+    ]
+    connection = vault.load(pairing, project)
+    saved = json.loads(settings.read_bytes())
+    saved["mcpServers"][claude.SERVER_NAME]["command"] = "/lab/python-sherpa-wrapper"
+    settings.write_text(json.dumps(saved), encoding="utf-8")
+    review = (await client.get("/claude-desktop", headers=CONTROL)).json()
+    assert review["problem"] == "conflict" and review["reset_revokes_access"] is True
+    done = await client.post("/claude-desktop/reset", json={"revision": review["reset_revision"]}, headers=CONTROL)
+    assert done.json() == {"credential_removed": True, "settings_removed": True}
+    assert json.loads(settings.read_bytes()) == USER and not entries
+    assert not await _active(test_session, InspectionPairing) and not await _active(test_session, InspectionGrant)
+    refused = await client.post(
+        f"/inspection/{project}/{pairing}/call",
+        headers={"Authorization": f"Bearer {connection.credential}"},
+        json={"operation": "list_runs", "arguments": {}},
+    )
+    assert refused.status_code in (401, 403)

@@ -315,6 +315,44 @@ def test_only_empty_environment_object_is_ignored(config, env):
     assert owner(config).pairing_of(existing) is None
 
 
+@pytest.mark.parametrize(
+    "launcher",
+    [
+        {"command": "/lab/python-sherpa-wrapper", "args": ["mcp", "--pairing-id", PAIR]},
+        {"command": APP, "args": ["mcp", "--pairing-id", PAIR, "--verbose"]},
+        {"command": "sh", "args": ["-c", f"sherpa mcp --pairing-id={PAIR}"]},
+    ],
+)
+def test_reset_names_the_pairing_behind_a_changed_launcher(config, launcher):
+    config.write_text(json.dumps({"mcpServers": {claude.SERVER_NAME: launcher}}), encoding="utf-8")
+    assert claude.reset_plan(owner(config)).pairings == {PAIR}
+
+
+def test_reset_does_not_claim_a_pairing_issued_elsewhere(config):
+    theirs = {"command": APP, "args": ["mcp", "--pairing-id", STRANGE]}
+    config.write_text(json.dumps({"mcpServers": {claude.SERVER_NAME: theirs}}), encoding="utf-8")
+    assert claude.reset_plan(owner(config)).pairings == frozenset()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX links")
+def test_reset_changes_a_file_shared_by_two_installations_once(config, monkeypatch):
+    other = config.with_name("other.json")
+    config.write_text(json.dumps({**USER, "mcpServers": {claude.SERVER_NAME: {"command": "custom"}}}), encoding="utf-8")
+    other.symlink_to(config)
+    monkeypatch.setattr(claude, "config_files", lambda: [config, other])
+    claude.reset_plan(owner(config)).apply()
+    assert other.is_symlink()
+    assert json.loads(config.read_bytes()) == {**USER, "mcpServers": {}}
+
+
+def test_reset_keeps_text_that_utf8_cannot_hold(config):
+    user = {"preferences": {"note": "cut \ud83d", "größe": 1}}
+    conflict = {**user, "mcpServers": {claude.SERVER_NAME: {"command": "custom"}}}
+    config.write_text(json.dumps(conflict), encoding="utf-8")
+    claude.reset_plan(owner(config)).apply()
+    assert json.loads(config.read_bytes()) == {**user, "mcpServers": {}}
+
+
 def test_reset_rolls_back_first_install_if_second_changed(config, monkeypatch):
     other = config.with_name("other.json")
     before = json.dumps({"mcpServers": {claude.SERVER_NAME: {"command": "custom"}}}).encode()

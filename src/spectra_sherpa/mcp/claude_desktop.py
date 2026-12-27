@@ -189,7 +189,11 @@ def _replace(path: Path, before: bytes | None, content: bytes) -> None:
 
 
 def _encode(config: dict[str, Any]) -> bytes:
-    return (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    try:
+        return (json.dumps(config, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    except UnicodeEncodeError:
+        # A cut-off emoji is valid JSON only as an escape. Escaping keeps every value exact.
+        return (json.dumps(config, indent=2) + "\n").encode("utf-8")
 
 
 def _existing(config: dict[str, Any]) -> tuple[bool, Any]:
@@ -253,23 +257,25 @@ def reset_plan(owner: Owner) -> ResetPlan:
     snapshot = []
     pairings = set()
     conflict = False
+    seen = set()
     for path in config_files():
+        # Two installations can link to one file. Plan each file once.
+        target = path.resolve()
+        if target in seen:
+            continue
+        seen.add(target)
         before, config = _read(path)
         present, entry = _existing(config)
         if not present or before is None:
             continue
         # Claude also saves unrelated preferences in this file. Those edits
         # can be kept without invalidating the displayed connection.
-        snapshot.append((str(path.resolve()), entry))
-        pairing = owner.pairing_of(entry)
-        if pairing is None:
-            conflict = True
-            # Extra options block normal setup. On explicit reset, revoke only if
-            # the entire launcher and argument list identify our own pairing.
-            if isinstance(entry, dict):
-                pairing = owner.pairing_of({k: entry.get(k) for k in ("command", "args")})
-        if pairing:
-            pairings.add(pairing)
+        snapshot.append((str(target), entry))
+        conflict = conflict or owner.pairing_of(entry) is None
+        # A wrapper or an unrecorded move still uses the pairing it names. Removing the
+        # entry must end that access. Only pairings issued to this user can match.
+        named = json.dumps(entry)
+        pairings.update(pairing for pairing in owner.pairings if pairing in named)
         del config["mcpServers"][SERVER_NAME]
         changes.append((path, before, _encode(config)))
     if not conflict:

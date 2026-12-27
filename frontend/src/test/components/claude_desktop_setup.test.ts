@@ -266,3 +266,35 @@ it('refreshes if Claude changed the entry and never retries automatically', asyn
   expect(button(w, 'Reset connection')).toBeDefined();
   w.unmount();
 });
+
+it('keeps the last status when a refresh fails and never blames Claude', async () => {
+  mocks.get.mockResolvedValue({ data: { state: 'configured', pairing_id: 'pair' } });
+  const w = open({ directory: [grant()] });
+  await flushPromises();
+  mocks.get.mockRejectedValueOnce(new Error('timeout'));
+  vi.advanceTimersByTime(5000);
+  await flushPromises();
+  expect(w.text()).toContain('Access granted');
+  expect(w.text()).toContain('Could not refresh');
+  expect(w.text()).not.toContain('settings changed');
+  expect(w.emitted('pairing')).toEqual([['pair']]);
+  await button(w, 'Check again').trigger('click');
+  await flushPromises();
+  expect(w.text()).not.toContain('Could not refresh');
+  w.unmount();
+});
+
+it('reports a finished reset even if the refresh after it fails', async () => {
+  mocks.get.mockResolvedValueOnce({ data: conflict });
+  mocks.post.mockResolvedValueOnce({ data: { credential_removed: true } });
+  const w = open();
+  await flushPromises();
+  mocks.get.mockRejectedValue(new Error('timeout'));
+  await button(w, 'Reset connection').trigger('click');
+  await flushPromises();
+  expect(w.text()).toContain('Connection reset');
+  expect(w.text()).toContain('Could not refresh');
+  expect(w.text()).not.toContain('settings changed');
+  expect(button(w, 'Reset connection')).toBeUndefined();
+  w.unmount();
+});

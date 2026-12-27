@@ -73,6 +73,12 @@
       </template>
     </template>
     <p v-if="error" role="alert">{{ error }}</p>
+    <template v-if="refreshFailed">
+      <p role="alert">Could not refresh the connection status. It may have changed.</p>
+      <Button
+        v-if="status.state !== 'blocked'" label="Check again" icon="pi pi-refresh" class="p-button-outlined"
+        type="button" :disabled="busy" @click="check()" />
+    </template>
   </section>
 </template>
 
@@ -128,6 +134,7 @@ const canSubmit = computed(() => access.value === 'catalog' ||
   (!!access.value && attributesReady.value && Object.keys(changes.value).length <= 256));
 const busy = ref(false);
 const notice = ref('');
+const refreshFailed = ref(false);
 const error = ref('');
 const connectedAt = ref(0);
 const now = ref(Date.now());
@@ -161,6 +168,8 @@ async function resetConnection() {
       '/claude-desktop/reset', body, { headers: props.headers },
     );
     if (mine !== generation) return;
+    // The entry is gone even if the refresh below fails.
+    status.value = { state: 'not_configured' };
     access.value = null;
     connectedAt.value = 0;
     notice.value = data.credential_removed
@@ -187,12 +196,12 @@ async function check(keepFeedback = false) {
   if (!keepFeedback) error.value = notice.value = '';
   try {
     const { data } = await api.get<Status>('/claude-desktop', { headers: props.headers });
-    if (mine === generation) status.value = data?.state ? data : null;
+    if (mine !== generation) return;
+    status.value = data?.state ? data : null;
+    refreshFailed.value = false;
   } catch {
-    if (mine === generation && status.value) {
-      status.value = { state: 'blocked', problem: 'changed' };
-      error.value = 'Could not refresh the connection. Check again.';
-    }
+    // Nothing is known about Claude's settings. Keep the last status and say so.
+    if (mine === generation) refreshFailed.value = true;
   }
 }
 
@@ -219,6 +228,7 @@ async function connect() {
     const response = (err as { response?: { status: number; data?: { detail?: string } } }).response;
     const detail = response?.data?.detail;
     if (response?.status === 409 && detail === 'conflict') {
+      status.value = { state: 'blocked', problem: 'conflict' };
       await check();
       busy.value = false;
     } else if (response?.status === 409 && detail && detail in PROBLEMS) status.value = { state: 'blocked', problem: detail as Problem };
