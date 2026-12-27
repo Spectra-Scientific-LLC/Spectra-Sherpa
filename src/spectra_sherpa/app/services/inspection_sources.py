@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import asyncio
 import math
+import re
+import unicodedata
 from collections import Counter
+from collections.abc import Iterable
 from typing import Any, Literal
 
 import numpy as np
@@ -105,6 +108,35 @@ async def _admit(session, identity):
     return await authorize_policy(session, identity, [DataType.METADATA, DataType.EXPERIMENTS])
 
 
+def _plain(text: str) -> str:
+    folded = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().casefold()
+    return re.sub(r"[^a-z0-9]+", "", folded)
+
+
+def _dataset_label(disclosure, name: str, file_names: Iterable[str]) -> object:
+    """A dataset or portfolio name, coded when it repeats the name of one of its files.
+
+    My Dataset suggests the file name as the dataset name, and file names often
+    hold a lot, wafer or sample ID. A name the scientist made up is sent as written.
+    """
+    plain = _plain(re.sub(r" \(\+\d+ more\)$", "", name))
+    for file_name in file_names:
+        stem = _plain(file_name.rsplit(".", 1)[0])
+        # A longer name that still contains an ID such as LOT123_W05 also repeats it.
+        if stem and (plain == stem or (len(stem) >= 4 and any(c.isdigit() for c in stem) and stem in plain)):
+            return disclosure.value(FILE_ATTRIBUTE, name)
+    return name
+
+
+async def _file_names(session, dataset_ids: Iterable[int]) -> dict[int, set[str]]:
+    names: dict[int, set[str]] = {key: set() for key in dataset_ids}
+    if names:
+        query = select(ExperimentFile.experiment_id, ExperimentFile.file_path)
+        for key, path in (await session.execute(query.where(ExperimentFile.experiment_id.in_(names)))).all():
+            names[key].add(_basename(path))
+    return names
+
+
 def _owned_datasets(identity):
     return select(Experiment).where(
         Experiment.project_id == identity.project_id, Experiment.user_id == identity.actor_id
@@ -146,6 +178,8 @@ async def list_datasets(session, identity, arguments: DatasetListArguments) -> d
     ).all()
     page = list(rows[: arguments.limit])
     ids = [row.id for row in page]
+    disclosure = inspection_disclosure.current()
+    file_names = await _file_names(session, ids)
     files: dict[int, Counter] = {row: Counter() for row in ids}
     portfolios: dict[int, int] = {}
     if ids:
@@ -173,7 +207,7 @@ async def list_datasets(session, identity, arguments: DatasetListArguments) -> d
         "datasets": [
             {
                 "dataset_id": row.id,
-                "name": row.name,
+                "name": _dataset_label(disclosure, row.name, file_names[row.id]),
                 "created_at": _time(row.created_at),
                 "file_count": sum(files[row.id].values()),
                 "files_by_stage": dict(sorted(files[row.id].items())),
@@ -197,13 +231,15 @@ async def describe_saved_dataset(session, identity, arguments: SavedDatasetArgum
     experiment = await _dataset(session, identity, arguments.dataset_id)
     disclosure = inspection_disclosure.current()
     files_query = select(ExperimentFile).where(ExperimentFile.experiment_id == experiment.id)
+    file_names = await _file_names(session, [experiment.id])
+    name = _dataset_label(disclosure, experiment.name, file_names[experiment.id])
     if arguments.file_id is None:
         rows = (
             await session.scalars(files_query.order_by(ExperimentFile.id).offset(arguments.offset).limit(PAGE_SIZE + 1))
         ).all()
         return {
             "dataset_id": experiment.id,
-            "name": experiment.name,
+            "name": name,
             "default_selection": _selection(experiment),
             "files": [
                 {
@@ -228,7 +264,7 @@ async def describe_saved_dataset(session, identity, arguments: SavedDatasetArgum
         return await asyncio.to_thread(_local_analysis, loaded.dataset, disclosure, _selection(experiment), arguments)
     return {
         "dataset_id": experiment.id,
-        "name": experiment.name,
+        "name": name,
         "file_id": file.id,
         FILE_ATTRIBUTE: disclosure.value(FILE_ATTRIBUTE, _basename(file.file_path)),
         "stage": file.stage,
@@ -575,21 +611,24 @@ async def list_portfolios(session, identity, arguments: PortfolioListArguments) 
     rows = (
         await session.scalars(query.order_by(DatasetView.id).offset(arguments.offset).limit(arguments.limit + 1))
     ).all()
+    page = rows[: arguments.limit]
+    names = await _file_names(session, {row.experiment_id for row in page})
+    disclosure = inspection_disclosure.current()
     return {
         "project_id": identity.project_id,
-        "portfolios": [_portfolio_summary(row) for row in rows[: arguments.limit]],
+        "portfolios": [_portfolio_summary(row, disclosure, names[row.experiment_id]) for row in page],
         "next_offset": arguments.offset + arguments.limit if len(rows) > arguments.limit else None,
     }
 
 
-def _portfolio_summary(view: DatasetView) -> dict[str, Any]:
+def _portfolio_summary(view: DatasetView, disclosure, file_names: Iterable[str]) -> dict[str, Any]:
     receipt = view.selection if isinstance(view.selection, dict) else {}
     authority = receipt.get("target_authority") or {}
     curated = receipt.get("schema_version") == "spectrasherpa-dataset-view/2"
     base = receipt.get("source_selection", receipt) if curated else receipt
     return {
         "portfolio_id": view.id,
-        "name": view.name,
+        "name": _dataset_label(disclosure, view.name, file_names),
         "dataset_id": view.experiment_id,
         "fingerprint": view.selection_sha256,
         "created_at": _time(view.created_at),
@@ -663,7 +702,7 @@ async def get_portfolio(session, identity, arguments: PortfolioArguments) -> dic
     decision = receipt.get("decision") if curated else None
     excluded = receipt.get("excluded_ids") if curated else []
     return {
-        **_portfolio_summary(view),
+        **_portfolio_summary(view, disclosure, {_basename(row.file_path) for row in files.values()}),
         "verification": verification,
         "stage": base.get("stage"),
         "asset_id": base.get("asset_id"),

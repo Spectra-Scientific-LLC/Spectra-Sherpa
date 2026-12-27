@@ -10,7 +10,7 @@ Layout: 6 lots × 2 wafers × 4 dies, each die with three targets.
 - G03 is another design (40/60 nm).
 - G01 is sampled at two sites. G03 is acquired twice.
 - Two process steps: Psi/Delta ellipsometry, then normal reflectance.
-Target names repeat on every die, so only lot, wafer, die and name identify a target.
+Target names repeat on every die, so only wafer, die and name identify a target.
 Scoped definitions give one name its own design or location:
 - G02 sits elsewhere on every wafer's die 3.
 - On wafer L002-W01, die 3, G02 is also another design (60/40 nm).

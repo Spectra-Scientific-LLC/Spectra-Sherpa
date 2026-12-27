@@ -27,7 +27,7 @@ Wafer metrology uses the hierarchy **lot → wafer → die → target → measur
 
 - A **target** is a named physical structure with nominal design geometry and a
   location relative to its die. Distinct targets can share a geometry. A target
-  is identified by lot, wafer, die and target name, so repeated names on other
+  is identified by wafer, die and target name, so repeated names on other
   dies stay distinct.
 - A **site** is an optional sampling position within one target.
 - A **measurement** is one acquisition: process step, time, instrument,

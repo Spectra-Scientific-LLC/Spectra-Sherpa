@@ -1,49 +1,65 @@
-// /llm-config presets and local BYO transports have distinct model and URL
-// conventions. These defaults apply to new selections, never to saved overrides.
-const deepseek = {
-  value: "deepseek", label: "DeepSeek", model: "deepseek-chat",
-  url: "https://api.deepseek.com", keyUrl: "https://platform.deepseek.com/api_keys",
-};
-const openai = {
-  value: "openai", label: "OpenAI", model: "gpt-5-mini",
-  url: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys",
-};
-const custom = { value: "custom", label: "Custom", model: "", url: "", keyUrl: "" };
+import catalogWire from "../../../src/spectra_sherpa/data/chat_models_v1.json";
 
-export const defaultChatProvider = deepseek;
-export const chatPresets = [
-  deepseek,
-  openai,
-  {
-    value: "gemini", label: "Google", model: "gemini-2.5-flash",
-    url: "https://generativelanguage.googleapis.com/v1beta/openai/",
-    keyUrl: "https://aistudio.google.com/apikey",
-  },
+interface CatalogProvider {
+  id: string;
+  label: string;
+  transport: string;
+  base_url: string;
+  /** Endpoint the hosted advisor uses. Null when it has no transport for this vendor. */
+  advisor_base_url: string | null;
+  key_url: string;
+  default_model: string;
+  models: Array<{ id: string; label: string }>;
+}
+const catalog = catalogWire as unknown as {
+  schema_version: string;
+  default_provider: string;
+  providers: CatalogProvider[];
+};
+if (catalog.schema_version !== "spectrasherpa.chat-models/1") {
+  throw new Error("Chat model catalog schema is unsupported");
+}
+
+export interface ChatPreset {
+  value: string;
+  label: string;
+  model: string;
+  url: string;
+  keyUrl: string;
+  transport: string;
+  models: Array<{ id: string; label: string }>;
+}
+
+const preset = (entry: CatalogProvider, url: string): ChatPreset => ({
+  value: entry.id, label: entry.label, model: entry.default_model, url,
+  keyUrl: entry.key_url, transport: entry.transport, models: entry.models,
+});
+const custom: ChatPreset = {
+  value: "custom", label: "Custom", model: "", url: "", keyUrl: "",
+  transport: "openai_compatible", models: [],
+};
+
+// /llm-config presets and local BYO transports have distinct URL conventions.
+// These defaults apply to new selections, never to saved overrides.
+export const chatPresets: ChatPreset[] = catalog.providers.flatMap(entry =>
+  entry.advisor_base_url ? [preset(entry, entry.advisor_base_url)] : []);
+export const defaultChatProvider = chatPresets.find(p => p.value === catalog.default_provider)!;
+export const llmProviders = [...chatPresets, { ...custom, label: "Custom (OpenAI-compatible)" }];
+
+export const byoProviders: ChatPreset[] = [
+  ...catalog.providers.map(entry => preset(entry, entry.base_url)), custom,
 ];
+export const defaultByoProvider = byoProviders.find(p => p.value === catalog.default_provider)!;
 
 export const chatProviderLabel = (id: string) =>
   chatPresets.find(p => p.value === id)?.label ?? id;
 
-export const llmProviders = [
-  ...chatPresets.map(p => p.value === "gemini" ? { ...p, label: "Google Gemini" } : p),
-  { ...custom, label: "Custom (OpenAI-compatible)" },
-];
-
-export const defaultByoProvider = { ...deepseek, url: deepseek.url + "/v1", transport: "openai_compatible" };
-export const byoProviders = [
-  defaultByoProvider,
-  { ...openai, model: "gpt-4o-mini", transport: "openai_compatible" },
-  {
-    value: "anthropic", label: "Anthropic (Claude)", transport: "anthropic",
-    url: "https://api.anthropic.com", model: "claude-sonnet-4-6",
-    keyUrl: "https://console.anthropic.com/settings/keys",
-  },
-  {
-    value: "ollama", label: "Ollama (local)", transport: "ollama",
-    url: "http://localhost:11434/v1", model: "llama3", keyUrl: "http://localhost:11434",
-  },
-  { ...custom, transport: "openai_compatible" },
-];
+/** One list for any provider: this release's models, then any others the provider reports. */
+export function modelOptions(known: ChatPreset["models"], live: readonly string[]) {
+  const names = new Map(known.map(model => [model.id, model.label]));
+  for (const id of live) if (!names.has(id)) names.set(id, "");
+  return [...names].map(([value, name]) => ({ value, label: value, name }));
+}
 
 export const normalizedByoEndpoint = (url: string) => url.trim().replace(/\/+$/, "");
 

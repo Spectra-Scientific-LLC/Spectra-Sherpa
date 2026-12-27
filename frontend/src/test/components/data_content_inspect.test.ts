@@ -2858,12 +2858,23 @@ it.each(["resolved", "refused"])("targeted all-files preprocessed portfolio reta
     for (const status of ["saving", "error"]) {
       await flushPromises();
       expect(panel.props("analysisSelectionStatus")).toBe(status);
-      expect(wrapper.get('button[title="Inspecting the active dataset before choosing an analysis starter."]').attributes("disabled")).toBeDefined();
+      const title = status === "saving"
+        ? "Inspecting the active dataset before choosing an analysis starter."
+        : "The target and group selection is not saved. Use Try again under Targets.";
+      expect(wrapper.get(`button[title="${title}"]`).attributes("disabled")).toBeDefined();
       await (wrapper.vm as unknown as DataContentVm).goToWorkflow();
       expect(storedWorkflowReceiptCount()).toBe(0);
       expect(mocks.routerPush).not.toHaveBeenCalled();
       if (status === "saving") fail(new Error("Offline"));
     }
+    // Try again saves the same choice.
+    const calls = vi.mocked(api.put).mock.calls;
+    const failed = calls[calls.length - 1];
+    vi.mocked(api.put).mockResolvedValueOnce({ data: {} } as never);
+    panel.vm.$emit("retryAnalysisSelection");
+    await flushPromises();
+    expect(calls[calls.length - 1].slice(0, 2)).toEqual(failed.slice(0, 2));
+    expect(panel.props("analysisSelectionStatus")).toBe("saved");
     wrapper.unmount();
   });
 

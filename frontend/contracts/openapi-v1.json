@@ -1969,7 +1969,7 @@
             "type": "string"
           },
           "model": {
-            "default": "deepseek-chat",
+            "default": "",
             "title": "Model",
             "type": "string"
           },
@@ -1983,6 +1983,22 @@
           "endpoint_url"
         ],
         "title": "ByoChatConfigRequest",
+        "type": "object"
+      },
+      "ByoChatModels": {
+        "properties": {
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "title": "ByoChatModels",
         "type": "object"
       },
       "CalibratePredictionIntervalsRequest": {
@@ -19714,6 +19730,57 @@
           }
         ],
         "summary": "Save Byo Chat Config",
+        "tags": [
+          "config",
+          "config"
+        ]
+      }
+    },
+    "/api/v1/config/byo-chat-config/models": {
+      "post": {
+        "description": "Names of the models an endpoint offers now. Nothing is saved. Local mode only.",
+        "operationId": "list_byo_chat_models_api_v1_config_byo_chat_config_models_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ByoChatConfigRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ByoChatModels"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "List Byo Chat Models",
         "tags": [
           "config",
           "config"

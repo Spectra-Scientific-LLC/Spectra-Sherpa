@@ -8,12 +8,15 @@ from collections.abc import AsyncIterator
 
 import httpx
 
+from spectra_sherpa.core.chat_models import request_limits
+
 from .base import (
     ChatEndpointConfig,
     ChatOutputLimitError,
     ChatRequest,
     check_http_context,
     check_provider_error,
+    fetch_model_ids,
     provider_response,
 )
 
@@ -46,6 +49,10 @@ class OpenAICompatibleProvider:
         base_url = endpoint_url.strip().rstrip("/")
         return base_url if base_url.endswith("/chat/completions") else base_url + "/chat/completions"
 
+    async def list_models(self, config: ChatEndpointConfig) -> list[str]:
+        url = self.request_url(config.url).removesuffix("/chat/completions") + "/models"
+        return await fetch_model_ids(url, self._headers(config.key))
+
     @staticmethod
     def _headers(key: str) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
@@ -76,7 +83,7 @@ class OpenAICompatibleProvider:
             "model": config.model,
             "messages": self._messages(request),
             "stream": True,
-            "max_tokens": request.max_tokens or MAX_TOKENS,
+            **request_limits(config.provider, config.url, config.model, request.max_tokens or MAX_TOKENS),
         }
         from spectra_sherpa.app.services.chat_exchange import observe_payload, observe_usage
 
@@ -120,7 +127,7 @@ class OpenAICompatibleProvider:
             "model": config.model,
             "messages": [{"role": "user", "content": "Reply with OK."}],
             "stream": False,
-            "max_tokens": 8,
+            **request_limits(config.provider, config.url, config.model, 8),
         }
         return await _post_test(request_url, body, self._headers(config.key))
 

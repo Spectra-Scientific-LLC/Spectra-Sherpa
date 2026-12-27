@@ -82,10 +82,11 @@ reviewed source checkout or wheel before publication, follow
 | Area | In 0.7 | What to do |
 | --- | --- | --- |
 | Navigation | One sidebar holds pages, sections and retained views, on the web and in the desktop app. The desktop app has no native menu bar. | Look for former menu items in the sidebar. |
-| Guided PLS calibration | Refuses data with several spectra per specimen when it starts, rather than after the development run. | Use **Cross-Validated Calibration Curve** with group folds for replicate spectra. |
+| Guided PLS calibration | Refuses data with several spectra per specimen when it starts, rather than after the development run. | Fit PLS, connect **Regression Evaluator** and choose **Whole groups** as its fold design. |
 | Applied-model results | Results and report exports of a model applied to new data say the predictions are prediction-only. | Quote held-out metrics from the evaluation run, not from the application. |
-| Starter catalog | **New Analysis** lists the same starters on every site, including 30 published-study starters. | See [Templates](../workflow-templates/index.md). |
+| Starter catalog | **New Analysis** lists the same starters on every site, including 40 published-study starters. | See [Templates](../workflow-templates/index.md). |
 | Reference catalog | The UVSpectra10 OES reference dataset is withdrawn. A saved reference to it fails with an unknown-dataset error. | Use the Eigenvector `metal_etch_oes` example or your own OES files. |
+| AI chat model | Named providers no longer fix the model. A saved model that its provider has shut down, such as `deepseek-chat`, is replaced. | Check the model in **Settings → API keys**. For Ollama, choose one that you have installed. |
 | AI indicator | The top bar shows where AI runs: Local, Hosted or Off. | Check it before you share project content with a chat provider. |
 
 ## New things to try

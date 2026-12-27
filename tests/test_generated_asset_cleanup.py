@@ -104,6 +104,7 @@ def test_public_frontend_docker_builds_from_locked_source() -> None:
     assert re.search(r"FROM nginx:stable-alpine@sha256:[0-9a-f]{64} AS production-stage", public_frontend)
     assert "COPY frontend/package*.json ./" in public_frontend
     assert "COPY src/spectra_sherpa/data/plate_formats_v1.json" in public_frontend
+    assert "src/spectra_sherpa/data/chat_models_v1.json" in public_frontend
     assert "COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf" in public_frontend
     assert public_frontend.index("plate_formats_v1.json") < public_frontend.index("RUN npm run build")
     assert "RUN npm ci" in public_frontend

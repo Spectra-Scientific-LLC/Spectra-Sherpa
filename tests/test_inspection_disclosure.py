@@ -258,3 +258,22 @@ def test_unknown_group_and_legacy_policy_do_not_prove_matching_settings():
     for params in ({}, {"group_column": "wafer_id"}):
         changes, warning = compare_recorded_settings(run("private-a", params), run("private-b", params))
         assert warning and not changes
+
+
+@pytest.mark.parametrize(
+    ("name", "coded"),
+    [
+        ("LOT123_W05", True),
+        ("LOT123 W05 (+3 more)", True),
+        ("Repeat of LOT123_W05, second try", True),
+        ("Diesel cetane study", False),
+    ],
+)
+def test_a_dataset_name_taken_from_a_file_leaves_only_as_a_code(name, coded):
+    from spectra_sherpa.app.services.inspection_sources import _dataset_label
+
+    disclosure = Disclosure(AttributePolicy.from_stored(new_policy()))
+    label = _dataset_label(disclosure, name, {"LOT123_W05.csv", "notes.txt"})
+    assert (label != name) is coded
+    # The last check also replaces the name wherever else it appears in the answer.
+    assert ("LOT123" in str(disclosure.release({"name": label, "note": f"From {name}"}))) is False

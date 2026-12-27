@@ -261,6 +261,7 @@ async def test_vip_assisted_starter_runs_on_a_grouped_portfolio(science, auth_cl
     assert executed["status"] == "completed", executed.get("error")
     run = await science.read("full", "get_run", run_id=executed["run_id"])
     assert {model["node_id"] for model in run["models"]} == {"pls_full", "pls_reduced"}
+    assert all(model["fitted_components"] == model["settings"]["n_components"] for model in run["models"])
 
 
 async def test_scoped_target_designs_survive_portfolios_and_saved_runs(science, auth_client):  # noqa: F811
@@ -274,7 +275,7 @@ async def test_scoped_target_designs_survive_portfolios_and_saved_runs(science, 
                 for name in ("G01", "G02", "G03"):
                     design = fixture.design(lot_id, wafer_id, die, name)
                     width = design["geometry"]["parameters"]
-                    expected[f"{lot_id}/{wafer_id}/{die}/{name}"] = (
+                    expected[f"{wafer_id}/{die}/{name}"] = (
                         f"line_width={width['line_width']:g} space_width={width['space_width']:g} nm",
                         f"{design['location']['x']:g}",
                         f"{design['location']['y']:g}",

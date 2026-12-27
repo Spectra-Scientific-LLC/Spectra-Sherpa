@@ -288,10 +288,14 @@ Version 1 packages identify a measurement by lot, wafer, step and die, so they
 hold one position per die. Version 2 packages (`virtual-fab-point-spectra/2`)
 also record:
 
+- **Wafers and lots.** `wafer_id` is the wafer's permanent scribe ID, not its
+  slot number. `lot_id` is the carrier at that step. A wafer can change lots,
+  slots and chambers between steps and stays the same specimen. Sherpa refuses a
+  package that records one wafer, step, die, target, site and repeat twice.
 - **Targets.** A named physical structure with a nominal geometry, such as lines
   and spaces of 50/50 nm, and a location relative to its die. Two targets can
   share a design. The same name on another die is another target; Sherpa
-  records each as `target_instance_id` (lot, wafer, die and name).
+  records each as `target_instance_id` (wafer, die and name).
 - **Target definitions by scope.** A definition without a `scope` applies to
   every target of that name. A definition with a `scope` of `lot_id`,
   `wafer_id` and/or `die_number` gives the same name its own design or die

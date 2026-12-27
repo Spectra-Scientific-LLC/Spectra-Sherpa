@@ -1,0 +1,99 @@
+{
+  "schema_version": "spectrasherpa.chat-models/1",
+  "reviewed": "2026-12-27",
+  "default_provider": "deepseek",
+  "providers": [
+    {
+      "id": "deepseek",
+      "label": "DeepSeek",
+      "transport": "openai_compatible",
+      "base_url": "https://api.deepseek.com/v1",
+      "advisor_base_url": "https://api.deepseek.com",
+      "key_url": "https://platform.deepseek.com/api_keys",
+      "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+      "token_limit_field": "max_tokens",
+      "default_model": "deepseek-flash",
+      "models": [
+        {"id": "deepseek-flash", "label": "DeepSeek Flash", "request": {"thinking": {"type": "disabled"}}, "reasoning": false},
+        {"id": "deepseek-v4-pro", "label": "DeepSeek V4 Pro", "request": {"thinking": {"type": "disabled"}}, "reasoning": false}
+      ],
+      "retired": {
+        "deepseek-chat": {"after": "2026-07-24", "replacement": "deepseek-flash"},
+        "deepseek-reasoner": {"after": "2026-07-24", "replacement": "deepseek-flash"}
+      }
+    },
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "transport": "openai_compatible",
+      "base_url": "https://api.openai.com/v1",
+      "advisor_base_url": "https://api.openai.com/v1",
+      "key_url": "https://platform.openai.com/api-keys",
+      "source_url": "https://developers.openai.com/api/docs/models",
+      "token_limit_field": "max_completion_tokens",
+      "default_model": "gpt-6-luna",
+      "models": [
+        {"id": "gpt-6-luna", "label": "GPT-6 Luna", "request": {"reasoning_effort": "none"}, "reasoning": false},
+        {"id": "gpt-6.1-terra", "label": "GPT-6.1 Terra", "request": {"reasoning_effort": "none"}, "reasoning": false},
+        {"id": "gpt-6.2-sol", "label": "GPT-6.2 Sol", "request": {"reasoning_effort": "low"}, "reasoning": true},
+        {"id": "gpt-6.3-astra", "label": "GPT-6.3 Astra", "request": {"reasoning_effort": "low"}, "reasoning": true}
+      ],
+      "retired": {
+        "gpt-5-mini": {"after": "2026-12-11", "replacement": "gpt-6.1-terra"},
+        "gpt-4o-mini": {"after": "2027-01-14", "replacement": "gpt-6-luna"},
+        "gpt-4o": {"after": "2027-01-14", "replacement": "gpt-6-luna"}
+      }
+    },
+    {
+      "id": "anthropic",
+      "label": "Anthropic (Claude)",
+      "transport": "anthropic",
+      "base_url": "https://api.anthropic.com",
+      "advisor_base_url": null,
+      "key_url": "https://platform.claude.com/settings/keys",
+      "source_url": "https://platform.claude.com/docs/en/about-claude/models/overview",
+      "token_limit_field": "max_tokens",
+      "default_model": "claude-sonnet-5-6",
+      "models": [
+        {"id": "claude-haiku-5-5", "label": "Claude Haiku 5.5", "request": {"thinking": {"type": "disabled"}}, "reasoning": false},
+        {"id": "claude-sonnet-5-6", "label": "Claude Sonnet 5.6", "request": {}, "reasoning": true},
+        {"id": "claude-opus-5-6", "label": "Claude Opus 5.6", "request": {}, "reasoning": true},
+        {"id": "claude-fable-5-2", "label": "Claude Fable 5.2", "request": {}, "reasoning": true}
+      ],
+      "retired": {}
+    },
+    {
+      "id": "gemini",
+      "label": "Google Gemini",
+      "transport": "openai_compatible",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "advisor_base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+      "key_url": "https://aistudio.google.com/apikey",
+      "source_url": "https://aistudio.google.com/docs/models",
+      "token_limit_field": "max_tokens",
+      "default_model": "gemini-3.8-flash",
+      "models": [
+        {"id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite", "request": {"reasoning_effort": "minimal"}, "reasoning": true},
+        {"id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash", "request": {"reasoning_effort": "low"}, "reasoning": true},
+        {"id": "gemini-helium", "label": "Gemini Helium", "request": {"reasoning_effort": "minimal"}, "reasoning": true},
+        {"id": "gemini-4-carbon", "label": "Gemini 4 Carbon", "request": {"reasoning_effort": "low"}, "reasoning": true}
+      ],
+      "retired": {
+        "gemini-2.5-flash": {"after": "2026-12-01", "replacement": "gemini-3.5-flash-lite"}
+      }
+    },
+    {
+      "id": "ollama",
+      "label": "Ollama (local)",
+      "transport": "ollama",
+      "base_url": "http://localhost:11434/v1",
+      "advisor_base_url": null,
+      "key_url": "http://localhost:11434",
+      "source_url": "https://docs.ollama.com/api/openai-compatibility",
+      "token_limit_field": "max_tokens",
+      "default_model": "",
+      "models": [],
+      "retired": {}
+    }
+  ]
+}

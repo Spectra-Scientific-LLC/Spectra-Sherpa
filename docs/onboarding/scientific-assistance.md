@@ -38,12 +38,14 @@ context expires after 15 minutes. Sherpa checks project access again and uses
 the exchange only in the same conversation with the same endpoint, model and
 evidence selection. Starting a new chat or restarting Sherpa starts fresh.
 If space is tight, the current evidence takes priority over the earlier exchange.
-By default, the provider enforces its context window. Sherpa keeps your chosen
+By default, a hosted provider enforces its own context window. Ollama can drop
+the start of a long prompt without an error, so for Ollama Sherpa assumes
+4,096 tokens until you set a limit. Sherpa keeps your chosen
 response style and includes the workflow connections, settings and recorded
 limitations. If the provider reports a context overflow, select less evidence
 or use a model with more capacity.
 
-An administrator can set a positive `SPECTRA_BYOK_CONTEXT_TOKENS` limit.
+Set `SPECTRA_BYOK_CONTEXT_TOKENS` to your model's context length to change this.
 With this explicit cap Sherpa reserves space for framing and output and uses
 a conservative upper bound for input. Invalid limits prevent evidence dispatch.
 The budget includes the reply style, question, and any previous exchange sent.

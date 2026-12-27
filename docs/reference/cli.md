@@ -80,8 +80,9 @@ All options except `--annotation` are required.
 | `DATA_DIR` | Workbench, desktop app | Data directory; overrides the default. The command-line `--data-dir` does the same. |
 | `CHAT_ENDPOINT_PROVIDER` | Local AI chat | `openai_compatible` (default), `anthropic` or `ollama` |
 | `CHAT_ENDPOINT_URL` | Local AI chat | Provider base URL |
-| `CHAT_ENDPOINT_KEY` | Local AI chat | API key; required except for Ollama |
-| `CHAT_ENDPOINT_MODEL` | Local AI chat | Provider model identifier |
+| `CHAT_ENDPOINT_KEY` | Local AI chat | API key; not needed for Ollama or a local OpenAI-compatible server that you allow |
+| `CHAT_ENDPOINT_MODEL` | Local AI chat | Provider model identifier. At a known provider the default is this release's model |
+| `SPECTRA_BYOK_CONTEXT_TOKENS` | Local AI chat | Context length of your model. Without it, Sherpa assumes 4,096 tokens for Ollama and lets hosted providers enforce their own |
 | `CHAT_ENDPOINT_ALLOW_PRIVATE` | Local AI chat | `true` allows a private or loopback endpoint, such as a local Ollama server |
 | `SPECTRA_SHERPA_ALLOW_PRIVATE_LLM_ENDPOINTS` | Local AI chat | Broader, process-wide compatibility override for private endpoints; prefer `CHAT_ENDPOINT_ALLOW_PRIVATE` |
 | `HITRAN_API_KEY` | `prewarm-hitran-synthesis` | HITRAN key when `--api-key` is not given |

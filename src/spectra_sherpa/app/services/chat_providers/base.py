@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
+from datetime import date
 from typing import Protocol
 
 import anyio
@@ -53,6 +55,59 @@ def check_http_context(status: int, content: bytes) -> None:
     except (ValueError, RecursionError):
         return
     check_provider_error(payload)
+
+
+class ModelListError(ValueError):
+    """A provider's model list could not be read. The message is safe to show."""
+
+
+MAX_MODEL_LIST_BYTES = 2 * 1024 * 1024
+MAX_LISTED_MODELS = 500
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}")
+# OpenAI-style lists also name models that cannot answer a chat message.
+_NOT_CHAT = re.compile(
+    r"(?i)(embed|whisper|tts|dall-e|moderation|transcri|realtime|(^|[-/])(audio|image|sora|veo|imagen)\b)"
+)
+
+
+async def fetch_model_ids(url: str, headers: dict[str, str]) -> list[str]:
+    """Names of the chat models a provider reports, in its own order."""
+    content = b""
+    try:
+        async with httpx.AsyncClient(timeout=15.0, trust_env=False) as client:
+            async with client.stream("GET", url, headers=headers) as response:
+                if response.status_code in (401, 403):
+                    raise ModelListError("Authentication failed. Check the API key.")
+                if response.status_code != 200:
+                    raise ModelListError(f"The provider returned no model list (HTTP {response.status_code}).")
+                async for chunk in response.aiter_bytes():
+                    content += chunk
+                    if len(content) > MAX_MODEL_LIST_BYTES:
+                        raise ModelListError("The provider's model list is too large.")
+    except httpx.TimeoutException:
+        raise ModelListError("Connection timed out.") from None
+    except httpx.HTTPError:
+        raise ModelListError("Could not connect to the endpoint.") from None
+    try:
+        rows = json.loads(content)["data"]
+    except (ValueError, KeyError, TypeError, RecursionError):
+        raise ModelListError("The provider returned no readable model list.") from None
+    today = date.today().isoformat()
+    names: dict[str, None] = {}
+    for row in rows if isinstance(rows, list) else []:
+        name = row.get("id") if isinstance(row, dict) else None
+        if not isinstance(name, str):
+            continue
+        name = name.removeprefix("models/")
+        shutdown = row.get("shutdown_date")
+        if (
+            _MODEL_ID.fullmatch(name)
+            and not _NOT_CHAT.search(name)
+            and row.get("lifecycle") != "retired"
+            and not (isinstance(shutdown, str) and shutdown[:10] < today)
+        ):
+            names[name] = None
+    return list(names)[:MAX_LISTED_MODELS]
 
 
 class ChatOutputLimitError(ValueError):
@@ -103,3 +158,6 @@ class ChatProvider(Protocol):
 
     async def test_connection(self, config: ChatEndpointConfig, request_url: str) -> tuple[bool, str]:
         """Perform a minimal, non-streaming provider-specific validation request."""
+
+    async def list_models(self, config: ChatEndpointConfig) -> list[str]:
+        """Names of the chat models this endpoint offers now."""

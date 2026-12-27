@@ -574,6 +574,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/config/byo-chat-config/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List Byo Chat Models
+         * @description Names of the models an endpoint offers now. Nothing is saved. Local mode only.
+         */
+        post: operations["list_byo_chat_models_api_v1_config_byo_chat_config_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/config/byo-chat-config/test": {
         parameters: {
             query?: never;
@@ -5546,7 +5566,7 @@ export interface components {
             endpoint_url: string;
             /**
              * Model
-             * @default deepseek-chat
+             * @default
              */
             model?: string;
             /**
@@ -5554,6 +5574,11 @@ export interface components {
              * @default openai_compatible
              */
             provider?: string;
+        };
+        /** ByoChatModels */
+        ByoChatModels: {
+            /** Models */
+            models: string[];
         };
         /**
          * CalibratePredictionIntervalsRequest
@@ -12520,6 +12545,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_byo_chat_models_api_v1_config_byo_chat_config_models_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ByoChatConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ByoChatModels"];
                 };
             };
             /** @description Validation Error */

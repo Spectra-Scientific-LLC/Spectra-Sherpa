@@ -7,6 +7,7 @@ import type { RegressionStatistics } from '@/utils/modelSummary';
 const model = (key: string, components: number, extra: Partial<RunModel> = {}): RunModel => ({
   model_id: `${key}-id`, node_id: `${key}_fit`, label: `${key.toUpperCase()} model`, method: 'model.fitted_pls',
   settings: { component_fit_mode: 'manual', n_components: components },
+  fitted_components: components,
   preparation: [{ node_id: `${key}_train`, node_type: 'preprocess.normalize', label: key.toUpperCase() }],
   evaluations: [{ node_id: `${key}_fit`, role: 'calibration' }, { node_id: `${key}_score`, role: 'held_out_test' }],
   evaluation_state: 'linked', ...extra,
@@ -23,6 +24,15 @@ describe('models in one run', () => {
       ['SNV model', 'PLS · 3 components', 'SNV', '0.2082 %', 34],
       ['MSC model', 'PLS · 5 components', 'MSC', '0.1327 %', 34],
     ]);
+  });
+
+  it('names the fitted component count, not the setting an evaluator replaced', () => {
+    const method = (extra: Partial<RunModel>) => runModelRows([model('snv', 1, extra)], null, {})[0].method;
+    expect(method({ fitted_components: 5 })).toBe('PLS · 5 components');
+    expect(method({ fitted_components: 1 })).toBe('PLS · 1 component');
+    // The saved setting cannot say what cross-validation chose.
+    expect(method({ fitted_components: null })).toBe('PLS');
+    expect(method({ fitted_components: null, method: 'model.pca' })).toContain('1 component');
   });
 
   it('shows no score when the link is unproven, missing or not unique', () => {

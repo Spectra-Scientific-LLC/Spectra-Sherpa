@@ -29,6 +29,7 @@ from spectra_sherpa.app.core.app_paths import get_app_data_paths
 from spectra_sherpa.app.core.config import settings
 from spectra_sherpa.app.services.chat_providers import ChatEndpointConfig, ChatRequest, get_chat_provider
 from spectra_sherpa.app.services.rate_limiter import RateLimiter
+from spectra_sherpa.core.chat_models import current_model, preset_for
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ chat_limiter = RateLimiter(
 MAX_INPUT_CHARS = 16_000
 CHAT_ENDPOINT_URL = os.getenv("CHAT_ENDPOINT_URL", "")
 CHAT_ENDPOINT_KEY = os.getenv("CHAT_ENDPOINT_KEY", "")
-CHAT_ENDPOINT_MODEL = os.getenv("CHAT_ENDPOINT_MODEL", "deepseek-chat")
+CHAT_ENDPOINT_MODEL = os.getenv("CHAT_ENDPOINT_MODEL", "")
 CHAT_ENDPOINT_PROVIDER = os.getenv("CHAT_ENDPOINT_PROVIDER", "openai_compatible")
 CHAT_ENDPOINT_ALLOW_PRIVATE = os.getenv("CHAT_ENDPOINT_ALLOW_PRIVATE", "")
 
@@ -142,11 +143,14 @@ def get_config() -> ChatEndpointConfig:
     The settings endpoint updates ``os.environ`` after writing ``.env``. Reading
     here avoids ``importlib.reload()`` races while streams are in flight.
     """
+    provider = os.getenv("CHAT_ENDPOINT_PROVIDER", CHAT_ENDPOINT_PROVIDER)
+    url = os.getenv("CHAT_ENDPOINT_URL", CHAT_ENDPOINT_URL)
     return ChatEndpointConfig(
-        provider=os.getenv("CHAT_ENDPOINT_PROVIDER", CHAT_ENDPOINT_PROVIDER),
-        url=os.getenv("CHAT_ENDPOINT_URL", CHAT_ENDPOINT_URL),
+        provider=provider,
+        url=url,
         key=_endpoint_key(),
-        model=os.getenv("CHAT_ENDPOINT_MODEL", CHAT_ENDPOINT_MODEL),
+        # A saved name that the provider has since shut down would fail every question.
+        model=current_model(provider, url, os.getenv("CHAT_ENDPOINT_MODEL", CHAT_ENDPOINT_MODEL)),
         allow_private_endpoint=os.getenv("CHAT_ENDPOINT_ALLOW_PRIVATE", CHAT_ENDPOINT_ALLOW_PRIVATE).strip().lower()
         in {"1", "true", "yes", "on"},
     )
@@ -222,14 +226,23 @@ def protect_plaintext_endpoint_key(env_paths) -> bool:
     return migrated
 
 
+def key_required(provider: str, endpoint_url: str, *, allow_private_endpoint: bool) -> bool:
+    """A local OpenAI-compatible server the user allowed, such as llama.cpp, usually has no key."""
+    if not get_chat_provider(provider).requires_key:
+        return False
+    return not (
+        provider == "openai_compatible" and allow_private_endpoint and preset_for(provider, endpoint_url) is None
+    )
+
+
 def is_configured(config: ChatEndpointConfig | None = None) -> bool:
     """Return whether the selected local-assistance transport has its required configuration."""
     config = config if config is not None else get_config()
     try:
-        chat_provider = get_chat_provider(config.provider)
+        needs_key = key_required(config.provider, config.url, allow_private_endpoint=config.allow_private_endpoint)
     except ValueError:
         return False
-    return bool(config.url and (config.key or not chat_provider.requires_key))
+    return bool(config.url and config.model and (config.key or not needs_key))
 
 
 async def stream_chat(
@@ -252,7 +265,7 @@ async def stream_chat(
     endpoint is not configured.
     """
     if not is_configured():
-        raise ValueError("BYO chat endpoint not configured. Check the provider, endpoint URL, and API key.")
+        raise ValueError("BYO chat endpoint not configured. Check the provider, endpoint URL, model, and API key.")
     if len(message) > MAX_INPUT_CHARS:
         raise ValueError("Chat message is too long.")
 
@@ -346,7 +359,7 @@ async def test_connection(
         chat_provider = get_chat_provider(provider)
     except ValueError as exc:
         return False, str(exc)
-    if chat_provider.requires_key and not key:
+    if not key and key_required(provider, endpoint_url, allow_private_endpoint=allow_private_endpoint):
         return False, "API key is required."
 
     ok, reason, url = validated_chat_completions_url(
@@ -356,11 +369,30 @@ async def test_connection(
     )
     if not ok or url is None:
         return False, reason
+    model = current_model(provider, endpoint_url, model)
+    if not model:
+        return False, "Choose a model."
     config = ChatEndpointConfig(
         provider=provider,
         url=endpoint_url,
         key=key,
-        model=model.strip() or "deepseek-chat",
+        model=model,
         allow_private_endpoint=allow_private_endpoint,
     )
     return await chat_provider.test_connection(config, url)
+
+
+async def list_models(
+    endpoint_url: str, endpoint_key: str, *, provider: str, allow_private_endpoint: bool = False
+) -> list[str]:
+    """Ask the endpoint which chat models it offers. Raises ``ValueError`` with a message to show."""
+    chat_provider = get_chat_provider(provider)
+    key = endpoint_key.strip()
+    if not key and key_required(provider, endpoint_url, allow_private_endpoint=allow_private_endpoint):
+        raise ValueError("Enter the API key to see this provider's models.")
+    ok, reason, _url = validated_chat_completions_url(
+        endpoint_url, provider=provider, allow_private_endpoint=allow_private_endpoint
+    )
+    if not ok:
+        raise ValueError(reason)
+    return await chat_provider.list_models(ChatEndpointConfig(provider, endpoint_url, key, "", allow_private_endpoint))

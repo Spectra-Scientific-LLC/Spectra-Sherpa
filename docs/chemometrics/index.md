@@ -38,8 +38,8 @@ order before you quote an RMSEP or an accuracy:
 3. [Compare results and review a model](comparison-and-promotion.md): comparing
    runs fairly and deciding when a model is ready.
 
-For replicate spectra of one specimen, use **Cross-Validated Calibration Curve**
-with group folds; see [Selection and validation nodes](../nodes/selection-validation.md).
+For replicate spectra of one specimen, choose **Whole groups** as the fold
+design on **Regression Evaluator**; see [Selection and validation nodes](../nodes/selection-validation.md).
 
 ## Start with PCA
 
