@@ -1879,6 +1879,7 @@ def saved_state_predecessor_is_compatible(
             *_v071_merge_saved_state_compatibilities(),
             *_rpd_saved_state_compatibilities(),
             *_study_msc_application_pairs(),
+            *_flat_channel_application_pairs(),
         )
         if entry.predecessor_digest == predecessor
         and entry.consumer_digest == consumer
@@ -2664,6 +2665,67 @@ def _response_axes_inspection_reader(current: NodeExecutionContract) -> NodeExec
 # The local numerical range changes KNN encoding, HCA cuts and the NumPy trapezoid API.
 # Restore only the reviewed source identities for historical inspection.
 _NUMERICAL_READERS = {
+    # SIMPLS removes unresolved training variation without altering the feature axis.
+    "classification.plsda": (
+        "2953bf08b54a3a1d4d82e124ad5e83ec5dcffeddddabc9c8223564f22c8eeea9",
+        "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",
+        "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
+        "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3",
+    ),
+    "diagnostics.calibration_cv": (
+        "14c2d9e722396c088fcd0862d0d391f04329d38a66fa82b75a68af66265248dd",
+        "69a955cd557eb17d2893d3fbee6b0cc911765d4ef74928246601a54755b672e4",
+        "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
+        "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3",
+    ),
+    "model.fitted_pls": (
+        "afe88bb4b2a94c503eb4ebda51a4b95dd8094f2c29a2ef94b1289e1dde29bd95",
+        "f7de0d7e212f649347e7f877442c88d18e6c62aa40c538b3d7642ba6ccdbd936",
+        "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
+        "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3",
+    ),
+    "model.group_calibration": (
+        "41034e93299253742f4a43c8011bb432ef51185aa61f400bb1af3f67767f20fd",
+        "222ba62c067169c2ed5df8f31ae5fd2e70fda28c5fc5336a23ad22a38488bcdb",
+        "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
+        "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3",
+    ),
+    "selection.cars": (
+        "9de66a3e06d5b06ddf2febae9f8cda3933b3e1dedd1246397a4dfde935f013a1",
+        "e69db6140ef8399c0e923a30c0a4e183ba841b04160da243d073febd4e7340ea",
+        "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
+        "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3",
+    ),
+    "selection.ipls": (
+        "a142b550ece6d57e5a08249c4c95e3e9cb5b41918b6f1636583313adcd09f42d",
+        "b95e991b51102459468811bfb6f7dc1d393ad61a185ea1134a4314c41d60536f",
+        "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
+        "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3",
+    ),
+    "selection.mcuve": (
+        "0d551e660d1e44791ff42accc2faf92354861a17c51287a5ec19201aadb134a0",
+        "791f47f67afaf5a05a51ad91aaff3e219cb9f80536847325788eae715d60a0e9",
+        "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
+        "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3",
+    ),
+    "selection.nested_cv": (
+        "1508a46e988ffca836e7ab6511b1ef36982b48eac0edb663f2f3954dafe5d6a4",
+        "ed879c6ac9763372b8cdcc81c49742101f77a47d3fabdf5445a64e3a9585dc5b",
+        "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
+        "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3",
+    ),
+    "selection.stability": (
+        "73239eb8178ab66d10bcdd3fad60d19c3b098dc1d93436ade75dc16ee2a681b2",
+        "e24b8542788e248d82c1650a41fabc2f520d9ffd500ad61bf66b3db992a709ff",
+        "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
+        "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3",
+    ),
+    "transfer.pds": (
+        "019331ccc708dd3f2d7f20c884486c544ac0404f9d30fa096f64a7309f28c4ea",
+        "c31de8e46cb56afb57142f79bceb99093c9b00c3049a4d69a9787f5e3aeb27ce",
+        "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
+        "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3",
+    ),
     "analysis.peak_finding": (
         "38ceda2e5ea79a36b1128e693b6237aaac4af3d820362ef71c3e92a65edd1b10",
         "6cecafbd81cfd3510d4af2191747195dc2a6ba016fb296d274c706ced8d4de94",
@@ -2695,6 +2757,8 @@ def _numerical_inspection_reader(current: NodeExecutionContract) -> NodeExecutio
     record = _NUMERICAL_READERS.get(current.payload["operation_id"])
     if record is None or current.digest != record[0]:
         return current
+    if not isinstance(current, NodeExecutionContract):
+        raise ValueError("Invalid numerical contract")
     payload = current.as_dict()
     components = payload["implementation_components"]
     for component in components:
@@ -2932,3 +2996,22 @@ def pack_retention_inspection_registration(
     if len(matches) > 1:
         raise ValueError("duplicate pack-retention inspection registration")
     return matches[0] if matches else None
+
+
+@lru_cache(maxsize=1)
+def _flat_channel_application_pairs() -> tuple[SavedStateCompatibility, ...]:
+    """Only the training transform changed. Application still reads the exact same arrays."""
+    pairs = []
+    for operation, serializer, sources in (
+        ("model.fitted_pls", "spectra.sherpa-simpls-regression-json/9", _rpd_saved_state_compatibilities()),
+        ("classification.plsda", "spectrasherpa.sherpa-plsda-state/5", _v075_saved_state_compatibilities()),
+    ):
+        consumer, previous, _, _ = _NUMERICAL_READERS[operation]
+        producers = {previous}
+        producers.update(
+            entry.predecessor_digest
+            for entry in sources
+            if entry.operation_id == operation and entry.consumer_digest == previous and entry.serializer == serializer
+        )
+        pairs.extend(SavedStateCompatibility(operation, source, consumer, serializer) for source in sorted(producers))
+    return tuple(pairs)

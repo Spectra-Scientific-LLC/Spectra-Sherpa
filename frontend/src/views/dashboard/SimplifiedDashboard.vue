@@ -411,9 +411,7 @@ const datasetSourceLabel = (source: ReferenceDatasetOption["source"]): string =>
 };
 
 const analysisDatasetOptions = computed(() =>
-  (workflowStore.compatibilityMatrix?.datasets || []).filter((dataset) =>
-    dataset.source !== "synthetic" || !["msc_reference_spectra", "msc_application_spectra"].includes(dataset.name),
-  ).map((dataset) => ({
+  (workflowStore.compatibilityMatrix?.datasets || []).map((dataset) => ({
     label: `${dataset.label} · ${datasetSourceLabel(dataset.source)}${dataset.availability === 'exact_user_acquisition_required' ? ' · Needs file import' : ''}`,
     value: dataset.dataset_id || `${dataset.source}:${dataset.name}`,
   })),

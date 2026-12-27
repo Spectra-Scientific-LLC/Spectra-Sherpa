@@ -40,6 +40,15 @@ _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingP
         # Held-out RPD is calculated on run outputs only.
         (
             "spectra.sherpa-simpls-regression-json/9",
+            "afe88bb4b2a94c503eb4ebda51a4b95dd8094f2c29a2ef94b1289e1dde29bd95",
+        ): FittedStateCustodyCapability(
+            serializer="spectra.sherpa-simpls-regression-json/9",
+            contract_digest="afe88bb4b2a94c503eb4ebda51a4b95dd8094f2c29a2ef94b1289e1dde29bd95",
+            custody_class=DATA_FREE_APPLICATION_STATE,
+            rationale="Flat channels change training only. Stored arrays and row custody are unchanged.",
+        ),
+        (
+            "spectra.sherpa-simpls-regression-json/9",
             "f7de0d7e212f649347e7f877442c88d18e6c62aa40c538b3d7642ba6ccdbd936",
         ): FittedStateCustodyCapability(
             serializer="spectra.sherpa-simpls-regression-json/9",
@@ -1648,6 +1657,15 @@ _CAPABILITIES: Mapping[tuple[str, str], FittedStateCustodyCapability] = MappingP
             ),
         ),
         # v0.7.5 exact producers; every historical classification remains intact.
+        (
+            "spectrasherpa.sherpa-plsda-state/5",
+            "2953bf08b54a3a1d4d82e124ad5e83ec5dcffeddddabc9c8223564f22c8eeea9",
+        ): FittedStateCustodyCapability(
+            serializer="spectrasherpa.sherpa-plsda-state/5",
+            contract_digest="2953bf08b54a3a1d4d82e124ad5e83ec5dcffeddddabc9c8223564f22c8eeea9",
+            custody_class="data_free_application_state",
+            rationale="Flat channels change training only. Stored arrays and row custody are unchanged.",
+        ),
         (
             "spectrasherpa.sherpa-plsda-state/5",
             "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",

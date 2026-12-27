@@ -69,42 +69,6 @@ SYNTHETIC_REFERENCE_CATALOG: dict[str, dict[str, Any]] = {
             "Nitric oxide",
         ],
     },
-    "msc_application_spectra": {
-        "label": "MSC affine application spectra",
-        "filename": "msc_application_spectra.csv",
-        "technique": "FTIR",
-        "description": (
-            "Deterministic synthetic example. Six exact affine distortions of the MSC reference: "
-            "row i = (i - 2) + (i + 1) * reference."
-        ),
-        "featured": False,
-        "x_title": "Wavenumber",
-        "x_units": "cm^-1",
-        "data_quantity": "Absorbance",
-        "value_units": "absorbance",
-        "target_type": None,
-        "expected_shape": (6, 8),
-        "expected_axis_range": (1000.0, 1070.0),
-        "target_fields": [],
-    },
-    "msc_reference_spectra": {
-        "label": "MSC independent reference cohort",
-        "filename": "msc_reference_spectra.csv",
-        "technique": "FTIR",
-        "description": (
-            "Deterministic synthetic example. Three identical reference spectra [1, 2, 5, 10, 7, 4, 2, 1]; "
-            "mean and median agree. MSC should recover this spectrum for every application row."
-        ),
-        "featured": False,
-        "x_title": "Wavenumber",
-        "x_units": "cm^-1",
-        "data_quantity": "Absorbance",
-        "value_units": "absorbance",
-        "target_type": None,
-        "expected_shape": (3, 8),
-        "expected_axis_range": (1000.0, 1070.0),
-        "target_fields": [],
-    },
 }
 
 

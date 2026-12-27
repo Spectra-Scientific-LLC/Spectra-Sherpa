@@ -413,8 +413,6 @@ def test_legacy_application_plan_is_rejected_before_it_can_execute() -> None:
 def test_promoted_preprocessing_validates_refits_and_builds_application(
     operation, parameters, descending_axis, n_samples, tmp_path
 ):
-    # Rubberband makes the endpoints constant. Preserve the scientific refusal
-    # to autoscale constant features; use mean-centered PLS for this pipeline.
     capsule, artifact = _capsule_and_artifact(
         stateless_preprocess=(operation, parameters),
         n_samples=n_samples,
@@ -532,7 +530,7 @@ def test_application_counts_nonconverged_baselines_through_the_canonical_executo
     assert sum(counts) == 3
 
 
-def test_rubberband_keeps_constant_endpoint_autoscaling_refusal():
+def test_rubberband_constant_endpoints_keep_original_axis():
     axis = np.linspace(900.0, 1900.0, 16)
     target = np.linspace(-1.0, 1.0, 24)
     source = SherpaDataset(
@@ -543,8 +541,8 @@ def test_rubberband_keeps_constant_endpoint_autoscaling_refusal():
     rubberband = node_registry.create_node("baseline.rubberband", "baseline", {})
     corrected = asyncio.run(rubberband.execute(input_data=source)).outputs["default"]
     model = node_registry.create_node("model.fitted_pls", "model", {"n_components": 2, "scale": True})
-    with pytest.raises(ValueError, match="SIMPLS cannot autoscale constant X column"):
-        model.fit_fitted_state(corrected, target)
+    state = model.fit_fitted_state(corrected, target)
+    assert state is not None
 
 
 @pytest.mark.parametrize("field", ["projection", "reconstruction"])

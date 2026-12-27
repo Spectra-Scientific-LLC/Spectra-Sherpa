@@ -11,18 +11,12 @@ template_data:
     node_type: data.file_load
     label: Load Application Spectra
     parameters: {}
-    example_binding:
-      source: synthetic
-      dataset_name: msc_application_spectra
     position_x: 80
     position_y: 100
   - node_id: reference_1
     node_type: data.file_load
     label: Load Reference Cohort
     parameters: {}
-    example_binding:
-      source: synthetic
-      dataset_name: msc_reference_spectra
     position_x: 400
     position_y: 100
   - node_id: msc_1

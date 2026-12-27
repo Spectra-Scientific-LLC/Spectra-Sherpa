@@ -1327,8 +1327,6 @@ async def test_compatibility_matrix_returns_one_decision_for_every_registered_re
     assert {dataset.get("dataset_id") for dataset in payload["datasets"]} >= {
         "synthetic:Synthetic_atmospheric-6",
         "synthetic:Library_atmospheric-9",
-        "synthetic:msc_application_spectra",
-        "synthetic:msc_reference_spectra",
         "sklearn:iris",
         "sklearn:wine",
         "sklearn:breast_cancer",

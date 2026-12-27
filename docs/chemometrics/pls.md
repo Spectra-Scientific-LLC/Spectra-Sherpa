@@ -63,6 +63,9 @@ in their own units.
 Start with **Autoscale** off for spectra measured in the same units. Compare
 scaling on the same folds when weak bands may carry information. Inspect
 whether noisy low-intensity regions gain excessive weight.
+With autoscaling on, a wavelength with no resolvable variation in a training
+fold gets zero weight in that fold. Its position stays on the spectral axis.
+Variation in validation samples cannot change that decision.
 
 ## When to compare with principal component regression
 
