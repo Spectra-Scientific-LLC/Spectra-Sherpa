@@ -84,7 +84,7 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
         "classification.apply_knn",
         "classification.simca",
         "classification.apply_simca",
-        # v0.7.9: LDA fit for the Tapp starter. SVD and LDA application stay pending in Pro.
+        # v0.7.9: LDA fit and application are admitted. SVD stays pending in Pro.
         "classification.lda",
         "model.hca",
         "model.dbscan",
