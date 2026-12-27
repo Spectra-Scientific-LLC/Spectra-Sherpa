@@ -599,3 +599,57 @@ Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 65 × 3326. The pu
 Henri S. Tapp; Marianne Defernez; E. Katherine Kemsley. [Quadram Institute](https://csr.quadram.ac.uk/example-datasets-for-download/) · [Paper](https://doi.org/10.1021/jf030232s) · [Source attribution terms](licenses/LicenseRef-Quadram-Attribution.txt).
 
 The International Olive Oil Council supplied the oils to the Institute of Food Research, UK. Sherpa transposed the 120 spectra into rows and retained all 570 absorbance channels. Oil IDs come from Sample Number and observation IDs from the original column positions. The provider permits redistribution with attribution and does not state a Creative Commons version.
+
+## PHBV fermentation · ATR-FTIR
+
+Kok, Rudolph Louis; Neumann, Anna-Sophie; Kienle, Achim; Duvigneau, Stefanie. [Source and version](https://doi.org/10.5281/zenodo.23724434) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+
+Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 163 × 1798. Batches DB, DC and DD with their fructose values. The propionic acid and ammonium chloride values, the single-substrate set DA and the reference uncertainties are not included.
+
+## River water total nitrogen · UV-Vis
+
+Wu, Cong; Gong, Dongdong; Xu, Tingfa; Li, Jianan. [Source and version](https://doi.org/10.5281/zenodo.24392503) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+
+Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 2978 × 150. Sensors RC01 and RC02 with total nitrogen, limited to the 200–349 nm the authors use for it. Sherpa added the authors' seed-42 split and five time blocks as metadata.
+
+## Beet and cane sugar · UV-Vis-NIR
+
+Eriklioglu, Hilmi; Ilhan, Esmanur; Khodasevich, Mikhail; Korolko, Darya; Manley, Marena; Castillo, Rosario; Oztop, Mecit Halil. [Source and version](https://doi.org/10.5281/zenodo.8279071) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+
+Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 124 × 1181. The authors' ClassTrain and ClassTest sheets, 200–1380 nm. The mixture sheet is not included.
+
+## Solvent mixtures on seven probe set-ups · ATR-FTIR
+
+Nordon, Alison (University of Strathclyde). [Source and version](https://doi.org/10.15129/42fb0eac-a54a-4b63-85f5-4ed6c965144f) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+
+Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 112 × 165. The authors' selected 165 channels, 578.6–1843.8 cm⁻¹. Three of the seven files store the wavenumbers rounded to seven digits. Sherpa uses the axis of combination 1 for all and marks the calibration, test and transfer mixtures named in the paper.
+
+## Aviation fuel properties · ATR-FTIR
+
+Wang, Gengxin. [Source and version](https://doi.org/10.17632/p8p6b6tjr5.1) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+
+Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 50 × 2385. Rows follow the authors' cross-validation order. Flash point and heating value are not included. The deposit does not state the units of density and viscosity.
+
+## Aviation fuel freezing point · ATR-FTIR
+
+Wang, Gengxin. [Source and version](https://doi.org/10.17632/p8p6b6tjr5.1) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+
+Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 33 × 2385. The blends with a freezing point, in the authors' cross-validation order. The other 17 have no measured value.
+
+## Stream dissolved organic carbon · UV-Vis
+
+Gaviria Salazar, Christian; Roebuck, Alan; Myers-Pigg, Allison; Ziegler, Susan E. [Source and version](https://zenodo.org/records/8015198) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+
+Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 139 × 85. The authors' combined training set: scatter-corrected absorbance at 250–450 nm, two spectral slope values, specific conductance and water level. The unlabelled sensor record is not included.
+
+## Kelp composition · mid-infrared
+
+Nepper-Davidsen, Jacob; Magnusson, Marie E.; Lawton, Rebecca J.; Fletcher, Dale; Holmes, Geoffrey; Glasson, Christopher R. K. [Source and version](https://doi.org/10.5281/zenodo.25598635) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+
+Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 185 × 2523. Mid-infrared spectra matched to chemistry by sample name. Sample Aug_6 is left out because it has no phlorotannin value. The deposit does not state the spectral unit; the values look like absorbance.
+
+## Kelp composition · near-infrared
+
+Nepper-Davidsen, Jacob; Magnusson, Marie E.; Lawton, Rebecca J.; Fletcher, Dale; Holmes, Geoffrey; Glasson, Christopher R. K. [Source and version](https://doi.org/10.5281/zenodo.25598635) · [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) · [License text](licenses/CC-BY-4.0.txt).
+
+Sherpa prepared 1 CSV file(s) with spectral matrix dimensions 185 × 3112. Near-infrared spectra matched to chemistry by sample name. Sample Aug_6 is left out because it has no phlorotannin value. The deposit does not state the spectral unit; the values look like absorbance.

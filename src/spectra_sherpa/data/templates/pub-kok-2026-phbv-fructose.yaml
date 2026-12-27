@@ -1,0 +1,171 @@
+schema_version: 1
+name: Kok 2026 · PHBV fermentation fructose (ATR-FTIR PLS)
+slug: pub-kok-2026-phbv-fructose
+description: 'Re-run a published fructose model: train on one fed-batch fermentation and predict another.'
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: PHBV fermentation spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-phbv-fermentation-ftir
+      selected_target: Fructose
+      target_type: continuous
+      group_column: source_partition
+    position_x: 175
+    position_y: 50
+  - node_id: clip_1
+    node_type: preprocess.clip_range
+    label: 700–3000 cm⁻¹
+    parameters:
+      minimum: 700.0
+      maximum: 3000.0
+    position_x: 175
+    position_y: 250
+  - node_id: deriv_1
+    node_type: preprocess.derivative
+    label: SG Second Derivative (11, 2)
+    parameters:
+      method: savitzky_golay
+      size: 11
+      order: 2
+      deriv: '2'
+    position_x: 175
+    position_y: 450
+  - node_id: snv_1
+    node_type: preprocess.normalize
+    label: SNV
+    parameters:
+      method: snv
+    position_x: 175
+    position_y: 650
+  - node_id: rows_1
+    node_type: data.filter_samples
+    label: Batches DB and DD
+    parameters:
+      field: sample_table
+      sample_table_column: source_partition
+      pattern: validation
+      match_mode: equals
+      case_sensitive: true
+      invert: true
+    position_x: 175
+    position_y: 850
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Train on batch DB, test on batch DD
+    parameters:
+      split_method: group_holdout
+      held_out_groups:
+      - test
+      validation_goal: unseen_specimens
+    position_x: 175
+    position_y: 1050
+  - node_id: model_1
+    node_type: model.fitted_pls
+    label: Fit PLS (3 LV, autoscaled)
+    parameters:
+      n_components: 3
+      scale: true
+    position_x: 175
+    position_y: 1250
+  - node_id: predict_1
+    node_type: model.predict_regression
+    label: Predict Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 1450
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 1650
+  edges:
+  - from_node_id: data_1
+    to_node_id: clip_1
+    from_output: default
+    to_input: default
+  - from_node_id: clip_1
+    to_node_id: deriv_1
+    from_output: default
+    to_input: default
+  - from_node_id: deriv_1
+    to_node_id: snv_1
+    from_output: default
+    to_input: default
+  - from_node_id: snv_1
+    to_node_id: rows_1
+    from_output: default
+    to_input: default
+  - from_node_id: rows_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: model_1
+    from_output: X_train
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: predict_1
+    from_output: X_test
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: X_test
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled PHBV fermentation ATR-FTIR spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Fructose values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-phbv-fermentation-ftir
+  publication:
+    dataset_id: prepared-phbv-fermentation-ftir
+    status: partly_reproduced
+    citation: Kok et al. (2026) Analytica Chimica Acta, dataset on Zenodo
+    doi: 10.5281/zenodo.23724434
+    protocol: 'Pipeline P8, batch-wise split, full region, fructose without log transform: SG second derivative (11, 2),
+      SNV, autoscaled PLS with 3 LV. Train on batch DB (72 spectra), test on batch DD (72).'
+    result: Test RMSE is 1.2363 g/L against the published 1.2360 g/L.
+    comparisons:
+    - metric: Fructose RMSE, test batch DD
+      paper: 1.2360 g/L
+      sherpa: 1.2363 g/L
+    - metric: Fructose R², test batch DD
+      paper: '0.9751'
+      sherpa: '0.9751'
+    reason: The authors do not state the limits of the full region. 700–3000 cm⁻¹ was inferred from their training error.
+      One of 120 published pipelines runs here, and its settings and 3 LV are taken from the authors' table.

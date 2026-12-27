@@ -49,6 +49,7 @@ _TRANSFER_OPERATIONS = frozenset(
         "transfer.apply_fitted",
         "transfer.ds",
         "transfer.pds",
+        "transfer.sst",
         "transfer.sws",
     }
 )

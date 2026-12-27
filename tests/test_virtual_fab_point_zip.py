@@ -335,6 +335,7 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
         _multipart_source_inspection_reader,
         _publisher_fold_csv_inspection_reader,
         _response_identity_inspection_reader,
+        _sst_and_merge_inspection_reader,
         _v076_reflectance_bindings,
         _v077_typed_sample_id_bindings,
         _virtual_fab_target_inspection_reader,
@@ -347,9 +348,9 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
     bindings = _v077_typed_sample_id_bindings()
     assert set(bindings) == {"data.file_load", "data.collection_load", "data.load_group"}
     for operation, record in bindings.items():
-        # The target input of v0.7.9 is the newest layer; read through it first.
+        # The newest v0.7.9 layers come first: the SST data role, then the target input.
         current = _virtual_fab_target_inspection_reader(
-            node_registry.get_metadata(operation).resolved_execution_contract()
+            _sst_and_merge_inspection_reader(node_registry.get_metadata(operation).resolved_execution_contract())
         )
         prior = _response_identity_inspection_reader(current)
         assert prior.digest == _PUBLISHER_FOLD_CSV_READERS[operation][0]

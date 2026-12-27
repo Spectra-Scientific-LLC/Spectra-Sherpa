@@ -1,0 +1,144 @@
+schema_version: 1
+name: Eriklioglu 2023 · Beet or cane sugar (UV-Vis LDA)
+slug: pub-eriklioglu-2023-sugar-source
+description: Re-run the published five-wavelength LDA that separates beet sugar from cane sugar on four held-out sugars.
+category: classification
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Sugar solution spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-sugar-source-uvvis
+      selected_target: Sugar source
+      target_type: categorical
+      group_column: source_partition
+    position_x: 175
+    position_y: 50
+  - node_id: partition_1
+    node_type: data.train_test_split
+    label: Published split
+    parameters:
+      split_method: group_holdout
+      held_out_groups:
+      - test
+      validation_goal: unseen_specimens
+    position_x: 175
+    position_y: 250
+  - node_id: bands_train
+    node_type: selection.select_columns
+    label: 230, 250, 255, 270, 320 nm (training)
+    parameters:
+      mode: keep
+      columns:
+      - Column 31
+      - Column 51
+      - Column 56
+      - Column 71
+      - Column 121
+    position_x: 175
+    position_y: 450
+  - node_id: bands_test
+    node_type: selection.select_columns
+    label: 230, 250, 255, 270, 320 nm (test)
+    parameters:
+      mode: keep
+      columns:
+      - Column 31
+      - Column 51
+      - Column 56
+      - Column 71
+      - Column 121
+    position_x: 175
+    position_y: 650
+  - node_id: model_1
+    node_type: classification.lda
+    label: Fit LDA
+    parameters:
+      priors: empirical
+    position_x: 175
+    position_y: 850
+  - node_id: predict_1
+    node_type: classification.apply_lda
+    label: Classify Test Set
+    parameters: {}
+    position_x: 175
+    position_y: 1050
+  - node_id: eval_1
+    node_type: diagnostics.classification_evaluator
+    label: Test Evaluation
+    parameters: {}
+    position_x: 175
+    position_y: 1250
+  edges:
+  - from_node_id: data_1
+    to_node_id: partition_1
+    from_output: default
+    to_input: X
+  - from_node_id: partition_1
+    to_node_id: bands_train
+    from_output: X_train
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: bands_test
+    from_output: X_test
+    to_input: default
+  - from_node_id: bands_train
+    to_node_id: model_1
+    from_output: default
+    to_input: X
+  - from_node_id: bands_test
+    to_node_id: predict_1
+    from_output: default
+    to_input: default
+  - from_node_id: model_1
+    to_node_id: predict_1
+    from_output: fitted_state
+    to_input: fitted_state
+  - from_node_id: predict_1
+    to_node_id: eval_1
+    from_output: y_pred
+    to_input: default
+  - from_node_id: partition_1
+    to_node_id: eval_1
+    from_output: y_test
+    to_input: y_true
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled sugar solution UV-Vis-NIR spectra
+      accepted_data_roles:
+      - X_spectra
+    class_labels:
+      role_type: class_labels
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: categorical
+      description: Published Sugar source values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-sugar-source-uvvis
+  publication:
+    dataset_id: prepared-sugar-source-uvvis
+    status: partly_reproduced
+    citation: Eriklioglu et al. (2023) Journal of Food Science 88:3274–3286
+    doi: 10.1111/1750-3841.16674
+    protocol: Absorbance at 230, 250, 255, 270 and 320 nm; LDA; the authors' training sheet (85 spectra of 8 sugars) and
+      test sheet (39 spectra of 4 sugars).
+    result: All 39 test spectra are classified correctly, as published.
+    comparisons:
+    - metric: Beet or cane test accuracy
+      paper: 100 %
+      sherpa: 100 %
+    reason: Only the LDA result runs here. The published mixture error (RMSEP 3.28 %) cannot be checked because the file
+      does not state which mixtures were held out. The test covers four sugars, not 39 independent samples.

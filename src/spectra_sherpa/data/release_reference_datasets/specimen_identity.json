@@ -474,6 +474,87 @@
       "file_sha256": [
         "2c3653cf6c0e7c43c7ad9242eb1cf0f6515ec5abffee2d638c29a6ddf029e54a"
       ]
+    },
+    "prepared-phbv-fermentation-ftir": {
+      "columns": [
+        "batch"
+      ],
+      "basis": "Each batch code (DB, DC, DD) is one fed-batch fermentation sampled repeatedly over time.",
+      "file_sha256": [
+        "20e241f4f0ae3ec9870e3eff2d910302745be408886d323120dd60a87893663d"
+      ]
+    },
+    "prepared-river-nitrogen-uvvis": {
+      "columns": [
+        "time_block"
+      ],
+      "basis": "Consecutive spectra follow the same water, and both sensors can share one station value. The five time blocks keep neighbouring times together.",
+      "file_sha256": [
+        "ba684c60afc004d95c96eaa8e065a70d2c7fbe9dcd44a393ecc68bb5b2e38f2c"
+      ]
+    },
+    "prepared-sugar-source-uvvis": {
+      "columns": [
+        "specimen_id"
+      ],
+      "basis": "The S-number in the authors' sample name identifies the sugar shared by repeated solutions and scans.",
+      "file_sha256": [
+        "86681561d2c9d9965fd949e1bd84ab0966159e0a47aadc0904d259eb1f52e549"
+      ]
+    },
+    "prepared-probe-transfer-ftir": {
+      "columns": [
+        "specimen_id"
+      ],
+      "basis": "The mixture number identifies the sample shared by all seven spectrometer and probe combinations.",
+      "file_sha256": [
+        "8a60cd7e35af8ba0949796249065158bb56e4cc9255ea62bdf6bf49ea34edbc8"
+      ]
+    },
+    "prepared-aviation-fuel-ftir": {
+      "columns": [
+        "blend"
+      ],
+      "basis": "Each blend name is one prepared fuel with one spectrum.",
+      "file_sha256": [
+        "0090952c80d9278fe3ea6bb2406bf958547b25a7fee57f07fb4d75d2a180edbb"
+      ]
+    },
+    "prepared-aviation-fuel-freezing-ftir": {
+      "columns": [
+        "blend"
+      ],
+      "basis": "Each blend name is one prepared fuel with one spectrum.",
+      "file_sha256": [
+        "ed597a88685dfb486ed22b3b9a2a0d5817bfc37cbecb75c5f61aeb4c2478b7a8"
+      ]
+    },
+    "prepared-stream-doc-uvvis": {
+      "columns": [
+        "sample_id"
+      ],
+      "basis": "Each sample ID is one bottle analysed in the laboratory. Samples of one storm have separate IDs.",
+      "file_sha256": [
+        "31475315ef9fcec154631c52c77b9aa9395c735ca3c5bfa4ea4a628f85cc37bc"
+      ]
+    },
+    "prepared-kelp-composition-mir": {
+      "columns": [
+        "sample_id"
+      ],
+      "basis": "Each sample name is one kelp sample with one spectrum.",
+      "file_sha256": [
+        "49771cbadd71264ac5a352dae9067703fc12b5a77ef02ec2836a86f809cbddfe"
+      ]
+    },
+    "prepared-kelp-composition-nir": {
+      "columns": [
+        "sample_id"
+      ],
+      "basis": "Each sample name is one kelp sample with one spectrum.",
+      "file_sha256": [
+        "4340416331b2178a167f7d6b95e026e77faeec07769083a20d6813f3a5b053e2"
+      ]
     }
   }
 }

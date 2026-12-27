@@ -152,7 +152,7 @@ def test_classifier_pair_matrix(source, target):
         ("model.kmeans", "model", "selection.variable_select", "model", False),
         *[
             (name, "fitted_state", "transfer.apply_fitted", "fitted_state", True)
-            for name in ("transfer.ds", "transfer.pds", "transfer.sws")
+            for name in ("transfer.ds", "transfer.pds", "transfer.sst", "transfer.sws")
         ],
     ],
 )

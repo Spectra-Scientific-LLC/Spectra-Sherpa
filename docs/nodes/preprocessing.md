@@ -97,7 +97,8 @@ orthogonal projection on application data.
 - [`transfer.pds`](preprocessing.md#registry-reference): Fit local PLS maps from paired primary/secondary standards. Unsupported local rank is rejected rather than silently reduced.
 - [`transfer.sws`](preprocessing.md#registry-reference): Fit one affine secondary-to-primary relation at each wavelength from exactly paired standards. Requires identical measured spectral axes and non-constant secondary channels.
 - [`transfer.ds`](preprocessing.md#registry-reference): Fit the published global Moore-Penrose secondary-to-primary spectral map. Primary and secondary feature counts may differ because the fitted matrix binds both axes.
-- [`transfer.apply_fitted`](preprocessing.md#registry-reference): Apply an upstream digest-bound PDS, DS, or SWS state without refitting standards. The application axis and units must match the fitted secondary space exactly.
+- [`transfer.sst`](preprocessing.md#registry-reference): Move secondary spectra into primary space through principal components shared by the paired standards. The part of a spectrum outside those components stays unchanged. Optional scaling matches the overall signal size. Both instruments need the same spectral grid.
+- [`transfer.apply_fitted`](preprocessing.md#registry-reference): Apply an upstream digest-bound PDS, DS, SST, or SWS state without refitting standards. The application axis and units must match the fitted secondary space exactly.
 
 The Calibration Transfer Method Comparison starter splits the same paired M5/MP5 measurements by ordered
 sample identity, fits all three methods on the training standards, and applies each frozen state only to the
@@ -174,7 +175,7 @@ rejected.
 
 <!-- BEGIN GENERATED NODE REFERENCE -->
 
-<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/preprocessing.md", "node_types": ["baseline.penalized_ls", "baseline.rubberband", "preprocess.apply_fitted_emsc", "preprocess.apply_fitted_msc", "preprocess.apply_fitted_osc", "preprocess.apply_fitted_scale", "preprocess.clip_floor", "preprocess.clip_range", "preprocess.cosmic_ray", "preprocess.derivative", "preprocess.emsc", "preprocess.msc", "preprocess.normalize", "preprocess.osc", "preprocess.resample_grid", "preprocess.scale", "preprocess.shared_reference_scale", "preprocess.smooth", "preprocess.wavenumber_align", "time_series.moving_window", "time_series.trend_removal", "transfer.apply_fitted", "transfer.ds", "transfer.pds", "transfer.sws"]} -->
+<!-- NODE HELP REFERENCES {"help_reference": "docs/nodes/preprocessing.md", "node_types": ["baseline.penalized_ls", "baseline.rubberband", "preprocess.apply_fitted_emsc", "preprocess.apply_fitted_msc", "preprocess.apply_fitted_osc", "preprocess.apply_fitted_scale", "preprocess.clip_floor", "preprocess.clip_range", "preprocess.cosmic_ray", "preprocess.derivative", "preprocess.emsc", "preprocess.msc", "preprocess.normalize", "preprocess.osc", "preprocess.resample_grid", "preprocess.scale", "preprocess.shared_reference_scale", "preprocess.smooth", "preprocess.wavenumber_align", "time_series.moving_window", "time_series.trend_removal", "transfer.apply_fitted", "transfer.ds", "transfer.pds", "transfer.sst", "transfer.sws"]} -->
 
 ## Registry reference
 
@@ -209,6 +210,7 @@ Conditional visibility describes the editor; execution admission remains node-ow
 | Apply Fitted Spectral Transfer | <code>transfer.apply_fitted</code> |
 | Direct Standardization | <code>transfer.ds</code> |
 | Piecewise Direct Standardization | <code>transfer.pds</code> |
+| Spectral Space Transformation | <code>transfer.sst</code> |
 | Single-Wavelength Standardization | <code>transfer.sws</code> |
 
 ### Baseline (Penalized LS) (`baseline.penalized_ls`)
@@ -631,6 +633,25 @@ No parameters.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | <code>half_window</code> | <code>number</code> | <code>true</code> | <code>3</code> | — | <code>{&quot;min_value&quot;: 0, &quot;step&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Secondary channels on either side of each primary wavelength. |
 | <code>n_components</code> | <code>number</code> | <code>true</code> | <code>2</code> | — | <code>{&quot;min_value&quot;: 1, &quot;step&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Exact local PLS rank; unsupported ranks are rejected rather than truncated. |
+
+### Spectral Space Transformation (`transfer.sst`)
+
+#### Ports
+
+| Direction | Port | Type URI | Required | Variadic | Accepted data roles |
+| --- | --- | --- | --- | --- | --- |
+| input | <code>X_primary</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;]</code> |
+| input | <code>X_secondary</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;]</code> |
+| output | <code>X_standardized</code> | <code>spectrasherpa://types/SpectralDataset/1.0</code> | <code>true</code> | <code>false</code> | <code>[&quot;X_spectra&quot;]</code> |
+| output | <code>fitted_state</code> | <code>spectrasherpa://types/SpectralTransferModel/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+| output | <code>transfer_error</code> | <code>spectrasherpa://types/ValidationResult/1.0</code> | <code>true</code> | <code>false</code> | <code>[]</code> |
+
+#### Parameters
+
+| Parameter | Editor type | Required | Default | Options / enum | Bounds / step | Visibility / category | Description |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <code>n_components</code> | <code>number</code> | <code>true</code> | <code>2</code> | — | <code>{&quot;max_value&quot;: 30, &quot;min_value&quot;: 1}</code> | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Shared components kept. Cannot exceed the number of paired standards. A transfer standard set rarely supports more shared components. |
+| <code>scale_secondary</code> | <code>boolean</code> | <code>true</code> | <code>false</code> | — | — | <code>{&quot;category&quot;: &quot;basic&quot;}</code> | Multiply secondary spectra by one factor so both standard sets have the same overall size (Frobenius norm). Use when the instruments differ strongly in throughput. |
 
 ### Single-Wavelength Standardization (`transfer.sws`)
 

@@ -42,6 +42,7 @@ def test_preprocessing_contract_audit_covers_the_registered_category():
             "preprocess.osc",
             "transfer.ds",
             "transfer.pds",
+            "transfer.sst",
             "transfer.sws",
         },
         "artifact_application": {

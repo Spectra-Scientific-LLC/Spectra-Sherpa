@@ -1,0 +1,87 @@
+schema_version: 1
+name: Gaviria Salazar 2023 · Stream dissolved organic carbon (UV-Vis PLS)
+slug: pub-gaviria-salazar-2023-stream-doc
+description: Re-run the published model of dissolved organic carbon from in-stream absorbance and sensor readings.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Stream absorbance and sensor predictors
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-stream-doc-uvvis
+      selected_target: Dissolved organic carbon
+      target_type: continuous
+    position_x: 175
+    position_y: 50
+  - node_id: calibration_fit
+    node_type: model.fitted_pls
+    label: Fit PLS (8 LV, autoscaled)
+    parameters:
+      n_components: 8
+      scale: true
+    position_x: 175
+    position_y: 250
+  - node_id: cv_1
+    node_type: diagnostics.regression_evaluator
+    label: Cross-validation
+    parameters:
+      cv_method: random
+      folds: 10
+      random_seed: 42
+      max_components: 8
+      selection_rule: fixed
+    position_x: 175
+    position_y: 450
+  edges:
+  - from_node_id: data_1
+    to_node_id: calibration_fit
+    from_output: default
+    to_input: default
+  - from_node_id: calibration_fit
+    to_node_id: cv_1
+    from_output: default
+    to_input: default
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled stream absorbance and sensor predictors
+      accepted_data_roles:
+      - X_features
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Dissolved organic carbon values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-stream-doc-uvvis
+  publication:
+    dataset_id: prepared-stream-doc-uvvis
+    status: partly_reproduced
+    citation: 'Gaviria Salazar et al. (2023) Limnology and Oceanography: Methods 21:478–494'
+    doi: 10.1002/lom3.10559
+    protocol: 'Combined model for both sites: 139 samples, 85 predictors, autoscaled PLS with 8 factors. Random 10-fold
+      cross-validation.'
+    result: Cross-validated RMSE is 0.49 mg/L against the published 0.50 mg/L.
+    comparisons:
+    - metric: DOC RMSE, cross-validated
+      paper: 0.50 mg/L
+      sherpa: 0.49 mg/L
+    - metric: DOC RMSE, fitted
+      paper: 0.34 mg/L
+      sherpa: 0.38 mg/L
+    reason: The fitted RMSE differs although the model equals the authors' printed equation. The paper does not say how
+      it computed 0.34. The fold assignment is not published. The later-year test (2.43 mg/L) uses data that are not in
+      the deposit.

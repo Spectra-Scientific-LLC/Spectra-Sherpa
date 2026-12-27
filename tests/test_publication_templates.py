@@ -30,6 +30,15 @@ EXPECTED_HEADLINES = {
     "pub-lange-2025-glucose-timegate": ("cv_1", "q2", 0.860, 0.002),
     "pub-munawar-2020-soil-nitrogen": ("cv_1", "q2", -0.278, 0.002),
     "anton-532-publisher-fold-pls": ("evaluation", "glucose_oof_r2", 0.86786, 0.00001),
+    "pub-kok-2026-phbv-fructose": ("eval_1", "rmse", 1.2363, 0.0005),
+    "pub-wu-2026-river-nitrogen": ("eval_1", "rmse", 0.2699, 0.0002),
+    "pub-eriklioglu-2023-sugar-source": ("eval_1", "accuracy", 1.0, 0.0),
+    "pub-parrott-2022-probe-transfer": ("eval_1", "rmse", 3.0, 0.05),
+    "pub-wang-2026-fuel-freezing-point": ("cv_1", "rmse", 2.1379, 0.02),
+    "pub-wang-2026-fuel-t10": ("cv_1", "rmse", 0.5837, 0.002),
+    "pub-gaviria-salazar-2023-stream-doc": ("cv_1", "rmsecv", 0.4859, 0.002),
+    "pub-nepper-davidsen-2024-kelp-mir": ("eval_1", "rmse", 0.820, 0.001),
+    "pub-nepper-davidsen-2024-kelp-nir": ("eval_1", "rmse", 0.592, 0.001),
 }
 
 
@@ -53,6 +62,9 @@ STUDY_RESULTS = {
 CARD_R2 = {
     "pub-erasmus-2021-turmeric-lead-chromate": ("q2", 0.911468),
     "pub-peng-2021-walnut-moisture": ("r2", 0.9900),
+    "pub-kok-2026-phbv-fructose": ("r2", 0.9751),
+    "pub-wu-2026-river-nitrogen": ("r2", 0.8585),
+    "pub-wang-2026-fuel-t10": ("r2", 0.8329),
 }
 
 
@@ -277,6 +289,11 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
         if card_r2 is not None:
             field, target = card_r2
             assert _headline(response.json()["value"], field) == pytest.approx(target, abs=0.0001)
+    if template_data["slug"] == "pub-parrott-2022-probe-transfer":
+        # The card's first row: the same model on the new probe without any transfer.
+        params = {"project_id": project["id"]}
+        untransferred = await request("GET", f"runs/{run['run_id']}/outputs/eval_raw_1/default", params=params)
+        assert untransferred["value"]["rmse"] == pytest.approx(78.4, abs=0.05)
     if template_data["slug"] == "pub-tapp-2003-olive-oil":
         assert template["template_data"]["publication"]["status"] == "partly_reproduced"
         params = {"project_id": project["id"]}

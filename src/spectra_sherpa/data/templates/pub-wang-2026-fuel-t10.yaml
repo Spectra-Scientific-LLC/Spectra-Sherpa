@@ -1,0 +1,231 @@
+schema_version: 1
+name: Wang 2026 · Aviation fuel T10 (ATR-FTIR three-model blend)
+slug: pub-wang-2026-fuel-t10
+description: Re-run the published blend of PLS, kernel ridge and support vector regression on 50 fuel blends.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Aviation fuel spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-aviation-fuel-ftir
+      selected_target: T10
+      target_type: continuous
+    position_x: 350
+    position_y: 50
+  - node_id: low_1
+    node_type: preprocess.clip_range
+    label: Below 1600 cm⁻¹
+    parameters:
+      minimum: 598.0
+      maximum: 1600.0
+    position_x: 200
+    position_y: 250
+  - node_id: high_1
+    node_type: preprocess.clip_range
+    label: Above 2500 cm⁻¹
+    parameters:
+      minimum: 2500.0
+      maximum: 4000.0
+    position_x: 500
+    position_y: 250
+  - node_id: low_a
+    node_type: preprocess.derivative
+    label: SG first derivative (7, 2)
+    parameters:
+      method: savitzky_golay_channel
+      size: 7
+      order: 2
+      deriv: '1'
+    position_x: 50
+    position_y: 450
+  - node_id: high_a
+    node_type: preprocess.derivative
+    label: SG first derivative (7, 2)
+    parameters:
+      method: savitzky_golay_channel
+      size: 7
+      order: 2
+      deriv: '1'
+    position_x: 300
+    position_y: 450
+  - node_id: join_a
+    node_type: data.merge_features
+    label: 'Input A: join both ranges'
+    parameters: {}
+    position_x: 175
+    position_y: 650
+  - node_id: low_b
+    node_type: preprocess.derivative
+    label: SG second derivative (21, 3)
+    parameters:
+      method: savitzky_golay_channel
+      size: 21
+      order: 3
+      deriv: '2'
+    position_x: 650
+    position_y: 450
+  - node_id: high_b
+    node_type: preprocess.derivative
+    label: SG second derivative (21, 3)
+    parameters:
+      method: savitzky_golay_channel
+      size: 21
+      order: 3
+      deriv: '2'
+    position_x: 900
+    position_y: 450
+  - node_id: join_b
+    node_type: data.merge_features
+    label: 'Input B: join both ranges'
+    parameters: {}
+    position_x: 775
+    position_y: 650
+  - node_id: cv_1
+    node_type: diagnostics.blended_cv
+    label: Nested CV of the blend
+    parameters:
+      members:
+      - input: default
+        row_norm: snv
+        bin_channels: 10
+        band_channels: 0
+        model:
+          family: pls
+          n_components: 8
+      - input: second
+        row_norm: l2
+        bin_channels: 20
+        band_channels: 0
+        model:
+          family: kernel_ridge
+          alpha: 0.0001
+          gamma: 6.812920690579608e-05
+      - input: second
+        row_norm: none
+        bin_channels: 20
+        band_channels: 0
+        model:
+          family: linear_svr
+          C: 10.0
+          epsilon: 0.2
+      folds: 5
+      inner_folds: 5
+      strata: 5
+      random_seed: 2026
+      inner_seed_offset: 1000
+      weight_step: 0.02
+      minimum_weight: 0.0
+    position_x: 350
+    position_y: 1050
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Held-out predictions
+    parameters: {}
+    position_x: 350
+    position_y: 1250
+  edges:
+  - from_node_id: data_1
+    to_node_id: low_1
+    from_output: default
+    to_input: default
+  - from_node_id: data_1
+    to_node_id: high_1
+    from_output: default
+    to_input: default
+  - from_node_id: low_1
+    to_node_id: low_a
+    from_output: default
+    to_input: default
+  - from_node_id: high_1
+    to_node_id: high_a
+    from_output: default
+    to_input: default
+  - from_node_id: high_a
+    to_node_id: join_a
+    from_output: default
+    to_input: base
+  - from_node_id: low_a
+    to_node_id: join_a
+    from_output: default
+    to_input: additional
+  - from_node_id: low_1
+    to_node_id: low_b
+    from_output: default
+    to_input: default
+  - from_node_id: high_1
+    to_node_id: high_b
+    from_output: default
+    to_input: default
+  - from_node_id: high_b
+    to_node_id: join_b
+    from_output: default
+    to_input: base
+  - from_node_id: low_b
+    to_node_id: join_b
+    from_output: default
+    to_input: additional
+  - from_node_id: join_a
+    to_node_id: cv_1
+    from_output: default
+    to_input: default
+  - from_node_id: join_b
+    to_node_id: cv_1
+    from_output: default
+    to_input: second
+  - from_node_id: cv_1
+    to_node_id: eval_1
+    from_output: predictions
+    to_input: default
+  - from_node_id: data_1
+    to_node_id: eval_1
+    from_output: target
+    to_input: y_true
+  - from_node_id: data_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled aviation fuel ATR-FTIR spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published T10 values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-aviation-fuel-ftir
+  publication:
+    dataset_id: prepared-aviation-fuel-ftir
+    status: partly_reproduced
+    citation: Wang (2026) Mendeley Data, V1
+    doi: 10.17632/p8p6b6tjr5.1
+    protocol: Remove 1600–2500 cm⁻¹. PLS (8 LV) on SG first derivative (7, 2) and SNV, averaged over 10 channels. RBF
+      kernel ridge and linear SVR on SG second derivative (21, 3), averaged over 20 channels. Inner 5-fold CV picks the
+      weights. Outer 5-fold CV, seed 2026.
+    result: All 50 held-out predictions agree with the authors' file within 0.001 °C.
+    comparisons:
+    - metric: T10 R², held out
+      paper: '0.8329'
+      sherpa: '0.8329'
+    - metric: T10 RMSE, held out
+      paper: 0.5837 °C
+      sherpa: 0.5836 °C
+    reason: The RMSE differs in the fourth decimal. Predictions differ by at most 0.0006 °C, most likely from a different
+      PLS algorithm and solver tolerance.

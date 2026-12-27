@@ -21,12 +21,13 @@ from spectra_sherpa.execution_contract_vocabulary import (
     WorkerCapability,
 )
 
-from . import _core, ds_node, pds_node, sws_node
+from . import _core, ds_node, pds_node, sst_node, sws_node
 
 SPECTRAL_TRANSFER_ENVELOPE_SERIALIZER = "spectrasherpa.model-artifact.spectral-transfer-envelope/1"
 _PRODUCERS = {
     "transfer.ds": ds_node.DSNode,
     "transfer.pds": pds_node.PDSNode,
+    "transfer.sst": sst_node.SSTNode,
     "transfer.sws": sws_node.SWSNode,
 }
 
@@ -43,7 +44,7 @@ def _producer(value: object):
 
 @register_node
 class ApplySpectralTransferNode(Node):
-    """Apply a verified PDS, DS, or SWS state without fitting standards."""
+    """Apply a verified PDS, DS, SST, or SWS state without fitting standards."""
 
     metadata = NodeMetadata(
         node_type="transfer.apply_fitted",
@@ -150,7 +151,7 @@ bind_stable_execution_contract(
     resource_hints={"timeout_seconds": 30, "cpu_seconds": 30, "memory_bytes": 1_073_741_824},
     license_id="Apache-2.0",
     help_reference="docs/nodes/preprocessing.md",
-    implementation_modules=(_core, ds_node, pds_node, sws_node),
+    implementation_modules=(_core, ds_node, pds_node, sst_node, sws_node),
     # The application equations use only NumPy, but producer dispatch imports
     # the PDS module so its closed state schema can be verified. Declare the
     # actual import-time dependency instead of presenting a narrower runtime

@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 
 from spectra_sherpa.app.lib.sherpa_dataset import FeatureAxis, SherpaDataset
+from spectra_sherpa.app.services.dag import supervision_binding
 from spectra_sherpa.app.services.dag.io_contracts import bind_X
 from spectra_sherpa.app.services.dag.meta_helpers import add_processing_step
 from spectra_sherpa.app.services.dag.node_base import (
@@ -223,6 +224,7 @@ def merge_features(
         input_shape=base.shape,
         state_effects=["features_concatenated"],
     )
+    supervision_binding.rebind_sample_preserving_supervision(base, result)
     return result
 
 
@@ -328,7 +330,7 @@ for _node, _feature_effect in ((SelectColumnsNode, "filters_features"), (MergeFe
         resource_hints={"timeout_seconds": 30, "cpu_seconds": 30, "memory_bytes": 1073741824},
         license_id="Apache-2.0",
         help_reference="docs/nodes/selection-validation.md",
-        implementation_modules=(),
+        implementation_modules=(supervision_binding,),
         implementation_distributions=("numpy",),
         runtime_requirements=(("numpy", "1.26.4"),),
         input_rank_policy=DatasetRankPolicy.REQUIRES_2D,

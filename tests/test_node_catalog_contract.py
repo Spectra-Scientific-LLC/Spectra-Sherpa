@@ -58,8 +58,8 @@ def test_builtin_catalog_uses_coherent_scientist_families() -> None:
         "selection": 14,
         "synthesis": 14,
         "time_series": 2,
-        "transfer": 4,
-        "validation": 7,
+        "transfer": 5,
+        "validation": 8,
     }
     assert set(counts) == CANONICAL_CATALOG_FAMILIES
     assert not ({"custom", "diagnostics", "modeling"} & counts.keys())

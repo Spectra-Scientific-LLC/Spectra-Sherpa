@@ -283,6 +283,7 @@ const NODE_ICONS: Record<string, string> = {
   'preprocess.osc': '⊥',
   'preprocess.emsc': '📐',
   'transfer.pds': '🔄',
+  'transfer.sst': '🔀',
   'transfer.sws': '📐',
   'transfer.ds': '🔁',
   'transfer.apply_fitted': '🧰',

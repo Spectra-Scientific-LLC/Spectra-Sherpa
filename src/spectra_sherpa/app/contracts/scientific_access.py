@@ -69,6 +69,8 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
         # is "none" and it opens no file, provider or model store. output.export
         # (data_egress_risk "full_data") stays unadmitted.
         "diagnostics.calibration_cv",
+        # In-memory nested CV of a declared blend; opens no file, provider or model store.
+        "diagnostics.blended_cv",
         "diagnostics.classification_evaluator",
         "selection.band_area",
         "model.group_calibration",
@@ -99,6 +101,7 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
         "synthesis.blend",
         "transfer.ds",
         "transfer.pds",
+        "transfer.sst",
         "transfer.sws",
         "transfer.apply_fitted",
         "time_series.moving_window",

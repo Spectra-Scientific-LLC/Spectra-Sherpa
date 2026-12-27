@@ -55,7 +55,7 @@ The compiled frontend ships as part of the Python wheel so that `pip install spe
 
 ## Example and reference datasets
 
-The reference pack contains **72 entries across 83 CSV files**.
+The reference pack contains **81 entries across 92 CSV files**.
 Each row identifies a prepared view. Follow its title to the original source.
 The [full credits and preparation notes](src/spectra_sherpa/data/release_reference_datasets/ATTRIBUTION.md),
 [study citations](src/spectra_sherpa/data/release_reference_datasets/CITATIONS.md), [license texts](src/spectra_sherpa/data/release_reference_datasets/licenses/)
@@ -68,7 +68,7 @@ studies. The terms below refer to each original deposit. For Lange's Anton
 532 nm data, the publisher fold assignments also carry a separate
 [MIT notice](src/spectra_sherpa/data/release_reference_datasets/licenses/MIT-Lange.txt).
 
-### NIR (31)
+### NIR (32)
 
 | Dataset and source | Provider | Terms | Files |
 | --- | --- | --- | ---: |
@@ -103,6 +103,7 @@ studies. The terms below refer to each original deposit. For Lange's Anton
 | [Tobacco leaf chemistry · NIR](https://data.mendeley.com/datasets/9z7dgdtggk/1) | chen, hexin | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) | 1 |
 | [Tree leaf girdling · Vis–NIR](https://doi.org/10.5061/dryad.d51c5b01n) | Chris Doughty | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) | 1 |
 | [Walnut moisture](https://doi.org/10.5061/dryad.xksn02vfp) | Dan Peng | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) | 1 |
+| [Kelp composition · near-infrared](https://doi.org/10.5281/zenodo.25598635) | Nepper-Davidsen, Jacob | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) | 1 |
 
 ### VIS–SWIR reflectance (1)
 
@@ -110,11 +111,24 @@ studies. The terms below refer to each original deposit. For Lange's Anton
 | --- | --- | --- | ---: |
 | [Öland grassland reflectance · HySpex](https://doi.org/10.5061/dryad.cfxpnvx9w) | Thomas Astor | [CC0-1.0](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en) | 1 |
 
-### FTIR (1)
+### FTIR (6)
 
 | Dataset and source | Provider | Terms | Files |
 | --- | --- | --- | ---: |
 | [Olive oil origin · ATR-FTIR](https://csr.quadram.ac.uk/example-datasets-for-download/) | Henri S. Tapp | [LicenseRef-Quadram-Attribution](https://csr.quadram.ac.uk/example-datasets-for-download/) | 1 |
+| [PHBV fermentation · ATR-FTIR](https://doi.org/10.5281/zenodo.23724434) | Kok, Rudolph Louis | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) | 1 |
+| [Solvent mixtures on seven probe set-ups · ATR-FTIR](https://doi.org/10.15129/42fb0eac-a54a-4b63-85f5-4ed6c965144f) | Nordon, Alison | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) | 1 |
+| [Aviation fuel properties · ATR-FTIR](https://doi.org/10.17632/p8p6b6tjr5.1) | Wang, Gengxin | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) | 1 |
+| [Aviation fuel freezing point · ATR-FTIR](https://doi.org/10.17632/p8p6b6tjr5.1) | Wang, Gengxin | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) | 1 |
+| [Kelp composition · mid-infrared](https://doi.org/10.5281/zenodo.25598635) | Nepper-Davidsen, Jacob | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) | 1 |
+
+### UV-Vis (3)
+
+| Dataset and source | Provider | Terms | Files |
+| --- | --- | --- | ---: |
+| [River water total nitrogen · UV-Vis](https://doi.org/10.5281/zenodo.24392503) | Wu, Cong | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) | 1 |
+| [Beet and cane sugar · UV-Vis-NIR](https://doi.org/10.5281/zenodo.8279071) | Eriklioglu, Hilmi | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) | 1 |
+| [Stream dissolved organic carbon · UV-Vis](https://zenodo.org/records/8015198) | Gaviria Salazar, Christian | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/legalcode.en) | 1 |
 
 ### Raman (39)
 

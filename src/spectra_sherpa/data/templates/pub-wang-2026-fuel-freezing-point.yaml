@@ -1,0 +1,226 @@
+schema_version: 1
+name: Wang 2026 · Aviation fuel freezing point (ATR-FTIR tree blend)
+slug: pub-wang-2026-fuel-freezing-point
+description: Re-run the published blend of two extra-trees models on 33 fuel blends.
+category: calibration
+is_active: true
+status: ready
+data_modalities:
+- spectra
+template_data:
+  nodes:
+  - node_id: data_1
+    node_type: data.file_load
+    label: Aviation fuel spectra
+    parameters: {}
+    example_binding:
+      source: builtin
+      dataset_name: prepared-aviation-fuel-freezing-ftir
+      selected_target: Freezing point
+      target_type: continuous
+    position_x: 350
+    position_y: 50
+  - node_id: low_1
+    node_type: preprocess.clip_range
+    label: Below 1600 cm⁻¹
+    parameters:
+      minimum: 598.0
+      maximum: 1600.0
+    position_x: 200
+    position_y: 250
+  - node_id: high_1
+    node_type: preprocess.clip_range
+    label: Above 2500 cm⁻¹
+    parameters:
+      minimum: 2500.0
+      maximum: 4000.0
+    position_x: 500
+    position_y: 250
+  - node_id: low_a
+    node_type: preprocess.derivative
+    label: SG first derivative (11, 3)
+    parameters:
+      method: savitzky_golay_channel
+      size: 11
+      order: 3
+      deriv: '1'
+    position_x: 50
+    position_y: 450
+  - node_id: high_a
+    node_type: preprocess.derivative
+    label: SG first derivative (11, 3)
+    parameters:
+      method: savitzky_golay_channel
+      size: 11
+      order: 3
+      deriv: '1'
+    position_x: 300
+    position_y: 450
+  - node_id: join_a
+    node_type: data.merge_features
+    label: 'Input A: join both ranges'
+    parameters: {}
+    position_x: 175
+    position_y: 650
+  - node_id: low_b
+    node_type: preprocess.derivative
+    label: SG first derivative (25, 4)
+    parameters:
+      method: savitzky_golay_channel
+      size: 25
+      order: 4
+      deriv: '1'
+    position_x: 650
+    position_y: 450
+  - node_id: high_b
+    node_type: preprocess.derivative
+    label: SG first derivative (25, 4)
+    parameters:
+      method: savitzky_golay_channel
+      size: 25
+      order: 4
+      deriv: '1'
+    position_x: 900
+    position_y: 450
+  - node_id: join_b
+    node_type: data.merge_features
+    label: 'Input B: join both ranges'
+    parameters: {}
+    position_x: 775
+    position_y: 650
+  - node_id: cv_1
+    node_type: diagnostics.blended_cv
+    label: Nested CV of the blend
+    parameters:
+      members:
+      - input: default
+        row_norm: l2
+        bin_channels: 1
+        band_channels: 15
+        model:
+          family: extra_trees
+          n_estimators: 100
+          max_depth: null
+          min_samples_leaf: 2
+          max_features: 0.6
+      - input: second
+        row_norm: l2
+        bin_channels: 1
+        band_channels: 10
+        model:
+          family: extra_trees
+          n_estimators: 100
+          max_depth: 10
+          min_samples_leaf: 3
+          max_features: 0.5
+      folds: 5
+      inner_folds: 5
+      strata: 5
+      random_seed: 2026
+      inner_seed_offset: 3000
+      weight_step: 0.01
+      minimum_weight: 0.35
+    position_x: 350
+    position_y: 1050
+  - node_id: eval_1
+    node_type: diagnostics.labeled_regression_evaluator
+    label: Held-out predictions
+    parameters: {}
+    position_x: 350
+    position_y: 1250
+  edges:
+  - from_node_id: data_1
+    to_node_id: low_1
+    from_output: default
+    to_input: default
+  - from_node_id: data_1
+    to_node_id: high_1
+    from_output: default
+    to_input: default
+  - from_node_id: low_1
+    to_node_id: low_a
+    from_output: default
+    to_input: default
+  - from_node_id: high_1
+    to_node_id: high_a
+    from_output: default
+    to_input: default
+  - from_node_id: high_a
+    to_node_id: join_a
+    from_output: default
+    to_input: base
+  - from_node_id: low_a
+    to_node_id: join_a
+    from_output: default
+    to_input: additional
+  - from_node_id: low_1
+    to_node_id: low_b
+    from_output: default
+    to_input: default
+  - from_node_id: high_1
+    to_node_id: high_b
+    from_output: default
+    to_input: default
+  - from_node_id: high_b
+    to_node_id: join_b
+    from_output: default
+    to_input: base
+  - from_node_id: low_b
+    to_node_id: join_b
+    from_output: default
+    to_input: additional
+  - from_node_id: join_a
+    to_node_id: cv_1
+    from_output: default
+    to_input: default
+  - from_node_id: join_b
+    to_node_id: cv_1
+    from_output: default
+    to_input: second
+  - from_node_id: cv_1
+    to_node_id: eval_1
+    from_output: predictions
+    to_input: default
+  - from_node_id: data_1
+    to_node_id: eval_1
+    from_output: target
+    to_input: y_true
+  - from_node_id: data_1
+    to_node_id: eval_1
+    from_output: default
+    to_input: sample_context
+  data_roles:
+    X_spectra:
+      role_type: X_spectra
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      description: Bundled aviation fuel ATR-FTIR spectra
+      accepted_data_roles:
+      - X_spectra
+    Y_reference:
+      role_type: Y_reference
+      node_binding: data_1
+      required: true
+      binding_mode: embedded
+      target_type: continuous
+      description: Published Freezing point values in the bundled dataset
+  certified_datasets:
+  - source: builtin
+    name: prepared-aviation-fuel-freezing-ftir
+  publication:
+    dataset_id: prepared-aviation-fuel-freezing-ftir
+    status: reproduced
+    citation: Wang (2026) Mendeley Data, V1
+    doi: 10.17632/p8p6b6tjr5.1
+    protocol: 'Remove 1600–2500 cm⁻¹. Two inputs: SG first derivative (11, 3) and (25, 4), each L2-scaled. In each training
+      fold, keep the 15 or 10 channels around the strongest F statistic and fit 100 extra trees. Inner 5-fold CV picks
+      the weights. Outer 5-fold CV, seed 2026.'
+    result: All 33 held-out predictions match the authors' file.
+    comparisons:
+    - metric: Freezing point R², held out
+      paper: '0.9023'
+      sherpa: '0.9023'
+    - metric: Freezing point RMSE, held out (°C)
+      paper: '2.1379'
+      sherpa: '2.1379'

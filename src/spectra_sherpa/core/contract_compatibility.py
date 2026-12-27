@@ -2045,6 +2045,12 @@ def stateless_application_predecessor_is_compatible(operation: str, predecessor:
         return predecessor == succeeded or stateless_application_predecessor_is_compatible(
             operation, predecessor, succeeded
         )
+    renewed = _SST_AND_MERGE_READERS.get(operation)
+    if operation in _SST_AND_MERGE_STATELESS and renewed is not None and consumer == renewed[0]:
+        # Same numerical result; DS, PDS and SWS states are read exactly as before.
+        return predecessor == renewed[1] or stateless_application_predecessor_is_compatible(
+            operation, predecessor, renewed[1]
+        )
     binding = (operation, predecessor, consumer)
     selection = _VARIABLE_SELECT_BINDING_READERS.get(operation)
     if operation == "selection.variable_select" and selection is not None and consumer == selection[0]:
@@ -2832,8 +2838,87 @@ def _study_msc_application_pairs() -> tuple[SavedStateCompatibility, ...]:
     )
 
 
+# v0.7.9: the SST node joins the shared data-role list and the transfer producers, and merged
+# features re-derive the supervision receipt of their base dataset. No existing output value changes.
+# A component mapped to None did not exist in the preceding contract.
+_DATA_ROLES_COMPONENT = {
+    "spectra_sherpa.app.lib.data_roles": "17f0485cc54b94ddf0da6942e627f63b994cc8ecf10b41a7a466ec0c76c3f1e7"
+}
+_FEATURE_ENGINEERING_COMPONENTS = {
+    "spectra_sherpa.app.services.dag.nodes.data.feature_engineering": (
+        "076a66c5b9eb2d859e8156feb444a37f9b932c8a3bc284ad80fdc48501bf41bc"
+    ),
+    "spectra_sherpa.app.services.dag.supervision_binding": None,
+}
+_SST_AND_MERGE_READERS: dict[str, tuple[str, str, dict[str, str | None]]] = {
+    "data.collection_load": (
+        "7138ed1af6479fc35955cdafc4ab92392254c652c8c22cfea9c08d571b8b0b83",
+        "2672d06f619546a0fa5adffe2f5b91e9394986c2789aff28388354f212a9cffe",
+        _DATA_ROLES_COMPONENT,
+    ),
+    "data.file_load": (
+        "0d9286b84c288624fa84e79c13fd9e5d7933477509c9f6c9da26a45ff21128a7",
+        "4b1707b3703cf38c306d0a6d35d9cc405023cf393b10fa9acbab1051efcc11e6",
+        _DATA_ROLES_COMPONENT,
+    ),
+    "data.load_group": (
+        "8a25a7eacd6295474d3f8d4cc110ba9bfb9064222c43a352e099b435f61962d4",
+        "00c425c83a27acee5302eee9b420e9e530331cbe80b9a40f24dd4938c636cbfe",
+        _DATA_ROLES_COMPONENT,
+    ),
+    "data.nist_library": (
+        "392b7a1e3ea928a1615721620ae268aa79dd0e6ce8c7846c453b5826944043ce",
+        "960bce885afc8084bd2a98b37da4dc8571a563e22da9365a7be70f0d778f523b",
+        _DATA_ROLES_COMPONENT,
+    ),
+    "data.merge_features": (
+        "e8338449d55bbaf1c21a4c0e3bc56855c08303d83b8ff8dd579ecf455abb0cb3",
+        "fae942b147508d417dc6831aa8ed8af5f6e5ee00e55b73ced3838fc26ae77673",
+        _FEATURE_ENGINEERING_COMPONENTS,
+    ),
+    "selection.select_columns": (
+        "1b1e9d17835b45e42d8e9a385bac05de6f6dd13abed7c4f66e94c5845dbfa5f2",
+        "9c1a800506eea402e04727e90690765e40ecfb3a431879081b61f21a5c19aae9",
+        _FEATURE_ENGINEERING_COMPONENTS,
+    ),
+    "transfer.apply_fitted": (
+        "227f03ac5a5fa1531d21ebf23ff94f5985784978aede1db563d9920ff9df3d19",
+        "225f72e71dca4d5125c12a8db4f905cb6430619f6f2a90f01d5f165e23173611",
+        {
+            "spectra_sherpa.app.services.dag.nodes.transfer.apply_node": (
+                "1616bf29f15ee58eb3edcd25437e3255ec8d79a1194e013c9b08dc5ac7a78a0c"
+            ),
+            "spectra_sherpa.app.services.dag.nodes.transfer.sst_node": None,
+        },
+    ),
+}
+_SST_AND_MERGE_STATELESS = frozenset({"data.merge_features", "selection.select_columns", "transfer.apply_fitted"})
+
+
+def _sst_and_merge_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    record = _SST_AND_MERGE_READERS.get(current.payload["operation_id"])
+    if record is None or current.digest != record[0]:
+        return current
+    _, original, prior = record
+    payload = current.as_dict()
+    components = [
+        {**item, "digest": prior.get(item["component_id"], item["digest"])}
+        for item in payload["implementation_components"]
+        if prior.get(item["component_id"], item["digest"]) is not None
+    ]
+    payload["implementation_components"] = components
+    payload["implementation_digest"] = hashlib.sha256(
+        json.dumps({"components": components}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    previous = NodeExecutionContract.from_dict(payload)
+    if previous.digest != original:
+        raise ValueError("SST and merge inspection predecessor mismatch")
+    return previous
+
+
 def _rpd_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     # The newest layers are read first: each live node becomes its contract before v0.7.9.
+    current = _sst_and_merge_inspection_reader(current)
     current = _flat_channel_inspection_reader(current)
     current = _study_inspection_reader(current)
     current = _numerical_inspection_reader(current)
