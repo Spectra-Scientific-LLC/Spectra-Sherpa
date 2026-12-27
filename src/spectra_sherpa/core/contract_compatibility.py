@@ -2838,11 +2838,16 @@ def _study_msc_application_pairs() -> tuple[SavedStateCompatibility, ...]:
     )
 
 
-# v0.7.9: the SST node joins the shared data-role list and the transfer producers, and merged
-# features re-derive the supervision receipt of their base dataset. No existing output value changes.
+# v0.7.9: the SST node joins the shared data-role list and the transfer producers. Merged or selected
+# features re-derive the supervision receipt of their input. Source readers keep the unit declared for
+# the selected response. No existing output value changes.
 # A component mapped to None did not exist in the preceding contract.
 _DATA_ROLES_COMPONENT = {
     "spectra_sherpa.app.lib.data_roles": "17f0485cc54b94ddf0da6942e627f63b994cc8ecf10b41a7a466ec0c76c3f1e7"
+}
+_SOURCE_READER_COMPONENTS = {
+    **_DATA_ROLES_COMPONENT,
+    "spectra_sherpa.app.lib.io": "cd61852f2cf196400e6c74fbe12f47818f7d9ac40da725c49c5d1c8516d7d9bc",
 }
 _FEATURE_ENGINEERING_COMPONENTS = {
     "spectra_sherpa.app.services.dag.nodes.data.feature_engineering": (
@@ -2852,19 +2857,19 @@ _FEATURE_ENGINEERING_COMPONENTS = {
 }
 _SST_AND_MERGE_READERS: dict[str, tuple[str, str, dict[str, str | None]]] = {
     "data.collection_load": (
-        "7138ed1af6479fc35955cdafc4ab92392254c652c8c22cfea9c08d571b8b0b83",
+        "5ec9b2299eb7f99f3853a479d1139818d12dcb4776a7a95ced7593c2f43e1d4e",
         "2672d06f619546a0fa5adffe2f5b91e9394986c2789aff28388354f212a9cffe",
-        _DATA_ROLES_COMPONENT,
+        _SOURCE_READER_COMPONENTS,
     ),
     "data.file_load": (
-        "0d9286b84c288624fa84e79c13fd9e5d7933477509c9f6c9da26a45ff21128a7",
+        "5e687f17f5bcccc480719696a999983aca9c8f078d39fa96158edd48b56f4d9a",
         "4b1707b3703cf38c306d0a6d35d9cc405023cf393b10fa9acbab1051efcc11e6",
-        _DATA_ROLES_COMPONENT,
+        _SOURCE_READER_COMPONENTS,
     ),
     "data.load_group": (
-        "8a25a7eacd6295474d3f8d4cc110ba9bfb9064222c43a352e099b435f61962d4",
+        "7e76b7eb8b4036994b47e164f5fd57a06a7bfe3b41f5b62f241cd9c148cb97f4",
         "00c425c83a27acee5302eee9b420e9e530331cbe80b9a40f24dd4938c636cbfe",
-        _DATA_ROLES_COMPONENT,
+        _SOURCE_READER_COMPONENTS,
     ),
     "data.nist_library": (
         "392b7a1e3ea928a1615721620ae268aa79dd0e6ce8c7846c453b5826944043ce",
@@ -2872,12 +2877,12 @@ _SST_AND_MERGE_READERS: dict[str, tuple[str, str, dict[str, str | None]]] = {
         _DATA_ROLES_COMPONENT,
     ),
     "data.merge_features": (
-        "e8338449d55bbaf1c21a4c0e3bc56855c08303d83b8ff8dd579ecf455abb0cb3",
+        "da59ba3a4641be25cb96b2c6b8494cdf0862a15b099dee748e6e13a53ce8c108",
         "fae942b147508d417dc6831aa8ed8af5f6e5ee00e55b73ced3838fc26ae77673",
         _FEATURE_ENGINEERING_COMPONENTS,
     ),
     "selection.select_columns": (
-        "1b1e9d17835b45e42d8e9a385bac05de6f6dd13abed7c4f66e94c5845dbfa5f2",
+        "20f51c73c50b565d91345241a75b04b56a804e19245131c2e764ba1e0b0f06dc",
         "9c1a800506eea402e04727e90690765e40ecfb3a431879081b61f21a5c19aae9",
         _FEATURE_ENGINEERING_COMPONENTS,
     ),

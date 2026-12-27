@@ -289,6 +289,11 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
         if card_r2 is not None:
             field, target = card_r2
             assert _headline(response.json()["value"], field) == pytest.approx(target, abs=0.0001)
+    if template_data["slug"] == "pub-wang-2026-fuel-t10":
+        # The table mixes responses with and without a stated unit. T10 keeps its own.
+        params = {"project_id": project["id"]}
+        blend = await request("GET", f"runs/{run['run_id']}/outputs/cv_1/default", params=params)
+        assert blend["value"]["units"] == blend["value"]["target_units"] == "°C"
     if template_data["slug"] == "pub-parrott-2022-probe-transfer":
         # The card's first row: the same model on the new probe without any transfer.
         params = {"project_id": project["id"]}
@@ -369,3 +374,41 @@ async def test_publication_template_runs_on_its_bundled_dataset(template_data, a
                 outputs[f"{node_id}.{port}"] = response.json().get("value")
         with open(dump, "a", encoding="utf-8") as stream:
             stream.write(json.dumps({"slug": template_data["slug"], "outputs": outputs}, default=str) + "\n")
+
+
+@pytest.mark.asyncio
+async def test_another_response_of_the_same_dataset_keeps_the_published_split(auth_client, test_session, monkeypatch):
+    from spectra_sherpa.app.db import session as db_session
+    from spectra_sherpa.app.models.workflow_template import WorkflowTemplate
+    from spectra_sherpa.app.types import ensure_type_registry_loaded
+
+    ensure_type_registry_loaded()
+    monkeypatch.setattr(db_session, "async_session", async_sessionmaker(test_session.bind, expire_on_commit=False))
+    (data,) = [item for item in PUBLICATION_TEMPLATES if item["slug"] == "pub-nepper-davidsen-2024-kelp-mir"]
+    template = WorkflowTemplate(**data)
+    test_session.add(template)
+    await test_session.commit()
+
+    async def request(method, path, **kwargs):
+        response = await auth_client.request(method, f"/api/v1/{path}", **kwargs)
+        assert response.is_success, response.text
+        return response.json()
+
+    project = await request("POST", "projects", json={"name": "kelp"})
+    override = {
+        "source": "builtin",
+        "dataset_name": "prepared-kelp-composition-mir",
+        "selected_target": "Glucose",
+        "target_type": "continuous",
+    }
+    body = {"workflow_name": "kelp", "project_id": project["id"], "launch_mode": "example"}
+    workflow = await request(
+        "POST",
+        f"workflow-templates/{template.id}/instantiate",
+        json={**body, "example_bindings": {"data_1": override}},
+    )
+    run = await request("POST", f"workflows/{workflow['id']}/execute", json={})
+    assert run["status"] == "completed", run.get("error")
+    params = {"project_id": project["id"]}
+    result = await request("GET", f"runs/{run['run_id']}/outputs/eval_1/default", params=params)
+    assert result["value"]["n_samples"] == 24

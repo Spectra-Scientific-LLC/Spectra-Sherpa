@@ -1858,12 +1858,15 @@ def select_dataset_target(
             )
         selected = numeric_values.to_numpy(dtype=np.float64)
     dataset.target = selected
+    target_units = context.target_units if context is not None else None
+    if target_units is None and context is not None:
+        target_units = (context.target_units_by_name or {}).get(selected_target)
     class_names = _categorical_class_names(selected) if categorical else None
     dataset.target_context = TargetContext(
         target_type="categorical" if categorical else "continuous",
         target_name=selected_target,
         target_names=[selected_target],
-        target_units=context.target_units if context is not None else None,
+        target_units=target_units,
         selected_target=selected_target,
         n_classes=len(class_names) if class_names is not None else None,
         class_names=class_names,

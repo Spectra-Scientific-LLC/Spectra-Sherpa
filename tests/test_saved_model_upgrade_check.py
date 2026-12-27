@@ -212,3 +212,15 @@ def test_server_failure_surfaces_bounded_log_without_suppressing_error(tmp_path,
     assert len(stderr) < 66000
     server.__exit__(None, None, None)
     assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("paged", [True, False])
+def test_template_lookup_reads_the_whole_catalog(paged) -> None:
+    catalog = [{"slug": f"starter-{i}", "id": i} for i in range(75)]
+
+    class Catalog:
+        def call(self, _method, path):
+            offset = int(path.partition("offset=")[2] or 0) if paged else 0
+            return {"templates": catalog[offset : offset + 50] if paged else catalog}
+
+    assert TOOL._template_ids(Catalog()) == {row["slug"]: row["id"] for row in catalog}

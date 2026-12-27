@@ -90,6 +90,7 @@ def select_columns(
         input_shape=dataset.shape,
         state_effects=["features_selected"],
     )
+    supervision_binding.rebind_sample_preserving_supervision(dataset, result)
     return result
 
 

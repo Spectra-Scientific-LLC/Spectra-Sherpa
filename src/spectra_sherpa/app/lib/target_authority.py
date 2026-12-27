@@ -44,6 +44,8 @@ def _target_units(dataset: SherpaDataset, column: str) -> str | None:
     if selected is not None and selected.column == column:
         return selected.units
     names = list(context.target_names or ())
+    if context.target_units is None and column in (context.target_units_by_name or {}):
+        return context.target_units_by_name[column]
     if context.target_name == column or (len(names) == 1 and names[0] == column):
         return context.target_units
     # A shared unit remains authoritative for a declared multi-response set.

@@ -199,6 +199,9 @@ def _continuous(names: list[str], units: Sequence[str | None]) -> TargetContext:
         target_names=names,
         target_type="continuous",
         target_units=single,
+        target_units_by_name=(
+            None if single else {name: unit for name, unit in zip(names, units, strict=True) if unit} or None
+        ),
     )
 
 
