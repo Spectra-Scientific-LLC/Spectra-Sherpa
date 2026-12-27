@@ -72,3 +72,29 @@ def test_numerical_readers_preserve_only_exact_predecessors():
         assert check(entry.predecessor_digest, entry.consumer_digest, serializer=entry.serializer)
         assert not check(entry.consumer_digest, entry.predecessor_digest, serializer=entry.serializer)
         assert not check(entry.predecessor_digest, entry.consumer_digest, serializer="wrong")
+
+
+def test_flat_channel_readers_preserve_exact_predecessors_and_custody():
+    assert set(authority._FLAT_CHANNEL_READERS) == {
+        "classification.plsda",
+        "diagnostics.calibration_cv",
+        "model.fitted_pls",
+        "model.group_calibration",
+        "selection.cars",
+        "selection.ipls",
+        "selection.mcuve",
+        "selection.nested_cv",
+        "selection.stability",
+        "transfer.pds",
+    }
+    for op, (live, old, *_) in authority._FLAT_CHANNEL_READERS.items():
+        current = node_registry.get_metadata(op).resolved_execution_contract()
+        assert current.digest == live
+        prior = authority._flat_channel_inspection_reader(current)
+        assert prior.digest == old
+        assert authority._flat_channel_inspection_reader(prior) is prior
+        assert authority.saved_state_predecessor_is_compatible(old, live, operation_id=op) == (
+            op in {"model.fitted_pls", "classification.plsda"}
+        )
+        assert not authority.saved_state_predecessor_is_compatible(live, old, operation_id=op)
+        assert not authority.saved_state_predecessor_is_compatible(old, live, operation_id=op, serializer="wrong")

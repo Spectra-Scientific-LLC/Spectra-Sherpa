@@ -95,6 +95,7 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
         _SCIENTIFIC_AUDIT_PREDECESSORS,
         _SCIENTIFIC_AUTHORITY_PREDECESSORS,
         _WORKFLOW_POPULATION_PREDECESSORS,
+        _flat_channel_application_pairs,
         _rpd_saved_state_compatibilities,
         _v071_merge_saved_state_compatibilities,
         _v075_saved_state_compatibilities,
@@ -168,6 +169,10 @@ def test_scientific_authority_compatibility_is_exact_and_classifies_current_cust
     current_entries = _KNN_LABEL_PREDECESSORS + tuple(
         entry for entry in current_entries if entry.operation_id != "classification.knn"
     )
+    flat = _flat_channel_application_pairs()
+    applications = {entry.operation_id for entry in flat}
+    assert applications == {"model.fitted_pls", "classification.plsda"}
+    current_entries = flat + tuple(entry for entry in current_entries if entry.operation_id not in applications)
     for entry in current_entries:
         current = node_registry.get_metadata(entry.operation_id).resolved_execution_contract()
         assert current.digest == entry.consumer_digest

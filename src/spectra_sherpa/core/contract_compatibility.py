@@ -2662,10 +2662,9 @@ def _response_axes_inspection_reader(current: NodeExecutionContract) -> NodeExec
     return previous
 
 
-# The local numerical range changes KNN encoding, HCA cuts and the NumPy trapezoid API.
-# Restore only the reviewed source identities for historical inspection.
-_NUMERICAL_READERS = {
-    # SIMPLS removes unresolved training variation without altering the feature axis.
+# Autoscaling changed after the study readers. Restore only the reviewed
+# pls_core component before applying the earlier study and numerical layers.
+_FLAT_CHANNEL_READERS = {
     "classification.plsda": (
         "2953bf08b54a3a1d4d82e124ad5e83ec5dcffeddddabc9c8223564f22c8eeea9",
         "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",
@@ -2726,6 +2725,12 @@ _NUMERICAL_READERS = {
         "spectra_sherpa.app.services.dag.nodes.modeling.pls_core",
         "daade064bc2296f07b0f258973fca67bbaa99a221733937d8ee463a88fb3fbb3",
     ),
+}
+
+# The local numerical range changes KNN encoding, HCA cuts and the NumPy trapezoid API.
+# Restore only the reviewed source identities for historical inspection.
+_NUMERICAL_READERS = {
+    # SIMPLS removes unresolved training variation without altering the feature axis.
     "analysis.peak_finding": (
         "38ceda2e5ea79a36b1128e693b6237aaac4af3d820362ef71c3e92a65edd1b10",
         "6cecafbd81cfd3510d4af2191747195dc2a6ba016fb296d274c706ced8d4de94",
@@ -2754,7 +2759,16 @@ _NUMERICAL_READERS = {
 
 
 def _numerical_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
-    record = _NUMERICAL_READERS.get(current.payload["operation_id"])
+    return _component_inspection_reader(current, _NUMERICAL_READERS.get(current.payload["operation_id"]))
+
+
+def _flat_channel_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    return _component_inspection_reader(current, _FLAT_CHANNEL_READERS.get(current.payload["operation_id"]))
+
+
+def _component_inspection_reader(
+    current: NodeExecutionContract, record: tuple[str, str, str, str] | None
+) -> NodeExecutionContract:
     if record is None or current.digest != record[0]:
         return current
     if not isinstance(current, NodeExecutionContract):
@@ -2820,6 +2834,7 @@ def _study_msc_application_pairs() -> tuple[SavedStateCompatibility, ...]:
 
 def _rpd_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     # The newest layers are read first: each live node becomes its contract before v0.7.9.
+    current = _flat_channel_inspection_reader(current)
     current = _study_inspection_reader(current)
     current = _numerical_inspection_reader(current)
     current = _projection_inspection_reader(current)
@@ -3006,7 +3021,7 @@ def _flat_channel_application_pairs() -> tuple[SavedStateCompatibility, ...]:
         ("model.fitted_pls", "spectra.sherpa-simpls-regression-json/9", _rpd_saved_state_compatibilities()),
         ("classification.plsda", "spectrasherpa.sherpa-plsda-state/5", _v075_saved_state_compatibilities()),
     ):
-        consumer, previous, _, _ = _NUMERICAL_READERS[operation]
+        consumer, previous, _, _ = _FLAT_CHANNEL_READERS[operation]
         producers = {previous}
         producers.update(
             entry.predecessor_digest

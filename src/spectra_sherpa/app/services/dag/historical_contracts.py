@@ -26,7 +26,7 @@ from spectra_sherpa.app.services.dag.validation_graph import (
     validation_graph_identity_digest,
 )
 from spectra_sherpa.core.contract_compatibility import (
-    _numerical_inspection_reader,
+    _flat_channel_inspection_reader,
     _study_inspection_reader,
     inspection_predecessor_catalog,
     pack_retention_inspection_registration,
@@ -391,8 +391,8 @@ def _pre_flat_contract(operation: str, digest: str) -> NodeExecutionContract:
     if _PRE_FLAT_OPERATIONS.get(operation) != digest:
         raise ValidationGraphError("unknown historical operation/contract identity")
     current = node_registry.get_metadata(operation).resolved_execution_contract()
-    if current is not None and operation in ("model.fitted_pls", "classification.plsda"):
-        current = _numerical_inspection_reader(current)
+    if current is not None:
+        current = _flat_channel_inspection_reader(current)
     if current is None or current.digest != digest:
         raise ValidationGraphError("historical autoscaling contract changed")
     return current
@@ -404,9 +404,7 @@ def _pre_study_contract(operation: str, digest: str) -> NodeExecutionContract:
     current = node_registry.get_metadata(operation).resolved_execution_contract()
     if current is None:
         raise ValidationGraphError("missing historical study consumer")
-    if operation in ("model.fitted_pls", "classification.plsda"):
-        current = _numerical_inspection_reader(current)
-    inspected = _study_inspection_reader(current)
+    inspected = _study_inspection_reader(_flat_channel_inspection_reader(current))
     if inspected.digest != digest:
         raise ValidationGraphError("historical study consumer identity changed")
     return inspected
