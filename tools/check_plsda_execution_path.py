@@ -41,6 +41,8 @@ _SYMBOL_ALLOWLIST = {
         "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/pls_core.py",
     },
     "fit_simpls_exact": {
+        # Single-response regression member fitted inside the training fold.
+        "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/blended_cv_node.py",
         "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/calibration_cv_node.py",
         "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/group_calibration_node.py",
         "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/pls_core.py",
@@ -211,7 +213,7 @@ _LIFECYCLE_CALLSITE_ALLOWLIST = {
         ("fit_fitted_state", 380, 12),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/transfer/apply_node.py": (
-        ("apply_fitted_state", 96, 17),
+        ("apply_fitted_state", 97, 17),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/transfer/ds_node.py": (
         ("fit_fitted_state", 168, 16),
@@ -222,6 +224,11 @@ _LIFECYCLE_CALLSITE_ALLOWLIST = {
         ("fit_fitted_state", 297, 16),
         ("apply_fitted_state", 298, 38),
         ("apply_fitted_state", 303, 34),
+    ),
+    # SST applies the paired calibration state to the secondary spectra.
+    "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/transfer/sst_node.py": (
+        ("fit_fitted_state", 229, 16),
+        ("apply_fitted_state", 231, 23),
     ),
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/transfer/sws_node.py": (
         ("fit_fitted_state", 174, 16),

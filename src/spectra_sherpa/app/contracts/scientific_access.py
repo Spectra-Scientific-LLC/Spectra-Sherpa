@@ -23,6 +23,10 @@ QUALIFIED_SCIENTIFIC_NODES = frozenset(
         # membership, immutable bytes and scientific collection identity.
         "data.collection_load",
         "data.filter_samples",
+        # In-memory operations on admitted graph inputs. No new source or export rights.
+        "data.merge_features",
+        "selection.select_columns",
+        "classification.apply_lda",
         "preprocess.scale",
         "preprocess.apply_fitted_scale",
         # Reviewed in-memory spectral transforms, diagnostics and presentation.
@@ -130,6 +134,15 @@ QUALIFIED_SCIENTIFIC_TEMPLATES = frozenset(
         # spectra-server/tests/test_pro_publication_starters.py.
         "oland-grassland-pca",
         "anton-532-publisher-fold-pls",
+        "pub-eriklioglu-2023-sugar-source",
+        "pub-gaviria-salazar-2023-stream-doc",
+        "pub-kok-2026-phbv-fructose",
+        "pub-nepper-davidsen-2024-kelp-mir",
+        "pub-nepper-davidsen-2024-kelp-nir",
+        "pub-parrott-2022-probe-transfer",
+        "pub-wang-2026-fuel-freezing-point",
+        "pub-wang-2026-fuel-t10",
+        "pub-wu-2026-river-nitrogen",
         "pub-aw-2019-drosophila-nir",
         "pub-beech-2026-leaf-pca",
         "pub-chen-2025-tobacco-ph",
