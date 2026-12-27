@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -78,6 +79,20 @@ class Owner:
         if entry == self.entry(pairing).as_json() or entry in _recorded(self.record).get(pairing, []):
             return pairing
         return None
+
+
+def _named_pairing(entry: Any) -> str | None:
+    """The pairing an entry asks for, also through a wrapper or a shell command line.
+
+    Only the argument counts. An ID in the environment or another field starts nothing.
+    """
+    args = entry.get("args") if isinstance(entry, dict) else None
+    if not isinstance(args, list):
+        return None
+    line = "\n".join(arg for arg in args if isinstance(arg, str))
+    # The adapter uses the last one when the argument is repeated.
+    named = re.findall(r"(?<!\S)--pairing-id(?:=|\s+)[\"']?([\w-]+)", line)
+    return named[-1] if named else None
 
 
 def _without_empty_env(entry: Any) -> Any:
@@ -252,11 +267,11 @@ class ResetPlan:
 
 
 def reset_plan(owner: Owner) -> ResetPlan:
-    """Review all Desktop installations together. Never expose their settings to the UI."""
+    """Plan only the conflicting entries. Never expose their settings to the UI."""
     changes = []
     snapshot = []
     pairings = set()
-    conflict = False
+    healthy = set()
     seen = set()
     for path in config_files():
         # Two installations can link to one file. Plan each file once.
@@ -268,18 +283,24 @@ def reset_plan(owner: Owner) -> ResetPlan:
         present, entry = _existing(config)
         if not present or before is None:
             continue
+        working = owner.pairing_of(entry)
+        if working is not None:
+            healthy.add(working)
+            continue
         # Claude also saves unrelated preferences in this file. Those edits
         # can be kept without invalidating the displayed connection.
         snapshot.append((str(target), entry))
-        conflict = conflict or owner.pairing_of(entry) is None
-        # A wrapper or an unrecorded move still uses the pairing it names. Removing the
-        # entry must end that access. Only pairings issued to this user can match.
-        named = json.dumps(entry)
-        pairings.update(pairing for pairing in owner.pairings if pairing in named)
+        # A wrapper or an unrecorded move still uses the pairing it asks for. Removing
+        # the entry must end that access. Only a pairing issued to this user can match.
+        named = _named_pairing(entry)
+        if named in owner.pairings:
+            pairings.add(named)
         del config["mcpServers"][SERVER_NAME]
         changes.append((path, before, _encode(config)))
-    if not conflict:
+    if not changes:
         raise ClaudeConfigError("changed")
+    # Another installation may use the same pairing through a matching entry. It keeps working.
+    pairings -= healthy
     # Bind the button to the displayed conflict and the local access being revoked.
     revision = hashlib.sha256(json.dumps([snapshot, sorted(pairings)], sort_keys=True).encode()).hexdigest()
     return ResetPlan(revision, frozenset(pairings), changes)

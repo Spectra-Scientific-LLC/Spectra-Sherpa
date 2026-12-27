@@ -1,11 +1,12 @@
 <template>
-  <section v-if="status" class="panel" aria-labelledby="claude-desktop-title">
+  <section v-if="status || refreshFailed" class="panel" aria-labelledby="claude-desktop-title">
     <header class="panel-head">
       <h3 id="claude-desktop-title">Spectra Sherpa Local</h3>
-      <Tag v-if="target != null || state.severity === 'warning'" :severity="state.severity" :value="state.label" />
+      <Tag v-if="status && (target != null || state.severity === 'warning')" :severity="state.severity" :value="state.label" />
     </header>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <template v-if="status.state === 'blocked'">
+    <p v-if="!status" class="muted">Sherpa could not check Claude Desktop's connection.</p>
+    <template v-else-if="status.state === 'blocked'">
       <p role="status">{{ PROBLEMS[status.problem ?? 'unreadable'] }}</p>
       <p v-if="status.reset_revision" class="muted">
         Reset removes this local connection from Claude Desktop.
@@ -74,9 +75,9 @@
     </template>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="refreshFailed">
-      <p role="alert">Could not refresh the connection status. It may have changed.</p>
+      <p role="alert">{{ status ? 'Could not refresh the connection status. It may have changed.' : 'Could not load the connection status. Check that Sherpa is running.' }}</p>
       <Button
-        v-if="status.state !== 'blocked'" label="Check again" icon="pi pi-refresh" class="p-button-outlined"
+        v-if="status?.state !== 'blocked'" label="Check again" icon="pi pi-refresh" class="p-button-outlined"
         type="button" :disabled="busy" @click="check()" />
     </template>
   </section>

@@ -328,6 +328,37 @@ def test_reset_names_the_pairing_behind_a_changed_launcher(config, launcher):
     assert claude.reset_plan(owner(config)).pairings == {PAIR}
 
 
+@pytest.mark.parametrize(
+    "existing",
+    [
+        {"command": APP, "args": ["mcp", "--pairing-id", PAIR], "env": {"NOTE": OTHER}},
+        {"command": APP, "args": ["mcp", "--pairing-id", PAIR, "--label", OTHER]},
+        {"command": APP, "args": ["mcp", "--pairing-id", PAIR], "env": {"X": f"--pairing-id {OTHER}"}},
+        {"command": APP, "args": ["mcp", "--pairing-id", OTHER, "--pairing-id", PAIR]},
+    ],
+)
+def test_reset_revokes_only_the_pairing_the_entry_starts(config, existing):
+    config.write_text(json.dumps({"mcpServers": {claude.SERVER_NAME: existing}}), encoding="utf-8")
+    assert claude.reset_plan(owner(config)).pairings == {PAIR}
+
+
+@pytest.mark.parametrize("theirs, revoked", [(PAIR, set()), (OTHER, {OTHER}), (STRANGE, set())])
+@pytest.mark.parametrize("healthy_first", [True, False])
+def test_reset_leaves_a_working_installation_alone(config, monkeypatch, theirs, revoked, healthy_first):
+    other = config.with_name("other.json")
+    claude.configure(PAIR, owner(config))
+    before = config.read_bytes()
+    edited = {"command": APP, "args": ["mcp", "--pairing-id", theirs], "env": {"A": "1"}}
+    other.write_text(json.dumps({"mcpServers": {claude.SERVER_NAME: edited}}), encoding="utf-8")
+    files = [config, other] if healthy_first else [other, config]
+    monkeypatch.setattr(claude, "config_files", lambda: files)
+    plan = claude.reset_plan(owner(config))
+    plan.apply()
+    assert plan.pairings == revoked and config.read_bytes() == before
+    assert json.loads(other.read_bytes()) == {"mcpServers": {}}
+    assert claude.configured_pairings(owner(config)) == {PAIR}
+
+
 def test_reset_does_not_claim_a_pairing_issued_elsewhere(config):
     theirs = {"command": APP, "args": ["mcp", "--pairing-id", STRANGE]}
     config.write_text(json.dumps({"mcpServers": {claude.SERVER_NAME: theirs}}), encoding="utf-8")

@@ -298,3 +298,18 @@ it('reports a finished reset even if the refresh after it fails', async () => {
   expect(button(w, 'Reset connection')).toBeUndefined();
   w.unmount();
 });
+
+it('offers a retry when the first status request fails', async () => {
+  mocks.get.mockImplementation(async () => { throw new Error('timeout'); });
+  const w = open();
+  await flushPromises();
+  expect(w.text()).toContain('Could not load the connection status');
+  expect(w.text()).not.toContain('No access');
+  expect(w.find('input').exists()).toBe(false);
+  mocks.get.mockResolvedValue({ data: conflict });
+  await button(w, 'Check again').trigger('click');
+  await flushPromises();
+  expect(w.text()).not.toContain('Could not load');
+  expect(button(w, 'Reset connection')).toBeDefined();
+  w.unmount();
+});
