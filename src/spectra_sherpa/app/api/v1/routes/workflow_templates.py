@@ -945,8 +945,8 @@ async def _materialize_example_bindings(
         template_binding = node.get("example_binding") if isinstance(node.get("example_binding"), dict) else {}
         selected_target = override.selected_target if override is not None else template_binding.get("selected_target")
         target_type = override.target_type if override is not None else template_binding.get("target_type")
-        # A template's validation group describes its own bundled dataset, never an override.
-        group_column = template_binding.get("group_column") if override is None else None
+        # A template's validation group describes its own bundled dataset, so another dataset drops it.
+        group_column = template_binding.get("group_column") if example_ref == _extract_example_reference(node) else None
         cache_key = (*example_ref, selected_target, target_type, group_column)
 
         if cache_key not in cached_bindings:

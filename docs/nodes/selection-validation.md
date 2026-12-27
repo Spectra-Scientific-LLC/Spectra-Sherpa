@@ -21,7 +21,8 @@ weights and any spectral band from the training rows, then predicts the held-out
 once. Members can be PLS, kernel ridge, linear SVR, extra trees or random forest.
 
 The score covers the whole recipe, including the choice of weights. It does not cover
-model settings that you tuned on the same samples. The node reports results for one
+model settings that you tuned on the same samples. Folds are drawn by row, so the node
+refuses repeated specimens, validation groups and preprocessing fitted on all rows. It reports results for one
 cohort and does not create a model to deploy. The [aviation fuel study](../workflow-templates/studies/wang.md)
 shows two examples.
 

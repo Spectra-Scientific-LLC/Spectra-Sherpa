@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Merge Features keeps the validation groups of its base dataset, so a grouped split works on the merged result.
+- Merge Features and Select Columns keep the validation groups of their input, so a grouped split works on the result.
+- When the responses in one table have different units, the selected response keeps its own unit.
 - Short and all-digit identities, such as sample 7 or lot 123, no longer reach an assistant inside labels, warnings, links, errors or curation reasons. Text that contains one is withheld whole; counts and metrics sent as numbers are unchanged.
 - The assistant's dataset description handles class labels: it reports categorical responses and counts their missing values without treating labels as numbers.
 - Virtual Fab version 2 target definitions can be scoped to a lot, wafer or die, so the same target name can have its own design or location there.

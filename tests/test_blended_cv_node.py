@@ -179,3 +179,58 @@ async def test_node_and_generated_python_agree():
     assert scope["results"]["blend"]["default"] == direct["default"]
     np.testing.assert_array_equal(scope["results"]["blend"]["predictions"], direct["predictions"])
     assert direct["predictions"].shape == (45, 1)
+
+
+def test_repeated_specimens_and_attached_groups_refuse():
+    X, y = _data()
+    members = {"members": [_member(PLS1), _member(PLS2)]}
+    repeated = _dataset(X, y)
+    repeated.sample_axis = SampleAxis(
+        labels=[f"s{i}" for i in range(len(y))],
+        sample_table={"specimen_id": [f"m{i // 3}" for i in range(len(y))]},
+    )
+    with pytest.raises(ValueError, match="'specimen_id' together"):
+        module.blended_cv({"default": repeated}, members)
+    grouped = _dataset(X, y)
+    grouped.meta["supervision_binding"] = {"group_column": "batch"}
+    with pytest.raises(ValueError, match="'batch' together"):
+        module.blended_cv({"default": grouped}, members)
+
+
+@pytest.mark.asyncio
+async def test_preprocessing_fitted_on_every_row_refuses_also_inside_a_merge():
+    X, y = _data()
+    members = {"members": [_member(PLS1), _member(PLS2)]}
+    source = _dataset(X, y)
+
+    async def through(node_type, parameters):
+        node = node_registry.create_node(node_type, "step", parameters)
+        return (await node.execute(input_data=source)).outputs["default"]
+
+    scaled, normalized = await through("preprocess.scale", {}), await through("preprocess.normalize", {"method": "snv"})
+    assert module.blended_cv({"default": normalized}, members)["n_samples"] == len(y)
+    assert module.blended_cv({"default": merge_features(source, normalized, "sample_labels")}, members)["rmse"] > 0
+    merged = merge_features(source, scaled, "sample_labels")
+    for dataset in (scaled, merged):
+        with pytest.raises(ValueError, match="preprocess.scale"):
+            module.blended_cv({"default": dataset}, members)
+    with pytest.raises(ValueError, match="at most two inputs"):
+        module.blended_cv({"default": merge_features(source, merged, "sample_labels")}, members)
+
+
+def test_constant_training_response_refuses():
+    X, _ = _data(n=30)
+    y = np.zeros(30)
+    y[3] = 1.0
+    with pytest.raises(ValueError, match="one response value only"):
+        _run(X, y, [_member(PLS1), _member(PLS2)], strata=1)
+
+
+def test_unit_of_one_response_among_several_is_reported():
+    X, y = _data()
+    data = _dataset(X, y)
+    data.target_context = TargetContext(
+        target_name="y", target_names=["y", "z"], target_type="continuous", target_units_by_name={"y": "°C"}
+    )
+    result = module.blended_cv({"default": data}, {"members": [_member(PLS1), _member(PLS2)]})
+    assert result["units"] == result["target_units"] == "°C"

@@ -18,6 +18,7 @@ import itertools
 import math
 from collections.abc import Mapping
 from copy import deepcopy
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -28,6 +29,7 @@ from sklearn.model_selection import StratifiedKFold
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVR
 
+from spectra_sherpa.app.lib.sherpa_dataset import Provenance
 from spectra_sherpa.app.services.dag.io_contracts import coerce_to_sherpa, require_active_input
 from spectra_sherpa.app.services.dag.node_base import (
     Node,
@@ -39,6 +41,7 @@ from spectra_sherpa.app.services.dag.node_base import (
     register_node,
 )
 from spectra_sherpa.app.services.dag.stable_execution_contract import bind_stable_execution_contract
+from spectra_sherpa.core import specimen_independence
 from spectra_sherpa.execution_contract_vocabulary import (
     LifecycleKind,
     ManagedOptimizationEligibility,
@@ -46,7 +49,7 @@ from spectra_sherpa.execution_contract_vocabulary import (
     WorkerCapability,
 )
 
-from . import pls_core
+from . import component_validation, pls_core
 
 SCHEMA_VERSION = "spectrasherpa-blended-cv/1"
 INPUT_PORTS = ("default", "second", "third")
@@ -307,6 +310,44 @@ def _sample_identity(dataset: Any) -> list[str] | None:
     return None if labels is None else [str(label) for label in labels]
 
 
+def _require_row_local_history(dataset: Any, name: str) -> None:
+    """Refuse a step that learned from the rows this evaluator will hold out."""
+
+    history = list(dataset.provenance)
+    merges = [entry for entry in history if entry.op_id == "data.merge_features"]
+    if merges:
+        blocks = (dataset.extra.get("feature_merge") or {}).get("blocks") or []
+        earlier = [Provenance.from_list(block["provenance"]) for block in blocks]
+        # One merge keeps the full history of both inputs. A merge of merges does not.
+        if len(merges) > 1 or not blocks or any(e.op_id == "data.merge_features" for part in earlier for e in part):
+            raise ValueError(f"{name} input: merge at most two inputs, so that every earlier step can be checked")
+        history = [entry for part in (history, *earlier) for entry in part if entry.op_id != "data.merge_features"]
+    # Explicit column and row choices are fixed settings. They learn nothing from the cohort.
+    history = [e for e in history if e.op_id not in {"selection.select_columns", "data.filter_samples"}]
+    reason = component_validation.cv_unavailable_reason(SimpleNamespace(provenance=history))
+    if reason:
+        raise ValueError(f"{name} input cannot be cross-validated here. {reason}")
+
+
+def _require_independent_rows(dataset: Any) -> None:
+    """Folds are drawn by row, so every row must be its own specimen."""
+
+    table = dataset.sample_axis.sample_table if dataset.sample_axis is not None else None
+    violations = specimen_independence.independence_violations(
+        table,
+        n_samples=dataset.n_samples,
+        target_type="continuous",
+        target_names=dataset.target_context.target_names or (),
+    )
+    grouped = (dataset.meta.get("supervision_binding") or {}).get("group_column")
+    if violations or grouped:
+        field = grouped or violations[0].field
+        raise ValueError(
+            f"This evaluator draws folds by row and cannot keep the groups in {field!r} together. "
+            "Use Regression Evaluation with grouped cross-validation, or one row per specimen."
+        )
+
+
 def _admit(inputs: Mapping[str, Any], members: list[dict[str, Any]]) -> tuple[dict[str, Any], np.ndarray]:
     used = {str(member["input"]) for member in members}
     connected = {name for name, value in inputs.items() if value is not None}
@@ -327,9 +368,11 @@ def _admit(inputs: Mapping[str, Any], members: list[dict[str, Any]]) -> tuple[di
         raise ValueError(f"blended cross-validation admits at most {MAX_SAMPLES:,} rows")
     if float(np.ptp(y)) == 0.0:
         raise ValueError("blended cross-validation requires a response that varies")
+    _require_independent_rows(base)
     identity = _sample_identity(base)
     for name, dataset in datasets.items():
         require_active_input(dataset, name=f"blended cross-validation {name} input")
+        _require_row_local_history(dataset, name)
         X = np.asarray(dataset.X, dtype=np.float64)
         if X.ndim != 2 or not np.isfinite(X).all():
             raise ValueError(f"{name} input must be a finite two-dimensional matrix")
@@ -353,7 +396,12 @@ def blended_cv(inputs: Mapping[str, Any], parameters: dict[str, object]) -> dict
     matrices = [_member_matrix(datasets[member["input"]], member) for member in members]
     weights = blend_weights(len(members), step=resolved["weight_step"], minimum=resolved["minimum_weight"])
 
+    def require_variation(rows: np.ndarray) -> None:
+        if float(np.ptp(y[rows])) == 0.0:
+            raise ValueError("A training fold holds one response value only; use more strata or fewer folds")
+
     def member_predictions(train: np.ndarray, new: np.ndarray, tree_seed: int) -> tuple[np.ndarray, list[list[int]]]:
+        require_variation(train)
         columns, bands = [], []
         for position, (member, X) in enumerate(zip(members, matrices, strict=True)):
             start, stop = _band(X[train], y[train], member["band_channels"])
@@ -381,6 +429,7 @@ def blended_cv(inputs: Mapping[str, Any], parameters: dict[str, object]) -> dict
     evidence = []
     every = np.arange(len(y))
     for fold, (train, test) in enumerate(split(every, folds, seed), start=1):
+        require_variation(train)
         inner = np.zeros((len(train), len(members)))
         for number, (fit_rows, score_rows) in enumerate(
             split(train, inner_folds, seed + resolved["inner_seed_offset"] + fold), start=1
@@ -403,11 +452,12 @@ def blended_cv(inputs: Mapping[str, Any], parameters: dict[str, object]) -> dict
             }
         )
     context = datasets["default"].target_context
+    units = context.target_units or (context.target_units_by_name or {}).get(context.target_name)
     return {
         "schema_version": SCHEMA_VERSION,
         "target": context.target_name,
-        "units": context.target_units,
-        "target_units": context.target_units,
+        "units": units,
+        "target_units": units,
         "evaluation_role": "cross_validation",
         "n_samples": len(y),
         "rmse": _rmse(y, blended),
@@ -616,7 +666,7 @@ bind_stable_execution_contract(
     resource_hints={"timeout_seconds": 600, "cpu_seconds": 600, "memory_bytes": 2_147_483_648},
     license_id="Apache-2.0",
     help_reference="docs/nodes/selection-validation.md",
-    implementation_modules=(pls_core,),
+    implementation_modules=(component_validation, pls_core, specimen_independence),
     implementation_distributions=("numpy", "scikit-learn"),
     runtime_requirements=(("numpy", "1.26.4"), ("scikit-learn", "1.9.0")),
     citations=(

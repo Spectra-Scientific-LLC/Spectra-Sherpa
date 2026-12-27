@@ -194,3 +194,34 @@ def test_merge_keeps_validation_groups_of_the_base():
     assert {name: list(after.groups).count(name) for name in ("train", "test")} == {"train": 161, "test": 24}
     np.testing.assert_array_equal(merged.target, base.target)
     assert merged.shape == (185, base.shape[1] + 1)
+
+
+def test_selected_columns_can_still_be_merged_with_their_groups():
+    from importlib.resources import files
+
+    from spectra_sherpa.app.lib.io import load_csv_as_sherpa
+    from spectra_sherpa.app.services.dag.nodes.data.feature_engineering import column_names
+    from spectra_sherpa.app.services.dag.supervision_binding import (
+        admit_attached_sample_table_supervision,
+        attach_sample_table_supervision,
+    )
+
+    folder = files("spectra_sherpa.data").joinpath("release_reference_datasets")
+    (path,) = (item for item in folder.iterdir() if item.name.startswith("prepared-probe-transfer-ftir-01-"))
+    loaded = load_csv_as_sherpa(str(path))
+    loaded.meta["source_collection"] = {
+        key: "a" * 64 for key in ("manifest_digest", "collection_definition_sha256", "scientific_collection_sha256")
+    }
+    source = attach_sample_table_supervision(
+        loaded, target_column="Acetone", target_type="continuous", group_column="specimen_id", node_id="data_1"
+    )
+    selected = select_columns(source, column_names(source)[:20], "keep")
+    extra = SherpaDataset(
+        X=np.arange(source.n_samples, dtype=float)[:, None],
+        sample_axis=SampleAxis(labels=list(source.sample_axis.labels)),
+        feature_axis=FeatureAxis(labels=["added"]),
+    )
+    merged = merge_features(selected, extra, "sample_labels")
+    assert merged.shape == (112, 21)
+    groups = admit_attached_sample_table_supervision(merged).groups
+    assert list(groups) == list(source.sample_axis.sample_table["specimen_id"])

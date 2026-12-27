@@ -226,9 +226,15 @@ class Server:
 
 
 def _template_ids(api: Api) -> dict[str, int]:
-    rows = api.call("GET", "/workflow-templates")
-    rows = rows if isinstance(rows, list) else rows.get("items") or rows.get("templates") or []
-    return {row["slug"]: int(row["id"]) for row in rows}
+    found: dict[str, int] = {}
+    while True:
+        # The catalog is larger than one page. Stop when a page adds nothing, also for a release without paging.
+        rows = api.call("GET", f"/workflow-templates?offset={len(found)}")
+        rows = rows if isinstance(rows, list) else rows.get("items") or rows.get("templates") or []
+        new = {row["slug"]: int(row["id"]) for row in rows if row["slug"] not in found}
+        if not new:
+            return found
+        found.update(new)
 
 
 def fit_reference_models(api: Api) -> list[ModelOutcome]:
