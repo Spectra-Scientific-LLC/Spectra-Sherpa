@@ -53,13 +53,6 @@ async def test_every_local_catalog_reference_has_an_explicit_pca_outcome(source:
             await PCANode("pca", {"n_components": "1"}).execute(scaled)
         return
 
-    if name == "msc_application_spectra":
-        with pytest.raises(ValueError, match="numerical-null"):
-            await PCANode("pca", {"n_components": "3"}).execute(scaled)
-        resolved = (await PCANode("pca", {"n_components": "1"}).execute(scaled)).outputs
-        assert resolved["scores"].shape == (dataset.n_samples, 1)
-        assert np.sum(resolved["explained_variance"]) == pytest.approx(1.0)
-        return
     components = 3
     pca = (await PCANode("pca", {"n_components": "3"}).execute(scaled)).outputs
     scores = pca["scores"]

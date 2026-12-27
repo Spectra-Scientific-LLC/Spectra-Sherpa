@@ -434,7 +434,7 @@ def test_synthetic_catalog_target_fields_match_materialized_target_context():
 
 
 @pytest.mark.anyio
-async def test_msc_examples_have_no_invented_supervised_target_in_catalogs():
+async def test_retired_msc_examples_are_absent_from_all_catalogs():
     from spectra_sherpa.app.api.v1.routes.builder import list_reference_datasets
     from spectra_sherpa.app.api.v1.routes.workflow_templates import _build_flat_catalog
 
@@ -442,7 +442,9 @@ async def test_msc_examples_have_no_invented_supervised_target_in_catalogs():
     matching = _build_flat_catalog()
     for name in ("msc_application_spectra", "msc_reference_spectra"):
         for catalog in (builder, matching):
-            entry = next(row for row in catalog if row["name"] == name)
-            assert entry["has_embedded_target"] is False
-            assert entry["target_type"] is None
-            assert entry["target_fields"] == []
+            assert all(row["name"] != name for row in catalog)
+        assert name not in SYNTHETIC_REFERENCE_CATALOG
+        from spectra_sherpa.app.lib.synthetic_references import synthetic_reference_path
+
+        with pytest.raises(ValueError):
+            synthetic_reference_path(name)

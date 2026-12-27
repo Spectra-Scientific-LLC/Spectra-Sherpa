@@ -215,3 +215,40 @@ def test_representative_spectroscopy_fit_has_absolute_performance_ceiling() -> N
         fit = fit_simpls(X, Y, n_components=8)
 
     assert fit.coefficients.shape == (1600, 2)
+
+
+@pytest.mark.parametrize("responses", [1, 2])
+def test_autoscale_flat_calibration_channels_are_inert_on_unseen_spectra(responses):
+    rng = np.random.default_rng(95)
+    x = rng.normal(size=(30, 8))
+    y = x[:, :responses] + 0.05 * rng.normal(size=(30, responses))
+    full = np.column_stack((np.zeros((30, 3)), x, np.full((30, 3), 0.1)))
+    original = full.copy()
+    fit = fit_simpls(full, y, n_components=4, scale=True)
+    reduced = fit_simpls(x, y, n_components=4, scale=True)
+    np.testing.assert_array_equal(full, original)
+    flat = [0, 1, 2, -3, -2, -1]
+    np.testing.assert_array_equal(fit.x_scale[flat], 1)
+    np.testing.assert_array_equal(fit.coefficient_path[:, flat, :], 0)
+    unseen = rng.normal(size=(6, full.shape[1]))
+    np.testing.assert_allclose(fit.predict(unseen), reduced.predict(unseen[:, 3:-3]), atol=1e-12)
+
+
+def test_autoscale_rejects_empty_signal_or_constant_response():
+    x = np.arange(8.0)
+    with pytest.raises(ValueError, match="constant X"):
+        fit_simpls(np.ones((8, 3)), x, n_components=1, scale=True)
+    with pytest.raises(ValueError, match="constant Y"):
+        fit_simpls(x[:, None], np.column_stack((x, np.ones(8))), n_components=1, scale=True)
+
+
+def test_pre_flat_channel_campaign_profile_is_inspection_only():
+    from spectra_sherpa.app.services.dag.historical_contracts import HistoricalReconstructionContext
+    from spectra_sherpa.app.services.dag.validation_graph import ValidationGraphError
+
+    previous = "982e48206bfe870fcce38a7edcf67412ddce215e6866886d66116d5880bbe9ea"
+    context = HistoricalReconstructionContext(previous)
+    assert context.profile().digest == previous
+    assert context.includes_study_controls and not context.added_pls_parameters()
+    with pytest.raises(ValidationGraphError):
+        context.contract("model.fitted_pls", "0" * 64)

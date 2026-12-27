@@ -108,7 +108,7 @@ def test_custody_capabilities_bind_the_current_registered_execution_contracts() 
     expected.update(
         {
             FITTED_PLS_STATE_SERIALIZER: "379270579f0fb54374bf6029fd672ee1f710dcdca3de32ba2ec80855ff73471e",
-            PLSDA_FITTED_STATE_SERIALIZER: "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",
+            PLSDA_FITTED_STATE_SERIALIZER: "2953bf08b54a3a1d4d82e124ad5e83ec5dcffeddddabc9c8223564f22c8eeea9",
             "spectra.scale-reference-json.v2": "98915e1a9f4611f436fdc7102ff77d7d0c50e74ba1913a68c28412780e75d19f",
         }
     )
@@ -121,7 +121,7 @@ def test_custody_capabilities_bind_the_current_registered_execution_contracts() 
         ).custody_class
         == DATA_FREE_APPLICATION_STATE
     )
-    expected[FITTED_PLS_STATE_SERIALIZER] = "f7de0d7e212f649347e7f877442c88d18e6c62aa40c538b3d7642ba6ccdbd936"
+    expected[FITTED_PLS_STATE_SERIALIZER] = "afe88bb4b2a94c503eb4ebda51a4b95dd8094f2c29a2ef94b1289e1dde29bd95"
     assert observed == expected
     for serializer in expected:
         fitted_state_custody_capability(serializer, expected[serializer])
@@ -229,6 +229,8 @@ def test_one_unsafe_member_refuses_the_complete_inventory() -> None:
 
 def test_native_response_grouping_readers_change_only_the_supervision_component():
     from spectra_sherpa.core.contract_compatibility import (
+        _flat_channel_inspection_reader,
+        _numerical_inspection_reader,
         _source_holdout_inspection_reader,
         _study_inspection_reader,
         _v076_native_response_bindings,
@@ -238,7 +240,9 @@ def test_native_response_grouping_readers_change_only_the_supervision_component(
     assert len(readers) == 21
     for operation, record in readers.items():
         live = node_registry.get_metadata(operation).resolved_execution_contract()
-        current = _source_holdout_inspection_reader(_study_inspection_reader(live))
+        current = _source_holdout_inspection_reader(
+            _study_inspection_reader(_numerical_inspection_reader(_flat_channel_inspection_reader(live)))
+        )
         assert current.digest == record["consumer_digest"]
         old = record["previous"]["payload"]
         ignored = {"implementation_components", "implementation_digest"}

@@ -340,8 +340,6 @@ def test_registered_projection_template_matrix_is_total() -> None:
         "builtin:lavender-essential-oil-v1",
         "synthetic:Synthetic_atmospheric-6",
         "synthetic:Library_atmospheric-9",
-        "synthetic:msc_application_spectra",
-        "synthetic:msc_reference_spectra",
         "sklearn:iris",
         "sklearn:wine",
         "sklearn:breast_cancer",
@@ -376,10 +374,10 @@ def test_registered_projection_template_matrix_is_total() -> None:
     assert len(matrix) == len(expected_pairs)
     legacy_cells = [item for item in matrix if item["dataset_id"] in legacy_dataset_ids]
     assert Counter(item["status"] for item in legacy_cells) == {
-        "compatible": 327,
-        "needs_input": 254,
-        "incompatible": 199,
-        "pending": 104,
+        "compatible": 309,
+        "needs_input": 216,
+        "incompatible": 195,
+        "pending": 96,
     }
     assert not any(item["template_slug"] == "oland-grassland-pca" for item in matrix)
     assert all(item["status"] in {"compatible", "needs_input", "incompatible", "pending"} for item in matrix)
@@ -474,7 +472,7 @@ def test_family_leader_interaction_matrix_is_total(monorepo_root: Path) -> None:
         for leader in leaders
     ]
 
-    assert len(cells) == 26 * 7
+    assert len(cells) == 24 * 7
     assert len({(item["dataset_id"], item["family"]) for item in cells}) == len(cells)
     assert all(item["status"] == "compatible" or item["reason_codes"] for item in cells)
     assert all(item["status"] == "compatible" for item in cells if item["family"] == "exploratory")

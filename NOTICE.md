@@ -164,7 +164,6 @@ studies. The terms below refer to each original deposit. For Lange's Anton
 
 - `reference/lavender-essential-oil-v1.zip` — Lavender Essential Oil FTIR Corpus v1: 33 Thermo Nicolet Avatar 370 OMNIC SPA spectra of 11 lavender essential-oil specimens in three blocks, with its manifest, license and attribution files. Ye Feng. (2026). Lavender Essential Oil FTIR Corpus v1 [Data set]. Spectra Scientific LLC. Licensed under CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>). The dataset licence applies to the data, not to the SpectraSherpa software. It is not evidence of botanical authenticity or supplier identity.
 - `synthetic/Synthetic_atmospheric-6.npz` and `synthetic/Library_atmospheric-9.npz` — SpectraSherpa synthetic FTIR benchmark files derived from HITRAN spectra. Cite HITRAN/HAPI and follow HITRAN terms when using these datasets in reports, publications, validation records, or customer-facing work.
-- `synthetic/msc_reference_spectra.csv` and `synthetic/msc_application_spectra.csv` — paired synthetic examples for multiplicative scatter correction.
 - `app/db/seeds/sample_spectrum.csv` — sample spectrum for seeding a local installation.
 
 The repository also includes [single-step wafer examples](examples/single_step_measurements/)

@@ -54,7 +54,13 @@ def _scales(centered: np.ndarray, *, reference: np.ndarray, enabled: bool, name:
         return np.ones(centered.shape[1], dtype=np.float64)
     scale = np.std(centered, axis=0, ddof=1)
     unresolved = unresolved_variation(reference, scale)
-    if np.any(unresolved):
+    if name == "X" and np.any(unresolved) and not np.all(unresolved):
+        # This is the private centered calibration array. Zero even the
+        # centering roundoff so a flat channel cannot influence any component.
+        # Keep the original feature positions for validation and application.
+        centered[:, unresolved] = 0.0
+        scale[unresolved] = 1.0
+    elif np.any(unresolved):
         indices = np.flatnonzero(unresolved).astype(int).tolist()
         raise ValueError(f"SIMPLS cannot autoscale constant {name} column(s): {indices}")
     return np.asarray(scale, dtype=np.float64)

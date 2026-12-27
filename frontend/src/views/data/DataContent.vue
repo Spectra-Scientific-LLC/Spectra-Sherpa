@@ -4487,9 +4487,8 @@ const userAcquiredReferenceDatasets = computed<ReferenceDatasetOption[]>(() => {
   return visibleRegisteredReferences.value;
 });
 
-const hiddenSyntheticReferenceNames = new Set(["msc_reference_spectra", "msc_application_spectra"]);
 const syntheticReferenceDatasets = computed(() =>
-  (dataStore.referenceCatalog?.synthetic ?? []).filter((dataset) => !hiddenSyntheticReferenceNames.has(dataset.name)),
+  dataStore.referenceCatalog?.synthetic ?? [],
 );
 
 const allReferenceDatasets = computed<ReferenceDatasetOption[]>(() => {

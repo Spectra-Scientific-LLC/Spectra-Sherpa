@@ -26,6 +26,7 @@ from spectra_sherpa.app.services.dag.validation_graph import (
     validation_graph_identity_digest,
 )
 from spectra_sherpa.core.contract_compatibility import (
+    _flat_channel_inspection_reader,
     _study_inspection_reader,
     inspection_predecessor_catalog,
     pack_retention_inspection_registration,
@@ -331,6 +332,34 @@ def _inspection_exceptions(registration, inspected, operation, predates_automati
 
 # Last released first-party profile before visible study validation. The
 # operation list is fixed: newly admitted transforms cannot enter a saved run.
+_PRE_FLAT_PROFILE = "982e48206bfe870fcce38a7edcf67412ddce215e6866886d66116d5880bbe9ea"
+_PRE_FLAT_OPERATIONS = {
+    "baseline.penalized_ls": "40e337bff939d07cc802827f302e9933b9403786d28914d2117ef84dd8340e85",
+    "baseline.rubberband": "bdca87a83ac3e7774ee417666c993ba3cca37de9d9394276caea6f49dbc172ea",
+    "classification.knn": "7df6b279185349417a81ed8f20c3b7c78432b9af68970978f13bf5b39537ece4",
+    "classification.plsda": "cf95164fb132442073183eefa5ec8487494f90248abec2676a4fa7168f20fe42",
+    "classification.simca": "ab489af8b627c076387254ee39e9a6c1d5657522712452b0f60ada486eccf6dd",
+    "diagnostics.classification_evaluator": "38d89772f68ee55e8bd7fac80409dfde71da853312c403140bd97b06d917b763",
+    "diagnostics.regression_evaluator": "651ddbad13589b0a638ce1f5cf08eb794e4709562a1f19600a5018c7db2ac997",
+    "model.fitted_linear_regression": "5f9070de8c50b67314a999ef4b6a4957b1b5e5a05a1e16e19fd14ed6f2cea6c1",
+    "model.fitted_pcr": "1c1fd61046e7a42e89afd727dae997f0a317933066d974882c4e4be104ba13a9",
+    "model.fitted_pls": "f7de0d7e212f649347e7f877442c88d18e6c62aa40c538b3d7642ba6ccdbd936",
+    "model.fitted_svr": "0a8b05aa349138a0243f5264860464dc531251439bf0f7b99e7962f4121e722b",
+    "preprocess.clip_floor": "75832d11cd120299c50a0553241e39132289c4a09346824522fede6f2ff06aea",
+    "preprocess.clip_range": "a74cd2ff4d7ab8f43c90588f2802710f445ecf00fd7f4776a85c7ed647d02c36",
+    "preprocess.cosmic_ray": "3003bc68d096561c9022f555996802798f1f93401385f0423237e99f45f03ce6",
+    "preprocess.derivative": "e3e9d71c64902dc6d3d17819f4c9654166b43a7d929fcd5caf68fe926be8378e",
+    "preprocess.emsc": "e5a4e6a14122d91c444f1273901c999bd615557d234173ac7fe56a43ee1b553c",
+    "preprocess.msc": "b1156d24444c3694d6d7e06c4074adc8c839b2c30751d94438d86f3c20f65bb2",
+    "preprocess.normalize": "40407a67583bd544495ba4b3e5677cfe531e9f6eb435fe1dbc6e5d3cec23c0ef",
+    "preprocess.osc": "c1cd62acc3932921d2572d732a05b7bef736d5b61f5b4aec08f4b3cdcc38168f",
+    "preprocess.resample_grid": "f85f052e29749d88a17a8a72ee99627fcf02fd1f64b242b758e9a47bd369c512",
+    "preprocess.scale": "e7c92ad00d9092e2ff90155f73f76f3cfc1ed387e387fae9bd827d036456c2cd",
+    "preprocess.smooth": "80f8fa3babc2320c026c68f6505dde50f40a4dfb6937c175c0c6cce6d9abec7e",
+    "selection.band_area": "552c3b07e9d20b58367515966047579e4319f4312dde4e2722df1c488468e77e",
+    "selection.variable_select": "eec66e37c197c372c9e6eaf9ad014aefa99e5c9f24c323be83f3ef9a94535c1e",
+}
+
 _PRE_STUDY_PROFILE = "86d372f0f95bc125aa149fc8c8803c69531327ef3a99bce92c244f860518a4de"
 _PRE_STUDY_OPERATIONS = {
     "baseline.penalized_ls": "40e337bff939d07cc802827f302e9933b9403786d28914d2117ef84dd8340e85",
@@ -358,13 +387,24 @@ _PRE_STUDY_OPERATIONS = {
 }
 
 
+def _pre_flat_contract(operation: str, digest: str) -> NodeExecutionContract:
+    if _PRE_FLAT_OPERATIONS.get(operation) != digest:
+        raise ValidationGraphError("unknown historical operation/contract identity")
+    current = node_registry.get_metadata(operation).resolved_execution_contract()
+    if current is not None:
+        current = _flat_channel_inspection_reader(current)
+    if current is None or current.digest != digest:
+        raise ValidationGraphError("historical autoscaling contract changed")
+    return current
+
+
 def _pre_study_contract(operation: str, digest: str) -> NodeExecutionContract:
     if _PRE_STUDY_OPERATIONS.get(operation) != digest:
         raise ValidationGraphError("unknown historical operation/contract identity")
     current = node_registry.get_metadata(operation).resolved_execution_contract()
     if current is None:
         raise ValidationGraphError("missing historical study consumer")
-    inspected = _study_inspection_reader(current)
+    inspected = _study_inspection_reader(_flat_channel_inspection_reader(current))
     if inspected.digest != digest:
         raise ValidationGraphError("historical study consumer identity changed")
     return inspected
@@ -384,7 +424,16 @@ class HistoricalReconstructionContext:
     """One packaged predecessor authority; callers cannot supply contracts."""
 
     def __init__(self, profile_digest: str | None = None):
-        if profile_digest == _PRE_STUDY_PROFILE:
+        if profile_digest == _PRE_FLAT_PROFILE:
+            self._catalog = {
+                "profile": {
+                    "profile_id": "first_party_pls",
+                    "profile_version": "11",
+                    "profile_digest": profile_digest,
+                    "operations": dict(_PRE_FLAT_OPERATIONS),
+                }
+            }
+        elif profile_digest == _PRE_STUDY_PROFILE:
             self._catalog = {
                 "profile": {
                     "profile_id": "first_party_pls",
@@ -445,9 +494,14 @@ class HistoricalReconstructionContext:
             == "af74c1883601c4db7943953a864eb319794e19cebf5b303ef3f67ac858714336"
         )
 
+    @property
+    def includes_study_controls(self) -> bool:
+        return self._catalog["profile"]["profile_digest"] == _PRE_FLAT_PROFILE
+
     def added_pls_parameters(self) -> set[str]:
         if (
-            self._catalog["profile"]["profile_digest"] == _PRE_STUDY_PROFILE
+            self.includes_study_controls
+            or self._catalog["profile"]["profile_digest"] == _PRE_STUDY_PROFILE
             or self.predates_pack_retention
             or self.predates_baseline_cv
             or self.predates_baseline_warning
@@ -545,6 +599,8 @@ class HistoricalReconstructionContext:
 
     def contract(self, operation: str, digest: str) -> NodeExecutionContract:
         catalog = self._catalog
+        if self.includes_study_controls:
+            return _pre_flat_contract(operation, digest)
         if catalog["profile"]["profile_digest"] == _PRE_STUDY_PROFILE:
             return _pre_study_contract(operation, digest)
         current = _reviewed_inspection_reader(operation)
@@ -748,7 +804,8 @@ class HistoricalReconstructionContext:
                 raise ValidationGraphError("historical graph mixes unsupported profile identities")
             if not isinstance(raw["parameters"], Mapping):
                 raise ValidationGraphError("historical parameters must be an object")
-            require_historical_parameters(operation, raw["parameters"])
+            if not self.includes_study_controls:
+                require_historical_parameters(operation, raw["parameters"])
             contracts[node_id] = self.contract(operation, digest)
             if (
                 operation == "model.fitted_pls"
