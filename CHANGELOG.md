@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.7.9] - Unreleased
 
+### Claude Desktop
+
+- An empty `env` object no longer blocks a matching local connection. Reset a conflicting entry from **Settings → Integrations** without editing JSON, then choose what to share again.
+
 ### Local dataset inspection
 
 - Use recorded CSV columns for grouping without losing them when selecting a response.

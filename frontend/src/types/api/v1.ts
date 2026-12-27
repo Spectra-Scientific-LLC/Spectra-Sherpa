@@ -504,6 +504,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/claude-desktop/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Claude Desktop
+         * @description Clear the displayed conflict without authorizing a replacement connection.
+         */
+        post: operations["reset_claude_desktop_api_v1_claude_desktop_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/config": {
         parameters: {
             query?: never;
@@ -5665,6 +5685,13 @@ export interface components {
             pairing_id?: string | null;
             /** Problem */
             problem?: ("not_installed" | "unreadable" | "invalid" | "conflict" | "not_writable" | "unstable_location" | "changed") | null;
+            /** Reset Revision */
+            reset_revision?: string | null;
+            /**
+             * Reset Revokes Access
+             * @default false
+             */
+            reset_revokes_access?: boolean;
             /**
              * State
              * @enum {string}
@@ -8807,6 +8834,11 @@ export interface components {
             run_ids?: number[];
             /** Workflow Id */
             workflow_id: number;
+        };
+        /** ResetClaudeDesktop */
+        ResetClaudeDesktop: {
+            /** Revision */
+            revision: string;
         };
         /**
          * ResponseIdentity
@@ -12391,6 +12423,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClaudeDesktopStatus"];
+                };
+            };
+        };
+    };
+    reset_claude_desktop_api_v1_claude_desktop_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetClaudeDesktop"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisconnectResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

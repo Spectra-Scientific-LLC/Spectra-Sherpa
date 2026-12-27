@@ -292,3 +292,37 @@ def test_setup_works_when_the_record_cannot_be_written(config, tmp_path):
     claude.configure(PAIR, blocked)
     assert claude.configured_pairings(blocked) == {PAIR}
     assert claude.remove(PAIR, blocked)
+
+
+def test_empty_env_is_equivalent_including_after_a_move(config):
+    original = owner(config)
+    claude.configure(PAIR, original)
+    settings = json.loads(config.read_bytes())
+    settings["mcpServers"][claude.SERVER_NAME]["env"] = {}
+    before = json.dumps(settings).encode()
+    config.write_bytes(before)
+    claude.configure(PAIR, original)
+    assert config.read_bytes() == before
+    moved = owner(config, "/new/location/sherpa")
+    assert claude.configured_pairings(moved) == {PAIR}
+    assert claude.remove(PAIR, moved)
+    assert claude.SERVER_NAME not in json.loads(config.read_bytes())["mcpServers"]
+
+
+@pytest.mark.parametrize("env", [None, False, "", [], {"EXTRA": "1"}])
+def test_only_empty_environment_object_is_ignored(config, env):
+    existing = {**entry().as_json(), "env": env}
+    assert owner(config).pairing_of(existing) is None
+
+
+def test_reset_rolls_back_first_install_if_second_changed(config, monkeypatch):
+    other = config.with_name("other.json")
+    before = json.dumps({"mcpServers": {claude.SERVER_NAME: {"command": "custom"}}}).encode()
+    for path in [config, other]:
+        path.write_bytes(before)
+    monkeypatch.setattr(claude, "config_files", lambda: [config, other])
+    plan = claude.reset_plan(owner(config))
+    other.write_bytes(b"{}")
+    with pytest.raises(claude.ClaudeConfigError, match="changed"):
+        plan.apply()
+    assert config.read_bytes() == before and other.read_bytes() == b"{}"

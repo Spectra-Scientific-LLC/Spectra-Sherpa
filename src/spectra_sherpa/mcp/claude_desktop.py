@@ -5,18 +5,20 @@ servers and their secrets. Every other value is kept, a file that cannot be
 understood is never rewritten, and the entry itself carries no credential: it
 names a pairing whose secret stays in the operating system's protected storage.
 
-An existing entry is changed only when it is proven to be Sherpa's: it equals
+Outside an explicit reset, an existing entry is changed only when it is proven to be Sherpa's: it equals
 what this installation writes, or an entry Sherpa recorded when it wrote it. A
 familiar name, program or argument proves nothing.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -72,9 +74,17 @@ class Owner:
         pairing = args[-1] if isinstance(args, list) and args else None
         if not isinstance(pairing, str) or pairing not in self.pairings:
             return None
+        entry = _without_empty_env(entry)
         if entry == self.entry(pairing).as_json() or entry in _recorded(self.record).get(pairing, []):
             return pairing
         return None
+
+
+def _without_empty_env(entry: Any) -> Any:
+    """An empty environment supplies no overrides. All other fields remain significant."""
+    if isinstance(entry, dict) and entry.get("env") == {}:
+        return {key: value for key, value in entry.items() if key != "env"}
+    return entry
 
 
 def _recorded(record: Path) -> dict[str, list[Any]]:
@@ -217,6 +227,71 @@ def check(owner: Owner) -> list[Path]:
     return files
 
 
+@dataclass(frozen=True, repr=False)
+class ResetPlan:
+    revision: str
+    pairings: frozenset[str]
+    changes: list[tuple[Path, bytes, bytes]]
+
+    def restore(self) -> None:
+        _restore(self.changes)
+
+    def apply(self) -> None:
+        written = []
+        try:
+            for path, before, after in self.changes:
+                _replace(path, before, after)
+                written.append((path, before, after))
+        except ClaudeConfigError:
+            _restore(written)
+            raise
+
+
+def reset_plan(owner: Owner) -> ResetPlan:
+    """Review all Desktop installations together. Never expose their settings to the UI."""
+    changes = []
+    snapshot = []
+    pairings = set()
+    conflict = False
+    for path in config_files():
+        before, config = _read(path)
+        present, entry = _existing(config)
+        if not present or before is None:
+            continue
+        # Claude also saves unrelated preferences in this file. Those edits
+        # can be kept without invalidating the displayed connection.
+        snapshot.append((str(path.resolve()), entry))
+        pairing = owner.pairing_of(entry)
+        if pairing is None:
+            conflict = True
+            # Extra options block normal setup. On explicit reset, revoke only if
+            # the entire launcher and argument list identify our own pairing.
+            if isinstance(entry, dict):
+                pairing = owner.pairing_of({k: entry.get(k) for k in ("command", "args")})
+        if pairing:
+            pairings.add(pairing)
+        del config["mcpServers"][SERVER_NAME]
+        changes.append((path, before, _encode(config)))
+    if not conflict:
+        raise ClaudeConfigError("changed")
+    # Bind the button to the displayed conflict and the local access being revoked.
+    revision = hashlib.sha256(json.dumps([snapshot, sorted(pairings)], sort_keys=True).encode()).hexdigest()
+    return ResetPlan(revision, frozenset(pairings), changes)
+
+
+def _restore(written: Sequence[tuple[Path, bytes | None, bytes]]) -> None:
+    for path, before, after in reversed(written):
+        try:
+            if before is None:
+                if path.read_bytes() == after:
+                    path.unlink()
+            else:
+                _replace(path, after, before)
+        except (ClaudeConfigError, OSError):
+            # Never overwrite a concurrent edit during rollback.
+            continue
+
+
 def configure(pairing_id: str, owner: Owner) -> None:
     """Write the entry to every installation, or restore the files already written."""
     entry = owner.entry(pairing_id)
@@ -232,7 +307,7 @@ def configure(pairing_id: str, owner: Owner) -> None:
         for path in files:
             before, config = _read(path)
             servers = config.setdefault("mcpServers", {})
-            if servers.get(SERVER_NAME) == entry.as_json():
+            if _without_empty_env(servers.get(SERVER_NAME)) == entry.as_json():
                 continue
             # The file may have changed since the check. Judge the bytes that are replaced.
             present, existing = _existing(config)
@@ -243,16 +318,7 @@ def configure(pairing_id: str, owner: Owner) -> None:
             _replace(path, before, after)
             written.append((path, before, after))
     except ClaudeConfigError:
-        for path, before, after in reversed(written):
-            try:
-                if before is None:
-                    if path.read_bytes() == after:
-                        path.unlink()
-                else:
-                    _replace(path, after, before)
-            except (ClaudeConfigError, OSError):
-                # The entry is harmless: the caller revokes the pairing it names.
-                continue
+        _restore(written)
         raise
 
 

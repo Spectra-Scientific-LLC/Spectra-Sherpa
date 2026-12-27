@@ -537,6 +537,13 @@ class ClaudeDesktopStatus(BaseModel):
     state: Literal["not_configured", "configured", "blocked"]
     problem: ClaudeProblem | None = None
     pairing_id: str | None = None
+    reset_revision: str | None = None
+    reset_revokes_access: bool = False
+
+
+class ResetClaudeDesktop(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    revision: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class ConnectClaudeDesktop(BaseModel):
@@ -948,11 +955,57 @@ async def claude_desktop_status(
         await asyncio.to_thread(claude_desktop.check, owner)
         named = await asyncio.to_thread(claude_desktop.configured_pairings, owner)
     except claude_desktop.ClaudeConfigError as exc:
+        if exc.problem == "conflict":
+            try:
+                plan = await asyncio.to_thread(claude_desktop.reset_plan, owner)
+            except claude_desktop.ClaudeConfigError as changed:
+                return ClaudeDesktopStatus(state="blocked", problem=changed.problem)
+            return ClaudeDesktopStatus(
+                state="blocked",
+                problem="conflict",
+                reset_revision=plan.revision,
+                reset_revokes_access=bool(plan.pairings),
+            )
         return ClaudeDesktopStatus(state="blocked", problem=exc.problem)
     pair = await _active_claude_pairing(session, user, named)
     if pair is None:
         return ClaudeDesktopStatus(state="not_configured")
     return ClaudeDesktopStatus(state="configured", pairing_id=pair.id)
+
+
+@router.post("/claude-desktop/reset")
+async def reset_claude_desktop(
+    body: ResetClaudeDesktop,
+    request: Request,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> DisconnectResult:
+    """Clear the displayed conflict without authorizing a replacement connection."""
+    from spectra_sherpa.mcp import claude_desktop
+    from spectra_sherpa.mcp import managed_connection as vault
+
+    _workbench_control(request)
+    owner = await _claude_owner(session, user)
+    try:
+        claude_desktop.require_stable(owner.command)
+        plan = await asyncio.to_thread(claude_desktop.reset_plan, owner)
+        if body.revision != plan.revision:
+            raise claude_desktop.ClaudeConfigError("changed")
+        for pairing_id in plan.pairings:
+            if await _active_claude_pairing(session, user, {pairing_id}):
+                await disconnect_inspection_client(session, user, pairing_id)
+        await asyncio.to_thread(plan.apply)
+    except (claude_desktop.ClaudeConfigError, InspectionAccessDenied) as exc:
+        await session.rollback()
+        problem = exc.problem if isinstance(exc, claude_desktop.ClaudeConfigError) else "changed"
+        raise HTTPException(409, problem) from None
+    try:
+        await session.commit()
+    except BaseException:
+        await asyncio.to_thread(plan.restore)
+        raise
+    removed = [await asyncio.to_thread(vault.forget, pairing_id) for pairing_id in plan.pairings]
+    return DisconnectResult(credential_removed=all(removed))
 
 
 @router.post("/projects/{project_id}/claude-desktop", status_code=201)

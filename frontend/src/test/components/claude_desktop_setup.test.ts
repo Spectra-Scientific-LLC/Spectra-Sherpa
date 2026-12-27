@@ -59,7 +59,7 @@ describe('Claude Desktop setup', () => {
 
   it.each([
     ['not_installed', 'was not found'], ['invalid', 'has an error'],
-    ['conflict', 'Rename or remove that entry'], ['not_writable', 'Quit Claude Desktop'],
+    ['conflict', 'different setup'], ['not_writable', 'Quit Claude Desktop'],
     ['unstable_location', 'Move it to Applications'], ['changed', 'changed while Sherpa'],
   ])('explains %s and can check again', async (problem, text) => {
     mocks.get.mockResolvedValueOnce({ data: { state: 'blocked', problem } });
@@ -229,5 +229,40 @@ it('refuses data access if the browser cannot read the reviewed grant header', a
   await w.get('input[value=results]').setValue(true);
   expect(button(w, 'Agree and update').attributes('disabled')).toBeDefined();
   expect(mocks.post).not.toHaveBeenCalled();
+  w.unmount();
+});
+
+const conflict = { state: 'blocked', problem: 'conflict', reset_revision: 'a'.repeat(64) };
+
+it('resets in one click and returns to setup without granting access', async () => {
+  mocks.get.mockResolvedValueOnce({ data: { ...conflict, reset_revokes_access: true } });
+  mocks.post.mockResolvedValueOnce({ data: { credential_removed: true } });
+  const w = open();
+  await flushPromises();
+  expect(w.text()).toContain('all projects');
+  expect(mocks.post).not.toHaveBeenCalled();
+  await button(w, 'Reset connection').trigger('click');
+  await flushPromises();
+  expect(mocks.post).toHaveBeenCalledOnce();
+  expect(mocks.post).toHaveBeenCalledWith('/claude-desktop/reset',
+    { revision: conflict.reset_revision }, { headers: { 'X-Spectra-Workbench': 'inspection' } });
+  expect(w.emitted('changed')).toHaveLength(1);
+  expect(w.text()).toContain('Connection reset');
+  expect(button(w, 'Agree and connect').attributes('disabled')).toBeDefined();
+  w.unmount();
+});
+
+it('refreshes if Claude changed the entry and never retries automatically', async () => {
+  mocks.get.mockImplementation(async () => ({ data: conflict }));
+  mocks.post.mockRejectedValueOnce({ response: { status: 409, data: { detail: 'changed' } } });
+  const w = open();
+  await flushPromises();
+  expect(w.text()).toContain('Other connections keep their access');
+  await button(w, 'Reset connection').trigger('click');
+  await flushPromises();
+  expect(mocks.post).toHaveBeenCalledOnce();
+  expect(w.text()).toContain('changed while');
+  expect(button(w, 'Confirm reset')).toBeUndefined();
+  expect(button(w, 'Reset connection')).toBeDefined();
   w.unmount();
 });

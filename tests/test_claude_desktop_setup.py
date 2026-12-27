@@ -608,3 +608,82 @@ async def test_group_default_survives_selection_change(
             f"{url}/inspection-codes", json={"attribute": "supplier", "values": ["X"]}, headers=CONTROL
         )
         assert codes.json()["kind"] == ("open" if explicit_open else "coded")
+
+
+@pytest.mark.parametrize("local", [True, False])
+async def test_conflict_reset_is_explicit_scoped_and_never_grants_access(
+    endpoint, protected, settings, test_session, local  # noqa: F811
+):
+    client, project = endpoint
+    entries, _ = protected
+    made = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    pairing = made.json()["pairing_id"]
+    saved = json.loads(settings.read_bytes())
+    entry = saved["mcpServers"][claude.SERVER_NAME]
+    entry["env"] = {"CUSTOM": "secret-value"}
+    if not local:
+        entry["args"][-1] = "different-profile"
+    before = json.dumps(saved).encode()
+    settings.write_bytes(before)
+    review = await client.get("/claude-desktop", headers=CONTROL)
+    assert "secret-value" not in review.text and "different-profile" not in review.text
+    assert review.json()["reset_revokes_access"] is local
+    url = "/claude-desktop/reset"
+    body = {"revision": review.json()["reset_revision"]}
+    assert (await client.post(url, json=body)).status_code == 403
+    assert (await client.post(url, json={}, headers=CONTROL)).status_code == 422
+    assert settings.read_bytes() == before
+    entry["env"]["CUSTOM"] = "changed"
+    updated = json.dumps(saved).encode()
+    settings.write_bytes(updated)
+    assert (await client.post(url, json=body, headers=CONTROL)).status_code == 409
+    assert settings.read_bytes() == updated
+    assert await _active(test_session, InspectionGrant)
+    body["revision"] = (await client.get("/claude-desktop", headers=CONTROL)).json()["reset_revision"]
+    saved["preferences"]["theme"] = "light"
+    settings.write_bytes(json.dumps(saved).encode())
+    response = await client.post(url, json=body, headers=CONTROL)
+    assert response.status_code == 200
+    assert json.loads(settings.read_bytes()) == {**USER, "preferences": {"theme": "light"}}
+    assert bool(entries) is not local
+    assert bool(await _active(test_session, InspectionGrant)) is not local
+    assert bool(await _active(test_session, InspectionPairing)) is not local
+    assert (await client.get("/claude-desktop", headers=CONTROL)).json()["state"] == "not_configured"
+    assert (await client.post(url, json=body, headers=CONTROL)).status_code == 409
+    again = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    assert again.status_code == 201 and again.json()["pairing_id"] != pairing
+    assert (await client.post(url, json=body, headers=CONTROL)).status_code == 409
+    assert _named(settings) == again.json()["pairing_id"]
+
+
+@pytest.mark.parametrize("failure", ["write", "commit"])
+async def test_failed_reset_preserves_settings_and_access(
+    endpoint, protected, settings, monkeypatch, test_session, failure  # noqa: F811
+):
+    client, project = endpoint
+    made = await client.post(f"/projects/{project}/claude-desktop", json=BODY, headers=CONTROL)
+    pairing = made.json()["pairing_id"]
+    saved = json.loads(settings.read_bytes())
+    saved["mcpServers"][claude.SERVER_NAME]["env"] = {"A": "1"}
+    before = json.dumps(saved).encode()
+    settings.write_bytes(before)
+    revision = (await client.get("/claude-desktop", headers=CONTROL)).json()["reset_revision"]
+    with monkeypatch.context() as patch:
+        if failure == "write":
+
+            def fail_write(*args):
+                raise claude.ClaudeConfigError("not_writable")
+
+            patch.setattr(claude, "_replace", fail_write)
+            result = await client.post("/claude-desktop/reset", json={"revision": revision}, headers=CONTROL)
+            assert result.status_code == 409 and result.json()["detail"] == "not_writable"
+        else:
+
+            async def fail_commit(self):
+                raise RuntimeError("commit failed")
+
+            patch.setattr("sqlalchemy.ext.asyncio.AsyncSession.commit", fail_commit)
+            with pytest.raises(RuntimeError, match="commit failed"):
+                await client.post("/claude-desktop/reset", json={"revision": revision}, headers=CONTROL)
+    assert settings.read_bytes() == before
+    assert (await _read(client, pairing, project)).status_code == 200

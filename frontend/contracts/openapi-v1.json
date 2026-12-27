@@ -2302,6 +2302,22 @@
             ],
             "title": "Problem"
           },
+          "reset_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reset Revision"
+          },
+          "reset_revokes_access": {
+            "default": false,
+            "title": "Reset Revokes Access",
+            "type": "boolean"
+          },
           "state": {
             "enum": [
               "not_configured",
@@ -11499,6 +11515,21 @@
         "title": "ReportExportInput",
         "type": "object"
       },
+      "ResetClaudeDesktop": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "ResetClaudeDesktop",
+        "type": "object"
+      },
       "ResponseIdentity": {
         "additionalProperties": false,
         "description": "Response names and units in prediction-column order.",
@@ -19537,6 +19568,56 @@
           }
         ],
         "summary": "Claude Desktop Status",
+        "tags": [
+          "inspection"
+        ]
+      }
+    },
+    "/api/v1/claude-desktop/reset": {
+      "post": {
+        "description": "Clear the displayed conflict without authorizing a replacement connection.",
+        "operationId": "reset_claude_desktop_api_v1_claude_desktop_reset_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetClaudeDesktop"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisconnectResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "UserAPIKeyHeader": []
+          }
+        ],
+        "summary": "Reset Claude Desktop",
         "tags": [
           "inspection"
         ]
