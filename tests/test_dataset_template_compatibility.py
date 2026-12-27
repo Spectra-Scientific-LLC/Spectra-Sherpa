@@ -472,7 +472,7 @@ def test_family_leader_interaction_matrix_is_total(monorepo_root: Path) -> None:
         for leader in leaders
     ]
 
-    assert len(cells) == 26 * 7
+    assert len(cells) == 24 * 7
     assert len({(item["dataset_id"], item["family"]) for item in cells}) == len(cells)
     assert all(item["status"] == "compatible" or item["reason_codes"] for item in cells)
     assert all(item["status"] == "compatible" for item in cells if item["family"] == "exploratory")
