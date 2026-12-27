@@ -813,7 +813,7 @@
               }
             ],
             "title": "Model",
-            "default": "deepseek-chat"
+            "default": "deepseek-flash"
           },
           "verbose": {
             "type": "boolean",
