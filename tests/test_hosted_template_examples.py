@@ -212,3 +212,25 @@ async def test_demo_admits_a_server_local_override_of_a_provider_default(
         },
     )
     assert created.status_code == 201, created.text
+
+
+def test_ready_publication_starters_pass_managed_admission_without_opening_exports(monkeypatch):
+    from spectra_sherpa.app.contracts import project_access
+    from spectra_sherpa.app.core.template_loader import TemplateLoader
+    from spectra_sherpa.app.services import template_availability
+
+    monkeypatch.setattr(project_access, "uses_managed_project_access", lambda: True)
+    studies = [
+        WorkflowTemplate(**row)
+        for row in TemplateLoader().load_all()
+        if row["template_data"].get("publication") and row["template_data"].get("status") == "ready"
+    ]
+    assert studies
+    assert [t.slug for t in studies if not template_availability.template_admitted_in_profile(t)] == []
+    example = studies[0]
+    assert not template_availability.template_admitted_in_profile(
+        SimpleNamespace(slug="unknown-study", template_data=example.template_data)
+    )
+    assert not template_availability.template_admitted_in_profile(
+        SimpleNamespace(slug=example.slug, template_data={"nodes": [{"node_type": "output.export"}]})
+    )
