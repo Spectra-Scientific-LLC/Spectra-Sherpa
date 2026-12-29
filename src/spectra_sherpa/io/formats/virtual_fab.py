@@ -581,11 +581,13 @@ def _targets_v2(source, archive, sizes, manifest, metadata_bytes):
         ):
             raise ValueError("Invalid lot, wafer, step, die, target, site or repeat identity")
         _target_definition(catalog, row)
-        identity = (lot, wafer, step, die, target, site, repeat)
+        # wafer_id is the permanent scribe ID and the lot is its carrier at this step.
+        identity = (wafer, step, die, target, site, repeat)
         path = record["path"]
+        if identity in identities:
+            raise ValueError("One wafer, step, die, target, site and repeat is recorded twice")
         if (
-            identity in identities
-            or row["measurement_id"] in ids
+            row["measurement_id"] in ids
             or row["acquisition_id"] in acquisitions
             or not isinstance(path, str)
             or not path.startswith("sherpa/spectra/")
@@ -611,8 +613,10 @@ def _targets_v2(source, archive, sizes, manifest, metadata_bytes):
             value is not None and not math.isfinite(float(value)) for value in site_position
         ):
             raise ValueError("A site position needs both coordinates")
-        if wafer_lineage.setdefault((lot, wafer), (sequence, row["chamber_name"])) != (sequence, row["chamber_name"]):
-            raise ValueError("Wafer lineage changes across measurements")
+        # Wafers change lots, slots and chambers between steps, but not within one.
+        slot = (sequence, row["chamber_name"])
+        if wafer_lineage.setdefault((lot, wafer, step), slot) != slot:
+            raise ValueError("Wafer slot or chamber changes within one step")
         responses = _closed(record["responses"], response_names, "modeling responses")
         values = [_finite(responses[name], name) for name in response_names]
         raw = _read(archive, path, record["sha256"])
@@ -655,10 +659,10 @@ def _targets_v2(source, archive, sizes, manifest, metadata_bytes):
         table.update(
             sample_id=table["measurement_id"],
             specimen_id=table["wafer_id"],
-            # One physical target: the same name on another die or wafer is another target.
+            # wafer_id is the permanent scribe ID. A lot is only the carrier at that step, and a
+            # wafer can change lots, so the lot never identifies the wafer, a die or a target.
             target_instance_id=[
-                f"{row['lot_id']}/{row['wafer_id']}/{row['die_number']}/{row['target_name']}"
-                for row, _, _ in observations
+                f"{row['wafer_id']}/{row['die_number']}/{row['target_name']}" for row, _, _ in observations
             ],
             target_geometry_kind=[design["kind"] for design in designs],
             target_geometry=[

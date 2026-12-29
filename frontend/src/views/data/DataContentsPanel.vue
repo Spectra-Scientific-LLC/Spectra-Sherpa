@@ -295,6 +295,7 @@
             :preview-error="analysisReadinessError"
             :is-target-preview="Boolean(analysisTarget)"
             :selection-status="analysisSelectionStatus"
+            @retry-selection="emit('retryAnalysisSelection')"
             @unbind="unbindSampleTable"
             @update:selected-target="commitAnalysisTarget"
             @update:selected-group="commitAnalysisGroup"
@@ -834,6 +835,7 @@ type AnalysisChoice = {
 };
 
 const emit = defineEmits<{
+  retryAnalysisSelection: [];
   analysisChoice: [choice: AnalysisChoice];
   analysisSelectionCommit: [choice: AnalysisChoice];
   measuredSamplesPublished: [];

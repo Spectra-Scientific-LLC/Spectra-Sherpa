@@ -214,7 +214,7 @@ def test_each_comparison_state_has_fixed_copy(state):
     assert byok_reply.reply_facts(evidence)[1] == f"Held-out · {byok_reply.COMPARISON_LINES[state]}"
 
 
-def test_haiku_bounded_explanations_reserve_tokens_for_visible_text():
+def test_haiku_answers_reserve_tokens_for_visible_text():
     from spectra_sherpa.app.services.chat_providers import ChatRequest
     from spectra_sherpa.app.services.chat_providers.anthropic import AnthropicMessagesProvider
 
@@ -222,7 +222,7 @@ def test_haiku_bounded_explanations_reserve_tokens_for_visible_text():
     compact = ChatRequest("Explain this result.", True, 1, None, max_tokens=256, bounded_explanation=True)
     plain = ChatRequest("Explain this result.", True, 1, None)
     assert AnthropicMessagesProvider._body(config, compact, stream=True)["thinking"] == {"type": "disabled"}
-    assert "thinking" not in AnthropicMessagesProvider._body(config, plain, stream=True)
+    assert AnthropicMessagesProvider._body(config, plain, stream=True)["thinking"] == {"type": "disabled"}
 
 
 def test_chat_openapi_uses_runtime_workbench_view_schema():

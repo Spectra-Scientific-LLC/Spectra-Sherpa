@@ -78,19 +78,24 @@
       </div>
 
       <div class="field">
-        <label for="byo-model">Model Name</label>
-        <InputText
-          id="byo-model"
-          v-model="byoModel"
-          :placeholder="defaultByoProvider.model"
-          class="key-input"
-          :disabled="byoProvider !== 'custom'"
-        />
+        <label for="byo-model">Model</label>
+        <div class="model-row">
+          <ChatModelSelect v-model="byoModel" input-id="byo-model" :options="byoModelOptions" />
+          <Button
+            icon="pi pi-refresh"
+            class="p-button-outlined"
+            title="Get this provider's current models"
+            aria-label="Get this provider's current models"
+            :loading="loadingByoModels"
+            :disabled="loadingByoModels || byoNeedsKey || !byoUrl.trim()"
+            @click="loadByoModels"
+          />
+        </div>
       </div>
 
       <div class="field">
         <label for="byo-key">
-          {{ byoRequiresKey ? `${byoProviderLabel} API Key` : "API Key (not required for Ollama)" }}
+          {{ byoRequiresKey ? `${byoProviderLabel} API Key` : byoTransportProvider === "ollama" ? "API Key (not required for Ollama)" : "API Key (optional)" }}
           <span v-if="byoCanReuseSavedKey" class="saved-indicator"><i class="pi pi-check-circle" /> Saved</span>
         </label>
         <div class="password-input-wrapper">
@@ -113,7 +118,7 @@
             Get your API key from
             <a :href="byoProviderUrl" target="_blank" rel="noopener">{{ byoProviderUrl }}</a>
           </span>
-          <span v-else-if="!byoRequiresKey">Ollama does not use an API key.</span>
+          <span v-else-if="byoTransportProvider === 'ollama'">Ollama does not use an API key.</span>
         </small>
       </div>
 
@@ -159,7 +164,7 @@
           label="Save LLM Configuration"
           icon="pi pi-save"
           :loading="savingByo"
-          :disabled="byoNeedsKey || savingByo || testingByo"
+          :disabled="byoNeedsKey || !byoModel.trim() || savingByo || testingByo"
           @click="saveByoChatConfig"
         />
         <Button
@@ -167,7 +172,7 @@
           icon="pi pi-bolt"
           class="p-button-outlined"
           :loading="testingByo"
-          :disabled="testingByo || byoNeedsKey"
+          :disabled="testingByo || !byoModel.trim() || byoNeedsKey"
           @click="testByoChatConnection"
         />
       </div>
@@ -311,17 +316,8 @@
 
       <!-- Model Name -->
       <div class="field">
-        <label for="llm-model">Model Name</label>
-        <InputText
-          id="llm-model"
-          v-model="llmModel"
-          :placeholder="defaultChatProvider.model"
-          class="key-input"
-          :disabled="llmProvider !== 'custom'"
-        />
-        <small class="hint">
-          Model identifier. Auto-configured for known providers.
-        </small>
+        <label for="llm-model">Model</label>
+        <ChatModelSelect v-model="llmModel" input-id="llm-model" :options="llmModelOptions" />
       </div>
 
       <!-- API Key -->
@@ -453,8 +449,9 @@ import Dropdown from "primevue/dropdown";
 import Tag from "primevue/tag";
 import {
   byoProviders, chatPresets, defaultByoProvider, defaultChatProvider,
-  llmProviders, normalizedByoEndpoint, savedByoProvider,
+  llmProviders, modelOptions, normalizedByoEndpoint, savedByoProvider,
 } from "@/utils/llmProviders";
+import ChatModelSelect from "@/components/ChatModelSelect.vue";
 import api from "@/api/client";
 import { readStoredApiKey, writeStoredApiKey } from "@/utils/authStorage";
 import { useAppConfig } from "@/composables/useAppConfig";
@@ -529,7 +526,9 @@ watch(byoModel, (val) => localStorage.setItem("llm_model", val));
 const byoPreset = computed(() => byoProviders.find(p => p.value === byoProvider.value));
 const byoProviderLabel = computed(() => byoPreset.value?.label ?? "LLM");
 const byoTransportProvider = computed(() => byoPreset.value?.transport ?? "openai_compatible");
-const byoRequiresKey = computed(() => byoTransportProvider.value !== "ollama");
+// A local OpenAI-compatible server that the user allowed usually has no key.
+const byoRequiresKey = computed(() => byoTransportProvider.value !== "ollama"
+  && !(byoProvider.value === "custom" && byoAllowPrivateEndpoint.value));
 const byoCanReuseSavedKey = computed(() =>
   byoHasSavedKey.value
   && byoTransportProvider.value === byoSavedTransportProvider.value
@@ -538,6 +537,39 @@ const byoCanReuseSavedKey = computed(() =>
 const byoNeedsKey = computed(() =>
   byoRequiresKey.value && !byoKey.value.trim() && !byoCanReuseSavedKey.value,
 );
+
+// Names the endpoint itself reported. They belong to one endpoint only.
+const byoLiveModels = ref<string[]>([]);
+const loadingByoModels = ref(false);
+const byoModelOptions = computed(() => modelOptions(byoPreset.value?.models ?? [], byoLiveModels.value));
+watch([byoTransportProvider, byoUrl], () => { byoLiveModels.value = []; });
+
+const loadByoModels = async () => {
+  byoMessage.value = "";
+  byoError.value = "";
+  loadingByoModels.value = true;
+  const transport = byoTransportProvider.value;
+  const url = byoUrl.value;
+  const isCurrent = () => transport === byoTransportProvider.value && url === byoUrl.value;
+  try {
+    const { data } = await api.post<{ models: string[] }>("/config/byo-chat-config/models", {
+      endpoint_url: url.trim(),
+      endpoint_key: byoKey.value.trim(),
+      provider: transport,
+      allow_private_endpoint: byoAllowPrivateEndpoint.value,
+    });
+    if (!isCurrent()) return;
+    byoLiveModels.value = data.models;
+    if (!data.models.length) byoError.value = "The provider listed no chat models.";
+    else if (!byoModel.value.trim()) byoModel.value = data.models[0];
+    else byoMessage.value = `${data.models.length} models listed.`;
+  } catch (err: any) {
+    if (isCurrent()) byoError.value = err.response?.data?.detail || "Could not get the model list.";
+  } finally {
+    loadingByoModels.value = false;
+  }
+};
+
 const byoProviderUrl = computed(() => byoPreset.value?.keyUrl ?? "");
 
 const onByoProviderChange = () => {
@@ -548,6 +580,9 @@ const onByoProviderChange = () => {
   if (defaults && byoProvider.value !== "custom") {
     byoUrl.value = defaults.url;
     byoModel.value = defaults.model;
+  } else {
+    // A model of the previous vendor means nothing to another server.
+    byoModel.value = "";
   }
 };
 
@@ -561,7 +596,10 @@ const loadByoChatConfig = async () => {
     byoAllowPrivateEndpoint.value = Boolean(res.data.allow_private_endpoint);
     if (res.data.endpoint_url) byoUrl.value = res.data.endpoint_url;
     if (res.data.model) byoModel.value = res.data.model;
-    byoProvider.value = savedByoProvider(byoSavedTransportProvider.value, byoSavedEndpointUrl.value);
+    // With no saved endpoint, the form keeps the default provider it already shows.
+    if (byoSavedEndpointUrl.value) {
+      byoProvider.value = savedByoProvider(byoSavedTransportProvider.value, byoSavedEndpointUrl.value);
+    }
   } catch {
     // Not critical if this fails
   }
@@ -579,7 +617,7 @@ const saveByoChatConfig = async () => {
     await api.post("/config/byo-chat-config", {
       endpoint_url: byoUrl.value.trim(),
       endpoint_key: byoKey.value.trim(),
-      model: byoModel.value.trim() || defaultByoProvider.model,
+      model: byoModel.value.trim(),
       provider: byoTransportProvider.value,
       allow_private_endpoint: byoAllowPrivateEndpoint.value,
     });
@@ -607,7 +645,7 @@ const testByoChatConnection = async () => {
     const payload = {
       endpoint_url: byoUrl.value.trim(),
       endpoint_key: byoKey.value.trim(),
-      model: byoModel.value.trim() || defaultByoProvider.model,
+      model: byoModel.value.trim(),
       provider: byoTransportProvider.value,
       allow_private_endpoint: byoAllowPrivateEndpoint.value,
     };
@@ -638,6 +676,7 @@ const testByoChatConnection = async () => {
 };
 
 const llmPreset = computed(() => llmProviders.find(p => p.value === llmProvider.value));
+const llmModelOptions = computed(() => modelOptions(llmPreset.value?.models ?? [], []));
 const llmProviderLabel = computed(() => llmPreset.value?.label ?? "LLM");
 const llmServiceName = computed(() => llmProvider.value === "custom" ? "custom_llm" : llmProvider.value);
 
@@ -894,6 +933,11 @@ onMounted(async () => {
   max-width: 920px;
   color: var(--text-color);
   font-size: 0.9375rem;
+}
+
+.model-row {
+  display: flex;
+  gap: 0.5rem;
 }
 
 .key-section {

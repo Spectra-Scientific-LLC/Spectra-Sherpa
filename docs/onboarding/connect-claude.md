@@ -34,6 +34,9 @@ sensitive and plain names would make Claude easier to work with. You always see
 the real names in Sherpa. When curating samples in My Dataset, the **Claude sees**
 column shows each code, and **Find observation** accepts a code.
 
+A dataset or portfolio name that repeats one of its file names, such as
+`LOT123_W05`, is also sent as a code. A name that you made up is sent as written.
+
 Codes are fresh for each connection. Attributes you leave unticked are sent as
 recorded, so they can still link answers from different connections. If two
 attributes hold the same values, a value coded in one stays coded in the other.
@@ -75,7 +78,7 @@ For example, 60 spectra from 20 specimens give you 20 distinct specimens.
 If a specimen appears in both training and validation, a good validation
 score may reflect recognition of that specimen. Automatic PLS component
 selection uses group folds when groups are bound. To replay a paper's exact
-assignments, choose published folds in Calibration CV. Report any overlap
+assignments, choose **Published folds** on the Regression Evaluator. Report any overlap
 separately. The current file alone cannot establish which folds an earlier
 run used.
 

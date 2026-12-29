@@ -442,7 +442,7 @@ def _find_or_create_env_path() -> str:
 class ByoChatConfigRequest(BaseModel):
     endpoint_url: str
     endpoint_key: str = ""
-    model: str = "deepseek-chat"
+    model: str = ""
     provider: str = "openai_compatible"
     allow_private_endpoint: bool = False
 
@@ -457,6 +457,20 @@ def _normalized_byo_endpoint(url: str) -> str:
     """
     parsed = urlsplit(url.strip())
     return urlunsplit((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path.rstrip("/"), parsed.query, ""))
+
+
+def _reusable_byo_key(configured, provider: str, endpoint_url: str, endpoint_key: str) -> str:
+    """The typed key, or the saved one for the same transport *and* endpoint.
+
+    A single OpenAI-compatible transport serves multiple vendors, so a saved
+    key must never follow the user to another endpoint.
+    """
+    same_endpoint = _normalized_byo_endpoint(configured.url) == _normalized_byo_endpoint(endpoint_url)
+    return endpoint_key.strip() or (configured.key if configured.provider == provider and same_endpoint else "")
+
+
+class ByoChatModels(BaseModel):
+    models: list[str]
 
 
 class ComputeState(BaseModel):
@@ -642,13 +656,7 @@ async def test_byo_chat_config(
 
     configured = basic_chat.get_config()
     provider = request.provider.strip() or "openai_compatible"
-    # Testing follows the same credential-boundary rule as saving: a blank
-    # field may reuse a saved key only for the same transport *and* endpoint.
-    # A single OpenAI-compatible transport serves multiple vendors.
-    same_endpoint = _normalized_byo_endpoint(configured.url) == _normalized_byo_endpoint(request.endpoint_url)
-    endpoint_key = request.endpoint_key.strip() or (
-        configured.key if configured.provider == provider and same_endpoint else ""
-    )
+    endpoint_key = _reusable_byo_key(configured, provider, request.endpoint_url, request.endpoint_key)
     success, message = await basic_chat.test_connection(
         request.endpoint_url,
         endpoint_key,
@@ -657,6 +665,30 @@ async def test_byo_chat_config(
         allow_private_endpoint=request.allow_private_endpoint,
     )
     return {"success": success, "message": message}
+
+
+@router.post("/byo-chat-config/models", response_model=ByoChatModels, dependencies=[Depends(require_local_chat_access)])
+async def list_byo_chat_models(
+    request: ByoChatConfigRequest, http_request: Request, user=Depends(get_current_user)
+) -> ByoChatModels:
+    """Names of the models an endpoint offers now. Nothing is saved. Local mode only."""
+    from spectra_sherpa.app.core.mode_policy import is_local
+    from spectra_sherpa.app.services import basic_chat
+
+    if not is_local() or not _can_manage_byo_chat(http_request):
+        raise HTTPException(status_code=404, detail="Not found.")
+    provider = request.provider.strip() or "openai_compatible"
+    key = _reusable_byo_key(basic_chat.get_config(), provider, request.endpoint_url, request.endpoint_key)
+    try:
+        models = await basic_chat.list_models(
+            request.endpoint_url,
+            key,
+            provider=provider,
+            allow_private_endpoint=request.allow_private_endpoint,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return ByoChatModels(models=models)
 
 
 @router.post("/byo-chat-config")
@@ -705,12 +737,16 @@ async def save_byo_chat_config(
     endpoint_changed = _normalized_byo_endpoint(current_chat_config.url) != _normalized_byo_endpoint(url)
     existing_key = current_chat_config.key if not provider_changed and not endpoint_changed else ""
     try:
-        requires_key = basic_chat.get_chat_provider(provider).requires_key
+        requires_key = basic_chat.key_required(provider, url, allow_private_endpoint=allow_private_endpoint)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if requires_key and not endpoint_key and not existing_key:
         raise HTTPException(status_code=400, detail="endpoint_key is required.")
-    model = request.model.strip() or "deepseek-chat"
+    from spectra_sherpa.core.chat_models import current_model
+
+    model = current_model(provider, url, request.model)
+    if not model:
+        raise HTTPException(status_code=400, detail="Choose a model.")
 
     env_path = _find_or_create_env_path()
     dotenv_set_key(env_path, "CHAT_ENDPOINT_URL", url)

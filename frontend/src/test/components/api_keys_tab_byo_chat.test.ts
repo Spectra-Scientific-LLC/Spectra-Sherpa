@@ -72,6 +72,18 @@ const DropdownStub = defineComponent({
   `,
 });
 
+// The model box is an editable Dropdown: any text is a value.
+const ModelSelectStub = defineComponent({
+  props: {
+    modelValue: { type: String, default: "" },
+    options: { type: Array, default: () => [] },
+    inputId: { type: String, default: "" },
+  },
+  emits: ["update:modelValue"],
+  template: `<input :id="inputId" :value="modelValue" :data-options="options.map(o => o.value).join(' ')"
+    @input="$emit('update:modelValue', $event.target.value)" />`,
+});
+
 const InputSwitchStub = defineComponent({
   props: { modelValue: { type: Boolean, default: false }, inputId: { type: String, default: "" } },
   emits: ["update:modelValue"],
@@ -90,6 +102,7 @@ function mountTab(props: Record<string, unknown> = {}) {
         InputText: InputTextStub,
         Dropdown: DropdownStub,
         InputSwitch: InputSwitchStub,
+        ChatModelSelect: ModelSelectStub,
         Tag: true,
       },
     },
@@ -125,7 +138,7 @@ describe("ApiKeysTab local BYO chat transports", () => {
     await wrapper.get("#byo-key").setValue("unsaved-test-key");
     await wrapper.get("#byo-provider").setValue("openai");
     expect((wrapper.get("#byo-key").element as HTMLInputElement).value).toBe("");
-    expect((wrapper.get("#byo-model").element as HTMLInputElement).value).toBe("gpt-4o-mini");
+    expect((wrapper.get("#byo-model").element as HTMLInputElement).value).toBe("gpt-6-luna");
     expect((wrapper.get("#byo-url").element as HTMLInputElement).value).toBe("https://api.openai.com/v1");
     expect(mocks.apiPost).not.toHaveBeenCalled();
     wrapper.unmount();
@@ -158,7 +171,7 @@ describe("ApiKeysTab local BYO chat transports", () => {
       await wrapper.get("#llm-provider").setValue("deepseek");
       expect(value("#llm-base-url")).toBe("https://api.deepseek.com");
       await wrapper.get("#llm-provider").setValue("openai");
-      expect(value("#llm-model")).toBe("gpt-5-mini");
+      expect(value("#llm-model")).toBe("gpt-6-luna");
       expect(mocks.apiPost).not.toHaveBeenCalled();
     } finally {
       mocks.advisorEnabled = false;
@@ -178,7 +191,7 @@ describe("ApiKeysTab local BYO chat transports", () => {
     expect(mocks.apiPost).toHaveBeenCalledWith("/config/byo-chat-config", {
       endpoint_url: "https://api.anthropic.com",
       endpoint_key: "sk-ant-test",
-      model: "claude-sonnet-4-6",
+      model: "claude-sonnet-5-6",
       provider: "anthropic",
       allow_private_endpoint: false,
     });
@@ -190,16 +203,75 @@ describe("ApiKeysTab local BYO chat transports", () => {
 
     await wrapper.find("#byo-provider").setValue("ollama");
     await wrapper.find("#byo-allow-private-endpoint").setValue(true);
+    const save = () => wrapper.findAll("button").find((button) => button.text() === "Save LLM Configuration")!;
+    // Sherpa cannot know which model is installed, so it asks for one.
+    expect(save().attributes("disabled")).toBeDefined();
+    await wrapper.find("#byo-model").setValue("qwen3");
     await wrapper.findAll("button").find((button) => button.text() === "Save LLM Configuration")!.trigger("click");
     await flushPromises();
 
     expect(mocks.apiPost).toHaveBeenCalledWith("/config/byo-chat-config", {
       endpoint_url: "http://localhost:11434/v1",
       endpoint_key: "",
-      model: "llama3",
+      model: "qwen3",
       provider: "ollama",
       allow_private_endpoint: true,
     });
+  });
+
+  it("offers each provider's models, adds the ones it reports, and drops them with the endpoint", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    const options = () => wrapper.get("#byo-model").attributes("data-options")!.split(" ");
+    expect(options()).toEqual(["deepseek-flash", "deepseek-v4-pro"]);
+    mocks.apiPost.mockResolvedValueOnce({ data: { models: ["deepseek-flash", "deepseek-next"] } });
+    await wrapper.get('button[aria-label="Get this provider\'s current models"]').trigger("click");
+    await flushPromises();
+    expect(mocks.apiPost).toHaveBeenCalledWith("/config/byo-chat-config/models", {
+      endpoint_url: "https://api.deepseek.com/v1", endpoint_key: "",
+      provider: "openai_compatible", allow_private_endpoint: false,
+    });
+    expect(options()).toEqual(["deepseek-flash", "deepseek-v4-pro", "deepseek-next"]);
+    // Refreshing the list never replaces the saved choice.
+    expect((wrapper.get("#byo-model").element as HTMLInputElement).value).toBe("deepseek-chat");
+    await wrapper.get("#byo-provider").setValue("openai");
+    expect(options()).toContain("gpt-6.3-astra");
+    expect(options()).not.toContain("deepseek-next");
+    wrapper.unmount();
+  });
+
+  it("starts on the default provider when nothing is saved", async () => {
+    mocks.apiGet.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({
+      data: { provider: "openai_compatible", endpoint_url: "", model: "", has_key: false, configured: false },
+    });
+    const wrapper = mountTab();
+    await flushPromises();
+    expect((wrapper.get("#byo-provider").element as HTMLSelectElement).value).toBe("deepseek");
+    expect((wrapper.get("#byo-model").element as HTMLInputElement).value).toBe("deepseek-flash");
+    wrapper.unmount();
+  });
+
+  it("says why a model list could not be read", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    mocks.apiPost.mockRejectedValueOnce({ response: { data: { detail: "Connection timed out." } } });
+    await wrapper.get('button[aria-label="Get this provider\'s current models"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Connection timed out.");
+    wrapper.unmount();
+  });
+
+  it("lets an allowed local server have no key", async () => {
+    const wrapper = mountTab();
+    await flushPromises();
+    await wrapper.get("#byo-provider").setValue("custom");
+    await wrapper.get("#byo-url").setValue("http://localhost:8080/v1");
+    await wrapper.get("#byo-model").setValue("local-model");
+    const save = () => wrapper.findAll("button").find((button) => button.text() === "Save LLM Configuration")!;
+    expect(save().attributes("disabled")).toBeDefined();
+    await wrapper.get("#byo-allow-private-endpoint").setValue(true);
+    expect(save().attributes("disabled")).toBeUndefined();
+    wrapper.unmount();
   });
 
   it("requires a new key when an OpenAI-compatible endpoint changes vendor", async () => {

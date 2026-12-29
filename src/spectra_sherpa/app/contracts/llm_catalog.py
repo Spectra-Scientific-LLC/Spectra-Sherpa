@@ -11,9 +11,8 @@ public tree churned every time the proprietary catalog moved.
 
 This contract makes the catalog injectable. A server extension calls
 :func:`set_llm_provider_catalog` once at startup; OSS reads it via
-:func:`get_llm_provider_catalog`. The OSS default is unchanged from the
-historical hard-coded values, so behaviour and the ``/config`` response
-are byte-identical until a server replaces the catalog.
+:func:`get_llm_provider_catalog`. The OSS default applies until a server
+replaces the catalog.
 
 Typical usage (server extension startup)::
 
@@ -31,6 +30,8 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+
+from spectra_sherpa.core.chat_models import PRESETS
 
 logger = logging.getLogger(__name__)
 
@@ -56,54 +57,52 @@ class LLMProviderMeta:
     cost_per_million_output: float = 0.0
 
 
-# Canonical OSS default. Values reproduce EXACTLY the two historical
-# hard-coded PROVIDERS dicts (core/config.py + api/v1/routes/config.py)
-# so the /config response stays byte-identical until a server injects a
-# replacement. Do not "tidy" these values — they are a behaviour lock.
+# Canonical OSS default. The default models come from the release catalog
+# (``data/chat_models_v1.json``). Update the prices here when that file changes.
 _OSS_DEFAULT_CATALOG: dict[str, LLMProviderMeta] = {
     "openai": LLMProviderMeta(
         id="openai",
         name="OpenAI",
-        default_model="gpt-4o",
+        default_model=PRESETS["openai"].default_model,
         env_var="OPENAI_API_KEY",
         base_url="https://api.openai.com/v1",
         supports_streaming=True,
         supports_vision=True,
-        cost_per_million_input=2.50,
-        cost_per_million_output=10.00,
+        cost_per_million_input=0.10,
+        cost_per_million_output=0.50,
     ),
     "anthropic": LLMProviderMeta(
         id="anthropic",
         name="Anthropic",
-        default_model="claude-sonnet-4-6",
+        default_model=PRESETS["anthropic"].default_model,
         env_var="ANTHROPIC_API_KEY",
         base_url="https://api.anthropic.com",
         supports_streaming=True,
         supports_vision=True,
-        cost_per_million_input=3.00,
-        cost_per_million_output=15.00,
+        cost_per_million_input=2.00,
+        cost_per_million_output=10.00,
     ),
     "deepseek": LLMProviderMeta(
         id="deepseek",
         name="DeepSeek",
-        default_model="deepseek-chat",
+        default_model=PRESETS["deepseek"].default_model,
         env_var="DEEPSEEK_API_KEY",
         base_url="https://api.deepseek.com",
         supports_streaming=True,
         supports_vision=False,
-        cost_per_million_input=0.27,
-        cost_per_million_output=1.10,
+        cost_per_million_input=0.30,
+        cost_per_million_output=1.20,
     ),
     "gemini": LLMProviderMeta(
         id="gemini",
         name="Google Gemini",
-        default_model="gemini-1.5-pro",
+        default_model=PRESETS["gemini"].default_model,
         env_var="GEMINI_API_KEY",
         base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
         supports_streaming=True,
         supports_vision=True,
-        cost_per_million_input=1.25,
-        cost_per_million_output=5.00,
+        cost_per_million_input=1.50,
+        cost_per_million_output=7.50,
     ),
     "custom_llm": LLMProviderMeta(
         id="custom_llm",

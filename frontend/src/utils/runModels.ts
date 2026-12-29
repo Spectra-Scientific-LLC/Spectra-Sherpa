@@ -7,6 +7,7 @@ export interface RunModel {
   label: string | null;
   method: string | null;
   settings: Record<string, unknown>;
+  fitted_components?: number | null;
   preparation: Array<{ node_id: string; node_type: string; label: string | null }>;
   evaluations: Array<{ node_id: string; role: 'calibration' | 'held_out_test' }>;
   evaluation_state: 'linked' | 'not_evaluated' | 'unverified' | 'unsupported' | 'unavailable';
@@ -45,13 +46,15 @@ export function runModelRows(models: RunModel[], regression: RegressionStatistic
       ? (regression ?? []).filter(item => item.role === 'held_out_test' && item.source.startsWith(`${evaluators[0]}/`)) : [];
     const score = model.evaluation_state === 'linked' && scores.length === 1 && scores[0].rmse != null ? scores[0] : null;
     const units = typeof score?.target_units === 'string' && score.target_units.trim() ? ` ${score.target_units}` : '';
-    const components = model.settings.component_fit_mode === 'one_standard_error' ? null : model.settings.n_components;
+    // An evaluator can refit PLS with the count it selected, so its saved setting is not evidence of the fit.
+    const settingIsFit = model.method !== 'model.fitted_pls' && model.settings.component_fit_mode !== 'one_standard_error';
+    const components = model.fitted_components ?? (settingIsFit ? model.settings.n_components : null);
     const method = model.method ? compactModelMethod(modelMethodLabel(model.method)) : '—';
     return {
       id: model.model_id,
       step: model.node_id ?? 'not recorded',
       name: names[model.model_id],
-      method: typeof components === 'number' ? `${method} · ${components} components` : method,
+      method: typeof components === 'number' ? `${method} · ${components} component${components === 1 ? '' : 's'}` : method,
       preparation: model.preparation.map(step => stepLabels[step.node_id] || step.label || step.node_id).join(' → ') || 'None',
       rmse: score ? `${Number(score.rmse!.toPrecision(4))}${units}`
         : model.evaluation_state !== 'linked' ? STATES[model.evaluation_state]

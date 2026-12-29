@@ -256,7 +256,7 @@ export interface components {
             base_url: string | null;
             /**
              * Model
-             * @default deepseek-chat
+             * @default deepseek-flash
              */
             model: string | null;
             /**

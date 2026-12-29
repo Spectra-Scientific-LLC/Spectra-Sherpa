@@ -12,11 +12,12 @@ from typing import Any, Literal
 from spectra_sherpa.app.services.inspection_science import ClosedModel
 
 SPLIT_PORTS = ("X_train", "X_test")
-# Identity levels whose overlap matters for generalization. A die is only identified with its wafer and lot.
+# Identity levels whose overlap matters for generalization. A die is only identified with its wafer.
+# The lot is the carrier at one step and a wafer can change lots, so it is not part of a die's identity.
 LEVELS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("lot", ("lot_id",)),
     ("wafer", ("wafer_id",)),
-    ("die", ("lot_id", "wafer_id", "die_number")),
+    ("die", ("wafer_id", "die_number")),
     ("target", ("target_instance_id",)),
     ("specimen", ("specimen_id",)),
 )

@@ -20,6 +20,9 @@ def previous_response(operation: str, result: dict[str, Any]) -> dict[str, Any]:
             for k, v in result.items()
             if k not in {"selection_identity", "model_population", "run_prior_use", "publication_claims"}
         }
+    if operation == "get_run" and "models" in result:
+        models = [{k: v for k, v in row.items() if k != "fitted_components"} for row in result["models"]]
+        return {**result, "models": models}
     if operation == "compare_runs":
         projected = dict(result)
         for key, field in (("sections", "reason_code"), ("setting_differences", "activity")):

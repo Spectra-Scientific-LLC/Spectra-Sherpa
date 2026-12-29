@@ -339,6 +339,7 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
         _v076_reflectance_bindings,
         _v077_typed_sample_id_bindings,
         _virtual_fab_target_inspection_reader,
+        _wafer_identity_inspection_reader,
         previous_board_inspection_reader,
         saved_state_predecessor_is_compatible,
         stateless_application_predecessor_is_compatible,
@@ -350,7 +351,9 @@ def test_new_source_contracts_preserve_exact_inert_inspection_only():
     for operation, record in bindings.items():
         # The newest v0.7.9 layers come first: the SST data role, then the target input.
         current = _virtual_fab_target_inspection_reader(
-            _sst_and_merge_inspection_reader(node_registry.get_metadata(operation).resolved_execution_contract())
+            _sst_and_merge_inspection_reader(
+                _wafer_identity_inspection_reader(node_registry.get_metadata(operation).resolved_execution_contract())
+            )
         )
         prior = _response_identity_inspection_reader(current)
         assert prior.digest == _PUBLISHER_FOLD_CSV_READERS[operation][0]

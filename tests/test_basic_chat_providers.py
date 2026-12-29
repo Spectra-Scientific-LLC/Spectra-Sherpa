@@ -60,6 +60,7 @@ def test_private_endpoint_requires_explicit_config_consent(monkeypatch):
 def test_ollama_is_configured_without_api_key(monkeypatch):
     monkeypatch.setenv("CHAT_ENDPOINT_PROVIDER", "ollama")
     monkeypatch.setenv("CHAT_ENDPOINT_URL", "http://127.0.0.1:11434/v1")
+    monkeypatch.setenv("CHAT_ENDPOINT_MODEL", "qwen3")
     monkeypatch.delenv("CHAT_ENDPOINT_KEY", raising=False)
     monkeypatch.setattr(basic_chat, "CHAT_ENDPOINT_KEY", "")
     monkeypatch.setattr(basic_chat, "_decrypted_endpoint_key", lambda: "")

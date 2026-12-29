@@ -146,12 +146,15 @@ def test_recorded_columns_have_exact_inert_readers():
         _SOURCE_HOLDOUT_CONSUMERS,
         _recorded_column_inspection_reader,
         _sst_and_merge_inspection_reader,
+        _wafer_identity_inspection_reader,
         previous_board_inspection_reader,
         stateless_application_predecessor_is_compatible,
     )
 
     for operation, (current, previous) in _RECORDED_COLUMN_READERS.items():
-        live = _sst_and_merge_inspection_reader(node_registry.get_metadata(operation).resolved_execution_contract())
+        live = _sst_and_merge_inspection_reader(
+            _wafer_identity_inspection_reader(node_registry.get_metadata(operation).resolved_execution_contract())
+        )
         assert live.digest == current
         prior = _recorded_column_inspection_reader(live)
         assert prior.digest == previous

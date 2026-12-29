@@ -48,6 +48,10 @@ class RunModel(ClosedModel):
     label: Text | None
     method: Text | None
     settings: dict[str, JsonValue]
+    fitted_components: int | None = Field(
+        default=None,
+        description="Components in the fitted model. An evaluator can select a count that differs from settings.",
+    )
     # Steps between the data or split and this fit, in execution order.
     preparation: list[ModelStep] = Field(max_length=64)
     evaluations: list[ModelEvaluation] = Field(max_length=32)
@@ -111,6 +115,16 @@ class RunModels:
         nodes = self.trained.get(model_id, [])
         return nodes[0] if len(nodes) == 1 else None
 
+    def _fitted_components(self, node: str) -> int | None:
+        """The count the fit retained. Cross-validation can refit with another count than the saved setting."""
+        if "component_curve" not in self.exact.evidence.outputs.get(node, {}):
+            return None
+        try:
+            count = self.exact(node, "component_curve").get("selected_components")
+        except (ValueError, OSError, TypeError, AttributeError):
+            return None
+        return count if type(count) is int else None
+
     def describe(self, model_id: str) -> RunModel:
         from spectra_sherpa.app.services.inspection_settings import project_steps
 
@@ -139,6 +153,7 @@ class RunModels:
             label=step["label"],
             method=self.types[node],
             settings=step["settings"],
+            fitted_components=self._fitted_components(node),
             preparation=[
                 ModelStep(
                     node_id=key,

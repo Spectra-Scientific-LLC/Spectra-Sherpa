@@ -139,13 +139,16 @@ def test_loaders_read_through_the_target_layer_to_their_exact_predecessors():
         _rpd_inspection_reader,
         _sst_and_merge_inspection_reader,
         _virtual_fab_target_inspection_reader,
+        _wafer_identity_inspection_reader,
         previous_board_inspection_reader,
         stateless_application_predecessor_is_compatible,
     )
 
     for operation, (current, previous) in _VIRTUAL_FAB_TARGET_READERS.items():
         live = node_registry.get_metadata(operation).resolved_execution_contract()
-        live = _recorded_column_inspection_reader(_sst_and_merge_inspection_reader(live))
+        live = _recorded_column_inspection_reader(
+            _sst_and_merge_inspection_reader(_wafer_identity_inspection_reader(live))
+        )
         assert live.digest == current
         prior = _virtual_fab_target_inspection_reader(live)
         assert prior.digest == previous and _virtual_fab_target_inspection_reader(prior) is prior
@@ -201,6 +204,7 @@ def test_a_repeated_target_name_can_have_its_own_design_and_location(tmp_path):
         )
         # No observation is dropped and every physical target keeps its own identity.
         assert len(rows) == 240 and len(set(table["target_instance_id"])) == 144
+        assert table["target_instance_id"][0].count("/") == 2 and "L001/" not in table["target_instance_id"][0]
         design = {(lot, wafer, die, name): (geometry, x, y) for lot, wafer, die, name, geometry, x, y in rows}
         shared = ("line_width=50 space_width=50 nm", "1500", "-600")
         assert design[("L001", "L001-W01", "1", "G02")] == shared
@@ -265,3 +269,44 @@ def test_scoped_designs_reach_the_assistant_with_coded_lots_and_wafers(tmp_path)
         assert identity not in text
     full = next(scope for scope in scopes if len(scope) == 3)
     assert full["die_number"] == "3" and full["lot_id"].startswith("LOT-") and full["wafer_id"].startswith("WAF-")
+
+
+def test_a_wafer_that_changes_lots_stays_the_same_wafer(tmp_path):
+    """A lot is the carrier at one step. After a reshuffle the wafer, its dies and its targets are unchanged."""
+
+    def reshuffle(data, members):
+        for record in data["measurements"]:
+            row = record["metadata"]
+            if row["measurement_step"] == "8" and row["wafer_id"] == "L001-W01":
+                row.update(lot_id="L006", wafer_sequence="25", chamber_name="chamber_9")
+
+    result = ingest(tmp_path, reseal(fixture.build(), reshuffle))
+    before, after = (result.assets[i].dataset.sample_axis.sample_table for i in (0, -1))
+
+    def targets(table):
+        return {t for t, wafer in zip(table["target_instance_id"], table["wafer_id"]) if wafer == "L001-W01"}
+
+    lots = {lot for lot, wafer in zip(after["lot_id"], after["wafer_id"]) if wafer == "L001-W01"}
+    assert lots == {"L006"}
+    assert targets(before) == targets(after) and len(targets(after)) == 12
+
+
+def test_one_wafer_cannot_be_two_wafers_in_two_lots(tmp_path):
+    """A slot label such as W01 is not a wafer ID. Reusing it in another lot is refused, not merged."""
+
+    def slot_labels(data, members):
+        for record in data["measurements"]:
+            row = record["metadata"]
+            row["wafer_id"] = "W" + row["wafer_id"][-2:]
+        data["targets"] = [t for t in data["targets"] if "wafer_id" not in t.get("scope", {})]
+
+    with pytest.raises(UnreadableSpectrumError):
+        ingest(tmp_path, reseal(fixture.build(), slot_labels))
+
+
+def test_a_wafer_keeps_one_slot_and_chamber_within_a_step(tmp_path):
+    def change(data, members):
+        data["measurements"][0]["metadata"]["chamber_name"] = "chamber_9"
+
+    with pytest.raises(UnreadableSpectrumError):
+        ingest(tmp_path, reseal(fixture.build(), change))

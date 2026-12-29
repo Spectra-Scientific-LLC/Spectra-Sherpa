@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- AI chat works again with the default provider. DeepSeek shut down `deepseek-chat` in July 2026, so new setups use a current model, and a saved model that its provider has shut down is replaced at that provider only.
+- AI chat no longer lets Ollama drop the start of a long question without warning. Sherpa assumes a 4,096-token context until you set `SPECTRA_BYOK_CONTEXT_TOKENS`, and says when a question does not fit.
+- A Virtual Fab version 2 wafer keeps its identity when it changes lots, slots or chambers between steps. The lot is no longer part of a die's or a target's identity. A package that records one wafer, step, die, target, site and repeat twice is refused, which also catches slot numbers used as wafer IDs.
+- The Run page names the number of components each PLS model was fitted with, not the number set before cross-validation chose another. Claude receives the same number.
+- A dataset or portfolio name that repeats one of its file names reaches Claude only as a code, like the file name itself.
+- When saving the target and groups fails, My Dataset says so and offers **Try again**. Previously Build workflow stayed unavailable without a reason.
 - Merge Features and Select Columns keep the validation groups of their input, so a grouped split works on the result.
 - When the responses in one table have different units, the selected response keeps its own unit.
 - Short and all-digit identities, such as sample 7 or lot 123, no longer reach an assistant inside labels, warnings, links, errors or curation reasons. Text that contains one is withheld whole; counts and metrics sent as numbers are unchanged.
@@ -82,6 +88,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Settings → API keys** offers every provider's current models in one editable list, with a button to read the provider's own list. Google Gemini is available for local chat. A local OpenAI-compatible server that you allow needs no key.
+- AI chat asks each model for its lightest reasoning setting and leaves room for models that always reason, so that short answers are not cut off.
+- **Cross-Validated Calibration Curve** is no longer in the step library. Choose the fold design on **Regression Evaluator** instead. Saved workflows that use the step still open and run.
 - The Linux application is built for Ubuntu 22.04. The 0.7.8 AppImage needed a newer system library and did not start there.
 - The dataset list sits above the plots on My Dataset.
 - The read-only AI connection reports each run's source digest and separates provider validation and quarantine samples from other exclusions. Assistants set up with v0.7.8 keep working and receive the earlier fields.

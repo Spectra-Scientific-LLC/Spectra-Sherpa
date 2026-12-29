@@ -2921,8 +2921,37 @@ def _sst_and_merge_inspection_reader(current: NodeExecutionContract) -> NodeExec
     return previous
 
 
+# v0.7.9: Virtual Fab version 2 no longer puts the lot in a target's identity, because a wafer can change lots.
+# Other sources load exactly as before.
+_WAFER_IDENTITY_READERS = {
+    "data.collection_load": (
+        "93f8f003ba448e4122337f3cd510726c21fa8aa5a567b26bd359e7c7df34c32b",
+        "5ec9b2299eb7f99f3853a479d1139818d12dcb4776a7a95ced7593c2f43e1d4e",
+        "spectra_sherpa.io.formats.virtual_fab",
+        "0b0f0c10ec6dce8116afabb9c3e94fc47bf5c71bc7469fbc18b4d920b81aeb27",
+    ),
+    "data.file_load": (
+        "4bf10013dbe4c1dd5fb12d5de24a960cd041a9e2f8d27e842fa692d96db55aee",
+        "5e687f17f5bcccc480719696a999983aca9c8f078d39fa96158edd48b56f4d9a",
+        "spectra_sherpa.io.formats.virtual_fab",
+        "0b0f0c10ec6dce8116afabb9c3e94fc47bf5c71bc7469fbc18b4d920b81aeb27",
+    ),
+    "data.load_group": (
+        "f014de1eb81444e1d8d58333719ff9f05aa0bc636fd0249b5a6cb273eb94b252",
+        "7e76b7eb8b4036994b47e164f5fd57a06a7bfe3b41f5b62f241cd9c148cb97f4",
+        "spectra_sherpa.io.formats.virtual_fab",
+        "0b0f0c10ec6dce8116afabb9c3e94fc47bf5c71bc7469fbc18b4d920b81aeb27",
+    ),
+}
+
+
+def _wafer_identity_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
+    return _component_inspection_reader(current, _WAFER_IDENTITY_READERS.get(current.payload["operation_id"]))
+
+
 def _rpd_inspection_reader(current: NodeExecutionContract) -> NodeExecutionContract:
     # The newest layers are read first: each live node becomes its contract before v0.7.9.
+    current = _wafer_identity_inspection_reader(current)
     current = _sst_and_merge_inspection_reader(current)
     current = _flat_channel_inspection_reader(current)
     current = _study_inspection_reader(current)

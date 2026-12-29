@@ -8,12 +8,15 @@ from collections.abc import AsyncIterator
 
 import httpx
 
+from spectra_sherpa.core.chat_models import request_limits
+
 from .base import (
     ChatEndpointConfig,
     ChatOutputLimitError,
     ChatRequest,
     check_http_context,
     check_provider_error,
+    fetch_model_ids,
     provider_response,
 )
 
@@ -41,6 +44,10 @@ class AnthropicMessagesProvider:
             return base_url + "/messages"
         return base_url + "/v1/messages"
 
+    async def list_models(self, config: ChatEndpointConfig) -> list[str]:
+        url = self.request_url(config.url).removesuffix("/messages") + "/models?limit=1000"
+        return await fetch_model_ids(url, self._headers(config.key))
+
     @staticmethod
     def _headers(key: str) -> dict[str, str]:
         return {
@@ -53,14 +60,10 @@ class AnthropicMessagesProvider:
     def _body(config: ChatEndpointConfig, request: ChatRequest, *, stream: bool) -> dict:
         body: dict = {
             "model": config.model,
-            "max_tokens": request.max_tokens or MAX_TOKENS,
             "messages": request.user_messages(),
             "stream": stream,
+            **request_limits(config.provider, config.url, config.model, request.max_tokens or MAX_TOKENS),
         }
-        if request.bounded_explanation and config.model == "claude-haiku-5-5":
-            # Haiku 5.5 defaults to adaptive thinking, which can exhaust a
-            # short explanation budget before producing any user-visible text.
-            body["thinking"] = {"type": "disabled"}
         system_prompts: list[str] = [request.system_prompt] if request.system_prompt else []
         if not request.verbose and not request.bounded_explanation:
             count = max(1, request.max_paragraphs)

@@ -13,7 +13,10 @@ PRIVACY_BLOCKED = "To ask about this view, allow AI context in Settings › Data
 SCOPE_UNAVAILABLE = "The selected Workbench evidence is unavailable. No project evidence was sent."
 DATASET_NOT_READY = "Open a file or dataset in My Dataset, wait for its contents to load, then ask again."
 CONFIG_CHANGED = "BYO Chat settings changed. Send your message again. No project evidence was sent."
-CONTEXT_TOO_SMALL = "The configured local context budget cannot fit this explanation. No project evidence was sent."
+CONTEXT_TOO_SMALL = (
+    "This explanation does not fit the context limit set for your model. No project evidence was sent. "
+    "Select less evidence, or set SPECTRA_BYOK_CONTEXT_TOKENS to your model's context length."
+)
 PROVIDER_CONTEXT_EXCEEDED = (
     "The provider rejected this request because it exceeded its context window. "
     "Try a smaller selection or a model with a larger context window."
@@ -50,6 +53,9 @@ BEGINNER_STYLE = (
     "Avoid judging an error gap, model quality or suitability without evidence of scale, tolerance and validation."
 )
 _CONTEXT_OVERHEAD = 128
+# Ollama can drop the start of a long prompt without an error, and its smallest
+# default context is 4096 tokens. Hosted providers report an overflow instead.
+OLLAMA_CONTEXT_TOKENS = 4096
 
 
 def needs_pair(message: str) -> bool:
@@ -304,13 +310,19 @@ def _prompt(evidence: WorkbenchEvidence, facts: list[str], *, short: bool, style
 def fits_context(prompt: str, message: str, output_tokens: int) -> bool:
     # A destination name does not establish the deployed context window.
     # Without a local ceiling the provider owns admission, including framing.
+    from spectra_sherpa.app.services import basic_chat
+
+    size = len((prompt + message).encode())
     raw = os.getenv("SPECTRA_BYOK_CONTEXT_TOKENS", "").strip()
     if not raw:
-        return True
+        if basic_chat.get_config().provider != "ollama":
+            return True
+        # Two bytes per token is a cautious estimate for the prose, numbers and JSON sent here.
+        return size // 2 + output_tokens + _CONTEXT_OVERHEAD <= OLLAMA_CONTEXT_TOKENS
     try:
         context_limit = int(raw)
     except ValueError:
         return False
     # Respect an explicit hard ceiling even without a local model tokenizer.
     # This upper bound is only for an operator-configured disclosure limit.
-    return len((prompt + message).encode()) + output_tokens + _CONTEXT_OVERHEAD <= context_limit
+    return size + output_tokens + _CONTEXT_OVERHEAD <= context_limit

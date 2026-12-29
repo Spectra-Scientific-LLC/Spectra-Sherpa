@@ -44,13 +44,13 @@ describe("shared chat provider menu", () => {
   it.each([true, false])("switches once and reconnects after refresh (compact %s)", async compact => {
     const wrapper = mountMenu(compact);
     const items = wrapper.getComponent(Menu).props("model")!;
-    expect(items.map(item => item.label)).toEqual(["DeepSeek", "OpenAI", "Google"]);
+    expect(items.map(item => item.label)).toEqual(["DeepSeek", "OpenAI", "Google Gemini"]);
     expect(items[0].active).toBe(true);
     const select = items[1].command as () => Promise<void>;
     await Promise.all([select(), select()]);
     expect(mocks.post).toHaveBeenCalledTimes(1);
     expect(mocks.post).toHaveBeenCalledWith("/llm-config", {
-      provider: "openai", base_url: "https://api.openai.com/v1", model: "gpt-5-mini", verbose: false,
+      provider: "openai", base_url: "https://api.openai.com/v1", model: "gpt-6-luna", verbose: false,
     });
     expect(mocks.store.checkConfigChange).toHaveBeenCalledBefore(mocks.store.reconnect);
     expect(mocks.store.reconnect).toHaveBeenCalledTimes(1);

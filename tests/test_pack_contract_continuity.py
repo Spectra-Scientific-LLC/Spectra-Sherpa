@@ -320,10 +320,11 @@ def test_sst_and_merge_readers_are_exact_and_directional():
         _SST_AND_MERGE_READERS,
         _SST_AND_MERGE_STATELESS,
         _sst_and_merge_inspection_reader,
+        _wafer_identity_inspection_reader,
     )
 
     for operation, (reader, original, _) in _SST_AND_MERGE_READERS.items():
-        live = node_registry.get_metadata(operation).resolved_execution_contract()
+        live = _wafer_identity_inspection_reader(node_registry.get_metadata(operation).resolved_execution_contract())
         assert live.digest == reader
         prior = _sst_and_merge_inspection_reader(live)
         assert prior.digest == original
@@ -336,3 +337,24 @@ def test_sst_and_merge_readers_are_exact_and_directional():
         assert stateless_application_predecessor_is_compatible(operation, original, reader) is applies
         assert not stateless_application_predecessor_is_compatible(operation, reader, original)
         assert not stateless_application_predecessor_is_compatible(operation, "f" * 64, reader)
+
+
+def test_wafer_identity_readers_are_exact_and_change_only_the_virtual_fab_reader():
+    from spectra_sherpa.core.contract_compatibility import (
+        _WAFER_IDENTITY_READERS,
+        _wafer_identity_inspection_reader,
+    )
+
+    for operation, (reader, original, component, _) in _WAFER_IDENTITY_READERS.items():
+        live = node_registry.get_metadata(operation).resolved_execution_contract()
+        assert live.digest == reader
+        prior = _wafer_identity_inspection_reader(live)
+        assert prior.digest == original and _wafer_identity_inspection_reader(prior) is prior
+        changed = [
+            a["component_id"]
+            for a, b in zip(live.as_dict()["implementation_components"], prior.as_dict()["implementation_components"])
+            if a["digest"] != b["digest"]
+        ]
+        assert changed == [component]
+        assert not stateless_application_predecessor_is_compatible(operation, original, reader)
+        assert not stateless_application_predecessor_is_compatible(operation, reader, original)

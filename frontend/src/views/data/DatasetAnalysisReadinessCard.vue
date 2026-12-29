@@ -29,6 +29,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   unbind: [];
+  retrySelection: [];
   "update:selectedTarget": [value: string];
   "update:selectedGroup": [value: string];
 }>();
@@ -286,6 +287,13 @@ const expandedDetails = computed(() => {
             ? "Saved with this dataset."
             : "Selection is not saved."
       }}
+      <Button
+        v-if="selectionStatus === 'error'"
+        label="Try again"
+        text
+        size="small"
+        @click="emit('retrySelection')"
+      />
     </p>
 
     <div v-if="!loading && !previewError" class="analysis-readiness__counts">
@@ -367,6 +375,9 @@ const expandedDetails = computed(() => {
 }
 
 .analysis-readiness__persistence {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   margin: 0.65rem 1rem 0;
   color: var(--text-color-secondary);
   font-size: 0.78rem;

@@ -1460,6 +1460,7 @@
             :analysis-selection-status="analysisSelectionStatus"
             @analysis-choice="onAnalysisChoice"
             @analysis-selection-commit="onAnalysisSelectionCommit"
+            @retry-analysis-selection="retryAnalysisSelection"
             @measured-samples-published="measuredSamplesRevision += 1"
             @toggle-sample="curationPanel?.toggleSample($event)"
             @contents-ready="storyContentsReadyFor = $event"
@@ -2324,6 +2325,8 @@ const workflowHandoffTitle = computed(() =>
   workflowHandoffBusy.value
     ? (previewMismatch.value && !plotDatasetsLoading.value &&
         `Preview ${selectedExperimentName.value} to build a workflow from it.`) ||
+      (analysisSelectionStatus.value === "error" &&
+        "The target and group selection is not saved. Use Try again under Targets.") ||
       dataStore.fileInfoError ||
       "Inspecting the active dataset before choosing an analysis starter."
     : "Choose an analysis starter for the current data.",
@@ -5799,6 +5802,12 @@ async function onAnalysisSelectionCommit(choice: AnalysisChoice): Promise<void> 
       life: 6000,
     });
   }
+}
+
+async function retryAnalysisSelection(): Promise<void> {
+  // Without metadata the saved selection was never read, so read it. Do not write over it.
+  if (activeExperimentMetadata.value) await onAnalysisSelectionCommit({ ...analysisChoice.value });
+  else await refreshActiveExperimentMetadata(dataStore.activeExperimentId);
 }
 
 function workflowExperimentIds(): number[] {

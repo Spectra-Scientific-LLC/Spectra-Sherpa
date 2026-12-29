@@ -12,7 +12,8 @@ RUN npm ci
 
 COPY frontend ./
 COPY src/spectra_sherpa/data/plate_formats_v1.json \
-    /build/spectra-sherpa/src/spectra_sherpa/data/plate_formats_v1.json
+    src/spectra_sherpa/data/chat_models_v1.json \
+    /build/spectra-sherpa/src/spectra_sherpa/data/
 # Vite outputs to ../src/spectra_sherpa/static within the package tree.
 RUN npm run build
 
