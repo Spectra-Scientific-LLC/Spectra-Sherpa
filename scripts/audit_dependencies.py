@@ -40,18 +40,28 @@ def _load_pip_audit_ignores(path: Path) -> list[str]:
     if not isinstance(entries, list):
         raise SystemExit(f"{path}: [pip-audit].ignore must be a list")
 
+    today = date.today()
     ids: list[str] = []
     for idx, entry in enumerate(entries, start=1):
         if not isinstance(entry, dict):
             raise SystemExit(f"{path}: ignore entry {idx} must be a table")
         advisory_id = str(entry.get("id", "")).strip()
         reason = str(entry.get("reason", "")).strip()
-        if not advisory_id or not reason:
-            raise SystemExit(f"{path}: ignore entry {idx} requires non-empty id and reason")
-        ids.append(advisory_id)
         expires = str(entry.get("expires", "")).strip()
-        suffix = f" expires={expires}" if expires else ""
-        print(f"Using pip-audit suppression {advisory_id}: {reason}{suffix}", flush=True)
+        if not advisory_id or not reason or not expires:
+            raise SystemExit(f"{path}: pip ignore entry {idx} requires non-empty id, reason and expires")
+        try:
+            expiry = date.fromisoformat(expires)
+            if expiry.isoformat() != expires:
+                raise ValueError
+        except ValueError:
+            raise SystemExit(
+                f"{path}: pip suppression {advisory_id} has an invalid expires date: {expires!r}"
+            ) from None
+        if expiry <= today:
+            raise SystemExit(f"{path}: pip suppression {advisory_id} expired on {expires}; re-review or remove it")
+        ids.append(advisory_id)
+        print(f"Using pip-audit suppression {advisory_id}: {reason} expires={expires}", flush=True)
     return ids
 
 

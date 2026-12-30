@@ -2,7 +2,8 @@
 #
 # Add entries only when an advisory is understood, cannot be fixed immediately,
 # and the release should proceed with a documented risk decision. Every entry
-# must include a non-empty id and reason; expires is optional but recommended.
+# must include a non-empty id, reason and expires date (YYYY-MM-DD).
+# Suppressions stop applying on that date.
 #
 # Example:
 #
@@ -13,8 +14,8 @@
 
 [pip-audit]
 # Rechecked 2026-12-21 against the locked wheels (spectrochempy 0.8.1,
-# numpydoc 1.11.0, matplotlib 3.10.8). All three reach only the optional scp
-# extra. docutils comes from numpydoc -> sphinx; Sphinx 9.0.x and 9.1.x cap it
+# numpydoc 1.11.0, matplotlib 3.10.8). Pillow is used by scp and
+# hitran. Docutils comes from numpydoc -> sphinx; Sphinx 9.0.x and 9.1.x cap it
 # below 0.23 on Python 3.11 and 3.12, so the fixed 0.23.1 cannot be locked.
 # Only Sphinx-extension modules import docutils, and Sherpa never renders
 # reStructuredText through its HTML or LaTeX writers. Pillow has no fixed

@@ -6,7 +6,9 @@ import importlib.util
 import json
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -19,6 +21,38 @@ def audit():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.mark.parametrize(
+    ("expires", "error"),
+    [
+        ("", "requires.*expires"),
+        ('expires = ""', "requires.*expires"),
+        ('expires = "2027-02-29"', "invalid expires"),
+        ("expires = 20270131", "invalid expires"),
+        ('expires = "2027-01-30"', "expired on 2027-01-30"),
+        ('expires = "2027-01-31"', "expired on 2027-01-31"),
+    ],
+)
+def test_invalid_python_waiver_stops_before_scanning(audit, tmp_path, monkeypatch, expires, error):
+    path = tmp_path / "audit-ignore.toml"
+    path.write_text(f'[[pip-audit.ignore]]\nid="CVE-2026-137940"\nreason="fixture"\n{expires}\n')
+    (tmp_path / "requirements.txt").touch()
+    monkeypatch.setattr(audit, "_require_tool", lambda name: None)
+    with patch.object(audit, "date", wraps=date) as clock, patch.object(audit, "_run") as run:
+        clock.today.return_value = date(2027, 1, 31)
+        with pytest.raises(SystemExit, match=error):
+            audit.audit_python(tmp_path, ignore_file=path, all_extras_mode="warn")
+        run.assert_not_called()
+
+
+@pytest.mark.parametrize("expiry", ['"2027-01-31"', "2027-01-31"])
+def test_python_waiver_applies_until_day_before_expiry(audit, tmp_path, expiry):
+    path = tmp_path / "audit-ignore.toml"
+    path.write_text(f'[[pip-audit.ignore]]\nid="CVE-2026-137940"\nreason="fixture"\nexpires={expiry}\n')
+    with patch.object(audit, "date", wraps=date) as clock:
+        clock.today.return_value = date(2027, 1, 30)
+        assert audit._load_pip_audit_ignores(path) == ["CVE-2026-137940"]
 
 
 @pytest.fixture
