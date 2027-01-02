@@ -81,6 +81,12 @@ const contractPayload = (
 ): NodePresentationContract | null =>
   output?.presentation_contract ?? metadata?.presentation_contract ?? null;
 
+export function resultChoiceLabel(item: ResolvedScientificPresentation): string {
+  const { kind, presentation_id, label } = item.presentation;
+  const view = renderers.record_views[`${kind}:${presentation_id}:${item.sourcePort}`];
+  return view?.strategy === "pls_component_curve" ? "Component CV curve" : label;
+}
+
 export const availableScientificPresentations = (
   metadata: NodeTypeMetadata | null | undefined,
   output: NodeOutput | null | undefined,

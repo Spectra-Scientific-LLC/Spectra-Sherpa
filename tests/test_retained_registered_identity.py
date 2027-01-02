@@ -24,11 +24,13 @@ from spectra_sherpa.sdk.dataset_identity import public_dataset_digest
 
 
 @pytest.fixture
-def registered(tmp_path, monkeypatch):
+def registered(tmp_path, monkeypatch, request):
     # The test-only catalog is synthetic; canonical scientific/source validators
     # below run unchanged. Production always loads the installed governed catalog.
     monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
     x = np.arange(48, dtype=float).reshape(12, 4)
+    if getattr(request, "param", None) == "varied":
+        x = np.random.default_rng(32).normal(size=x.shape)
     y = np.arange(12, dtype=float)
     lactate = y + 10
     table = {"sample_id": [f"obs-{i}" for i in range(12)], "Glucose": y.tolist(), "Lactate": lactate.tolist()}
@@ -620,3 +622,155 @@ def test_registered_workflow_exclusions_recover_from_exact_full_source(registere
         "sample_id"
     ]
     assert all(not sid.endswith(":obs-2") for sid in (*records[0].sample_ids, *records[0].fitted_sample_ids))
+
+
+def transformed_case(registered, derivative):
+    import asyncio
+
+    from spectra_sherpa.app.services.dag.nodes.preprocessing.derivative_node import DerivativeNode
+    from spectra_sherpa.app.services.dag.nodes.preprocessing.normalize_node import NormalizeNode
+
+    root, _, _, definition, _ = deepcopy(registered)
+    outputs = {"data": {"default": root}, "__workflow__": {"definition": definition}}
+    current, parent = root, "data"
+    chain = [("snv", NormalizeNode, {"method": "snv"})]
+    if derivative is None:
+        chain = []
+    elif derivative:
+        chain.append(("d", DerivativeNode, dict(method="savitzky_golay", size=3, order=2, deriv=str(derivative))))
+    for key, cls, params in chain:
+        node = cls(key, params)
+        current = asyncio.run(node.execute(input_data=current)).outputs["default"]
+        definition["nodes"].append(dict(node_id=key, node_type=cls.metadata.node_type, parameters=params))
+        definition["edges"].append(dict(from_node_id=parent, from_output="default", to_node_id=key, to_input="default"))
+        parent = key
+        outputs[key] = {"default": current}
+    definition["edges"][0]["from_node_id"] = parent
+    plan = plan_train_test_split(current.data, root.target, method="random")
+    outputs["split"] = materialize_split_outputs(
+        current, current.data, root.target, plan, node_id="split", target_context=root.target_context
+    )
+    outputs["predict"] = {"default": registered[4]}
+    outputs["eval"] = {"comparison": registered[2]}
+    return outputs
+
+
+@pytest.mark.parametrize("derivative", [0, 1, 2])
+def test_registered_samplewise_chain(registered, derivative):
+    outputs = transformed_case(registered, derivative)
+    rows, _, *_ = resolve_baseline(outputs)
+    assert rows and rows[0].sample_ids == resolve(registered)[0][0].sample_ids
+    outputs["__workflow__"]["definition"]["nodes"][3]["parameters"]["method"] = "scale"
+    assert not resolve_baseline(outputs)[0]
+
+
+@pytest.mark.parametrize("registered", ["varied"], indirect=True)
+def test_seven_reopened_runs(registered):
+    import asyncio
+
+    from spectra_sherpa.app.services.dag.nodes.modeling.fitted_pls_node import FittedPLSV2Node
+    from spectra_sherpa.app.services.dag.nodes.selection.nested_cv_node import NestedCVNode
+    from spectra_sherpa.app.services.scientific_comparison import compare_evidence, resolve_run_evidence
+
+    items = []
+    for i, order in enumerate([0, 1, 2, None, None, 0, 2]):
+        outputs = transformed_case(registered, order)
+        graph = outputs["__workflow__"]["definition"]
+        train = outputs["split"]["X_train"]
+        params = dict(n_components=1, component_cv_folds=3, component_curve_max=2)
+        fit = asyncio.run(FittedPLSV2Node("pls", params).execute(input_data=train))
+        graph["nodes"].append(dict(node_id="pls", node_type="model.fitted_pls", parameters=params))
+        graph["edges"].append(dict(from_node_id="split", from_output="X_train", to_node_id="pls", to_input="default"))
+        outputs["pls"] = {k: fit.outputs[k] for k in ("component_curve", "calibration_comparison")}
+        from spectra_sherpa.app.services.dag.nodes.modeling.predict_regression_node import PredictRegressionNode
+
+        test = outputs["split"]["X_test"]
+        graph["nodes"].append(dict(node_id="predict", node_type="model.predict_regression", parameters={}))
+        for source, port, to in [("pls", "fitted_state", "fitted_state"), ("split", "X_test", "default")]:
+            graph["edges"].append(dict(from_node_id=source, from_output=port, to_node_id="predict", to_input=to))
+        outputs["predict"] = asyncio.run(
+            PredictRegressionNode("predict", {}).execute(default=test, fitted_state=fit.outputs["fitted_state"])
+        ).outputs
+        held = build_regression_comparison(
+            test.target,
+            outputs["predict"]["default"],
+            role="held_out_test",
+            target_names=["Glucose"],
+            sample_dataset=test,
+        )
+        held["metadata"]["population_authority"] = outputs["eval"]["comparison"]["metadata"]["population_authority"]
+        outputs["eval"] = {"comparison": held}
+        if i >= 4:
+            params = dict(selection_method="none", n_components=1, cv_folds=3, n_repeats=2)
+            nested = NestedCVNode("nested", params)
+            graph["nodes"].append(dict(node_id="nested", node_type="selection.nested_cv", parameters=params))
+            for key in ("X", "y"):
+                graph["edges"].append(
+                    dict(from_node_id="split", from_output=key + "_train", to_node_id="nested", to_input=key)
+                )
+            outputs["nested"] = asyncio.run(nested.execute(X=train, y=train.target)).outputs
+        run = SimpleNamespace(
+            id=i + 1,
+            user_id=1,
+            diagnostics={},
+            source_metadata={},
+            evidence_completeness=retention.retain_run_outputs(1, outputs, {}),
+        )
+        item = resolve_run_evidence(run)
+        from spectra_sherpa.app.services.retained_training_cv import training_cv
+
+        assert training_cv(run, item.evaluations)
+        assert len(item.evaluations) == 3, item
+        from spectra_sherpa.app.schemas.run_evidence import RunEvidence
+        from spectra_sherpa.app.services.inspection_science import _selected_rmsecv
+        from spectra_sherpa.app.services.run_validation_summary import _nested_statistics
+
+        evidence = RunEvidence.model_validate(run.evidence_completeness)
+        metric = _selected_rmsecv(
+            run,
+            evidence,
+            dict(
+                node_id="pls", target="Glucose", metrics={"n_samples": train.n_samples}, unit_context={"value": "wt%"}
+            ),
+        )
+        assert metric["component_rmsecv"] == pytest.approx(
+            outputs["pls"]["component_curve"]["cross_validation"]["rows"][0]["rmsecv"][0]
+        )
+        if i >= 4:
+            from spectra_sherpa.app.services.retained_regression_comparison import _BoundedOutputReader
+
+            reader = _BoundedOutputReader(run, evidence)
+            for rep in outputs["nested"]["repeated_evidence"]["repeats"]:
+                stats = rep["outputs"]["cv_metrics"]["statistics"]
+                (entry,) = _nested_statistics(run, reader, graph, "nested", "repeated_evidence", stats)
+                assert (entry["target"], entry["units"]) == ("Glucose", "wt%"), entry
+        items.append(item)
+    from itertools import combinations
+
+    assert len({e.predictions for it in items for e in it.evaluations if e.role == "held_out"}) > 1
+    for left, right in combinations(items, 2):
+        pair = compare_evidence([left, right]).pairs[0]
+        for section in pair.sections:
+            if section.role in ("calibration", "held_out"):
+                assert section.state == "comparable", section
+                for side, entry in zip(("left", "right"), (left, right)):
+                    ev = next(e for e in entry.evaluations if e.role == section.role)
+                    assert section.metric_values["rmse"][side] == pytest.approx(
+                        np.sqrt(np.mean((np.asarray(ev.observations) - ev.predictions) ** 2))
+                    )
+            elif section.role == "training_cv":
+                mixed = int(left.reference.id) <= 4 < int(right.reference.id)
+                assert section.state == ("reevaluation_needed" if mixed else "comparable"), section
+                assert section.metric_values["rmse"]
+    nested_params = next(n["parameters"] for n in graph["nodes"] if n["node_id"] == "nested")
+    nested_params["n_repeats"] = 3
+    run.evidence_completeness = retention.retain_run_outputs(1, outputs, {})
+    assert [e.role for e in resolve_run_evidence(run).evaluations] == ["held_out", "calibration"]
+    nested_params["n_repeats"] = 2
+    outputs["__workflow__"]["definition"]["nodes"][3]["parameters"]["method"] = "scale"
+    run.evidence_completeness = retention.retain_run_outputs(1, outputs, {})
+    failed = compare_evidence([items[0], resolve_run_evidence(run)])
+    for key in ("calibration", "held_out"):
+        section = failed.items[1].sections[key]
+        assert section.state == "descriptive_only" and section.metrics["rmse"] > 0
+        assert section.population.units == "wt%" and "out-of-fold" not in section.reason

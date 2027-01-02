@@ -120,6 +120,9 @@ export const useRunsStore = defineStore("runs", () => {
     listOwner.value = `project:${projectId}`;
     const request = listScope.begin();
     runsLoading.value = true;
+    // Preserve cross-page selection, but do not display the previous query under the spinner.
+    runs.value = [];
+    total.value = 0;
     loadError.value = null;
     try {
       const response = await api.get<components["schemas"]["RunPage"]>(

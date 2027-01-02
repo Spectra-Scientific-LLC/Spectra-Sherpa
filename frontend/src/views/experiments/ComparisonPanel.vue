@@ -424,7 +424,7 @@ const cvPair = computed(() => props.runs.length === 2
     ?.sections.find(section => section.role === "training_cv" && section.state === "comparable")
   : undefined);
 const curveOverlay = computed(() => {
-  if (!cvPair.value) return null;
+  if (!cvPair.value || props.scientificComparison?.items.some(item => item.sections.training_cv.reason.startsWith("Repeated nested CV"))) return null;
   const comparison = props.scientificComparison;
   const response = comparison?.items[0]?.sections.training_cv.population;
   if (!response?.response || !response.units) return null;

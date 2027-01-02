@@ -15,7 +15,7 @@
         <thead>
           <tr>
             <th>Sample</th><th v-if="hasTarget">Target</th><th class="num">Reference</th><th class="num">Predicted</th>
-            <th v-if="hasResidual" class="num" title="Reference minus predicted. Bias is predicted minus reference.">Residual (ref − pred)</th><th v-if="hasCorrect">Correct</th><th v-if="hasRole">Set</th>
+            <th v-if="hasResidual" class="num" title="Predicted minus reference">Residual (pred − ref)</th><th v-if="hasCorrect">Correct</th><th v-if="hasRole">Set</th>
           </tr>
         </thead>
         <tbody>
@@ -98,4 +98,8 @@ function download(): void {
 .validation-ledger .num { text-align: right; font-variant-numeric: tabular-nums; }
 .validation-ledger__note { display: block; margin-top: 0.5rem; color: var(--text-color-secondary); }
 .validation-ledger__note--caution { margin: 0.5rem 0 0; padding: 0.5rem 0.75rem; border-left: 3px solid var(--ss-warning); background: var(--surface-ground); color: var(--text-color); font-size: 0.85rem; }
+@media (max-width: 480px) {
+  .validation-ledger th, .validation-ledger td { padding-inline: .25rem; }
+  .validation-ledger th { white-space: normal; }
+}
 </style>

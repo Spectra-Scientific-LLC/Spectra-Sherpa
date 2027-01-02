@@ -1,6 +1,6 @@
 # v0.7.10 · Runs and read-only inspection acceptance plan
 
-Draft regression specification for the local Workbench. These are expected outcomes to implement and test. Follow the [scientific authorities](../docs/AUTHORITIES.md) and [result surface contract](../docs/developers/scientific-result-surface-contract.md). Use synthetic fixtures in automated tests and the bundled CGL NIR Casein workflow for the end-to-end check. Record the actual build and generated run IDs.
+Regression specification for the local Workbench. Follow the [scientific authorities](../docs/AUTHORITIES.md) and [result surface contract](../docs/developers/scientific-result-surface-contract.md). Use synthetic fixtures in automated tests and the bundled CGL NIR Casein workflow for the end-to-end check. Record the actual build and generated run IDs.
 
 ## Comparison fixture
 
@@ -32,7 +32,7 @@ These are software comparisons. Reusing an existing test population cannot estab
 
 7. Preserve response names and units across nested CV, repeated CV and reopening.
 8. Check titles, legends, unit duplication and residual reference lines at 1440 and 390 pixels. Keep reference lines clear of data labels.
-9. Record the agreed residual and bias sign convention before changing presentation. Use a known positive error and its inverse. Verify chart, tooltip and reported mean agree without rewriting saved numbers.
+9. Display residuals as predicted minus reference and bias as the mean of those differences. Use a known positive error and its inverse. Verify chart, tooltip and reported mean agree without rewriting saved numbers.
 10. Copy a workflow repeatedly. Confirm short unique names and stable run and workflow numbers in Compare and Batch.
 11. Verify unsaved-state layout, new node visibility, action-menu rename and editing-time notifications.
 12. Repeat refresh after a completed run. Check automatic component selection, retained effective settings and curve availability. Record intermittent symptoms separately from reproduced failures.

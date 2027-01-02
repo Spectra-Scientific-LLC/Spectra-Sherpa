@@ -370,7 +370,7 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
         x: selected.map((row) => row.reference),
         y: selected.map((row) => row.predicted),
         text: selected.map((row) => row.sample),
-        customdata: selected.map((row) => [row.residual, row.role]),
+        customdata: selected.map((row) => [row.predicted - row.reference, row.role]),
         marker: { size: 8, opacity: 0.8, color: ROLE_COLORS[role] ?? SCIENTIFIC_COLORS.observationStrong },
         name: roles.length > 1 ? `${target} · ${evaluationRoleLabel(role).toLowerCase()}` : target,
         hovertemplate:
@@ -403,7 +403,7 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
       const suffix = unit ? ` (${unit})` : "";
       compactAxes = { x: `Reference${suffix}`, y: `Predicted${suffix}` };
     }
-    const label = unit ? `${target} (${unit})` : target;
+    const label = unit && !target.trim().endsWith("(" + unit + ")") ? `${target} (${unit})` : target;
     const step = 1 / (targets.length - 0.25);
     axes[`xaxis${suffix}`] = {
       ...SCIENTIFIC_PLOT_LAYOUT.xaxis, title: `Reference — ${label}`, range, constrain: "domain",
@@ -431,10 +431,11 @@ export function buildRegressionComparisonPlot(value: unknown): ScientificPlot {
         font: { size: 14, color: SCIENTIFIC_COLORS.ink },
       },
       ...axes,
+      margin: { l: 80, r: 26, t: 78, b: roles.length > 1 ? 118 : 72 },
       ...(multi ? { height: 360 * targets.length } : {}),
       showlegend: roles.length > 1,
       // Beneath the square plot area, so the populations' key does not shrink it.
-      legend: { orientation: "h", x: 0, xanchor: "left", y: -0.22, yanchor: "top" },
+      legend: { orientation: "h", x: 0, xanchor: "left", y: 0, yref: "container", yanchor: "bottom" },
     }, false),
   };
 }

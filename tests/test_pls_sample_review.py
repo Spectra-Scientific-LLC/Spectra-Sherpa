@@ -75,7 +75,7 @@ def definition(excluded=()):
     return {"nodes": nodes, "edges": edges}
 
 
-async def run(excluded=(), corrupt=None, responses=1, scale=False):
+async def run(excluded=(), corrupt=None, responses=1, scale=False, before=False, nested=False):
     ds = dataset()
     ds.target = ds.X[:, 0] * 2 + ds.X[:, 1] * 0.4 + np.random.default_rng(20).normal(size=40)
     if responses == 2:
@@ -83,7 +83,23 @@ async def run(excluded=(), corrupt=None, responses=1, scale=False):
     graph = definition(excluded)
     graph["nodes"][2]["parameters"]["scale"] = scale
     result = {"source": ds}
-    split = await TrainTestSplitNode("split", graph["nodes"][1]["parameters"]).execute(X=ds)
+    source = ds
+    if before:
+        from spectra_sherpa.app.services.dag.nodes.preprocessing.normalize_node import NormalizeNode
+
+        norm = NormalizeNode("snv", {"method": "snv"})
+        graph["nodes"].append(dict(node_id="snv", node_type=norm.metadata.node_type, parameters={"method": "snv"}))
+        graph["edges"][0]["from_node_id"] = "snv"
+        graph["edges"].append(dict(from_node_id="source", to_node_id="snv", from_output="default", to_input="default"))
+        source = (await norm.execute(input_data=ds)).outputs["default"]
+        result["snv"] = source
+    if nested:
+        graph["nodes"].append(dict(node_id="nested", node_type="selection.nested_cv", parameters={}))
+        for key in ("X", "y"):
+            graph["edges"].append(
+                dict(from_node_id="split", from_output=key + "_train", to_node_id="nested", to_input=key)
+            )
+    split = await TrainTestSplitNode("split", graph["nodes"][1]["parameters"]).execute(X=source)
     result["split"] = split.outputs if hasattr(split, "outputs") else split
     train = result["split"]["X_train"]
     if excluded:
@@ -860,3 +876,34 @@ async def test_saved_review_allows_read_only_evaluation_sidecar_but_not_a_change
     ] = "eval"
     with pytest.raises(ValueError, match="test branch|exact calibration/test"):
         review_path(changed, "pls")
+
+
+@pytest.mark.parametrize("before,nested", [(True, False), (True, True), (False, True), (False, False)])
+async def test_pre_split_diagnostic_receipt(before, nested, monkeypatch, tmp_path):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.services import run_output_retention as retention
+    from spectra_sherpa.app.services.inspection_science import _diagnostics
+
+    monkeypatch.setattr(retention, "settings", replace(retention.settings, data_dir=tmp_path))
+    receipt, _, result = await run(before=before, nested=nested)
+    assert receipt["model_kind"] == "pls" and len(receipt["rows"]) == 40
+    saved = SimpleNamespace(
+        user_id=1,
+        id=1,
+        integrity_hash=receipt["graph_digest"],
+        evidence_completeness=retention.retain_run_outputs(1, {"__workflow__": {"pca_review": {"pls": receipt}}}, {}),
+    )
+    args = SimpleNamespace(node_id="pls", response_index=0)
+    summary = await _diagnostics(saved, saved.integrity_hash, args)
+    assert summary["availability"] == "available" and summary["facts"]
+    saved.integrity_hash = "0" * 64
+    assert (await _diagnostics(saved, saved.integrity_hash, args))["availability"] == "unavailable"
+    if before:
+
+        def alter(results):
+            results["snv"].target = results["snv"].target[::-1]
+
+        with pytest.raises(ValueError):
+            await run(before=True, nested=nested, corrupt=alter)

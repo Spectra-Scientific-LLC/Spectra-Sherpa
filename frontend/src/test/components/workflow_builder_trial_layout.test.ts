@@ -446,7 +446,7 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     await nextTick();
     workflowStore.workflowWarnings = ["Input Spectra is not connected"];
     await nextTick();
-    expect(toastAdd).toHaveBeenCalledTimes(1);
+    expect(toastAdd).not.toHaveBeenCalled();
     wrapper.unmount();
   });
   it("keeps a refused project out of the editor and offers recovery", async () => {
@@ -1336,7 +1336,7 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     const closing = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(closing);
     expect(closing.defaultPrevented).toBe(true);
-    expect(wrapper.text()).toContain("Unsaved changes");
+    expect(wrapper.find('[role="status"][aria-label="Unsaved changes"]').exists()).toBe(true);
     const actions = wrapper.getComponent({ name: "WorkspacePageHeader" }).props("actions");
     await actions.find((item: { label?: string }) => item.label === "Save").command();
     await flushPromises();

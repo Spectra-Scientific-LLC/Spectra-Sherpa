@@ -33,6 +33,9 @@ PLS_PREPROCESSORS = PREPROCESSORS | {SHARED_SCALE}
 PLS_REVIEW_TERMINALS = TERMINALS | {
     "diagnostics.regression_evaluator",
     "diagnostics.labeled_regression_evaluator",
+    # Ignore incoming edges to an independent evaluation only. Its outputs
+    # still cannot feed the calibration or application path.
+    "selection.nested_cv",
 }
 
 
@@ -145,8 +148,11 @@ def review_path(definition: dict, model_id: str):
         if params.get("field") == "source_inclusion" and not params.get("invert"):
             insertion = 1
     split = None
-    if len(path) > insertion + 2 and path[insertion + 1]["node_type"] == "data.train_test_split":
-        insertion += 1
+    cursor = insertion + 1
+    while cursor < len(path) - 1 and path[cursor]["node_type"] in SAMPLEWISE:
+        cursor += 1
+    if cursor < len(path) - 1 and path[cursor]["node_type"] == "data.train_test_split":
+        insertion = cursor
         split = path[insertion]
     middle = path[insertion + 1 : -1]
     if middle and middle[0]["node_id"] == filter_id(model_id):
@@ -417,6 +423,16 @@ def _verify_executed_scale(definition, path, results, model_input, scale_state):
             raise ValueError("Held-out or calibration spectra differ from the exact fitted scale application.")
 
 
+def _verify_pre_split(path, split, results):
+    from .retained_registered_identity import verify_local_step
+
+    for previous, current in zip(path, path[1:]):
+        if current is split:
+            break
+        if current["node_type"] in SAMPLEWISE:
+            verify_local_step(current, _dataset(results, previous["node_id"]), _dataset(results, current["node_id"]))
+
+
 async def build_review_receipt(definition, results, model_id):
     path, edge = review_path(definition, model_id)
     source = _dataset(results, path[0]["node_id"])
@@ -433,6 +449,7 @@ async def build_review_receipt(definition, results, model_id):
     train_ids = sample_ids(baseline)
     if split:
         src_edge = next(e for e in definition["edges"] if e["to_node_id"] == split["node_id"])
+        _verify_pre_split(path, split, results)
         full_source = _dataset(results, src_edge["from_node_id"])
         test = _dataset(results, split["node_id"], "X_test")
         test_ids = sample_ids(test)

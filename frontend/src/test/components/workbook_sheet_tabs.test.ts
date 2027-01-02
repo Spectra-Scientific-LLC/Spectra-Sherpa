@@ -113,3 +113,11 @@ describe("WorkbookSheetTabs", () => {
     expect(wrapper.emitted("copy-integrity")).toEqual([[hash]]);
   });
 });
+
+it("reuses the active sheet editor for the Rename action", async () => {
+  const wrapper = mountTabs({ activeIndex: 1 });
+  wrapper.vm.renameActive();
+  await wrapper.vm.$nextTick();
+  expect(wrapper.get("input").element.value).toBe(sheets[1].name);
+  wrapper.unmount();
+});

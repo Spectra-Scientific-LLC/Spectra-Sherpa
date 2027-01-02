@@ -134,3 +134,21 @@ describe("retained output storage recovery", () => {
     expect(store.selectedCount).toBe(0);
   });
 });
+
+it("clears stale rows during reload and ignores an older response", async () => {
+  setActivePinia(createPinia());
+  const store = useRunsStore();
+  vi.mocked(api.get).mockResolvedValueOnce({ data: { runs: [{ id: 2 }], total: 1 } });
+  await store.fetchProjectRuns(3);
+  let release!: () => void;
+  vi.mocked(api.get).mockImplementationOnce(() => new Promise(resolve => {
+    release = () => resolve({ data: { runs: [{ id: 3 }], total: 1 } } as never);
+  }));
+  const older = store.fetchProjectRuns(3);
+  expect(store.runs).toEqual([]);
+  vi.mocked(api.get).mockResolvedValueOnce({ data: { runs: [{ id: 4 }], total: 1 } });
+  await store.fetchProjectRuns(3);
+  release();
+  await older;
+  expect(store.runs.map(row => row.id)).toEqual([4]);
+});

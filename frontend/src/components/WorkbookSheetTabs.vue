@@ -280,6 +280,8 @@ function startRename(index: number): void {
   focusRenameInput();
 }
 
+defineExpose({ renameActive: () => startRename(props.activeIndex) });
+
 function commitRename(): void {
   if (editingIndex.value === null) return;
   const sheet = props.sheets[editingIndex.value];

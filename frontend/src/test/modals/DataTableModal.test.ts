@@ -594,7 +594,7 @@ describe("DataTableModal", () => {
       target: "Moisture",
       reference: 10,
       predicted: 9.8,
-      residual: 0.2,
+      residual: expect.closeTo(-0.2),
       role: "held_out_test",
     });
   });

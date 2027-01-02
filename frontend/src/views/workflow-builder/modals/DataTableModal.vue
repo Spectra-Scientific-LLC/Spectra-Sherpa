@@ -335,7 +335,7 @@ const plotlyRegressionComparisonRows = computed(() => {
         target: String(trace.name ?? "Target"),
         reference: trace.x[index],
         predicted: trace.y[index],
-        residual: custom[0] ?? null,
+        residual: Number.isFinite(trace.x[index]) && Number.isFinite(trace.y[index]) ? trace.y[index] - trace.x[index] : null,
         role: custom[1] ?? inspectedOutput.value.metadata?.role ?? "",
       });
     }

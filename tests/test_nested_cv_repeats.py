@@ -60,3 +60,46 @@ async def test_repeated_export_replays_same_grouped_evidence():
     namespace = {"X": x, "y": y, "groups": groups, "results": {}}
     exec("\n".join(node.generate_python({"X": "X", "y": "y", "groups": "groups"}, indent="")), namespace)
     assert namespace["results"]["repeat-export"] == result.outputs
+
+
+def test_repeated_comparison_validates_seeds_counts_and_partitions():
+    from copy import deepcopy
+    from types import SimpleNamespace
+
+    from spectra_sherpa.app.services.retained_training_cv import _repeated
+
+    rng = np.random.default_rng(246)
+    x = rng.normal(size=(36, 6))
+    y = x[:, 0] + rng.normal(size=36) * 0.2
+    outputs, _ = _nested_cv_dispatch(
+        x,
+        y,
+        producer_node_id="nested",
+        selection_method="none",
+        n_components=2,
+        cv_folds=3,
+        vip_threshold=1.0,
+        coef_threshold=0.0,
+        random_seed=42,
+        groups=np.repeat(np.arange(12), 3),
+        n_repeats=2,
+    )
+    packet = outputs["repeated_evidence"]
+    anchor = SimpleNamespace(observations=y)
+    assert _repeated(packet, "nested", anchor)[2] == pytest.approx(packet["distributions"]["rmsecv"]["mean"])
+    for path in [
+        ("root_seed",),
+        ("parameters", "n_repeats"),
+        ("parameters", "cv_folds"),
+        ("repeats", 0, "seed"),
+        ("repeats", 1, "outputs", "cv_metrics", "random_seed"),
+        ("n_groups",),
+        ("distributions", "rmsecv", "per_repeat"),
+    ]:
+        damaged = deepcopy(packet)
+        field = damaged
+        for key in path[:-1]:
+            field = field[key]
+        field[path[-1]] = [1.0] if path[-1] == "per_repeat" else 999
+        with pytest.raises(ValueError):
+            _repeated(damaged, "nested", anchor)

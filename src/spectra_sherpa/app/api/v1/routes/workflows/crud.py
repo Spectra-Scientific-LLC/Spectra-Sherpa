@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import re
 from collections import defaultdict, deque
 from datetime import datetime
 from typing import Any
@@ -468,7 +469,8 @@ async def _unique_copy_name(
     user_id: int,
     session: AsyncSession,
 ) -> str:
-    base_name = f"{source_name} (copy)"
+    stem = re.sub(r"(?: \(copy\)(?: \(\d+\))?)+\Z", "", source_name).rstrip()
+    base_name = f"{stem or source_name} (copy)"
     existing_result = await session.execute(
         select(Workflow.name).where(
             Workflow.user_id == user_id,

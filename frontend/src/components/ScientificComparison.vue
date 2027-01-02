@@ -37,7 +37,7 @@
               <thead><tr><th>Specimen</th><th>Reference</th><th>{{ itemLabel(pair.left_index) }} · prediction</th><th>{{ itemLabel(pair.right_index) }} · prediction</th><th>{{ itemLabel(pair.left_index) }} · residual</th><th>{{ itemLabel(pair.right_index) }} · residual</th></tr></thead>
               <tbody><tr v-for="row in sampleRows(role, pair)" :key="row.id" :class="{ 'selected-row': selection(role, pair).includes(row.id) }">
                 <th scope="row"><button type="button" :aria-pressed="selection(role, pair).includes(row.id)" @click="toggleSample(row.id, role, pair)">{{ row.id }}</button></th>
-                <td>{{ formatMeasurement(row.observed, row.decimals) }}</td><td>{{ formatMeasurement(row.left, row.decimals) }}</td><td>{{ formatMeasurement(row.right, row.decimals) }}</td><td>{{ formatMeasurement(row.observed - row.left, row.decimals + 1) }}</td><td>{{ formatMeasurement(row.observed - row.right, row.decimals + 1) }}</td>
+                <td>{{ formatMeasurement(row.observed, row.decimals) }}</td><td>{{ formatMeasurement(row.left, row.decimals) }}</td><td>{{ formatMeasurement(row.right, row.decimals) }}</td><td>{{ formatMeasurement(row.left - row.observed, row.decimals + 1) }}</td><td>{{ formatMeasurement(row.right - row.observed, row.decimals + 1) }}</td>
               </tr></tbody>
             </table>
             <p>Plots retain all qualified points.</p>
@@ -89,7 +89,11 @@ import { columnDecimals, formatMeasurement, formatScientificMetric } from '@/uti
 import { scientificNumber } from '@/utils/scientificEncoding';
 import type { EvidenceComparison, EvaluationRole } from '@/types/scientificComparison';
 const props = defineProps<{ evidence: EvidenceComparison }>();
-const itemLabel = (index: number) => comparisonLabel(props.evidence.items[index]?.label || 'Unavailable', index);
+const itemLabel = (index: number) => {
+  const item = props.evidence.items[index];
+  return item?.reference?.kind === 'run' ? comparisonLabel(item.label + ' · Run #' + item.reference.id, index)
+    : comparisonLabel(item?.label || 'Unavailable', index);
+};
 type Pair = EvidenceComparison['pairs'][number];
 const selections = ref<Record<string, string[]>>({});
 const selectionKey = (role: EvaluationRole, pair: Pair) => `${role}:${pair.left_index}:${pair.right_index}`;
@@ -174,14 +178,14 @@ function traces(role: EvaluationRole, pair: EvidenceComparison['pairs'][number],
     if (!section || section.state === 'unavailable' || !section.observations.length || section.observations.length !== section.predictions.length) return [];
     return [{ type: 'scatter', mode: 'markers', name: itemLabel(index),
       x: section.observations,
-      y: residual ? section.observations.map((value, i) => value - section.predictions[i]) : section.predictions,
+      y: residual ? section.observations.map((value, i) => section.predictions[i] - value) : section.predictions,
       ids: section.sample_ids, customdata: section.sample_ids,
       text: section.sample_ids, hovertemplate: '%{text}<br>Reference: %{x}<br>Value: %{y}<extra>%{fullData.name}</extra>' }];
   });
 }
 function plotLayout(role: EvaluationRole, residual: boolean) {
   return { title: `${labels[role]} · ${residual ? 'Residuals' : 'Predicted versus reference'}`, height: 320,
-    xaxis: { title: 'Reference' }, yaxis: { title: residual ? 'Reference − prediction' : 'Prediction' },
+    xaxis: { title: 'Reference' }, yaxis: { title: residual ? 'Prediction − reference' : 'Prediction' },
     margin: { t: 45, b: 55, l: 65, r: 20 }, showlegend: true, dragmode: 'lasso' };
 }
 </script>

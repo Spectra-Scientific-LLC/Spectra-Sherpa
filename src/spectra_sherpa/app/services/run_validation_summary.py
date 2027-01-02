@@ -735,6 +735,59 @@ def _repeated_calibration_evaluators(run, definition, comparisons):
     return repeated
 
 
+def _nested_statistics(run, exact, definition, node, port, statistics):
+    """Resolve the anonymous single-response label through the exact saved y edge only."""
+
+    def units(name):
+        return _retained_target_unit_context(run, definition, node, name)
+
+    records = _stored_statistics(statistics, role="cross_validation", node_id=node, source_port=port, units=units)
+    if len(records) != 1 or records[0]["target"] != "Target 1" or not definition:
+        return records
+    try:
+        edges = [e for e in definition["edges"] if e["to_node_id"] == node and e.get("to_input") == "y"]
+        (edge,) = edges
+        value = exact(edge["from_node_id"], edge.get("from_output") or "default")
+        if edge.get("from_output") in {"y_train", "y_test"}:
+            import numpy as np
+
+            branch = exact(edge["from_node_id"], "X_" + edge["from_output"][2:])
+            context = branch.get("target_context") or {}
+            name = context.get("selected_target") or context.get("target_name")
+            if not name:
+                (name,) = context["target_names"]
+            target = np.asarray(branch["target"])
+            raw = np.asarray(value["data"] if isinstance(value, dict) else value)
+            n = records[0]["metrics"]["n_samples"]
+            if (
+                target.shape not in {(n,), (n, 1)}
+                or raw.shape not in {(n,), (n, 1)}
+                or not np.array_equal(raw.reshape(-1), target.reshape(-1))
+            ):
+                return records
+            value = {}
+        else:
+            if not isinstance(value, dict) or value.get("type") != "SherpaDataset" or value.get("target") is not None:
+                return records
+            context = value.get("target_context") or {}
+            labels = (value.get("x_axis") or {}).get("labels")
+            (name,) = labels or context["target_names"]
+            if value["n_samples"] != records[0]["metrics"]["n_samples"]:
+                return records
+        if not isinstance(name, str) or not name.strip() or context.get("target_names") not in (None, [], [name]):
+            return records
+        known = units(name)
+        resolved = resolve_target_units(
+            [v for v in (known.value, value.get("units"), context.get("target_units")) if v]
+        )
+        if known.state == "ambiguous" or resolved.state == "ambiguous":
+            return records
+        records[0].update(target=name, unit_context=resolved.as_dict(), units=resolved.value or records[0]["units"])
+    except (ValueError, TypeError, KeyError, AttributeError, OSError):
+        pass
+    return records
+
+
 def _retained_validation_details(
     run, definition, *, include_row_level_plots=False, summary_rows=None, comparisons=None
 ):
@@ -746,6 +799,9 @@ def _retained_validation_details(
 
     context = partial(_summary_context, summary_rows)
 
+    from .retained_regression_comparison import _BoundedOutputReader
+
+    exact = _BoundedOutputReader(run, evidence)
     cv_populations = []
     source_types = {"data.file_load", "data.collection_load", "data.load_group", "data.synthetic_curve"}
     source_nodes = {
@@ -844,12 +900,13 @@ def _retained_validation_details(
                         )
                     )
                 regression_results.extend(
-                    _stored_statistics(
+                    _nested_statistics(
+                        run,
+                        exact,
+                        definition,
+                        node,
+                        f"{port} / repeat {repeat['repeat_id']}",
                         repeat["outputs"]["cv_metrics"].get("statistics"),
-                        role="cross_validation",
-                        node_id=node,
-                        source_port=f"{port} / repeat {repeat['repeat_id']}",
-                        units=lambda response: _retained_target_unit_context(run, definition, node, response),
                     )
                 )
                 rows.append(
@@ -886,15 +943,7 @@ def _retained_validation_details(
                         "Canonical statistics not retained; rerun workflow.",
                     )
                 )
-            regression_results.extend(
-                _stored_statistics(
-                    value.get("statistics"),
-                    role="cross_validation",
-                    node_id=node,
-                    source_port=port,
-                    units=lambda response: _retained_target_unit_context(run, definition, node, response),
-                )
-            )
+            regression_results.extend(_nested_statistics(run, exact, definition, node, port, value.get("statistics")))
             for key in (
                 "selector_profile",
                 "inner_selection_scope",

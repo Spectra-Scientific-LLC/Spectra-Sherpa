@@ -92,3 +92,14 @@ describe("Workflow canvas gestures", () => {
     expect(wrapper.find(".cancel-connect-pill").exists()).toBe(false);
   });
 });
+
+it("places new nodes in the current viewport without covering existing nodes", () => {
+  const wrapper = canvas();
+  const view = wrapper.get(".workflow-canvas").element;
+  Object.defineProperty(view, "clientWidth", { value: 900 });
+  const location = wrapper.vm.insertionPoint();
+  expect(location.x).toBeGreaterThan(460);
+  expect(location.x + 160).toBeLessThan(900);
+  view.scrollLeft = 1020;
+  expect(wrapper.vm.insertionPoint().x).toBe(1040);
+});

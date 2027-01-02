@@ -53,7 +53,7 @@ export function extractValidationLedgerRows(value: unknown): ValidationLedgerRow
         ...(row.target == null ? {} : { target: String(row.target) }),
         reference: row.reference,
         predicted: row.predicted,
-        ...(row.residual == null ? {} : { residual: row.residual }),
+        ...(row.residual == null ? {} : { residual: Number(row.predicted) - Number(row.reference) }),
         ...(typeof row.correct === "boolean" ? { correct: row.correct } : {}),
         ...(row.role == null ? {} : { role: String(row.role) }),
       };
@@ -85,7 +85,7 @@ export function extractValidationLedgerRows(value: unknown): ValidationLedgerRow
         target: item.name,
         reference: item.x[index],
         predicted: item.y[index],
-        residual: detail[0],
+        residual: item.y[index] - item.x[index],
         role: detail[1],
       });
     }

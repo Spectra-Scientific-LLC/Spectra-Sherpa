@@ -13,7 +13,7 @@
     <div class="figure-grid">
       <figure aria-label="Predicted versus reference">
         <figcaption>Predicted versus reference</figcaption>
-        <PlotlyChart :data="target.plot.data" :layout="target.plot.layout" />
+        <PlotlyChart :data="target.plot.data" :layout="{ ...target.plot.layout, title: undefined, margin: { l: 72, r: 24, t: 38, b: 116 }, height: 390 }" />
       </figure>
       <figure v-if="target.curvePlot" aria-label="Error versus latent variables">
         <figcaption>Error versus latent variables</figcaption>
@@ -63,7 +63,7 @@ const targets = computed(() => {
       || typeof row.predicted !== "number" || typeof row.residual !== "number") continue;
     const rows = groups.get(row.target) ?? [];
     rows.push({ sample: row.sample, target: row.target, reference: row.reference,
-      predicted: row.predicted, residual: row.residual, role: props.role });
+      predicted: row.predicted, residual: row.predicted - row.reference, role: props.role });
     groups.set(row.target, rows);
   }
   return [...groups].map(([name, rows]) => {
@@ -99,12 +99,15 @@ const targets = computed(() => {
       }],
       residualLayout: {
         height: 350, xaxis: { title: "Samples, ordered by reference" },
-        yaxis: { title: unit ? `Reference − predicted (${unit})` : "Reference − predicted", zeroline: true },
-        margin: { l: 70, r: 24, t: 22, b: 62 },
+        yaxis: { title: unit ? `Predicted − reference (${unit})` : "Predicted − reference", zeroline: true },
+        margin: { l: 70, r: 24, t: 38, b: 62 },
         shapes: band == null ? [] : [{
           type: "rect", xref: "paper", yref: "y", x0: 0, x1: 1, y0: -band, y1: band,
           line: { color: SCIENTIFIC_COLORS.reference, dash: "dot" }, layer: "below",
-          label: { text: "±2 × RMSECV · descriptive reference" },
+        }],
+        annotations: band == null ? [] : [{
+          text: "±2 × RMSECV · descriptive reference", showarrow: false,
+          xref: "paper", yref: "paper", x: 0.5, y: 1, yanchor: "bottom", yshift: 6,
         }],
       },
     };

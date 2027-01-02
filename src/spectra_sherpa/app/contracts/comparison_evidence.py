@@ -52,6 +52,8 @@ class ResolvedComparisonEvidence:
     # An incomplete producer inventory cannot prove that one surviving output
     # is the only candidate. Keep its values descriptive, never paired.
     incomplete_roles: frozenset[EvaluationRole] = field(default_factory=frozenset)
+    role_reasons: dict[EvaluationRole, str] = field(default_factory=dict)
+    descriptive: tuple[EvaluationEvidence, ...] = ()
 
 
 ComparisonEvidenceProvider = Callable[
