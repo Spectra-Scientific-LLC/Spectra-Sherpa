@@ -127,6 +127,8 @@ def training_cv(run, regression):
     if len(models) != 1 or "calibration_comparison" not in evidence.outputs.get(models[0], {}):
         return None
     model = models[0]
+    if calibration.producer != (model, "calibration_comparison"):
+        return None
     comparison = exact(model, "calibration_comparison")
     if tuple(r["reference"] for r in comparison["data"]) != calibration.observations:
         return None

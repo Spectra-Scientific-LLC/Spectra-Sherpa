@@ -426,6 +426,11 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({
       summary: "Workflow needs attention", severity: "warn", detail: message,
     }));
+    workflowStore.executeWorkflow.mockRejectedValueOnce(new WorkflowValidationError([message]));
+    await wrapper.findAll("button").find(button => button.text() === "Run")!.trigger("click");
+    await flushPromises();
+    expect(toastAdd).toHaveBeenCalledTimes(2);
+    expect(toastAdd).toHaveBeenLastCalledWith(expect.objectContaining({ detail: message }));
     wrapper.unmount();
   });
 
@@ -446,7 +451,7 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     await nextTick();
     workflowStore.workflowWarnings = ["Input Spectra is not connected"];
     await nextTick();
-    expect(toastAdd).not.toHaveBeenCalled();
+    expect(toastAdd).toHaveBeenCalledTimes(1);
     wrapper.unmount();
   });
   it("keeps a refused project out of the editor and offers recovery", async () => {

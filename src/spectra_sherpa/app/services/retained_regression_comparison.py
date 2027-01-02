@@ -658,6 +658,7 @@ def retained_regression_evidence(
                 EvaluationEvidence(
                     role="held_out" if branch == "test" else "calibration",
                     sample_ids=tuple(f"{namespace}:{sample_id}" for sample_id in cohort_ids),
+                    producer=(node, port),
                     observations=observed,
                     predictions=tuple(float(row["predicted"]) for row in rows),
                     feature_receipt=namespace,

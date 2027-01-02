@@ -39,6 +39,7 @@ class EvaluationEvidence:
     # A transport digest can establish an exact match, but changes may be
     # confined to the serialized dataset ID.
     response_identity_is_file_digest: bool = False
+    producer: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)

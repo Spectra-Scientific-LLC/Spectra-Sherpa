@@ -249,6 +249,7 @@ describe("saved diagnostic quantity labels", () => {
   };
   it("keeps the chosen response name and units on prediction and residual axes", async () => {
     const wrapper = await mountReceipt({ ...receipt, model_kind: "pls",
+      rows: receipt.rows.map((row,i) => ({ ...row, predicted:[i+3], reference:[2], residual:[-i-1] })),
       target_names: ["Methane", "Carbon dioxide"], target_units: ["ppm", "percent"],
       pls_explanations: { unavailable_reason: "Not retained" } });
     const layout = (title: string) => wrapper.findAllComponents({ name: "PlotlyChart" })
@@ -257,7 +258,10 @@ describe("saved diagnostic quantity labels", () => {
       xaxis: { title: "Measured Methane (ppm)" }, yaxis: { title: "Predicted Methane (ppm)" } });
     expect(layout("Residuals")).toMatchObject({
       xaxis: { title: "Predicted Methane (ppm)" },
-      yaxis: { title: "Residual Methane (ppm) (measured − predicted)" } });
+      yaxis: { title: "Residual Methane (ppm) (predicted − reference)" } });
+    const plot = wrapper.findAllComponents({ name: "PlotlyChart" })
+      .find(p => p.props("layout").title === "Residuals")!;
+    expect(plot.props("data").flatMap((trace: { y: number[] }) => trace.y).sort()).toEqual([1, 2, 3]);
     const responseSelect = wrapper.findAll("select").find(select => select.text().includes("Carbon dioxide"))!;
     await responseSelect.setValue("1");
     expect(layout("Predicted versus measured").yaxis.title).toBe("Predicted Carbon dioxide (percent)");

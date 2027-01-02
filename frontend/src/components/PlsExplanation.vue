@@ -37,8 +37,8 @@
           Prediction: {{ format(row.prediction) }} {{ units }} = fitted reference
           {{ format(detail.baseline[target]) }} + total signed contribution
           {{ format(row.contribution_total) }}. Observed reference:
-          {{ format(observation?.reference?.[target]) }}; residual (reference − prediction):
-          {{ format(observation?.residual?.[target]) }} {{ units }}.
+          {{ format(observation?.reference?.[target]) }}; residual (predicted − reference):
+          {{ format(diagnosticResidual(observation?.residual?.[target])) }} {{ units }}.
         </p>
         <p>
           Showing {{ row.variables.length }} of {{ detail.feature_count }} variables, ranked by
@@ -147,6 +147,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import { diagnosticResidual } from "@/utils/diagnosticResidual";
 import { reviewRowLabel } from "@/utils/sampleReview";
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
 import { computed, ref, watch } from "vue";
@@ -261,7 +262,7 @@ const preprocessorLabel = (op: string) =>
       "preprocess.derivative": "Derivative",
     }) as Record<string, string>
   )[op] || op;
-const format = (value?: number) => (value === undefined ? "unavailable" : value.toPrecision(5));
+const format = (value?: number | null) => (value == null ? "unavailable" : value.toPrecision(5));
 const config = { responsive: true, displaylogo: false };
 const baseLayout = { height: 350, dragmode: "lasso", margin: { t: 45, l: 85, r: 20, b: 70 } };
 const contributionTrace = computed(() => {

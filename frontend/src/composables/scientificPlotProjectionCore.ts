@@ -1,3 +1,4 @@
+import { regressionHoverData } from "@/utils/diagnosticResidual";
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
 import { seriesPalette } from "@/utils/colors";
 import { matrixColorEncoding, scoreGeometry, scientificNumber } from "@/utils/scientificEncoding";
@@ -2147,7 +2148,8 @@ export function useScientificPlotProjectionCore(deps: ScientificPlotProjectionDe
     // After buildNodeOutput, data = plotly traces, metadata = full vis object.
     const viz: any =
       nodeOutput.value?.ports?.visualization?.value || nodeOutput.value?.metadata || {};
-    if (Array.isArray(viz.data) && viz.data.length > 0) return viz.data;
+    if (Array.isArray(viz.data) && viz.data.length > 0)
+      return regressionHoverData(viz.data, viz.metadata?.source_schema ?? viz.source_schema);
 
     // Defensive fallback: if a caller hands us a raw multi-target
     // predicted-vs-actual series payload (``viz.series = [{name, actual,
@@ -2193,7 +2195,7 @@ export function useScientificPlotProjectionCore(deps: ScientificPlotProjectionDe
       }
     }
 
-    return nodeOutput.value?.data || [];
+    return regressionHoverData(nodeOutput.value?.data || [], viz.metadata?.source_schema ?? viz.source_schema);
   });
 
   const plotNodeLayout = computed(() => {

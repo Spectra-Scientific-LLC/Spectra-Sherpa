@@ -29,7 +29,7 @@ from spectra_sherpa.app.schemas.scientific_comparison import (
     ScientificSectionComparison,
 )
 from spectra_sherpa.app.services.dag.out_of_fold_evidence import _normalized_split_plan
-from spectra_sherpa.app.services.run_evaluation_comparison import _evaluation
+from spectra_sherpa.app.services.run_evaluation_comparison import NoBoundEvaluation, _evaluation
 from spectra_sherpa.sdk import validate as sdk_validate
 
 logger = logging.getLogger(__name__)
@@ -96,11 +96,9 @@ def resolve_run_evidence(run: Any, selection: EvaluationSelection | None = None)
     except (ValueError, TypeError, KeyError, AttributeError, OSError) as exc:
         logger.warning("EVALUATION_UNAVAILABLE run_id=%s error_type=%s", run.id, type(exc).__name__)
         cv_reason = "Retained evaluation evidence could not be read." if isinstance(exc, OSError) else str(exc)
-        if (
-            selection is None
-            and cv_reason == "Bound out-of-fold evaluation evidence is unavailable."
-            and inventory_complete
-        ):
+        # An unreadable sibling output can obscure extra regression producers.
+        # CV independently verifies a unique model and its own exact inputs.
+        if selection is None and isinstance(exc, NoBoundEvaluation):
             from .retained_training_cv import training_cv
 
             try:
@@ -115,7 +113,8 @@ def resolve_run_evidence(run: Any, selection: EvaluationSelection | None = None)
             regression,
             retained_population,
             incomplete_roles=frozenset() if inventory_complete else frozenset({"calibration", "held_out"}),
-            unavailable_reason=" ".join(dict.fromkeys(retained_population.limitations)) or None,
+            unavailable_reason=" ".join(dict.fromkeys(retained_population.limitations))
+            or (cv_reason if not regression else None),
             role_reasons={"training_cv": cv_reason},
             descriptive=tuple(descriptive),
         )

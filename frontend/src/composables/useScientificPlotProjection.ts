@@ -1,3 +1,4 @@
+import { regressionHoverData } from "@/utils/diagnosticResidual";
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
 import { seriesPalette } from "@/utils/colors";
 import { matrixColorEncoding, scoreGeometry, componentPercent, scientificNumber } from "@/utils/scientificEncoding";
@@ -1927,7 +1928,7 @@ export function useQuickPlotProjection(
       case "plot_visualization": {
         const viz = output.ports?.visualization?.value || metadata;
         return {
-          data: viz.data || output.data || [],
+          data: regressionHoverData(viz.data || output.data || [], viz.metadata?.source_schema ?? viz.source_schema),
           layout: {
             ...BASE_PLOT_LAYOUT,
             ...(viz.layout || {}),
@@ -2269,7 +2270,7 @@ export function useQuickPlotProjection(
             const sActual = Array.isArray(s.actual) ? s.actual.map(Number) : [];
             const sPredicted = Array.isArray(s.predicted) ? s.predicted.map(Number) : [];
             if (!sActual.length || !sPredicted.length) continue;
-            const sResiduals = sActual.map((a, i) => a - sPredicted[i]);
+            const sResiduals = sActual.map((a, i) => sPredicted[i] - a);
             traces.push({
               x: sPredicted,
               y: sResiduals,
@@ -2299,7 +2300,7 @@ export function useQuickPlotProjection(
               ...BASE_PLOT_LAYOUT,
               title: { text: "Residuals vs Predicted (per target)", font: { color: SCIENTIFIC_COLORS.grid, size: 14 } },
               xaxis: { title: "Predicted", color: SCIENTIFIC_COLORS.reference },
-              yaxis: { title: "Residual (true \u2212 predicted)", color: SCIENTIFIC_COLORS.reference },
+              yaxis: { title: "Residual (predicted − reference)", color: SCIENTIFIC_COLORS.reference },
               showlegend: true,
             },
           };
@@ -2309,7 +2310,7 @@ export function useQuickPlotProjection(
         const pairs = (vizObj.data as number[][]) || [];
         if (!pairs.length) return { data: [], layout: BASE_PLOT_LAYOUT };
         const predicted = pairs.map((p: number[]) => p[1]);
-        const residuals = pairs.map((p: number[]) => p[0] - p[1]);
+        const residuals = pairs.map((p: number[]) => p[1] - p[0]);
         const minP = Math.min(...predicted);
         const maxP = Math.max(...predicted);
         return {
@@ -2337,7 +2338,7 @@ export function useQuickPlotProjection(
             ...BASE_PLOT_LAYOUT,
             title: { text: "Residuals vs Predicted", font: { color: SCIENTIFIC_COLORS.grid, size: 14 } },
             xaxis: { title: "Predicted", color: SCIENTIFIC_COLORS.reference },
-            yaxis: { title: "Residual (true \u2212 predicted)", color: SCIENTIFIC_COLORS.reference },
+            yaxis: { title: "Residual (predicted − reference)", color: SCIENTIFIC_COLORS.reference },
             showlegend: false,
           },
         };

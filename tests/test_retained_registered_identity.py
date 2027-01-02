@@ -717,9 +717,14 @@ def test_seven_reopened_runs(registered):
             evidence_completeness=retention.retain_run_outputs(1, outputs, {}),
         )
         item = resolve_run_evidence(run)
+        from dataclasses import replace
+
         from spectra_sherpa.app.services.retained_training_cv import training_cv
 
         assert training_cv(run, item.evaluations)
+        anchor = next(entry for entry in item.evaluations if entry.role == "calibration")
+        for producer in (("evaluator", "calibration_comparison"), ("pls", "comparison"), None):
+            assert training_cv(run, [replace(anchor, producer=producer)]) is None
         assert len(item.evaluations) == 3, item
         from spectra_sherpa.app.schemas.run_evidence import RunEvidence
         from spectra_sherpa.app.services.inspection_science import _selected_rmsecv

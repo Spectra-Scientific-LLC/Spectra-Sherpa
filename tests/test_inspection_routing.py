@@ -273,3 +273,26 @@ def test_shared_scaling_follows_calibration_reference_only():
         ]
     }
     assert _preparation(graph, types, "pls") == [("smooth", True), ("train", False), ("scale", False)]
+
+
+def test_preparation_follows_feature_input_across_sample_selection():
+    from spectra_sherpa.app.services.inspection_run_models import _preparation
+
+    types = {
+        "snv": "preprocess.normalize",
+        "filter": "data.filter_samples",
+        "split": "data.train_test_split",
+        "mask": "preprocess.smooth",
+    }
+    graph = {
+        "edges": [
+            dict(from_node_id=a, from_output=b, to_node_id=c, to_input=d)
+            for a, b, c, d in [
+                ("snv", "default", "filter", "X"),
+                ("mask", "default", "filter", "mask"),
+                ("filter", "default", "split", "X"),
+                ("split", "X_train", "pls", "default"),
+            ]
+        ]
+    }
+    assert _preparation(graph, types, "pls") == [("snv", True), ("filter", True)]

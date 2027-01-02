@@ -183,7 +183,13 @@ def handoff_facts(tmp_path, monkeypatch):
         "evaluations_after": len(after.evaluations),
         "reason_after": after.unavailable_reason,
     }
-    assert len(before.evaluations) == 1
+    assert {e.role for e in before.evaluations} == {"calibration", "training_cv"}
+    assert before.evaluations == after.evaluations
+
+    pair = compare_evidence([before, after]).pairs[0]
+    states = {section.role: section.state for section in pair.sections}
+    assert states["training_cv"] == "comparable", states
+    assert states["calibration"] != "comparable"
 
     # 5. Inspect the real registered MCR implementation closure.
     from spectra_sherpa.app.services.dag.node_base import node_registry
@@ -215,9 +221,11 @@ def handoff_facts(tmp_path, monkeypatch):
         array_result.diagnostics,
     )
     array_resolved = resolve_run_evidence(array_run)
+    assert any(e.role == "calibration" for e in array_resolved.evaluations)
+    assert all(e.units is None for e in array_resolved.evaluations)
     facts["external_array_with_unrelated_embedded_target"] = {
         "fitted_response_units": array_result.diagnostics["response_identity"]["units"],
-        "retained_response_units": [e.units for e in array_resolved.evaluations],
+        "retained_response_units": [e.units for e in array_resolved.evaluations if e.role == "calibration"],
     }
     base_definition = copy.deepcopy(definition)
     definition["nodes"].append({"node_id": "unused_split", "node_type": "data.train_test_split"})
@@ -233,6 +241,8 @@ def handoff_facts(tmp_path, monkeypatch):
     assert len(stored) == 1 and stored[0].resolve().is_relative_to(tmp_path)
     stored[0].unlink()
     split_after = resolve_run_evidence(split_run)
+    assert {e.role for e in split_after.evaluations} == {"calibration", "training_cv"}
+    assert split_before.evaluations == split_after.evaluations
     facts["unrelated_split_missing_X_train"] = {
         "before": len(split_before.evaluations),
         "after": len(split_after.evaluations),
@@ -294,6 +304,9 @@ def handoff_facts(tmp_path, monkeypatch):
         return original_read(owner, item)
 
     with monkeypatch.context() as patch:
+        from spectra_sherpa.app.services import retained_regression_comparison
+
+        patch.setattr(retained_regression_comparison, "read_output", tracking_read)
         patch.setattr(summary_module, "read_output", tracking_read)
         resolved = resolve_run_evidence(capped)
     for name in ("too_large", "after_limit"):
@@ -343,14 +356,14 @@ def test_external_response_origin_is_not_certified_by_predictor_axis(handoff_fac
 
 def test_external_response_units_survive_retention(handoff_facts):
     facts = handoff_facts["external_y"]
-    assert facts["generic_ppm"]["retained_units"] == ["ppm"]
-    assert facts["generic_percent"]["retained_units"] == ["%"]
+    assert facts["generic_ppm"]["retained_units"] == ["ppm", "ppm"]
+    assert facts["generic_percent"]["retained_units"] == ["%", "%"]
     assert facts["ppm_vs_percent_pair"] != "comparable"
 
 
 def test_unrelated_missing_report_does_not_erase_verified_evaluation(handoff_facts):
     facts = handoff_facts["unrelated_missing_output"]
-    assert facts["evaluations_before"] == facts["evaluations_after"] == 1
+    assert facts["evaluations_before"] == facts["evaluations_after"] == 2
 
 
 def test_mcr_qualifies_axis_semantics_implementation(handoff_facts):
@@ -364,20 +377,20 @@ def test_external_array_never_borrows_unrelated_predictor_target_units(handoff_f
 
 def test_unrelated_missing_split_does_not_erase_other_verified_evaluations(handoff_facts):
     facts = handoff_facts["unrelated_split_missing_X_train"]
-    assert facts["before"] == facts["after"] == 1
+    assert facts["before"] == facts["after"] == 2
 
 
 @pytest.mark.parametrize("failure", ["digest", "overlap"])
 def test_bad_split_is_explicitly_unqualified_without_erasing_independent_result(handoff_facts, failure):
     result = handoff_facts["invalid_split"][failure]
-    assert result["evaluations"] == 1
+    assert result["evaluations"] == 2
     assert any("failed integrity" in message for message in result["limitations"])
     assert not any("could not be read" in message for message in result["limitations"])
 
 
 def test_read_cap_preserves_verified_results_with_explicit_partial_notice(handoff_facts):
     result = handoff_facts["budget_partial"]
-    assert result["evaluations"] == 1
+    assert result["evaluations"] == 2
     assert any("Comparison incomplete" in message and "16 MiB" in message for message in result["limitations"])
 
 

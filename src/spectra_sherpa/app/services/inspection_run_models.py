@@ -215,6 +215,9 @@ def _preparation(graph, types, fit):
         kind = types.get(current, "data.")
         if kind == "data.train_test_split" and output == "X_train" and not before:
             before = True
+        elif kind == "data.filter_samples" and current not in seen:
+            # Follow the feature input across row selection, never the mask.
+            found.append((current, before))
         elif kind.startswith("data.") or current in seen:
             break
         else:

@@ -501,7 +501,8 @@ const notifyWorkflowWarnings = (warnings: readonly string[]) => {
   notifiedWorkflow = workflowStore.workflowId;
   const current = new Set(warnings);
   const added = [...current].filter(message => !notifiedWarnings.has(message));
-  for (const message of added) notifiedWarnings.add(message);
+  notifiedWarnings.clear();
+  for (const message of current) notifiedWarnings.add(message);
   if (added.length) toast.add({
     severity: "warn",
     summary: "Workflow needs attention",
@@ -512,7 +513,11 @@ const notifyWorkflowWarnings = (warnings: readonly string[]) => {
 watch(
   () => [workflowContextLoading.value, workflowStore.workflowId, [...workflowStore.workflowWarnings]] as const,
   ([loading, , warnings]) => {
-    if (loading || workflowStore.hasUnsavedChanges) return;
+    if (loading) return;
+    if (workflowStore.hasUnsavedChanges) {
+      for (const message of notifiedWarnings) if (!warnings.includes(message)) notifiedWarnings.delete(message);
+      return;
+    }
     notifyWorkflowWarnings(warnings);
   },
 );
@@ -2576,6 +2581,9 @@ const executeWorkflow = async () => {
   isExecuting.value = true;
 
   try {
+    // An explicit retry starts a new notification cycle. The watcher and
+    // this attempt's validation error still share a single notification.
+    notifiedWarnings.clear();
     // Execute via backend DAG executor
     const executingProject = projectStore.currentProjectId;
     const response = await workflowStore.executeWorkflow({});

@@ -1,3 +1,4 @@
+import { regressionHoverData } from "@/utils/diagnosticResidual";
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
 /**
  * Renderer-neutral scientific plot projections shared by every workbench
@@ -1311,7 +1312,10 @@ export function buildDeclaredVisualizationPlot(value: unknown, plotKey?: string)
     return refusedScientificPlot(scientificPlotRefusal(declaredLayout) ?? "Declared visualization has no retained traces.", { ...SCIENTIFIC_PLOT_LAYOUT, ...declaredLayout });
   }
   return {
-    data: plot.data as PlotRecord[],
+    data: regressionHoverData(
+      plot.data,
+      (plot.metadata as PlotRecord | undefined)?.source_schema ?? plot.source_schema,
+    ) as PlotRecord[],
     layout: presentationReadyLayout({
       ...SCIENTIFIC_PLOT_LAYOUT,
       ...declaredLayout,

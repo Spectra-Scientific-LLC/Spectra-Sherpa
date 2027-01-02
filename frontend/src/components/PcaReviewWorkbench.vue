@@ -249,7 +249,7 @@
           </template>
         </p>
         <p v-if="isPls">
-          Residual = reference − predicted. ○ Calibration · □ Held-out · ◇ Marked outlier · ×
+          Residual = predicted − reference. ○ Calibration · □ Held-out · ◇ Marked outlier · ×
           Excluded.
 
         </p>
@@ -341,7 +341,7 @@
               <th>Role / decision</th>
               <th>{{ isPls ? "Reference" : "T²" }}</th>
               <th>{{ isPls ? "Predicted" : "Q" }}</th>
-              <th>{{ isPls ? "Residual (reference − predicted)" : "Screening / projection" }}</th>
+              <th>{{ isPls ? "Residual (predicted − reference)" : "Screening / projection" }}</th>
               <template v-if="isPls && review.pls_applicability">
                 <th>T² predictor distance</th>
                 <th>Q predictor residual</th>
@@ -374,7 +374,7 @@
               <td>
                 {{
                   isPls
-                    ? row.projection_error || number(row.residual?.[targetIndex] ?? null)
+                    ? row.projection_error || number(diagnosticResidual(row.residual?.[targetIndex]))
                     : row.projection_error || (row.screened ? "Above calibration limit" : "—")
                 }}
               </td>
@@ -407,6 +407,7 @@
 </template>
 
 <script setup lang="ts">
+import { diagnosticResidual } from "@/utils/diagnosticResidual";
 import { reviewRowLabel } from "@/utils/sampleReview";
 import { escapeScientificText } from "@/utils/validationReportPlots";
 import MethodHelp from "@/components/MethodHelp.vue";
@@ -632,7 +633,7 @@ const scoreTraces = computed(() =>
 const diagnosticTraces = computed(() =>
   traces(
     (r) => (isPls.value ? (r.predicted?.[targetIndex.value] ?? null) : r.t2),
-    (r) => (isPls.value ? (r.residual?.[targetIndex.value] ?? null) : r.q),
+    (r) => (isPls.value ? (diagnosticResidual(r.residual?.[targetIndex.value])) : r.q),
   ),
 );
 const baseLayout = {
@@ -652,7 +653,7 @@ const diagnosticLayout = computed(() => ({
   ...baseLayout,
   title: isPls.value ? "Residuals / predicted" : "T² / Q diagnostics",
   xaxis: { title: isPls.value ? "Predicted" : "Hotelling T²" },
-  yaxis: { title: isPls.value ? "Residual (reference − predicted)" : "Q / SPE" },
+  yaxis: { title: isPls.value ? "Residual (predicted − reference)" : "Q / SPE" },
   shapes:
     review.value && !isPls.value
       ? [

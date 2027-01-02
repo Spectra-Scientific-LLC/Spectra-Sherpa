@@ -298,7 +298,7 @@ def test_pls_response_specific_values_units_profiles_and_full_test_masks():
     }
     assert value(result, "model.response_baseline") == 4.0
     assert value(result, "S5.predicted") == 10.0
-    assert value(result, "S5.residual") == -1.0
+    assert value(result, "S5.residual") == 1.0
     assert value(result, "S5.contribution_total") == 6.0
     assert value(result, "held_out_test.rmse") == 1.0
     assert value(result, "held_out_test.n_samples") == 2
@@ -535,7 +535,10 @@ def test_pls_selected_residual_signed_absolute_statistics_and_unknown_denominato
     result = build_summary(receipt, selected_ids=[f"private-{i}" for i in range(3)], response_index=1)
     assert selected_stat(result, "calibration", "residual", "valid") == 2
     assert selected_stat(result, "calibration", "residual", "missing") == 1
-    assert selected_stat(result, "calibration", "residual", "median") == -1.0
+    assert selected_stat(result, "calibration", "residual", "median") == 1.0
+    assert selected_stat(result, "calibration", "residual", "q1") == 0.0
+    assert selected_stat(result, "calibration", "residual", "q3") == 2.0
+    assert receipt["rows"][0]["residual"][1] == -3.0
     assert selected_stat(result, "calibration", "absolute_residual", "median") == 2.0
     assert selected_stat(result, "calibration", "absolute_residual", "q1") == 1.5
     assert selected_stat(result, "calibration", "absolute_residual", "q3") == 2.5

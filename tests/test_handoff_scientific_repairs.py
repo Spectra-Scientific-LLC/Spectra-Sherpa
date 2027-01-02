@@ -370,7 +370,7 @@ def test_typed_label_only_evaluator_refuses_contradictory_order():
 def test_closed_retained_budget_refusal_is_not_reported_as_missing_cv(monkeypatch):
     from spectra_sherpa.app.services import retained_regression_comparison as adapter
 
-    def unavailable(run):
+    def unavailable(run, *, descriptive):
         raise adapter.RetainedComparisonUnavailable(
             "Retained comparison exceeds the bounded read budget; inspect individual run outputs."
         )
@@ -449,7 +449,9 @@ def test_evaluation_storage_error_does_not_expose_paths(monkeypatch):
     from spectra_sherpa.app.services import retained_regression_comparison as adapter
     from spectra_sherpa.app.services import scientific_comparison as module
 
-    monkeypatch.setattr(adapter, "retained_regression_evidence", lambda run: ((), PopulationSummary(), True))
+    monkeypatch.setattr(
+        adapter, "retained_regression_evidence", lambda run, *, descriptive: ((), PopulationSummary(), True)
+    )
 
     def fail(*args):
         raise OSError("PRIVATE_PATH_SENTINEL")

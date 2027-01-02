@@ -1,3 +1,4 @@
+import { diagnosticResidual } from "@/utils/diagnosticResidual";
 import { describe, it, expect } from "vitest";
 import { usesManualBasis } from "@/utils/nodeParameterVisibility";
 import { buildRegressionComparisonPlot } from "@/utils/scientificPlots";
@@ -26,4 +27,8 @@ describe("Runs scientific presentation", () => {
     expect(extractValidationLedgerRows(saved).map(row => row.residual)).toEqual([2, -1]);
     expect(saved.data.map(row => row.residual)).toEqual([-2, 1]);
   });
+});
+
+it("converts retained PLS review errors once without inventing missing values", () => {
+  expect([-1, 2, 0, null, undefined, NaN].map(diagnosticResidual)).toEqual([1, -2, 0, null, null, null]);
 });
