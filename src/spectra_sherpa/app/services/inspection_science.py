@@ -232,6 +232,9 @@ def _metrics(run, digest, steps=None):
             # Report records may contain future fields or raw observations.
             # Select a closed scientific projection, never forward **record.
             metrics = record["metrics"]
+            component_metrics = {}
+            if record["role"] == "calibration" and record["source_port"] == "calibration_comparison":
+                component_metrics = _selected_rmsecv(run, evidence, record)
             records.append(
                 RegressionFact(
                     **{
@@ -252,7 +255,10 @@ def _metrics(run, digest, steps=None):
                     reference_mean=record.get("reference_mean"),
                     prediction_rpd=record.get("prediction_rpd") if record["role"] == "held_out_test" else None,
                     registry_version=metrics["registry_version"],
-                    metrics={key: metrics.get(key) for key in sorted(REGRESSION_METRIC_FIELDS - {"registry_version"})},
+                    metrics={
+                        **{key: metrics.get(key) for key in sorted(REGRESSION_METRIC_FIELDS - {"registry_version"})},
+                        **component_metrics,
+                    },
                 )
             )
         classification, classification_gaps = classification_facts(run, evidence)
@@ -366,6 +372,36 @@ def _finite(value):
     return value if type(value) in (int, float) and value == value and abs(value) != float("inf") else None
 
 
+def _selected_rmsecv(run, evidence, record):
+    """Expose only the selected LV for this response, without exposing rows."""
+    from .run_output_retention import read_output
+
+    item = evidence.outputs.get(record["node_id"], {}).get("component_curve")
+    if item is None or item.state != "exact" or not item.byte_count or item.byte_count > COMPONENT_CURVE_BYTES:
+        return {}
+    try:
+        curve = read_output(run.user_id, item)
+        cv = curve["cross_validation"]
+        if (
+            curve["schema_version"] != "spectrasherpa-pls-component-curve/1"
+            or cv["status"] != "available"
+            or cv["role"] != "development_tuning"
+            or cv["n_samples"] != record["metrics"]["n_samples"]
+            or curve["response_names"].count(record["target"]) != 1
+        ):
+            return {}
+        index = curve["response_names"].index(record["target"])
+        if curve["response_units"][index] != record["unit_context"]["value"]:
+            return {}
+        (row,) = [
+            r for r in cv["rows"] if r["components"] == curve["selected_components"] and r["status"] == "available"
+        ]
+        score = _finite(row["rmsecv"][index])
+        return {"component_rmsecv": score} if score is not None and score >= 0 else {}
+    except (TypeError, KeyError, IndexError, AttributeError, ValueError, OSError):
+        return {}
+
+
 def _component_selection_facts(run, evidence, node_id, response_index, units):
     """How the latent-variable count was chosen, and the curve it was chosen from.
 
@@ -448,13 +484,22 @@ async def _diagnostics(run, digest, arguments):
                 receipt = saved["receipt"]
             else:
                 receipt = await retained_review_receipt(run, arguments.node_id)
-        except (ValueError, OSError, TypeError, AttributeError):
+        except (ValueError, OSError, TypeError, AttributeError) as exc:
+            reason = {
+                "Saved review evidence does not match the run graph.": "Saved diagnostics do not match this run graph.",
+                "Selection unavailable — rerun to enable sample selection.": (
+                    "No diagnostic receipt was retained for this node. Rerun the workflow."
+                ),
+                "Exact review evidence unavailable; rerun to enable diagnostic interpretation.": (
+                    "The saved review receipt is missing or unreadable. Rerun the workflow."
+                ),
+            }.get(str(exc), "No verified diagnostic receipt for this model and graph. Rerun to capture diagnostics.")
             return DiagnosticSummary(
                 run_id=run.id,
                 node_id=arguments.node_id,
                 evidence_identity=digest,
                 availability="unavailable",
-                reason="Exact supported diagnostic evidence is unavailable or unverified.",
+                reason=reason,
                 model_kind=None,
                 response=None,
                 populations={},

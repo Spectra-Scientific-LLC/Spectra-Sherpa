@@ -182,12 +182,13 @@ import PlotsPanel from "./node-detail/panels/PlotsPanel.vue";
 import { downloadExportArtifact, extractExportArtifact, exportDownloadReason, exportFilenameForFormat, EXPORT_FORMAT_LABELS } from "@/utils/exportArtifact";
 import type { NodeOutput } from "@/utils/nodeOutput";
 import {
+  resultChoiceLabel,
   availableScientificPresentations,
   presentationResolutionError,
   projectScientificPresentation,
   resolveScientificPresentation,
 } from "@/utils/scientificPresentation";
-import { isUserEditableNodeParameter } from "@/utils/nodeParameterVisibility";
+import { isUserEditableNodeParameter, usesManualBasis } from "@/utils/nodeParameterVisibility";
 
 const route = useRoute();
 provide(PLOT_SURFACE, "panel");
@@ -301,7 +302,7 @@ const rawNodeOutput = computed<NodeOutput | null>(() => {
 const presentationOptions = computed(() =>
   availableScientificPresentations(nodeMetadata.value, rawNodeOutput.value).map((item) => ({
     value: item.presentation.presentation_id,
-    label: item.presentation.label,
+    label: resultChoiceLabel(item),
   })),
 );
 const selectedPresentation = computed(() =>
@@ -391,6 +392,7 @@ const mapMetadataParams = (_nodeType: string, parameters: any[]): any[] =>
   }));
 
 const isParamVisible = (param: any): boolean => {
+  if (!usesManualBasis(param.name, localParams.value)) return false;
   if (!param.visible_when) return true;
   for (const [ctrl, allowed] of Object.entries(param.visible_when)) {
     if (!(allowed as string[]).includes(String(localParams.value[ctrl] ?? ""))) return false;

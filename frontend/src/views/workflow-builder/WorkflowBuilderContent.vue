@@ -26,7 +26,7 @@
           <span v-if="pendingRecoveryDraft" role="status">
             Saved workflow shown — browser draft available.
           </span>
-          <span v-else-if="hasChanges && autosaveStatus === 'idle'" role="status">Unsaved changes</span>
+          <span v-else-if="hasChanges && autosaveStatus === 'idle'" role="status" aria-label="Unsaved changes" title="Unsaved changes"><i class="pi pi-circle-fill" aria-hidden="true" /></span>
           <span v-if="autosaveStatus === 'saving'" class="autosave-indicator">
             <i class="pi pi-spin pi-spinner"></i> Saving
           </span>
@@ -220,6 +220,7 @@
       <!-- Center: Canvas -->
       <div class="canvas-stack">
         <WorkbookSheetTabs
+          ref="sheetTabs"
           v-if="workbookStore.sheets.length > 0"
           class="canvas-sheet-tabs"
           :sheets="workbookStore.sheets"
@@ -410,6 +411,7 @@ const clipboardStore = useClipboardStore();
 const versionHistoryVisible = ref(false);
 const templatePickerVisible = ref(false);
 const canvasRef = ref();
+const sheetTabs = ref<InstanceType<typeof WorkbookSheetTabs> | null>(null);
 const settingsPanelRef = ref();
 const RETIRED_DATA_SELECTION_STORAGE_KEY = "spectra-my-dataset-workflow-selection-v1";
 const DATA_ENTRY_MODE_KEY = "sherpa:data-entry-mode";
@@ -493,13 +495,14 @@ watchPostEffect(() => {
 // Warn once per current issue, via the canonical toast → notification centre
 // path. Autosave preflight must not turn the workspace header into an error log.
 let notifiedWorkflow: number | null = null;
-let notifiedWarnings = new Set<string>();
+const notifiedWarnings = new Set<string>();
 const notifyWorkflowWarnings = (warnings: readonly string[]) => {
   if (workflowStore.workflowId !== notifiedWorkflow) notifiedWarnings.clear();
   notifiedWorkflow = workflowStore.workflowId;
   const current = new Set(warnings);
   const added = [...current].filter(message => !notifiedWarnings.has(message));
-  notifiedWarnings = current;
+  notifiedWarnings.clear();
+  for (const message of current) notifiedWarnings.add(message);
   if (added.length) toast.add({
     severity: "warn",
     summary: "Workflow needs attention",
@@ -511,6 +514,10 @@ watch(
   () => [workflowContextLoading.value, workflowStore.workflowId, [...workflowStore.workflowWarnings]] as const,
   ([loading, , warnings]) => {
     if (loading) return;
+    if (workflowStore.hasUnsavedChanges) {
+      for (const message of notifiedWarnings) if (!warnings.includes(message)) notifiedWarnings.delete(message);
+      return;
+    }
     notifyWorkflowWarnings(warnings);
   },
 );
@@ -2334,6 +2341,8 @@ const runDisabled = computed(() => Boolean(
 ));
 
 const actionMenuItems = computed(() => [
+  { label: "Rename", icon: "pi pi-pencil", command: () => sheetTabs.value?.renameActive(),
+    disabled: !workbookStore.activeSheet || isTrialTabActive.value || retainedReadOnly.value || isExecuting.value },
   ...(pendingRecoveryDraft.value ? [
     { label: "Restore draft", icon: "pi pi-history", command: applyRecoveryDraft },
     { label: "Keep saved workflow", icon: "pi pi-check", command: discardRecoveryDraft },
@@ -2572,6 +2581,9 @@ const executeWorkflow = async () => {
   isExecuting.value = true;
 
   try {
+    // An explicit retry starts a new notification cycle. The watcher and
+    // this attempt's validation error still share a single notification.
+    notifiedWarnings.clear();
     // Execute via backend DAG executor
     const executingProject = projectStore.currentProjectId;
     const response = await workflowStore.executeWorkflow({});
@@ -2637,8 +2649,7 @@ const onAddNode = async (nodeType: string) => {
   const newNode: WorkflowNode = {
     id: createNodeId(nodeType),
     type: nodeType,
-    x: workflowStore.nodes.length ? Math.max(...workflowStore.nodes.map(node => node.x)) + 280 : 100,
-    y: 100,
+    ...(canvasRef.value?.insertionPoint?.() ?? { x: 100, y: 100 }),
     params: getDefaultParams(nodeType),
   };
   workflowStore.addNode(newNode);

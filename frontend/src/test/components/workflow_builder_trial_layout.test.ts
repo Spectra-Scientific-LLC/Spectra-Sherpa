@@ -426,6 +426,11 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     expect(toastAdd).toHaveBeenCalledWith(expect.objectContaining({
       summary: "Workflow needs attention", severity: "warn", detail: message,
     }));
+    workflowStore.executeWorkflow.mockRejectedValueOnce(new WorkflowValidationError([message]));
+    await wrapper.findAll("button").find(button => button.text() === "Run")!.trigger("click");
+    await flushPromises();
+    expect(toastAdd).toHaveBeenCalledTimes(2);
+    expect(toastAdd).toHaveBeenLastCalledWith(expect.objectContaining({ detail: message }));
     wrapper.unmount();
   });
 
@@ -1336,7 +1341,7 @@ describe("WorkflowBuilderContent trial/detail layout", () => {
     const closing = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(closing);
     expect(closing.defaultPrevented).toBe(true);
-    expect(wrapper.text()).toContain("Unsaved changes");
+    expect(wrapper.find('[role="status"][aria-label="Unsaved changes"]').exists()).toBe(true);
     const actions = wrapper.getComponent({ name: "WorkspacePageHeader" }).props("actions");
     await actions.find((item: { label?: string }) => item.label === "Save").command();
     await flushPromises();

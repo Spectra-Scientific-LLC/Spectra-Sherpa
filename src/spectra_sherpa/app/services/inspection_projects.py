@@ -87,13 +87,15 @@ async def paired_call(bridge, sessions, *, token, client_id, operation, argument
     from spectra_sherpa.app.services.inspection_bridge import InspectionRefused
 
     if operation not in METHODS and operation != "list_projects":
-        from spectra_sherpa.app.services.inspection_bridge import ARGUMENT_MODELS
+        from spectra_sherpa.app.services.inspection_bridge import ARGUMENT_MODELS, LOCAL_ANALYSIS
+
+        model = ARGUMENT_MODELS.get(operation) or LOCAL_ANALYSIS.get(operation)
 
         project_id = arguments.get("project_id")
-        if type(project_id) is not int or not 1 <= project_id < 2**53 or operation not in ARGUMENT_MODELS:
+        if type(project_id) is not int or not 1 <= project_id < 2**53 or model is None:
             raise InspectionRefused("invalid_arguments")
         # Some readers (template validation) already require project_id in their own contract.
-        if "project_id" not in ARGUMENT_MODELS[operation].model_fields:
+        if "project_id" not in model.model_fields:
             arguments = {k: v for k, v in arguments.items() if k != "project_id"}
         return await bridge.call(
             sessions,

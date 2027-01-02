@@ -294,10 +294,10 @@ v-if="presentationOptions.length" :model-value="selectedPresentation?.presentati
                   <SavedValue :value="value" />
                 </section>
               </section>
-              <SavedValue v-else-if="!validationRows.length && nodeOutput && selectedPresentation && !selectedPresentation.presentation.modes.includes('plot') && selectedPresentation.presentation.kind !== 'numeric_matrix'" :value="nodeOutput.presentation_value" scientific />
+              <SavedValue v-else-if="!validationRows.length && nodeOutput && selectedPresentation && !presentationSupports(selectedPresentation, 'plot') && selectedPresentation.presentation.kind !== 'numeric_matrix'" :value="nodeOutput.presentation_value" scientific />
               <QuickPlotModal
-v-else-if="nodeOutput && selectedDefinition && (!validationRows.length || selectedPresentation?.presentation.modes.includes('plot'))" :key="selectedNode" embedded :model-value="true"
-                :table-only="!!selectedPresentation && !selectedPresentation.presentation.modes.includes('plot')"
+v-else-if="nodeOutput && selectedDefinition && (!validationRows.length || presentationSupports(selectedPresentation, 'plot'))" :key="selectedNode" embedded :model-value="true"
+                :table-only="!!selectedPresentation && !presentationSupports(selectedPresentation, 'plot')"
                 :node-output="nodeOutput" :node-type="selectedDefinition.node_type" :node-label="selectedDefinition.label || selectedNode"
                 :node-input="nodeInput" :node-inputs="nodeInputs" />
               <p v-else-if="!selectedDefinition">No saved node definition is available for scientific plotting. Retained values are shown below.</p>
@@ -387,7 +387,7 @@ import { useAdvisorStore } from '@/stores/advisor';
 import { useAppConfig } from '@/composables/useAppConfig';
 import { requestAdvisorPrompt } from '@/lib/advisorPromptActions';
 import { buildNodeOutput } from '@/utils/nodeOutput';
-import { availableScientificPresentations, resolveScientificPresentation, projectScientificPresentation, presentationResolutionError, scientificPlotOptions } from '@/utils/scientificPresentation';
+import { availableScientificPresentations, resultChoiceLabel, presentationSupports, resolveScientificPresentation, projectScientificPresentation, presentationResolutionError, scientificPlotOptions } from '@/utils/scientificPresentation';
 import QuickPlotModal from '@/views/workflow-builder/modals/QuickPlotModal.vue';
 import SavedValue from './SavedValue.vue';
 import { appliedResultTable, type AppliedCell, type AppliedResultTable } from '@/utils/appliedResultTable';
@@ -868,7 +868,7 @@ function openEvidenceGap(gap: EvidenceGap) {
   void router.replace({ query: { ...route.query, view: 'Results', node: gap.node_id } });
 }
 const rawNodeOutput = computed(() => Object.keys(values.value).length ? buildNodeOutput(values.value, undefined, diagnostics.value, descriptors.value, presentations.value) : null);
-const presentationOptions = computed(() => availableScientificPresentations(undefined, rawNodeOutput.value).map(item => ({ value: item.presentation.presentation_id, label: item.presentation.label })));
+const presentationOptions = computed(() => availableScientificPresentations(undefined, rawNodeOutput.value).map(item => ({ value: item.presentation.presentation_id, label: resultChoiceLabel(item) })));
 const selectedPresentationId = computed(() => {
   // An explicit selection must still report absent evidence. On first open,
   // choose a retained, contract-declared presentation, as the canvas does.
@@ -896,7 +896,7 @@ const showRetainedValueFallback = computed(() => {
   // Missing selected evidence keeps its existing explicit refusal. A generic
   // view substitutes only for a renderer, never for a missing scientific port.
   if (!selectedPresentation.value) return false;
-  if (!selectedPresentation.value.presentation.modes.includes('plot')) return false;
+  if (!presentationSupports(selectedPresentation.value, 'plot')) return false;
   try { scientificPlotOptions(nodeOutput.value); return false; }
   catch { return true; }
 });

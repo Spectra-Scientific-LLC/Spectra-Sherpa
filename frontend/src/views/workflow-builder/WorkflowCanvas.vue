@@ -1161,7 +1161,20 @@ const exportPng = async (name: string) => {
   if (!surfaceRef.value) throw new Error("Canvas is not ready.");
   await saveCanvasPng(surfaceRef.value, name);
 };
-defineExpose({ centerNode, selectedNodeIds, selectAll, clearSelection, exportPng });
+function insertionPoint() {
+  const canvas = canvasRef.value;
+  const left = (canvas?.scrollLeft ?? 0) + 20;
+  const top = (canvas?.scrollTop ?? 0) + 20;
+  const columns = Math.max(1, Math.floor(((canvas?.clientWidth ?? 240) - 20) / 220));
+  for (let slot = 0; ; slot++) {
+    const x = left + (slot % columns) * 220;
+    const y = top + Math.floor(slot / columns) * 160;
+    if (!props.nodes.some(n => x < n.x + (nodeSizes.value[n.id]?.width || 160) + 12 &&
+      x + 200 > n.x && y < n.y + (nodeSizes.value[n.id]?.height || 100) + 12 && y + 136 > n.y)) return { x, y };
+  }
+}
+
+defineExpose({ insertionPoint, centerNode, selectedNodeIds, selectAll, clearSelection, exportPng });
 </script>
 
 <style scoped>

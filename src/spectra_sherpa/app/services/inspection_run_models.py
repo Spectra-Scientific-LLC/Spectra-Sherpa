@@ -143,10 +143,14 @@ class RunModels:
                 ModelStep(
                     node_id=key,
                     node_type=self.types[key],
-                    label=self._steps[key]["label"],
+                    label=(
+                        ("Before split · " + (self._steps[key]["label"] or self.types[key]))
+                        if before
+                        else self._steps[key]["label"]
+                    ),
                     settings=self._steps[key]["settings"],
                 )
-                for key in _preparation(self.graph, self.types, node)
+                for key, before in _preparation(self.graph, self.types, node)
             ],
             evaluations=evaluations,
             evaluation_state=state,
@@ -192,13 +196,32 @@ def _applied_evaluators(graph, types, fit):
 
 
 def _preparation(graph, types, fit):
-    """Transforms upstream of the fit, stopping at a split or a data step."""
-    incoming, found, pending = _inputs(graph), [], [fit]
-    while pending:
-        for source, _, port in incoming.get(pending.pop(), []):
-            if port == "default" and source not in found and not str(types.get(source, "data.")).startswith("data."):
-                found.append(source)
-                pending.append(source)
+    """Follow the fitted feature path only, never the response or test branch."""
+    incoming, seen, found = _inputs(graph), set(), []
+    from .pls_review_evidence import SHARED_SCALE
+
+    current, before, output = fit, False, None
+    while current not in seen:
+        seen.add(current)
+        ports = (
+            ("reference",)
+            if types.get(current) == SHARED_SCALE and output == "reference_scaled"
+            else (None, "default", "X")
+        )
+        edges = [(src, key) for src, key, port in incoming.get(current, []) if port in ports]
+        if len(edges) != 1:
+            break
+        current, output = edges[0]
+        kind = types.get(current, "data.")
+        if kind == "data.train_test_split" and output == "X_train" and not before:
+            before = True
+        elif kind == "data.filter_samples" and current not in seen:
+            # Follow the feature input across row selection, never the mask.
+            found.append((current, before))
+        elif kind.startswith("data.") or current in seen:
+            break
+        else:
+            found.append((current, before))
     return found[::-1]
 
 

@@ -33,6 +33,10 @@ class Evaluation:
     units: str | None = None
 
 
+class NoBoundEvaluation(ValueError):
+    """No out-of-fold producer was recorded. Other retained protocols may apply."""
+
+
 def _evaluation(run: Any, selection: EvaluationSelection | None = None) -> Evaluation:
     evidence = RunEvidence.model_validate(run.evidence_completeness)
     if evidence.qualification != "qualified":
@@ -63,12 +67,10 @@ def _evaluation(run: Any, selection: EvaluationSelection | None = None) -> Evalu
         candidates = [
             (node, port) for node, port in candidates if node == selection.node_id and port in chosen[0].source_ports
         ]
-    if len(candidates) != 1:
-        raise ValueError(
-            "Choose one explicit saved out-of-fold evaluation per run."
-            if len(candidates) > 1
-            else "Bound out-of-fold evaluation evidence is unavailable."
-        )
+    if not candidates:
+        raise NoBoundEvaluation("Bound out-of-fold evaluation evidence is unavailable.")
+    if len(candidates) > 1:
+        raise ValueError("Choose one explicit saved out-of-fold evaluation per run.")
     node, port = candidates[0]
     roles = [
         role

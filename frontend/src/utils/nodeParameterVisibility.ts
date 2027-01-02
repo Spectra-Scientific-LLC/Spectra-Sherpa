@@ -15,3 +15,8 @@ export function isUserEditableNodeParameter(param: { name?: unknown; category?: 
   const name = typeof param.name === "string" ? param.name.trim().toLowerCase() : "";
   return !INTERNAL_NODE_PARAMETER_NAMES.has(name);
 }
+
+/** Automatic PLS chooses the basis itself. Preserve any authored manual setting for later. */
+export function usesManualBasis(name: string, parameters: Record<string, unknown>): boolean {
+  return name !== "component_selection_rule" || parameters.component_fit_mode !== "one_standard_error";
+}

@@ -31,9 +31,9 @@ describe("validation ledger", () => {
         data: [{ type: "scatter", mode: "markers", name: "density", text: ["A"], x: [1], y: [1.2], customdata: [[-0.2, "held_out_test"]] }],
       },
     });
-    expect(rows[0]).toMatchObject({ sample: "A", target: "density", reference: 1, predicted: 1.2, residual: -0.2, role: "held_out_test" });
+    expect(rows[0]).toMatchObject({ sample: "A", target: "density", reference: 1, predicted: 1.2, residual: expect.closeTo(0.2), role: "held_out_test" });
     expect(validationLedgerCsv(rows)).toContain("sample,target,reference,predicted,residual,correct,role");
-    expect(validationLedgerCsv(rows)).toContain("A,density,1,1.2,-0.2,,held_out_test");
+    expect(validationLedgerCsv(rows)).toContain("A,density,1,1.2," + String(1.2 - 1) + ",,held_out_test");
   });
 
   it("round-trips the actual backend plot without turning its 1:1 line into observations", () => {

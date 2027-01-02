@@ -13,7 +13,7 @@
       <Panel header="Workflows" toggleable>
         <fieldset :disabled="submitting || loading" aria-label="Workflows">
           <div v-for="workflow in availableWorkflows" :key="workflow.id" class="selection-item">
-            <label><input v-model="selectedWorkflowIds" type="checkbox" :value="workflow.id" /> {{ workflow.name }}</label>
+            <label><input v-model="selectedWorkflowIds" type="checkbox" :value="workflow.id" /> #{{ workflow.id }} · {{ workflow.name }}</label>
             <div v-if="mode === 'apply_model' && selectedWorkflowIds.includes(workflow.id)" class="model-choices">
               <div v-for="artifact in modelsFor(workflow.id)" :key="artifact.artifact_uid" class="model-choice">
                 <label>
@@ -170,7 +170,7 @@ const combinations = computed(() => availableWorkflows.value.filter(w => selecte
   const choices: (Artifact | null)[] = mode.value === "run_workflow" ? [null] : models;
   return choices.flatMap(model => definitions.value.filter(d => selectedDefinitionKeys.value.includes(d.key)).map(definition => ({
     key: workflow.id + ":" + (model?.artifact_uid ?? "workflow") + ":" + definition.key,
-    label: workflow.name + (model ? " / " + (model.display_name || model.name) : "") + " × " + definition.label,
+    label: "#" + workflow.id + " · " + workflow.name + (model ? " / " + (model.display_name || model.name) : "") + " × " + definition.label,
     payload: { workflow_id: workflow.id, artifact_uid: model?.artifact_uid ?? null,
       dataset: { experiment_id: definition.experimentId }, dataset_view_id: definition.viewId },
   })));

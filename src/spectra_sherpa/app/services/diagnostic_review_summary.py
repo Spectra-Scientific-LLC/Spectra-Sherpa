@@ -23,6 +23,12 @@ MAX_VARIABLES = 10
 ROLES = ("calibration", "excluded_projected", "held_out_test")
 
 
+def _display_value(row, field, index, kind):
+    value = _number(_at(row.get(field), index) if kind == "pls" else row.get(field))
+    # Preserve the receipt convention on disk, including missing observations.
+    return -value if field == "residual" and value is not None else value
+
+
 def _number(value):
     if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
         return value
@@ -127,10 +133,7 @@ def _population_facts(receipt, rows, selected, kind, response_index, units, fact
                 )
         diagnostics = ("t2", "q") if kind == "pca" else ("residual",)
         for diagnostic in diagnostics:
-            values = [
-                _number(_at(row.get(diagnostic), response_index) if kind == "pls" else row.get(diagnostic))
-                for row in population
-            ]
+            values = [_display_value(row, diagnostic, response_index, kind) for row in population]
             finite = [x for x in values if x is not None]
             fact(f"{role}.{diagnostic}.valid", len(finite), "Finite diagnostic denominator", role)
             fact(f"{role}.{diagnostic}.missing", len(values) - len(finite), "Missing diagnostic values", role)
@@ -150,10 +153,7 @@ def _population_facts(receipt, rows, selected, kind, response_index, units, fact
                 reuse = len(subset) == len(population) and diagnostic != "absolute_residual"
                 prefix = f"{role}.{diagnostic}" if reuse else f"{role}.selected.{diagnostic}"
                 if not reuse:
-                    values = [
-                        _number(_at(row.get(field), response_index) if kind == "pls" else row.get(field))
-                        for row in subset
-                    ]
+                    values = [_display_value(row, field, response_index, kind) for row in subset]
                     finite = [abs(x) if diagnostic == "absolute_residual" else x for x in values if x is not None]
                     fact(prefix + ".valid", len(finite), "Selected finite denominator", role)
                     fact(prefix + ".missing", len(values) - len(finite), "Selected missing values", role)
@@ -882,8 +882,8 @@ def _build_pca_pls_summary(
         )
         result["limitations"].extend(
             [
-                "Canonical performance bias = mean(prediction minus reference); its sign is opposite to mean residual.",
-                "Residual = reference minus prediction. Contributions explain prediction, not error or "
+                "Bias = mean residual for the same population.",
+                "Residual = prediction minus reference. Contributions explain prediction, not error or "
                 "causal chemistry.",
                 "Calibration RMSE is not RMSECV. Full-test metrics retain all original test "
                 "observations, including report masks.",
@@ -905,7 +905,7 @@ def _build_pca_pls_summary(
         detail = {"alias": alias, "role": role, "facts": [], "variables": []}
         fields = ("reference", "predicted", "residual") if kind == "pls" else ("t2", "q")
         for field in fields:
-            value = _at(row.get(field), response_index) if kind == "pls" else row.get(field)
+            value = _display_value(row, field, response_index, kind)
             detail["facts"].append(
                 fact(
                     f"{alias}.{field}",

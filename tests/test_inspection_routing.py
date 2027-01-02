@@ -167,3 +167,132 @@ async def test_fixed_credentials_cannot_use_pairing_endpoint(managed):  # noqa: 
                 operation=name,
                 arguments=arguments,
             )
+
+
+@pytest.mark.parametrize("operation", ["examine_dataset", "query_dataset"])
+async def test_project_pair_routes_local_dataset_tools(operation):
+    from unittest.mock import AsyncMock
+
+    from spectra_sherpa.mcp.catalog import inspection_registry
+
+    bridge = AsyncMock()
+    args = dict(dataset_id=5, file_id=2)
+    if operation == "query_dataset":
+        args.update(question="summary", group_by="batch", column="protein")
+    await projects.paired_call(
+        bridge, None, token="test", client_id="local", operation=operation, arguments={"project_id": 3, **args}
+    )
+    forwarded = bridge.call.await_args.kwargs
+    assert forwarded["routed"] and forwarded["project_id"] == 3
+    assert forwarded["arguments"] == args
+    assert inspection_registry().validate_arguments(operation, forwarded["arguments"]).dataset_id == 5
+
+
+async def test_all_advertised_readers_cross_the_pair_boundary(managed, test_user):  # noqa: F811
+    from unittest.mock import AsyncMock
+
+    from spectra_sherpa.mcp.catalog import inspection_registry, paired_registry
+
+    nav, pair = managed
+    project = nav.projects["A"].id
+    async with nav.sessions.begin() as db:
+        await grant_inspection_project(
+            db, test_user, pair.pairing_id, project, project_summaries=True, retained_results=True
+        )
+    args = dict(
+        describe_node_type=dict(node_type="model.fitted_pls"),
+        get_template=dict(slug="pls-regression"),
+        validate_template_request=dict(slug="pls-regression", template_digest="a" * 64),
+        describe_dataset=dict(dataset_id=1),
+        get_portfolio=dict(portfolio_id=1),
+        inspect_workflow=dict(workflow_id=1),
+        get_run=dict(run_id=1),
+        get_run_settings=dict(run_id=1),
+        get_results=dict(run_id=1),
+        get_diagnostics=dict(run_id=1, node_id="pls"),
+        compare_runs=dict(run_ids=[1, 2]),
+        examine_dataset=dict(dataset_id=1, file_id=2),
+        query_dataset=dict(dataset_id=1, file_id=2, question="summary", group_by="batch", column="protein"),
+    )
+    for name in paired_registry().operation_names():
+        if name == "list_projects":
+            assert (await read(nav, pair))["items"]
+            continue
+        payload = args.get(name, {}).copy()
+        if name not in projects.METHODS:
+            payload["project_id"] = project
+        paired_registry().validate_arguments(name, payload)
+        bridge = AsyncMock()
+        await projects.paired_call(
+            bridge, nav.sessions, token=pair.token, client_id=pair.pairing_id, operation=name, arguments=payload
+        )
+        routed = bridge.call.await_args.kwargs
+        assert routed["project_id"] == project and routed["operation"] == name
+        inspection_registry().validate_arguments(name, routed["arguments"])
+
+
+def test_ordered_transforms_across_split_do_not_include_target_branch():
+    from spectra_sherpa.app.services.inspection_run_models import _preparation
+
+    types = {"train": "data.train_test_split", "snv": "preprocess.normalize", "filter": "preprocess.smooth"}
+    graph = {
+        "edges": [
+            dict(from_node_id=a, from_output=b, to_node_id=c, to_input=d)
+            for a, b, c, d in [
+                ("filter", "default", "pls", "default"),
+                ("train", "X_train", "filter", "default"),
+                ("snv", "default", "train", "X"),
+                ("other", "default", "pls", "y"),
+            ]
+        ]
+    }
+    assert _preparation(graph, types, "pls") == [("snv", True), ("filter", False)]
+
+
+def test_shared_scaling_follows_calibration_reference_only():
+    from spectra_sherpa.app.services.inspection_run_models import _preparation
+
+    types = {
+        "split": "data.train_test_split",
+        "train": "preprocess.normalize",
+        "test": "preprocess.normalize",
+        "smooth": "preprocess.smooth",
+        "scale": "preprocess.shared_reference_scale",
+    }
+    graph = {
+        "edges": [
+            dict(from_node_id=a, from_output=b, to_node_id=c, to_input=d)
+            for a, b, c, d in [
+                ("scale", "reference_scaled", "pls", "default"),
+                ("train", "default", "scale", "reference"),
+                ("test", "default", "scale", "default"),
+                ("split", "X_train", "train", "default"),
+                ("split", "X_test", "test", "default"),
+                ("smooth", "default", "split", "X"),
+            ]
+        ]
+    }
+    assert _preparation(graph, types, "pls") == [("smooth", True), ("train", False), ("scale", False)]
+
+
+def test_preparation_follows_feature_input_across_sample_selection():
+    from spectra_sherpa.app.services.inspection_run_models import _preparation
+
+    types = {
+        "snv": "preprocess.normalize",
+        "filter": "data.filter_samples",
+        "split": "data.train_test_split",
+        "mask": "preprocess.smooth",
+    }
+    graph = {
+        "edges": [
+            dict(from_node_id=a, from_output=b, to_node_id=c, to_input=d)
+            for a, b, c, d in [
+                ("snv", "default", "filter", "X"),
+                ("mask", "default", "filter", "mask"),
+                ("filter", "default", "split", "X"),
+                ("split", "X_train", "pls", "default"),
+            ]
+        ]
+    }
+    assert _preparation(graph, types, "pls") == [("snv", True), ("filter", True)]

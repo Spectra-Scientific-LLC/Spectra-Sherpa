@@ -341,7 +341,7 @@ async def test_pls_keeps_full_test_role_response_units_and_residual_sign(scienti
         "unit_context": {"state": "recorded", "value": "%"},
     }
     assert result["populations"]["held_out_test"] == {"total": 2, "selected": 2}
-    assert result["facts"]["held_out_test.residual.median"]["value"] == -1.0
+    assert result["facts"]["held_out_test.residual.median"]["value"] == 1.0
     assert result["facts"]["held_out_test.residual.median"]["units"] == "%"
     assert "private-" not in json.dumps(result)
     assert not any(key.startswith("report_subset") for key in result["facts"])

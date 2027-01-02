@@ -25,7 +25,7 @@ from spectra_sherpa.app.models.project import Project
 from spectra_sherpa.app.services.inspection_grants import issue_inspection_credential, revoke_inspection_credential
 
 
-async def check_local_csv(client, http, project_id):
+async def check_local_csv(client, http, project_id, *, paired=False):
     import csv
     import io
     import json
@@ -48,6 +48,8 @@ async def check_local_csv(client, http, project_id):
     )
     uploaded.raise_for_status()
     args = {"dataset_id": eid, "file_id": uploaded.json()["id"]}
+    if paired:
+        args["project_id"] = project_id
 
     async def read(name, **extra):
         result = await client.call_tool(name, {**args, **extra})
@@ -445,7 +447,7 @@ def test_template_digest_binds_scientific_changes_and_ignores_presentation():
 
 
 async def test_managed_stdio_restart_and_live_project_selection(
-    test_session, test_engine, test_user, monkeypatch, tmp_path
+    auth_client, test_session, test_engine, test_user, monkeypatch, tmp_path
 ):
     """Exercise the real CLI and desktop boundary with an isolated, in-memory test keyring."""
     import json
@@ -531,6 +533,7 @@ async def test_managed_stdio_restart_and_live_project_selection(
                 assert "project_id" in next(t for t in tools if t.name == "inspect_workflow").input_schema["required"]
                 assert (await client.call_tool("inspect_workflow", {"workflow_id": sheets[0].id})).is_error
                 if not restart:
+                    await check_local_csv(client, auth_client, a.id, paired=True)
                     before = await client.call_tool("list_projects", {})
                     assert before.structured_content["items"] == [{"name": "Repeated", "project_id": a.id}]
                     async with sessions.begin() as db:

@@ -94,8 +94,8 @@ _LIFECYCLE_CALLSITE_ALLOWLIST = {
     # PLS review checks both executed branches against the exact ScaleNode
     # state and applies it to exclusions; no refit or classifier path is added.
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/pls_review_evidence.py": (
-        ("apply_fitted_state", 415, 17),
-        ("apply_fitted_state", 721, 25),
+        ("apply_fitted_state", 421, 17),
+        ("apply_fitted_state", 738, 25),
     ),
     # Model-aware prediction dispatches only admitted regression producers and never fits.
     "packages/spectra-sherpa/src/spectra_sherpa/app/services/dag/nodes/modeling/predict_regression_node.py": (

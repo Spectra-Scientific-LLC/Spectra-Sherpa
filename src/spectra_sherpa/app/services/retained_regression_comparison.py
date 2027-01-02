@@ -387,8 +387,40 @@ def _source_binding(dataset, split, plan, standalone, nodes, edges, exact, file_
     return file_sources[split]
 
 
+def _record_scores(descriptive, value, role, node, port, units, branch, target_names, rows):
+    if descriptive is not None:
+        # These are individually retained scores. They confer no pairing authority.
+        from spectra_sherpa.core.target_units import resolve_target_units
+
+        from .run_validation_summary import _stored_statistics
+
+        for record in _stored_statistics(
+            value.get("statistics"),
+            role=role,
+            node_id=node,
+            source_port=port,
+            units=lambda _: resolve_target_units([units]),
+        ):
+            if record.get("target") == target_names[0] and record["metrics"].get("n_samples") == len(rows):
+                descriptive.append(
+                    EvaluationEvidence(
+                        role="calibration" if branch == "train" else "held_out",
+                        sample_ids=(),
+                        observations=(),
+                        predictions=(),
+                        feature_receipt="",
+                        response_identity="",
+                        population=PopulationSummary(response=target_names[0], units=units, evaluation_count=len(rows)),
+                        aggregate_metrics=record["metrics"],
+                    )
+                )
+
+
 def retained_regression_evidence(
-    run: Any, *, selected_outputs: dict[tuple[str, str], str] | None = None
+    run: Any,
+    *,
+    descriptive: list[EvaluationEvidence] | None = None,
+    selected_outputs: dict[tuple[str, str], str] | None = None,
 ) -> tuple[tuple[EvaluationEvidence, ...], PopulationSummary, bool]:
     evidence = RunEvidence.model_validate(run.evidence_completeness)
     if evidence.qualification != "qualified":
@@ -522,6 +554,7 @@ def retained_regression_evidence(
             # Response facts do not establish paired population identity. Keep
             # exact retained facts even when the independent identity gate refuses.
             response_facts.append((target_names[0], units))
+            _record_scores(descriptive, value, role, node, port, units, branch, target_names, rows)
             identity = plan.get("x_content_digest")
             if not isinstance(identity, str) or len(identity) != 64:
                 continue
@@ -625,6 +658,7 @@ def retained_regression_evidence(
                 EvaluationEvidence(
                     role="held_out" if branch == "test" else "calibration",
                     sample_ids=tuple(f"{namespace}:{sample_id}" for sample_id in cohort_ids),
+                    producer=(node, port),
                     observations=observed,
                     predictions=tuple(float(row["predicted"]) for row in rows),
                     feature_receipt=namespace,

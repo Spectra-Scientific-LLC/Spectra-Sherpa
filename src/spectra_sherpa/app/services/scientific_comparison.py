@@ -29,7 +29,7 @@ from spectra_sherpa.app.schemas.scientific_comparison import (
     ScientificSectionComparison,
 )
 from spectra_sherpa.app.services.dag.out_of_fold_evidence import _normalized_split_plan
-from spectra_sherpa.app.services.run_evaluation_comparison import _evaluation
+from spectra_sherpa.app.services.run_evaluation_comparison import NoBoundEvaluation, _evaluation
 from spectra_sherpa.sdk import validate as sdk_validate
 
 logger = logging.getLogger(__name__)
@@ -78,8 +78,9 @@ def resolve_run_evidence(run: Any, selection: EvaluationSelection | None = None)
     )
 
     inventory_complete = False
+    descriptive: list[EvaluationEvidence] = []
     try:
-        regression, retained_population, inventory_complete = retained_regression_evidence(run)
+        regression, retained_population, inventory_complete = retained_regression_evidence(run, descriptive=descriptive)
     except RetainedComparisonUnavailable as exc:
         regression, retained_population = (), PopulationSummary(limitations=[str(exc)])
     except (ValueError, TypeError, KeyError, AttributeError, OSError) as exc:
@@ -94,20 +95,28 @@ def resolve_run_evidence(run: Any, selection: EvaluationSelection | None = None)
         evaluation = _evaluation(run, selection)
     except (ValueError, TypeError, KeyError, AttributeError, OSError) as exc:
         logger.warning("EVALUATION_UNAVAILABLE run_id=%s error_type=%s", run.id, type(exc).__name__)
+        cv_reason = "Retained evaluation evidence could not be read." if isinstance(exc, OSError) else str(exc)
+        # An unreadable sibling output can obscure extra regression producers.
+        # CV independently verifies a unique model and its own exact inputs.
+        if selection is None and isinstance(exc, NoBoundEvaluation):
+            from .retained_training_cv import training_cv
+
+            try:
+                cv = training_cv(run, regression)
+                if cv is not None:
+                    regression = (*regression, cv)
+            except (ValueError, TypeError, KeyError, AttributeError, OSError, IndexError, OverflowError):
+                cv_reason = "Training CV inputs or fold assignments could not be verified."
         return ResolvedComparisonEvidence(
             reference,
             label,
             regression,
             retained_population,
             incomplete_roles=frozenset() if inventory_complete else frozenset({"calibration", "held_out"}),
-            unavailable_reason=" ".join(
-                dict.fromkeys(
-                    [
-                        "Retained evaluation evidence could not be read." if isinstance(exc, OSError) else str(exc),
-                        *retained_population.limitations,
-                    ]
-                )
-            ),
+            unavailable_reason=" ".join(dict.fromkeys(retained_population.limitations))
+            or (cv_reason if not regression else None),
+            role_reasons={"training_cv": cv_reason},
+            descriptive=tuple(descriptive),
         )
     receipts = dict(evaluation.inputs)
     # These positions are qualified by the exact retained scientific input
@@ -148,7 +157,8 @@ def resolve_run_evidence(run: Any, selection: EvaluationSelection | None = None)
         reference,
         label,
         (*regression, record),
-        retained_population if retained_population.verification != "unknown" else population,
+        descriptive=tuple(descriptive),
+        population=retained_population if retained_population.verification != "unknown" else population,
         incomplete_roles=frozenset() if inventory_complete else frozenset({"calibration", "held_out"}),
     )
 
@@ -244,7 +254,7 @@ def _section(item: EvaluationEvidence) -> tuple[ScientificSection, EvaluationEvi
                 state="descriptive_only",
                 population=item.population,
                 metrics=aggregate,
-                reason=(item.limitation + " " if item.limitation else "") + str(exc),
+                reason=item.limitation if item.limitation and not item.sample_ids else str(exc),
             ),
             None,
         )
@@ -258,7 +268,11 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
         sections, records = {}, {}
         for role in ROLES:
             candidates = [entry for entry in item.evaluations if entry.role == role]
-            if len(candidates) == 1:
+            fallback = [entry for entry in item.descriptive if entry.role == role]
+            if not candidates and len(fallback) == 1:
+                sections[role], records[role] = _section(fallback[0])
+                sections[role].reason = item.unavailable_reason or "The retained population could not be verified."
+            elif len(candidates) == 1:
                 sections[role], records[role] = _section(candidates[0])
                 if role in item.incomplete_roles:
                     sections[role].state = "descriptive_only"
@@ -272,7 +286,11 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                     role=role,
                     state="unavailable" if not candidates else "descriptive_only",
                     reason=(
-                        (item.unavailable_reason or "No retained evidence for this evaluation role.")
+                        (
+                            item.role_reasons.get(role)
+                            or item.unavailable_reason
+                            or "No retained evidence for this evaluation role."
+                        )
                         if not candidates
                         else "Choose one explicit output for this evaluation role."
                     ),
@@ -297,7 +315,19 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
             code: ComparisonReasonCode = "incomplete_evidence"
             units = lhs.units if lhs else None
             metric_values = {}
-            if ls.state == "unavailable" or rs.state == "unavailable":
+            missing = next(
+                (
+                    side
+                    for side in (left, right)
+                    if any(e.role == role for e in items[side].descriptive)
+                    and not any(e.role == role for e in items[side].evaluations)
+                ),
+                None,
+            )
+            if missing is not None:
+                # An unbound score belongs to its own column, never to the paired result.
+                state, reason = "unavailable", rendered[missing].sections[role].reason
+            elif ls.state == "unavailable" or rs.state == "unavailable":
                 state, reason = "unavailable", ls.reason if ls.state == "unavailable" else rs.reason
             elif lhs is None or rhs is None:
                 state, reason = "descriptive_only", ls.reason if lhs is None else rs.reason
@@ -339,12 +369,14 @@ def compare_evidence(items: list[ResolvedComparisonEvidence]) -> EvidenceCompari
                                 (
                                     "Verified aggregate training CV on the same development examination "
                                     "and paired partitions. "
-                                    "Row-level predictions are not retained; sample plots are unavailable."
+                                    "This comparison uses aggregate scores only."
                                 ),
                             )
                         else:
                             code = "different_cv_protocol"
                             state, reason = "reevaluation_needed", "Aggregate training CV partition receipts differ."
+                        if la.limitation and ra.limitation:
+                            reason = " / ".join(dict.fromkeys([la.limitation, ra.limitation])) + " " + reason
             elif (
                 lhs.feature_receipt != rhs.feature_receipt
                 or lhs.response_identity != rhs.response_identity

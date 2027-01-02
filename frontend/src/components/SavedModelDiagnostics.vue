@@ -145,7 +145,7 @@
               <template v-if="isPls">
                 <td>{{ number(row.reference?.[responseIndex] ?? null) }}</td>
                 <td>{{ number(row.predicted?.[responseIndex] ?? null) }}</td>
-                <td>{{ number(row.residual?.[responseIndex] ?? null) }}</td>
+                <td>{{ number(diagnosticResidual(row.residual?.[responseIndex])) }}</td>
               </template>
             </tr>
           </tbody>
@@ -216,6 +216,7 @@
 </template>
 
 <script setup lang="ts">
+import { diagnosticResidual } from "@/utils/diagnosticResidual";
 import { reviewRowLabel } from "@/utils/sampleReview";
 import { escapeScientificText } from "@/utils/validationReportPlots";
 import { useAuthStore } from "@/stores/auth";
@@ -517,14 +518,14 @@ const predictionLayout = computed(() => ({
 const residualTraces = computed(() =>
   traces(
     (row) => row.predicted?.[responseIndex.value] ?? null,
-    (row) => row.residual?.[responseIndex.value] ?? null,
+    (row) => diagnosticResidual(row.residual?.[responseIndex.value]),
   ),
 );
 const residualLayout = computed(() => ({
   ...baseLayout,
   title: "Residuals",
   xaxis: { title: `Predicted ${responseLabel.value}` },
-  yaxis: { title: `Residual ${responseLabel.value} (measured − predicted)` },
+  yaxis: { title: `Residual ${responseLabel.value} (predicted − reference)` },
   uirevision: `saved-residual:${review.value?.run_id}:${responseIndex.value}`,
 }));
 const loadingDetail = computed(() => {

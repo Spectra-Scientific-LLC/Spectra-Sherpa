@@ -1552,6 +1552,7 @@
 </template>
 
 <script setup lang="ts">
+import { usesManualBasis } from "@/utils/nodeParameterVisibility";
 import { nodeIcon as sharedNodeIcon } from "@/utils/nodeIcons";
 import { SCIENTIFIC_COLORS } from "@/theme/plotTheme";
 import { createCategoryColorMap } from "@/utils/colors";
@@ -1606,6 +1607,7 @@ import {
   splitMethodTargetConflict,
 } from "@/utils/groupedSplit";
 import {
+  resultChoiceLabel,
   availableScientificPresentations,
   presentationSupports,
   presentationResolutionError,
@@ -1743,7 +1745,7 @@ const selectedPresentationId = ref<string | null>(null);
 const presentationOptions = computed(() =>
   availableScientificPresentations(nodeMetadata.value, props.nodeOutput).map((item) => ({
     value: item.presentation.presentation_id,
-    label: item.presentation.label,
+    label: resultChoiceLabel(item),
   })),
 );
 
@@ -3039,6 +3041,7 @@ const mappedMetadataParams = computed(() => {
 // a field the scientist had no way to see. The node canonicalizer resets those
 // values; hiding the control is the matching half.
 const isParamVisible = (param: NodeParameterMetadata): boolean => {
+  if (!usesManualBasis(param.name, localParams.value)) return false;
   if (!param.visible_when) return true;
   return Object.entries(param.visible_when).every(([control, admitted]) =>
     admitted.includes(String(localParams.value[control] ?? "")),

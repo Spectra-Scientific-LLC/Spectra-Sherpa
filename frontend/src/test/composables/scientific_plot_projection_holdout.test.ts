@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it } from "vitest";
 import { ref } from "vue";
+import { buildDeclaredVisualizationPlot } from "@/utils/scientificPlots";
 
 import { useQuickPlotProjection } from "@/composables/useScientificPlotProjection";
 
@@ -209,4 +210,31 @@ describe("canonical scientific projection evaluator metrics", () => {
     plot.selectedPlotKey.value = "scientific_regression_comparison";
     expect(plot.plotData.value[0]).toMatchObject({ x: [1, 2, 3], y: [1.1, 1.9, 3.2] });
   });
+});
+
+
+it.each([
+  { data: [[2, 3], [5, 3]] },
+  { series: [{ name: "Casein", actual: [2, 5], predicted: [3, 3] }] },
+])("uses prediction minus reference for holdout residuals", (visualization) => {
+  const plot = useQuickPlotProjection(
+    ref({ ports: { visualization: { value: visualization } } } as any),
+    ref("diagnostics.regression_evaluator"),
+  );
+  plot.selectedPlotKey.value = "holdout_residuals";
+  expect(plot.plotData.value[0]).toMatchObject({ y: [1, -2] });
+});
+
+it("projects only regression hover residuals without mutating retained traces", () => {
+  const marker = { type: "scatter", mode: "markers", x: [10], y: [9], customdata: [[1, "calibration"]] };
+  const data = [marker, { ...marker, mode: "lines" }];
+  const viz = { data, plot_type: "scatter", metadata: { source_schema: "spectrasherpa-regression-comparison/1" } };
+  const plot = useQuickPlotProjection(ref({ data, metadata: viz } as any), ref("output.plot"));
+  expect(plot.plotData.value[0].customdata).toEqual([[-1, "calibration"]]);
+  expect(plot.plotData.value[1].customdata).toEqual([[1, "calibration"]]);
+  const flat = useQuickPlotProjection(ref({ data, metadata: viz.metadata } as any), ref("output.plot"));
+  expect(flat.plotData.value[0].customdata).toEqual([[-1, "calibration"]]);
+  expect(buildDeclaredVisualizationPlot(viz).data[0].customdata).toEqual([[-1, "calibration"]]);
+  expect(buildDeclaredVisualizationPlot({ data }).data[0].customdata).toEqual([[1, "calibration"]]);
+  expect(marker.customdata[0][0]).toBe(1);
 });

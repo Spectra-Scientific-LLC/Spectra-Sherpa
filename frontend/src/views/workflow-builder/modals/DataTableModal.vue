@@ -335,7 +335,7 @@ const plotlyRegressionComparisonRows = computed(() => {
         target: String(trace.name ?? "Target"),
         reference: trace.x[index],
         predicted: trace.y[index],
-        residual: custom[0] ?? null,
+        residual: Number.isFinite(trace.x[index]) && Number.isFinite(trace.y[index]) ? trace.y[index] - trace.x[index] : null,
         role: custom[1] ?? inspectedOutput.value.metadata?.role ?? "",
       });
     }
@@ -406,6 +406,19 @@ const extractedData = computed(() =>
   isPlotlyFormat.value ? { data: traceProjection.value.rows, x: null, y: null } : null,
 );
 
+function comparisonRows(rows: any[], schema?: string) {
+  if (
+    schema !== "spectrasherpa-regression-comparison/1" &&
+    !["diagnostics.regression_evaluator", "model.fitted_pls"].includes(props.nodeType)
+  ) return rows;
+  return rows.map(row =>
+    row && typeof row.residual === "number" && Number.isFinite(row.reference) &&
+    Number.isFinite(row.predicted) && typeof row.role === "string"
+      ? { ...row, residual: row.predicted - row.reference }
+      : row,
+  );
+}
+
 const structuredRecordRows = computed(() => {
   const value = inspectedOutput.value?.presentation_value;
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -418,7 +431,7 @@ const structuredRecordRows = computed(() => {
     record.data.length > 0 &&
     record.data.every((row) => row && typeof row === "object" && !Array.isArray(row))
   ) {
-    return record.data as Record<string, unknown>[];
+    return comparisonRows(record.data, String(record.schema_version));
   }
   if (
     Array.isArray(record.per_class) &&
@@ -453,7 +466,9 @@ const displayedData = computed(() => {
   if (plotlyRegressionComparisonRows.value) return plotlyRegressionComparisonRows.value;
   if (isPlotlyFormat.value) return extractedData.value?.data ?? [];
   const direct = inspectedOutput.value?.data;
-  if (Array.isArray(direct) && direct.length > 0) return direct;
+  if (Array.isArray(direct) && direct.length > 0) {
+    return comparisonRows(direct, inspectedOutput.value?.metadata?.schema_version);
+  }
   return structuredRecordRows.value ?? direct ?? [];
 });
 

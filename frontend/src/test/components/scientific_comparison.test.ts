@@ -30,11 +30,13 @@ describe('Shared scientific comparison', () => {
     section.metric_values = { bias: { left: 0, right: 0.12 }, r2: { left: 1, right: 0.9 } };
     const wrapper = mount(ScientificComparison, { props: { evidence: value } });
     const measures = wrapper.get('[aria-label="Held-out validation measures"]').text();
+    expect(measures).toContain('Run #1');
+    expect(measures).toContain('Run #2');
     expect(measures).toContain('0.000');
     expect(measures).toContain('1.0000');
     expect(measures).toContain('0.9000');
     const cells = wrapper.findAll('[aria-label="Paired specimen results"] tbody td').map(cell => cell.text());
-    expect(cells).toEqual(['10.00', '9.00', '8.00', '1.000', '2.000']);
+    expect(cells).toEqual(['10.00', '9.00', '8.00', '-1.000', '-2.000']);
   });
 
   it('links lasso and table selection by exact specimen identity and resets for new evidence', async () => {
@@ -75,13 +77,13 @@ describe('Shared scientific comparison', () => {
     expect(wrapper.text()).toContain('Scientific basis');
   });
 
-  it('uses reference minus prediction residuals only from the selected evidence role', () => {
+  it('uses prediction minus reference residuals only from the selected evidence role', () => {
     const wrapper = mount(ScientificComparison, { props: { evidence: evidence() } });
     const charts = wrapper.findAllComponents({ name: 'PlotlyChart' });
     // The only available population is held-out: one predicted and one residual plot.
     const plots = wrapper.findAll('.plot');
     expect(plots).toHaveLength(2);
-    expect(charts.some(c => (c.props('data') as Array<{ y: number[] }>)[0]?.y[0] === 1)).toBe(true);
+    expect(charts.some(c => (c.props('data') as Array<{ y: number[] }>)[0]?.y[0] === -1)).toBe(true);
   });
   it('aligns role metrics under run names without mixing CV or inventing deltas', () => {
     const value = evidence();

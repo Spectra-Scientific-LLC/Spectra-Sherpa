@@ -39,6 +39,7 @@ class EvaluationEvidence:
     # A transport digest can establish an exact match, but changes may be
     # confined to the serialized dataset ID.
     response_identity_is_file_digest: bool = False
+    producer: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,8 @@ class ResolvedComparisonEvidence:
     # An incomplete producer inventory cannot prove that one surviving output
     # is the only candidate. Keep its values descriptive, never paired.
     incomplete_roles: frozenset[EvaluationRole] = field(default_factory=frozenset)
+    role_reasons: dict[EvaluationRole, str] = field(default_factory=dict)
+    descriptive: tuple[EvaluationEvidence, ...] = ()
 
 
 ComparisonEvidenceProvider = Callable[

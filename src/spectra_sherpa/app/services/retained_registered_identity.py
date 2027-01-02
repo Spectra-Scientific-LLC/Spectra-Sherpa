@@ -1,7 +1,7 @@
 """Read-only identity recovery from an exact registered split-input receipt.
 
 This does not amend producer metadata or change runtime identity admission.
-A direct source or one retained penalized baseline may precede the split.
+Admit a proven sample-local chain or the existing direct penalized baseline.
 The catalog source and the actual split input are verified separately.
 """
 
@@ -27,6 +27,41 @@ class RegisteredIdentityUnavailable(ValueError):
 def _need(ok, message):
     if not ok:
         raise RegisteredIdentityUnavailable(message)
+
+
+def verify_local_step(node, previous, current):
+    """Check a retained row-local step without fitting or invoking an arbitrary operation."""
+    from .dag.nodes.preprocessing.derivative_node import DerivativeNode, _feature_axis_delta
+    from .dag.nodes.preprocessing.normalize_node import NormalizeNode, _normalize_transform_state
+    from .dag.nodes.preprocessing.smooth_node import SmoothNode
+
+    kind = node["node_type"]
+    cls = {c.metadata.node_type: c for c in (DerivativeNode, NormalizeNode, SmoothNode)}[kind]
+    params = cls.metadata.canonicalize_parameters(node.get("parameters") or {})
+    if cls is NormalizeNode:
+        params = dict(params, transform_state=_normalize_transform_state(previous.data, params))
+    elif cls is DerivativeNode:
+        params = dict(
+            params, delta=1.0 if params["method"] == "savitzky_golay_channel" else _feature_axis_delta(previous)
+        )
+    before, after = previous.provenance.to_list(), current.provenance.to_list()
+    _need(
+        len(after) == len(before) + 1
+        and after[:-1] == before
+        and after[-1].get("op_id") == kind
+        and after[-1].get("node_id") == node["node_id"]
+        and after[-1].get("parameters") == params,
+        "Retained preprocessing does not match the saved step and its input.",
+    )
+    _need(
+        previous.shape == current.shape
+        and previous.sample_axis.model_dump(mode="json") == current.sample_axis.model_dump(mode="json")
+        and previous.feature_axis.model_dump(mode="json") == current.feature_axis.model_dump(mode="json")
+        and previous.target_context == current.target_context
+        and np.array_equal(previous.target, current.target)
+        and previous.meta.get("source_collection") == current.meta.get("source_collection"),
+        "Retained preprocessing changed registered rows, response, axes or source custody.",
+    )
 
 
 class RetainedRegisteredIdentity:
@@ -60,6 +95,31 @@ class RetainedRegisteredIdentity:
         producer = nodes.get(edge["from_node_id"], {})
         source_payload = payload
         source_node = edge["from_node_id"]
+        from .pca_review_evidence import SAMPLEWISE
+
+        seen = set()
+        while producer.get("node_type") in SAMPLEWISE:
+            parents = [e for e in self.definition["edges"] if e.get("to_node_id") == source_node]
+            _need(
+                source_node not in seen
+                and len(parents) == 1
+                and (edge.get("from_output") or "default") == "default"
+                and (parents[0].get("from_output") or "default") == "default"
+                and (parents[0].get("to_input") or "default") == "default",
+                "Registered preprocessing requires an unambiguous retained input chain.",
+            )
+            seen.add(source_node)
+            edge = parents[0]
+            source_node = edge["from_node_id"]
+            source_payload = self.exact(source_node, "default")
+            parent = restore_dataset(source_payload)
+            verify_local_step(producer, parent, root)
+            root, producer = parent, nodes.get(source_node, {})
+        if seen:
+            _need(
+                producer.get("node_type") in {"data.collection_load", "data.file_load"},
+                "Registered preprocessing requires a retained catalog source.",
+            )
         if producer.get("node_type") == "baseline.penalized_ls":
             from spectra_sherpa.app.services.dag.nodes.preprocessing.penalized_baseline_node import (
                 BaselinePenalizedLSNode,

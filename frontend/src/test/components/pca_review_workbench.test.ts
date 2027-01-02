@@ -328,7 +328,7 @@ describe("PLS linked review", () => {
     await flushPromises();
     expect(charts[0].props("data").flatMap((t: { x: number[] }) => t.x)).toEqual([10, 11, 12]);
     expect(charts[1].props("data").flatMap((t: { y: number[] }) => t.y)).toEqual([
-      -0.2, -0.2, -0.2,
+      0.2, 0.2, 0.2,
     ]);
     expect(wrapper.text()).toContain("Current model — full original test set");
     wrapper.unmount();

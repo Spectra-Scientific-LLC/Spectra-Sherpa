@@ -395,6 +395,8 @@ describe("DataTableModal", () => {
       "residual",
       "role",
     ]);
+    expect((wrapper.vm as any).tableData[0].residual).toBeCloseTo(-0.2);
+    expect((wrapper.props("nodeOutput") as any).data[0].residual).toBe(0.2);
   });
 
   it("shows per-class rows from a structured classification metric record", () => {
@@ -594,7 +596,7 @@ describe("DataTableModal", () => {
       target: "Moisture",
       reference: 10,
       predicted: 9.8,
-      residual: 0.2,
+      residual: expect.closeTo(-0.2),
       role: "held_out_test",
     });
   });

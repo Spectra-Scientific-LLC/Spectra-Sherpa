@@ -54,7 +54,7 @@ matching metric names alone is insufficient.
 | Held-out validation: RMSEP, bias and predictive R² | Frozen-model predictions on a retained population excluded from fitting | That the specimens have never influenced development |
 | Outlier challenge | Detection, misses and prediction consequences for declared unusual specimens | Ordinary population accuracy |
 
-Residual plots use **reference minus prediction**. Compare units and response
+Residual plots use **prediction minus reference**. Compare units and response
 identity before interpreting a difference. A missing CV receipt does not hide
 an otherwise valid held-out comparison. Unknown population counts are not zero.
 
